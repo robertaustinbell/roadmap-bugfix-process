@@ -457,8 +457,8 @@ rollout phase, or anything the owner has stopped. It has no shell in the role VM
 asks the host, and a host script starts the stages and roles. The host script starts a
 run only if:
 
-- the request comes from the Coordinator over the agreed channel (section 11), not from
-  text it read;
+- the request comes from the Coordinator over A2A to the host's agent (section 11), not
+  from text it or the host's agent read;
 - the run fits the run cap the owner sets (runs per day and wall time per run);
 - there is no stop file from the owner and no pause request from the maintainer.
 
@@ -568,10 +568,13 @@ Later phases come from Appendix A, one at a time, each with its own pass criteri
   (step 4b) and parked until after the refactor.
 - On the roadmap, the loop's host holds push access to a fork. Phase 0 must show that no VM
   can reach it.
-- **How does the Coordinator reach the host, and the host reach it?** Grok Bot has no
-  command line a script can start, and the host has no channel to Grok Bot today. Phase 0
-  needs both: a way for Grok Bot to ask the host to start stages, and a way for the host
-  to send it the change-report copy and the exported loop folder.
+- **How the Coordinator reaches the host (owner, 2026-11-13):** Grok Bot talks to the
+  host's agent over A2A. The host's agent follows its choice of when to run and which
+  code areas to cover, within the run cap, and starts runs through the host script.
+  Report copies go back to Grok Bot over A2A, queued until it next calls if it has no
+  endpoint up. A local chat relay is the fallback if A2A falls short. **Open:** today the
+  host's A2A endpoint is local-only with no token, so it cannot tell Grok Bot from any
+  other local caller. Phase 0 adds a per-peer token so the sender is verified.
 - **What is the run cap?** Runs per day and wall time per run, set by the owner before
   phase 0. Learn reports how many runs the Coordinator started and what each found.
 - **Which model runs the Coach?** It must not be Grok Bot. Prefer a family that differs
