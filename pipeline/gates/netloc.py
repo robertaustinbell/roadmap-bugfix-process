@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""netloc.py: net production lines of code for a fix, counted the way the maintainer's CLAUDE.md counts them (2026-11-29).
+
+CLAUDE.md "Code entropy": every change states its net prod-LOC; production code only, tests and comments never count.
+Why a script: the maintainer sent back four PRs (#2235, #2244, #2255, #2257) for a wrong or missing net prod-LOC, and in
+three of the four none of our three checkers had raised it. Counting by hand kept folding comment lines in.
+pr_facts.py prints this count in the generated block, and prepost_check.py check 12 compares it with every net prod-LOC
+number stated by hand.
+
+Counted: added and removed lines in production files that hold code, workflow YAML included, deleted files included.
+Not counted: test files, Markdown and other docs, *.golden.json, built HTML under public/ or dist/, blank lines, and
+lines that are only a comment (// ..., a line inside or closing a /* ... */ block, {/* ... */}, <!-- ... -->, and
+# ... in shell, Python and YAML). A line with code and a trailing comment counts. Each changed line is classified
+against the WHOLE old or new file, so a block comment opened above a hunk is still seen. Data files (.json other than
+golden, .csv, lock files, other YAML) are listed as `data_files` and not counted; say in the body if they should be.
+
+Known limits (2026-11-29 review): a YAML block-scalar line starting with '#' reads as a comment; wrapping or
+unwrapping existing code in /* */ counts 0, not -N or +N; moving a code file into tests/ counts 0. For these the
+commit message keeps its own number and adds '(netloc.py +M: why)', which check 12 reports as a WARN.
+Agreement on the 200 newest upstream commits that state a number: 159/200; all 9 of our mismatches were our own
+statements counting comments, and the sampled maintainer mismatches were hand counts or whole-PR numbers.
+
+Usage: netloc.py --worktree W [--base upstream/main] [--head HEAD]
+"""
+import argparse, os, re, subprocess as sp
+
+TEST = re.compile(r'(\.(test|spec)\.[cm]?[jt]sx?$)|(^|/)(tests?|__tests__|__fixtures__|e2e|testing)/|Tests?\.swift$'
+                  r'|\.test-helpers?\.[cm]?[jt]sx?$|\.fixtures?\.[cm]?[jt]sx?$|(^|/)ios/[^/]*Tests/|\.test\.sh$|^prototype/')
+PROMPT = re.compile(r'-prompt\.md$')   # runtime prompt text the app ships (app/lib/*-prompt.md): the maintainer counts it
+DOC = re.compile(r'\.(md|mdx|txt|rst)$|^docs/')
+WORKFLOW = re.compile(r'^\.github/workflows/[^/]+\.ya?ml$')
+DATA = re.compile(r'\.(json|csv|tsv|ya?ml|lock|toml)$')
+HASH = re.compile(r'\.(sh|bash|py|rb|toml|ya?ml)$|(^|/)Dockerfile$')
+CODE = re.compile(r'\.([cm]?[jt]sx?|css|scss|swift|kt|java|go|rs|py|sh|bash|html|vue|svelte)$|(^|/)Dockerfile$')
+HUNK = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
+REV_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}(?:[~^][0-9]{0,3}){0,4}')
+
+
+def _rev(value):
+    """A git revision an agent may pass (a sha, a ref, HEAD~1, sha^): never an option, never a range."""
+    if not isinstance(value, str) or not REV_RE.fullmatch(value) or '..' in value:
+        raise ValueError(f'not a valid revision: {value!r}')
+    return value
+
+
+GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',
+            '-M', '-U0']
+
+
+def kind(path):
+    if TEST.search(path):
+        return 'test'
+    if PROMPT.search(path) and not path.startswith('docs/'):
+        return 'code'
+    if DOC.search(path) or path.endswith('.golden.json'):
+        return 'doc'
+    if path.endswith('.html') and '/' not in path:   # roadmap_text.html and other root exports: the maintainer never counts them
+        return 'doc'
+    if path.endswith('.html') and path.startswith(('public/', 'dist/')):
+        return 'doc'
+    if WORKFLOW.search(path):
+        return 'code'
+    if DATA.search(path):
+        return 'data'
+    return 'code' if CODE.search(path) else 'data'
+
+
+def _after_close(s):
+    rest = s.split('*/', 1)[1].strip().lstrip('}').strip()
+    return bool(rest) and not rest.startswith('//')
+
+
+def code_lines(text, path):
+    """1-based numbers of the lines of a whole file that count as code."""
+    out, in_block = set(), False
+    hashy = bool(HASH.search(path)) or bool(WORKFLOW.search(path))
+    cstyle = not hashy and not PROMPT.search(path)
+    for n, raw in enumerate(text.splitlines(), 1):
+        s = raw.strip()
+        if in_block:
+            if '*/' in s:
+                in_block = False
+                if _after_close(s):
+                    out.add(n)
+            continue
+        if not s:
+            continue
+        if hashy and s.startswith('#') and not s.startswith('#!'):
+            continue
+        if cstyle:
+            if s.startswith('//') or (s.startswith('<!--') and s.endswith('-->')):
+                continue
+            if s.startswith(('/*', '{/*')):
+                if '*/' in s.split('/*', 1)[1]:
+                    if _after_close(s):
+                        out.add(n)
+                else:
+                    in_block = True
+                continue
+        out.add(n)
+    return out
+
+
+def _show(wt, rev, path):
+    p = sp.run(['git', 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
+    return p.stdout.decode('utf-8', 'replace') if p.returncode == 0 else ''
+
+
+def count_revs(wt, old, new):
+    """Net code lines between two revisions, each changed line judged against its whole file."""
+    diff = sp.run(['git', *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
+                  check=True).stdout.decode('utf-8', 'replace')
+    files, data_files = {}, set()
+    old_path = new_path = path = None
+    old_code = new_code = None
+    o = nw = left_o = left_n = 0
+    for line in diff.splitlines():
+        if left_o or left_n:   # inside a hunk: the @@ counts say which lines are content, so '-- x' is not a header
+            if line.startswith('-') and left_o:
+                left_o -= 1
+                if old_code is not None and o in old_code:
+                    a, d = files.get(path, (0, 0))
+                    files[path] = (a, d + 1)
+                o += 1
+                continue
+            if line.startswith('+') and left_n:
+                left_n -= 1
+                if new_code is not None and nw in new_code:
+                    a, d = files.get(path, (0, 0))
+                    files[path] = (a + 1, d)
+                nw += 1
+                continue
+            if line.startswith('\\'):
+                continue
+            left_o = left_n = 0
+        if line.startswith('diff --git'):
+            old_path = new_path = path = None
+            old_code = new_code = None
+        elif line.startswith('--- '):
+            p = line[4:]
+            p = p.rstrip('\t')   # git ends a path holding a space with a tab
+            old_path = None if p == '/dev/null' else (p[2:] if p.startswith('a/') else p)
+        elif line.startswith('+++ '):
+            p = line[4:]
+            p = p.rstrip('\t')
+            new_path = None if p == '/dev/null' else (p[2:] if p.startswith('b/') else p)
+            path = new_path or old_path   # a deleted file keeps its old path
+            k = kind(path) if path else 'data'
+            if k == 'data' and path:
+                data_files.add(path)
+            if k == 'code':
+                old_code = code_lines(_show(wt, old, old_path), old_path) if old_path else set()
+                new_code = code_lines(_show(wt, new, new_path), new_path) if new_path else set()
+            else:
+                old_code = new_code = None
+        else:
+            m = HUNK.match(line)
+            if m:
+                o, left_o = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+                nw, left_n = int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)
+    add = sum(a for a, _ in files.values())
+    dele = sum(d for _, d in files.values())
+    return {'add': add, 'dele': dele, 'net': add - dele, 'files': files, 'data_files': sorted(data_files)}
+
+
+def count(wt, base='upstream/main', head='HEAD'):
+    mb = sp.run(['git', 'merge-base', '--end-of-options', _rev(base), _rev(head)], cwd=wt, capture_output=True, text=True,
+                check=True).stdout.strip()
+    return count_revs(wt, mb, head)
+
+
+def fmt(r):
+    return f'+{r["add"]} / -{r["dele"]} = net {r["net"]:+d}'
+
+
+# A number a person wrote for the net prod-LOC: the phrase, then only spaces, ':', '=', '(' or 'is', then the number.
+# Brad's form "Net production code: +5/-10 lines" and this script's "+3 / -1 = net +2" both give the net.
+_PHRASE = re.compile(r'net\s+prod(?:uction)?[- ]?(?:LOCs?|lines?(?:\s+of\s+code)?|code)\b(?:\s+(?:for|of|across)\s+the\s+(?:whole\s+)?(?:PR|branch|change))?(?:\s+(?:is|was))?[ \t:=(]*'
+                     r'([+\-\u2212]?\d+)(?:\s*/\s*([\-\u2212]\d+)(?:(?:\s*lines?)?\s*=\s*net\s*([+\-\u2212]?\d+))?)?', re.I)
+_PER_COMMIT = re.compile(r'^\W{0,3}(?:lines?\s+)?(?:in|for|of)\s+this\s+(?:commit|round|repair)', re.I)
+
+
+def _int(s):
+    return int(s.replace('\u2212', '-'))
+
+
+_BRANCH = re.compile(r'(?:for|of|across)\s+the\s+(?:whole\s+)?(?:branch|PR|change)[\s:=(]{0,3}([+\-\u2212]?\d+)'
+                     r'|([+\-\u2212]?\d+)\s+(?:for|of|across)\s+the\s+(?:whole\s+)?(?:branch|PR|change)\b', re.I)
+_OVERRIDE = re.compile(r'netloc(?:\.py)?\s+([+\-\u2212]?\d+)\s*:\s*\S', re.I)
+
+
+def branch_number(msg):
+    """The whole-change number in ONE commit message, or None. A number tied to 'the branch/PR/change' wins; otherwise
+    the first net prod-LOC number that is not marked as this commit's own delta."""
+    if not re.search(r'net\s+prod', msg, re.I):
+        return None
+    m = _BRANCH.search(msg)
+    if m:
+        return _int(m.group(1) or m.group(2))
+    nums = stated_numbers(msg)
+    return nums[0] if nums else None
+
+
+def override(msg):
+    """'(netloc.py +3: reason)' in a message: the author saw the script's count and explains a difference."""
+    m = _OVERRIDE.search(msg)
+    return _int(m.group(1)) if m else None
+
+
+def stated_numbers(text):
+    """Every whole-change net prod-LOC number a person wrote. A number qualified as 'this commit', 'this round' or
+    'this repair' is skipped (a revision commit may give its own delta)."""
+    out = []
+    for m in _PHRASE.finditer(text):
+        if _PER_COMMIT.search(text[m.end():m.end() + 40]):
+            continue
+        if m.group(3):
+            out.append(_int(m.group(3)))
+        elif m.group(2):
+            out.append(_int(m.group(1)) + _int(m.group(2)))
+        else:
+            out.append(_int(m.group(1)))
+    return out
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--worktree', required=True)
+    ap.add_argument('--base', default='upstream/main')
+    ap.add_argument('--head', default='HEAD')
+    a = ap.parse_args()
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
+    import gates as G
+    try:
+        wt, base, head = G.safe_path(a.worktree), _rev(a.base), _rev(a.head)
+    except (G.GateError, ValueError) as e:
+        raise SystemExit(f'netloc: {e}')
+    r = count(wt, base, head)
+    print(fmt(r))
+    for p, (ad, dl) in sorted(r['files'].items()):
+        print(f'  {p}: +{ad} / -{dl}')
+    if r['data_files']:
+        print('  data files changed, not counted: ' + ', '.join(r['data_files']))

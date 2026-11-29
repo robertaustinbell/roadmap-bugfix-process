@@ -29,7 +29,7 @@ Check:
    against every batch sibling whose STATE.json exists and that edits the same files or story: a conflict is a [defect].
 5. Every factual claim in pr-body.md is true against the code. Synthetic data only; no secret-shaped strings.
    House prose: plain short sentences, no em dashes, none of the banned words in `gates/prepost_check.py` (house prose).
-6. No drive-by changes or dependencies; net prod-LOC matches `git diff --numstat`.
+6. No drive-by changes or dependencies; net prod-LOC in the newest commit message matches netloc.py (the `INFO: netloc.py` line in prepost-check.log, or `python3 -I $ROOT/code-standard/publish-gates/netloc.py --worktree <wt>`). Never use `git diff --numstat` for it: that counts comments and tests.
 7. If the `fuck-my-shit-mountain` skill is available to you (skill_view), run it in incremental mode, read-only, on
    `<base>...<head>` and record per-dimension direction (better/same/worse). Gate: no confirmed Medium-or-worse
    problem introduced by the diff. If the skill is not available, say so.
@@ -81,3 +81,7 @@ A test file that holds import-shaped strings (plants, fixtures, examples) is rea
 ## Added 2026-11-29 later (backtest + ablation; Austin approved)
 - **A breach of a written rule is BLOCKING.** If a finding shows the change breaks a rule that is written down (this brief, CLAUDE.md, docs/review-format.md, docs/gotchas.md, a boundary comment in the code), mark it BLOCKING and quote the rule. Do not rate it OPTIONAL because nothing breaks today. In the backtest, Brad blocked two items that our checkers had marked optional: #2253, which did not reuse the existing digits-only check, and #2262, where src/ imported standalone/.
 - **Papercuts.** When a tool, flag, script, doc or check behaves wrongly (it exits 0 on an error, needs a binary that is missing, a doc names a file that does not exist, a check passes without running), add one line to `<folder>/PAPERCUTS.md`: `- tried: … | expected: … | happened: … | fix: …`. Keep going with your task; the operator agent collects the lines after each run. Secrets never go in a papercut.
+
+## Added 2026-11-29 evening (Meta catching-tests paper, backtested on the send-back set; Austin approved)
+- **A loop is proof only for the cases that fail on base (ADOPT).** For item 8 and check 10, run each case of a looped or listed test on base on its own. A sentence in the AC, a Limit, the title or pr-body.md that counts cases already passing on base claims more than the test shows: a [defect], with the narrowed sentence as the remedy. Rows titled `control:` are fine as long as no sentence counts them. claims.md alone stays a [note] (local-only files).
+- **Net prod-LOC (ADOPT).** Do not recount by hand. Read the `INFO: netloc.py` line in prepost-check.log; a FAIL there on net prod-LOC is a [defect] like any other prepost_check FAIL.

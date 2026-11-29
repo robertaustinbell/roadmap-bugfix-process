@@ -28,3 +28,11 @@ Cost: I will report each rule's added minutes per PR from the agents' own timing
 - 9 UI pass: FAIL (missed K7 and the K9 name). The text was widened on 2026-11-29 to cover focus on open and names for blank data; the next UI PR re-tests it.
 - 10-12: stage 2 only.
 - New on 2026-11-29: written-rule breach is BLOCKING; PAPERCUTS.md; the standing send-back set ([../sendback-set/](../sendback-set/README.md)). Austin approved all three.
+
+## Added 2026-11-29 evening: Meta catching-tests paper (arXiv 2601.22832), backtested on the send-back set
+Score: [SCORE.md](../sendback-set/runs/2026-11-29-jit/SCORE.md). The plan (metrics and decision rule) was written before any agent ran; the agent prompt is [arms/jit-paper.md](../sendback-set/arms/jit-paper.md).
+- ADOPT one row per case / per-case base check (FIX, ADVERSARY, REVIEW, BRAD-ADVERSARY). Evidence: caught the held-out K10, which the baseline arm saw and ruled "not a finding"; 0 false BLOCKING on 3 controls (one OPTIONAL note on #2238, which Brad merged as is).
+- ADOPT [gates/netloc.py](../gates/netloc.py): the generated block prints net prod-LOC, and prepost_check check 12 FAILs on a stated number that differs. Evidence: it matches Brad's own number on #2257 (+8), #2244 (+1) and #2235 (-4); #2255 counts +4 where Brad said "about +3"; it flags #2255 (+7 stated) and #2262 (+8 stated, +5 counted) at their first heads.
+- TRIAL 13 wrong-fix mutants (FIX, ADVERSARY). Did not meet the adoption bar (K2 and K9 were N/A at the first heads), but found the exact test gaps the two later regressions came through. Stage-2 bar (next 5 PRs): at least one survivor leads to a test the fixer would not otherwise have written, at no more than 10 added minutes per PR; otherwise cut.
+- DROP: behaviour inventory and risk tests as separate steps (no item the baseline missed); implementation-coupled test-smell warnings (6 flagged PRs, all merged as is, 0 send-backs); changing which checkers run (every checker had catches no other checker made).
+- PARK: questions to Brad's agent as before/after sense-checks. Trigger: the next question the pipeline sends him.

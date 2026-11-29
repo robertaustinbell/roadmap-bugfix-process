@@ -242,6 +242,34 @@ for _t, _s in _tsrc.items():
             res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
                         'or say in NOTES why the mock is enough (#1968)')
 
+# 12. net prod-LOC by script (2026-11-29, Meta catching-tests paper re-read, Austin approved). The maintainer sent
+# back #2235, #2244, #2255 and #2257 for a wrong or missing net prod-LOC; three of the four were raised by none of our
+# checkers, and hand counts kept folding comment lines in. netloc.py counts code lines only (CLAUDE.md: tests and
+# comments never count). The newest commit's whole-branch number, and every number in the body's own text, must match;
+# '(netloc.py +N: reason)' in that message turns a difference into a WARN with the reason shown.
+import netloc as _NL
+_nl = _NL.count(W, BASE, 'HEAD')
+_msgs = [m for m in sh(['git', 'log', '--no-merges', '--format=%B%x00', f'{base}..HEAD'], cwd=W).split('\0') if m.strip()]   # merges bring in the maintainer's messages
+_newest = _msgs[0] if _msgs else ''
+_net = _nl['net']
+_said = _NL.branch_number(_newest)   # the newest commit only: an older commit's number is stale by definition
+_dataf = ', '.join(_nl['data_files'])
+res('INFO', f'netloc.py net prod-LOC {_NL.fmt(_nl)}' + (f'; data files not counted: {_dataf}' if _dataf else ''))
+if _nl['files'] and _said is None:
+    res('WARN', f'the newest commit message states no net prod-LOC for the whole branch (CLAUDE.md: every change states it); '
+                f'netloc.py counts {_NL.fmt(_nl)}')
+elif _said is not None and _said != _nl['net']:
+    if _NL.override(_newest) == _nl['net']:
+        res('WARN', f'newest commit message states net prod-LOC {_said:+d} and explains the netloc.py count {_nl["net"]:+d}; '
+                    'check the reason holds')
+    else:
+        res('FAIL', f'newest commit message states net prod-LOC {_said:+d}; netloc.py counts {_NL.fmt(_nl)} '
+                    '(comments, tests, blank lines and docs never count). Write the script\'s number, or keep yours and add '
+                    f'"(netloc.py {_nl["net"]:+d}: <why a line counts differently>)"')
+for _n in _NL.stated_numbers(hand):
+    if _n != _nl['net']:
+        res('FAIL', f'body states net prod-LOC {_n:+d} by hand; netloc.py counts {_NL.fmt(_nl)}. The generated block prints it')
+
 fails = [m for l, m in out if l == 'FAIL']
 for l, m in out: print(f'{l}: {m}')
 print(f'prepost_check: {len(fails)} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
