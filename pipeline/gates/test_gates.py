@@ -96,6 +96,39 @@ class CI(unittest.TestCase):
             self.assertEqual(open(ob).read(), f'PR #373 ready, head {OTHER}\n')
 
 
+class Inputs(unittest.TestCase):
+    """Values from argv and state files (2026-11-29): paths stay inside the allowed folders; shas and refs are plain."""
+    def test_safe_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = os.path.realpath(d)
+            self.assertEqual(G.safe_path(d), real)
+            self.assertEqual(G.safe_path(f'{d}/a/../b', roots=[d]), f'{real}/b')
+            os.symlink('/etc', f'{d}/link')
+            for bad in ('/etc/passwd', f'{d}/../x', f'{d}x/y', f'{d}/link/hosts'):
+                with self.assertRaises(G.GateError, msg=bad):
+                    G.safe_path(bad, roots=[d])
+
+    def test_checked(self):
+        for v, rx in ((SHA, G.SHA_RE), (SHA[:7], G.SHA_RE), ('upstream/main', G.REF_RE), ('fix/x-1.2_a', G.REF_RE),
+                      ('DrBradStanfield/roadmap', G.REPO_RE)):
+            self.assertEqual(G.checked(v, rx, 'x'), v)
+        for v, rx in (('--upload-pack=x', G.REF_RE), ('a..b', G.REF_RE), ('HEAD~1', G.REF_RE), (SHA.upper(), G.SHA_RE),
+                      ('abc', G.SHA_RE), (None, G.SHA_RE), ('a/b/c', G.REPO_RE), ('-R/x', G.REPO_RE)):
+            with self.assertRaises(G.GateError, msg=v):
+                G.checked(v, rx, 'x')
+
+    def test_append_line_says_whether_it_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(G.append_line(f'{d}/o.txt', 'a'))
+            self.assertFalse(G.append_line(f'{d}/o.txt', 'a'))
+
+    def test_papercut_line(self):
+        import papercuts as PC
+        self.assertEqual(PC.parse(' - tried: npm  test | expected: pass |happened: x | y |  fix:  use vitest \n'),
+                         dict(tried='npm  test', exp='pass', hap='x | y', fix='use vitest '))
+        self.assertIsNone(PC.parse('- tried: a | expected: b'))
+
+
 class Guard(unittest.TestCase):
     PRS = [{'number': 831, 'headRefName': 'claude/group-logout', 'body': f"Austin Bell's #320 at its pinned head {OTHER}, merged as is."},
            {'number': 840, 'headRefName': 'claude/batch-7', 'body': f'373 {SHA[:8]}\n'},

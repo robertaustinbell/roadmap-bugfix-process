@@ -8,8 +8,22 @@ and writes PAPERCUTS-ALL.md there. Run: python3 -I papercuts.py <pipeline-root>
 """
 import os, re, sys
 from collections import defaultdict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
+import gates as G  # noqa: E402  (safe_path: the root is agent-chosen)
 
-LINE = re.compile(r'^\s*-\s*tried:\s*(?P<tried>.*?)\s*\|\s*expected:\s*(?P<exp>.*?)\s*\|\s*happened:\s*(?P<hap>.*?)\s*\|\s*fix:\s*(?P<fix>.*)$', re.I)
+# Fields end at the next '| <name>:'; the spaces around each value are cut in parse(), not by the regex, so no two
+# quantifiers compete for the same spaces (that backtracking was super-linear on long runs of spaces).
+LINE = re.compile(r'^\s*-\s*tried:(?P<tried>.*?)\|\s*expected:(?P<exp>.*?)\|\s*happened:(?P<hap>.*?)\|\s*fix:(?P<fix>.*)$', re.I)
+
+
+def parse(line):
+    """The four fields of a papercut line (as the old single regex gave them), or None."""
+    m = LINE.match(line)
+    if not m:
+        return None
+    g = {k: v.strip() for k, v in m.groupdict().items()}
+    g['fix'] = m['fix'].lstrip()
+    return g
 
 
 def collect(root):
@@ -22,10 +36,10 @@ def collect(root):
             for n, l in enumerate(open(p, errors='ignore'), 1):
                 if not l.strip() or l.lstrip().startswith('#'):
                     continue
-                m = LINE.match(l)
-                if m:
-                    key = re.sub(r'\s+', ' ', m['tried'].lower()).strip()[:80]
-                    groups[key].append((os.path.relpath(p, root), n, m.groupdict()))
+                g = parse(l)
+                if g:
+                    key = re.sub(r'\s+', ' ', g['tried'].lower()).strip()[:80]
+                    groups[key].append((os.path.relpath(p, root), n, g))
                 else:
                     bad.append(f'{os.path.relpath(p, root)}:{n}')
     return groups, bad
@@ -34,7 +48,10 @@ def collect(root):
 def main():
     if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
         sys.exit('usage: papercuts.py <pipeline-root>')
-    root = sys.argv[1]
+    try:
+        root = G.safe_path(sys.argv[1])
+    except G.GateError as e:
+        sys.exit(f'papercuts: {e}')
     groups, bad = collect(root)
     out = ['# Papercuts (collected)', '']
     for key, items in sorted(groups.items(), key=lambda kv: -len(kv[1])):

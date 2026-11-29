@@ -18,6 +18,8 @@ Checks, in order (each FAIL is printed; exit 1 if any):
 Usage: presync_check.py --worktree W [--state STATE.json] [--pr N] [--no-tests] [--repo DrBradStanfield/roadmap]
 """
 import argparse, glob, json, os, re, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
+import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 NODE_BIN = os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
@@ -30,7 +32,12 @@ ap.add_argument('--pr', type=int, default=0)
 ap.add_argument('--no-tests', action='store_true')
 ap.add_argument('--repo', default='DrBradStanfield/roadmap')
 a = ap.parse_args()
-W = os.path.expanduser(a.worktree)
+try:
+    W = G.safe_path(a.worktree)
+    STATE = G.safe_path(a.state) if a.state else None
+    G.checked(a.repo, G.REPO_RE, 'repo')
+except G.GateError as e:
+    raise SystemExit(f'presync_check: {e}')
 ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NODE_ENV')}
 ENV.update(PATH=f"{NODE_BIN}:{ENV.get('PATH', '')}", TZ='UTC', CI='1')
 out = []
@@ -53,8 +60,8 @@ main = sh(['git', 'rev-parse', 'upstream/main']).stdout.strip()
 if sh(['git', 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
     res('FAIL', 'worktree has uncommitted changes to tracked files')
 
-if a.state:
-    st = json.load(open(a.state))
+if STATE:
+    st = json.load(open(STATE))
     if st.get('head') != head:
         res('FAIL', f'STATE head {str(st.get("head"))[:12]} != worktree HEAD {head[:12]}')
 
@@ -62,6 +69,8 @@ if a.pr:
     live = sh(['gh', 'pr', 'view', str(a.pr), '-R', a.repo, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
     if live == head:
         res('INFO', f'PR #{a.pr} live head already equals HEAD {head[:12]} (nothing to push)')
+    elif not G.SHA_RE.fullmatch(live):
+        res('FAIL', f'gh gave {live[:60]!r} as the live head of PR #{a.pr}, not a sha')
     elif sh(['git', 'cat-file', '-e', live], check=False).returncode:
         res('FAIL', f'live PR head {live[:12]} is not in this repo: fetch the PR branch before building on it')
     elif sh(['git', 'merge-base', '--is-ancestor', live, head], check=False).returncode:

@@ -9,7 +9,9 @@ oversized diffs, and retyped string lists that already exist elsewhere.
 Usage: prepost_check.py --worktree W --title-file T --body-file B [--base upstream/main] [--pr N]
 Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL.
 """
-import argparse, json, re, subprocess, sys
+import argparse, json, os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
+import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 
 def sh(args, cwd=None, check=True):
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
@@ -25,15 +27,19 @@ ap.add_argument('--base', default='upstream/main')
 ap.add_argument('--pr', type=int, default=0, help='this PR number, if it already exists')
 ap.add_argument('--repo', default='DrBradStanfield/roadmap')
 a = ap.parse_args()
-W = a.worktree
-title = open(a.title_file).read().strip()
-body = open(a.body_file).read()
+try:
+    W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
+    G.checked(a.base, G.REF_RE, 'ref'); G.checked(a.repo, G.REPO_RE, 'repo')
+except G.GateError as e:
+    raise SystemExit(f'prepost_check: {e}')
+title = open(title_file).read().strip()
+body = open(body_file).read()
 out = []
 def res(level, msg): out.append((level, msg))
 
 # --- coordination guards (2026-11-13): a pause file or a HOLD.md beside the PR text blocks posting
 import os as _os
-_slug_dir = _os.path.dirname(_os.path.abspath(a.title_file))
+_slug_dir = _os.path.dirname(title_file)
 _batch_dir = _os.path.dirname(_slug_dir)
 if _os.path.exists(_os.path.join(_slug_dir, 'HOLD.md')):
     res('FAIL', f'HOLD.md in {_slug_dir}: this fix is held; read it before posting')
@@ -153,7 +159,7 @@ for l in diff.splitlines():
     strs = [next(x for x in s if x) for s in strs]
     if len(strs) >= 3:
         pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
-        hit = sh(['git', 'grep', '-n', '-P', '-I', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
+        hit = sh(['git', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
         if hit:
             res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
 
@@ -168,8 +174,6 @@ elif f'Prepared by {_agent}' not in body: res('FAIL', f'body lacks the "Prepared
 
 # 8. facts that go stale are generated, not hand-written (2026-11-19: about a third of review blocks in the Nov 17-19
 # batches were overlap sentences, open-PR counts or test totals that had gone false by publish time).
-import sys as _sys
-_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import pr_facts as _PF
 if _PF.MARKER not in body and _PF.START not in body:
     res('FAIL', f'body has no "{_PF.MARKER}" line; put it where the overlap / files / test-count facts go (new_pr.py fills it)')

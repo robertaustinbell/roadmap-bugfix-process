@@ -49,8 +49,9 @@ def open_prs():
 
 
 def merge_with(wt, head, pr):
-    ref = f'refs/pr-facts/pr/{pr["number"]}'
-    _git(wt, 'fetch', '-q', 'upstream', f'+refs/pull/{pr["number"]}/head:{ref}')
+    n = int(pr['number'])   # from gh JSON; an int keeps the refspec a plain ref
+    ref = f'refs/pr-facts/pr/{n}'
+    _git(wt, 'fetch', '-q', 'upstream', f'+refs/pull/{n}/head:{ref}')
     r = _git(wt, 'merge-tree', '--write-tree', '--name-only', head, ref, check=False)
     return 'merges cleanly' if r.returncode == 0 else 'CONFLICTS'
 
@@ -65,8 +66,10 @@ def latest_green(folder, wt, head):
     if os.path.getmtime(log) < t_head:
         return None, f'{os.path.basename(log)} is older than the head commit; rerun it'
     txt = re.sub(r'\x1b\[[0-9;]*m', '', open(log, errors='ignore').read())
-    files = re.findall(r'Test Files\s+(.+?)\s*\(\d+\)', txt)
-    tests = re.findall(r'^\s*Tests\s+(.+?)\s*\(\d+\)', txt, re.M)
+    # vitest summary lines: ' Test Files  3 passed (3)', '      Tests  41 passed (41)'. The count text starts and ends
+    # at a non-space, so no two quantifiers compete for the same spaces (that backtracking was super-linear).
+    files = re.findall(r'Test Files\s+(\S(?:.*?\S)?)\s*\(\d+\)', txt)
+    tests = re.findall(r'^[^\S\n]*Tests\s+(\S(?:.*?\S)?)\s*\(\d+\)', txt, re.M)
     if not files or not tests:
         return None, f'{os.path.basename(log)} has no vitest summary'
     return f'test files {files[-1]}; tests {tests[-1]}', None
@@ -120,8 +123,15 @@ def outside_block(body):
 
 
 if __name__ == '__main__':
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
+    import gates as G
     ap = argparse.ArgumentParser()
     ap.add_argument('--worktree', required=True); ap.add_argument('--head', required=True)
     ap.add_argument('--folder', required=True); ap.add_argument('--no-network', action='store_true')
     a = ap.parse_args()
-    print(build(os.path.expanduser(a.worktree), a.head, a.folder, prs=[] if a.no_network else None))
+    try:
+        wt, head, folder = G.safe_path(a.worktree), G.checked(a.head, G.SHA_RE, 'sha'), G.safe_path(a.folder)
+    except G.GateError as e:
+        raise SystemExit(f'pr_facts: {e}')
+    print(build(wt, head, folder, prs=[] if a.no_network else None))

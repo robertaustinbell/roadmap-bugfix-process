@@ -49,6 +49,13 @@ def ledger_rec(branch):
     return recs[-1] if recs else None
 
 
+def load_state(F):
+    """(STATE.json, branch, head). Agents write this file, so the branch must be a plain ref name and the head a sha
+    before either reaches git or gh."""
+    st = json.load(open(f'{F}/STATE.json'))
+    return st, G.checked(st['branch'], G.REF_RE, 'branch'), G.checked(st['head'], G.SHA_RE, 'sha')
+
+
 def suite_ok(F, wt, head):
     if open(f'{F}/suite-head.txt').read().strip() != head:
         raise GateError('LOCAL-SUITE: suite not at head')
@@ -79,7 +86,8 @@ def text_deferred(F, head):
 
 
 def gates_before_publish(F):
-    st = json.load(open(f'{F}/STATE.json')); wt, branch, head = os.path.expanduser(st['worktree']), st['branch'], st['head']
+    st, branch, head = load_state(F)
+    wt = G.safe_path(st['worktree'])
     if ledger_rec(branch):
         raise GateError('already published')
     for f in ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md'):
@@ -155,8 +163,8 @@ def gates_before_publish(F):
 
 
 def ci_step(F, argv):
-    st = json.load(open(f'{F}/STATE.json')); head = st['head']
-    rec = ledger_rec(st['branch'])
+    _, branch, head = load_state(F)
+    rec = ledger_rec(branch)
     pushed = open(f'{F}/PUSHED').read().split()[0] if os.path.exists(f'{F}/PUSHED') else None
     if not rec or pushed != head:
         raise GateError('not published by the 2026-11-04 publisher at this head (no PUSHED)')
@@ -184,8 +192,9 @@ def main(argv):
               'Restart the publish driver from round-20261104/driver.py (or the updated round-20261102/driver.py); '
               'then delete this folder\'s PUSH-REFUSED.md.')
         return 1
-    F = os.path.abspath(argv[1]); go, ci = '--go' in argv, '--ci' in argv
+    go, ci = '--go' in argv, '--ci' in argv
     try:
+        F = G.safe_path(argv[1])   # the fix folder: inside $ROOT (or scratch/temp), never an arbitrary path
         if ci:
             return ci_step(F, argv)
         p = gates_before_publish(F)

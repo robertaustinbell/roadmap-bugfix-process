@@ -6,7 +6,7 @@ review_verdict, story/AC parsers) take data so they can be checked offline (test
 
 Callers run with python3 -I, so they add this folder to sys.path explicitly.
 """
-import glob, json, os, re, subprocess as sp, time
+import glob, json, os, re, subprocess as sp, tempfile, time
 
 UP = 'DrBradStanfield/roadmap'
 AUSTIN = 'robertaustinbell'
@@ -31,6 +31,37 @@ NO_SUITE_CLAIM = re.compile(r'full[- ]suite|test:all', re.I)
 
 class GateError(Exception):
     pass
+
+
+# ---------- values from argv and state files (2026-11-29) ----------
+# Agents run these tools with arguments they choose, so each path, sha, ref or repo that enters from argv or a state
+# file is checked once, where it enters: a path must resolve inside an allowed root; a sha is hex; a ref, branch or
+# repo is a plain name that cannot be read as an option.
+SHA_RE = re.compile(r'[0-9a-f]{7,40}')
+REF_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}')
+REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+')
+
+
+def allowed_roots():
+    """$ROOT (worktrees, fix folders, the shared clone), $SCRATCH and the system temp folder (tests)."""
+    return [r for r in (ROOT, os.environ.get('SCRATCH'), tempfile.gettempdir()) if r]
+
+
+def safe_path(p, roots=None):
+    """The real path of p; GateError unless it lies inside one of roots (default: allowed_roots())."""
+    real = os.path.realpath(os.path.expanduser(str(p)))
+    for r in roots or allowed_roots():
+        base = os.path.realpath(os.path.expanduser(r))
+        if real == base or real.startswith(base.rstrip(os.sep) + os.sep):
+            return real
+    raise GateError(f'path {p!r} is outside the allowed folders {roots or allowed_roots()}')
+
+
+def checked(value, rx, what):
+    """value when rx (SHA_RE, REF_RE, REPO_RE) matches all of it and it has no '..'; else GateError."""
+    if not isinstance(value, str) or not rx.fullmatch(value) or '..' in value:
+        raise GateError(f'not a valid {what}: {value!r}')
+    return value
 
 
 def run(args, cwd=None, check=True, timeout=None):
@@ -85,7 +116,7 @@ def review_verdict(text, head):
     return True, 'review APPROVE on head'
 
 
-OPEN_BLOCKING = re.compile(r'^\s*[-*]\s*\[?B\d+\]?\s*:?\s*BLOCKING\b(?!\s*[:(-]?\s*(fixed|resolved|closed)\b)', re.I | re.M)
+OPEN_BLOCKING = re.compile(r'^[^\S\n]*[-*]\s*\[?B\d+\]?\s*(?::\s*)?BLOCKING\b(?!\s*(?:[:(-]\s*)?(fixed|resolved|closed)\b)', re.I | re.M)
 
 
 def adversary_verdict(text, head):
@@ -156,6 +187,7 @@ def in_review_guard(sha, open_prs=None):
 # ---------- secret-shaped fixtures (gate 8) ----------
 
 def secret_check(wt, head, base='upstream/main'):
+    checked(head, SHA_RE, 'sha'); checked(base, REF_RE, 'ref')
     env = dict(os.environ, PATH=NODE_BIN + ':' + os.environ.get('PATH', ''))
     r = sp.run(['node', os.path.join(HERE, 'secret_check.mjs'), wt, base, head], capture_output=True, text=True, env=env)
     out = (r.stdout + r.stderr).strip()
@@ -315,14 +347,14 @@ def parse_ci_jobs(text):
     for j in jobs:
         body = j['body']
         for i, l in enumerate(body):
-            m = re.match(r'^    name:\s*(.+?)\s*$', l)
-            if m:
+            m = re.match(r'^    name:(.*)$', l)
+            if m and m.group(1).strip():
                 if '${{' in m.group(1):
                     return None
-                j['name'] = m.group(1).strip('\'"')
-            m = re.match(r'^    needs:\s*(.*?)\s*$', l)
+                j['name'] = m.group(1).strip().strip('\'"')
+            m = re.match(r'^    needs:(.*)$', l)
             if m:
-                v = m.group(1)
+                v = m.group(1).strip()
                 if v.startswith('['):
                     j['needs'] = [x.strip().strip('\'"') for x in v.strip('[]').split(',') if x.strip()]
                 elif v:
@@ -455,7 +487,7 @@ _SECRET_RES = [
     re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)'),
 ]
-_SECRET_KV = re.compile(r'(?i)(\b(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)\b["\']?\s*[:=]?\s*["\']?)([^\s"\',;)]{8,})')
+_SECRET_KV = re.compile(r'(?i)(\b(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)\b["\']?\s*(?:[:=]\s*)?["\']?)([^\s"\',;)]{8,})')
 _LONG = re.compile(r'(?<![A-Za-z0-9+/=_])[A-Za-z0-9+=_]{32,}(?![A-Za-z0-9+/=_])')
 
 
@@ -881,14 +913,17 @@ def ci_state(folder, sha):
 
 
 def append_line(path, line):
+    """Append line to path unless the file already has it. True when it was added."""
     if os.path.exists(path) and line in open(path).read().splitlines():
-        return line
+        return False
     open(path, 'a').write(line + '\n')
-    return line
+    return True
 
 
 def append_outbox(path, pr, sha):
-    return append_line(path, f'PR #{pr} ready, head {sha}')
+    line = f'PR #{pr} ready, head {sha}'
+    append_line(path, line)
+    return line
 
 
 def gitleaks_if_present(wt):

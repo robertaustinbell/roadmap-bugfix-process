@@ -4,25 +4,34 @@
 // Rules come from <base> itself, so they never drift from Brad's pre-flight:
 //   PATTERNS          <- git show <base>:tools/secret-rules.mjs (side-effect free module; imported from a temp copy)
 //   GENERIC..secretShapes <- the same block of git show <base>:tools/merge-batch.mjs (that file runs main() on import,
-//                        so the block is cut out and evaluated with PATTERNS; a layout change fails closed, exit 3).
+//                        so the block is cut out into a temp module that imports PATTERNS; a layout change fails
+//                        closed, exit 3).
 // Diff: git diff -U0 <base>...<head> (lines the branch adds since its merge base), as merge-batch's pre-flight.
 // Exit 0 clean; 5 hit (prints file:line rule, never the value, like merge-batch); 2 usage; 3 rules not loadable or
 // canary failed; 4 git failed.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [wt, base, head] = process.argv.slice(2);
-if (!wt || !base || !head) {
+// base and head reach git as revisions: plain names only, never an option or a range.
+const plainRef = (r) => /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(r) && !r.includes('..');
+if (!wt || !plainRef(base || '') || !plainRef(head || '')) {
   console.error('usage: node secret_check.mjs <worktree> <base-ref> <head-sha>');
   process.exit(2);
+}
+// git from a fixed system folder, not looked up on PATH (callers put a node folder first on PATH).
+const GIT = ['/opt/homebrew/bin/git', '/usr/local/bin/git', '/usr/bin/git'].find((p) => existsSync(p));
+if (!GIT) {
+  console.error('git not found in /opt/homebrew/bin, /usr/local/bin or /usr/bin');
+  process.exit(4);
 }
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/.test(k)));
 const git = (...a) => {
   try {
-    return execFileSync('git', ['-C', wt, ...a], { encoding: 'utf8', env, maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync(GIT, ['-C', wt, ...a], { encoding: 'utf8', env, maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     console.error(`git ${a.slice(0, 3).join(' ')} failed: ${String(e.stderr || e.message).trim()}`);
     process.exit(4);
@@ -50,9 +59,11 @@ try {
     console.error('secret rules not loadable: tools/merge-batch.mjs no longer has the GENERIC..secretShapes block; update secret_check.mjs');
     process.exit(3);
   }
-  // The evaluated text is Brad's own merge-batch.mjs at <base> (callers pass upstream/main, never a PR head), the
-  // same repository code the test suites already execute; nothing from the PR under check is evaluated.
-  secretShapes = new Function('PATTERNS', `${block}\nreturn secretShapes;`)(PATTERNS);
+  // The loaded text is Brad's own merge-batch.mjs at <base> (callers pass upstream/main, never a PR head), the same
+  // repository code the test suites already execute; nothing from the PR under check is loaded. It is loaded the way
+  // secret-rules.mjs is, as an ES module beside it (strict mode, as in merge-batch.mjs itself), not through eval.
+  writeFileSync(join(dir, 'secret-shapes.mjs'), `import { PATTERNS } from './secret-rules.mjs';\n${block}\nexport { secretShapes };\n`);
+  ({ secretShapes } = await import(pathToFileURL(join(dir, 'secret-shapes.mjs')).href));
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
