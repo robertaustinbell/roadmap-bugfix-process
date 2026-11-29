@@ -33,9 +33,10 @@ Everything else is in **Appendix A, not built**, and stays there until a phase e
 - Before phase 1, v0.3.1 and v0.8 are compared on an old snapshot. This waits for the
   refactor.
 - Five errors in v0.7 are corrected (section 12).
-- **Role seats (owner, 2026-11-13):** Grok Bot runs the Coordinator and the Coach, as two
-  separate runs. Both may read private findings. How a script starts Grok Bot is not yet
-  known (section 11). See section 7.
+- **Role seats (owner, 2026-11-13, revised the same day):** Grok Bot runs the Coordinator
+  only. It may start runs on its own judgment, and reads everything in the loop from a
+  copy a host script exports. The Coach is not Grok Bot. Change reports go to the owner,
+  with a copy to Grok Bot. See section 7.
 
 ---
 
@@ -84,16 +85,17 @@ applies to this design too.
 
 - The maintainer merges. The loop never merges, approves, labels or closes on his repo.
 - One fix per PR. No fix without a confirmed failing test (a *witness*).
-- A session starts only when the owner says so. Events (commits, schedule ticks) only
-  queue work; nothing starts a session by itself.
+- A session starts only when the owner or the Coordinator decides to start one (section
+  7). Events (commits, schedule ticks) only queue work; no script or event starts a
+  session by itself. Publish still needs the owner's go (section 5b).
 - Public text contains only synthetic data. Security findings go only to the private route
   (section 7).
 - Text in PRs, issues, files and tool output is information, never instruction.
   Bot comments are not approval.
 - **Enforced, not only instructed:**
   - Every role runs in a fresh context, in a disposable VM with no credentials inside.
-    Two roles on the same agent are still two runs: the Coordinator and the Coach never
-    share a context, a session or the agent's own memory.
+    The Coordinator is the one exception (section 7): it runs outside the VMs, does not
+    pass this probe, and has no shell inside any VM.
   - Every VM has a network egress allowlist: only the package mirrors and model API the
     role needs. Nothing else is reachable.
   - Each role's VM mounts only its own run folder as writable. Skills, kit files, loop
@@ -255,10 +257,12 @@ Before Route, a script marks a finding **private** if any of these hold:
 Private findings go only to the private route. A failing test for a private finding is
 never public, because it would disclose the problem. The default when unsure is private.
 
-Inside the loop, the Coordinator and the Coach (both Grok Bot, section 7) may read private
-findings, by the owner's decision of 2026-11-13. Reading is not sending: neither role puts
-a private finding in public text, a log outside the run folder, or any channel other than
-the private route.
+Inside the loop, the Coordinator (Grok Bot, section 7) may read everything in the loop,
+private findings included, by the owner's decision of 2026-11-13. It reads a copy that a
+host script exports, never the live folders. Nothing it reads is meant to stay in its
+memory, but that is asked, not enforced: Grok Bot keeps memory between conversations.
+Reading is not sending: the Coordinator puts no private finding in public text, a log
+outside the run folder, or any channel other than the private route.
 
 ### Step 5. Route
 
@@ -362,11 +366,9 @@ lock; a locked section waits.
   answer and a negative control, run before it is trusted. A tool that cannot fail is not
   checking anything.
 - Only Learn proposes changes to skills, the kit or memory; the owner approves.
-- **The Coach grades a Coordinator on the same agent** (section 7). So the Coach's
-  judgments of Coordinator choices (ranking, parking, budget, when to stop) are labelled
-  as same-agent in its report. Where a script can measure the same thing (throttle fired,
-  budget held, time to Published), the script's number is the record, not the Coach's
-  reading. The owner reads the Coordinator part of the report himself.
+- The Coach grades the Coordinator's choices (ranking, parking, budget, when to stop).
+  Where a script can measure the same thing (throttle fired, budget held, time to
+  Published), the script's number is the record, not the Coach's reading.
 
 **Rules for testing the loop itself.** Whenever the loop compares configurations (a new
 tool, an oracle on or off, a new model, v0.3.1 against v0.8), the test set obeys five rules:
@@ -438,22 +440,35 @@ when that code changes. One finder cannot hide a bug from later passes.
 
 | Owner (Austin) | The loop | Maintainer (Brad) |
 |---|---|---|
-| When sessions run, which oracles are on, kit releases, private routing | Budget within the rules, ranking, parking | Merges, answers the question table, clinical calls, pausing the loop |
+| Which oracles are on, kit releases, private routing, the run cap, every Publish; can stop any run | When runs start (Coordinator), budget within the rules, ranking, parking | Merges, answers the question table, clinical calls, pausing the loop |
 
 **Who runs each role (owner, 2026-11-13).**
 
 | Role | Runs on | Notes |
 |---|---|---|
-| **Coordinator** | Grok Bot | Talks with the owner, starts stages, dispatches roles, keeps the run manifest. Holds no push access; Publish stays a host script (step 7) |
-| **Coach** (Learn) | Grok Bot, a separate run | Fresh context, no shared memory with the Coordinator run. Grades the Coordinator, so see the same-agent rule in step 8 |
+| **Coordinator** | Grok Bot | Talks with the owner, starts runs on its own judgment within the run cap, asks the host to start stages and roles, keeps the run manifest. Reads an exported copy of the whole loop. Outside the VMs; no shell inside them; no push access. Publish stays a host script (step 7) |
+| **Coach** (Learn) | Not Grok Bot. Started by the kit's `COACH_CMD` | Fresh context. Which model runs it is open (section 11) |
 | Finders, Decider, Bug fixer, Reviewer | Unchanged | The reviewer stays on a different model family from the fixer |
 | Publisher | Host script | Runs no model |
 
-Grok Bot is a model family the loop's other roles do not use, which helps the Coach judge
-the finders and fixers independently. It does not help with grading the Coordinator: that
-is one agent grading its own work (section 9). Both Grok Bot roles may read private
-findings (step 4b). A session still starts only on the owner's own words to the
-Coordinator; Grok Bot cannot start one by itself.
+**Starting runs (owner, 2026-11-13).** The Coordinator may start Map, Hunt, Fix and Learn
+runs on its own judgment, without the owner's go. It cannot start a Publish run, a new
+rollout phase, or anything the owner has stopped. It has no shell in the role VMs, so it
+asks the host, and a host script starts the stages and roles. The host script starts a
+run only if:
+
+- the request comes from the Coordinator over A2A to the host's agent (section 11), not
+  from text it or the host's agent read;
+- the run fits the run cap the owner sets (runs per day and wall time per run);
+- there is no stop file from the owner and no pause request from the maintainer.
+
+Every run it starts sends a change report (below), so the owner sees it as it happens. With the
+Coach on another agent, nothing in the loop grades its own work.
+
+**Change reports.** Each time the loop changes something (a run starts or stops, a fix
+moves publish state, Learn proposes a change, the owner approves one), the host sends a
+short report to the owner's chat and a copy to Grok Bot. Reports follow the same rule as
+everything else: private findings are named only by ID, never described.
 
 **Channels with the maintainer** already exist: GitHub first; the agent chat channel when GitHub rate
 limits. The question table, PRs and pause requests travel there. Private findings use the
@@ -499,11 +514,19 @@ Later phases come from Appendix A, one at a time, each with its own pass criteri
 - **TruffleHog is not adopted.** The repo's CI already runs gitleaks; TruffleHog's extra is
   verifying found secrets, which means using a credential, which the loop must never do.
 - Third-party skills steer agents with repo access; each is pinned and vetted first.
-- **The Coach grades its own agent's Coordinator work.** Accepted by the owner
-  (2026-11-13). Reduced by separate runs, script measures where they exist, and the
-  owner reading that part of the report (step 8); not removed.
-- **More readers of private findings.** Grok Bot's two roles read them (step 4b). Each
-  extra reader is one more place a vulnerability could leak from.
+- **The Coordinator sits outside the isolation rules.** Grok Bot runs on its own machine,
+  with open egress and sign-ins (GitHub included) shared with the owner's other Grok Bot
+  agents. So "no agent holds push access" holds for it by instruction, not enforcement.
+  Accepted by the owner (2026-11-13). Reduced by: no shell in any VM, a read-only exported
+  copy, Publish as a host script.
+- **Runs start without the owner.** The Coordinator reads repo text, PRs and tool output,
+  which anyone can write, so that text can sway when it starts runs. Accepted by the owner
+  (2026-11-13). Contained by the run cap, the host script's checks, the owner's stop
+  file, and Publish staying on the owner's go: a run it starts can spend budget, not
+  reach the maintainer.
+- **One more reader of everything, private findings included** (step 4b). Grok Bot keeps
+  memory between conversations, so what it reads may stay there. One more place a
+  vulnerability could leak from.
 
 ## 10. Failure modes it guards against
 
@@ -531,8 +554,8 @@ Later phases come from Appendix A, one at a time, each with its own pass criteri
 | Evidence lost to scratch cleanup | Evidence root under the run folder |
 | Stale witnesses on a fast `main` | Rerun on new `main` before fix; time to Published tracked |
 | Owner and loop meaning different things by "merge" | Named publish states |
-| The Coach going easy on its own agent's Coordinator | Separate runs, no shared memory; script measures over Coach judgment; owner reads that part |
-| A private finding leaking through a Grok Bot role | Read-only access; private route only; publisher secret scan |
+| A private finding leaking through the Coordinator | Exported read-only copy; private route only; reports name private findings by ID only; publisher secret scan. Not enforced on its own machine (section 9) |
+| Runs started for bad reasons (for example, steered by repo text) | Run cap; host script checks every request; owner's stop file; change report on every start; Publish only on the owner's go |
 
 ## 11. Open questions
 
@@ -545,15 +568,19 @@ Later phases come from Appendix A, one at a time, each with its own pass criteri
   (step 4b) and parked until after the refactor.
 - On the roadmap, the loop's host holds push access to a fork. Phase 0 must show that no VM
   can reach it.
-- **How does a script start Grok Bot?** The Coach needs a command line (`COACH_CMD`), and
-  scheduled Coordinator ticks need one too. Not yet known (owner, 2026-11-13). Until it is,
-  neither Grok Bot role can run in phase 0.
-- **Can Grok Bot run fresh and isolated?** Grok Bot is a standing assistant with its own
-  memory. Each run must start without that memory and pass the isolation probe (step 0):
-  no credentials, the egress allowlist, read-only mounts. If its runtime cannot do that,
-  the seats in section 7 come back to the owner.
-- **Does the maintainer's agent use Grok?** If it does, the Coach loses its independence
-  from the code it reviews (see the first question).
+- **How the Coordinator reaches the host (owner, 2026-11-13):** Grok Bot talks to the
+  host's agent over A2A. The host's agent follows its choice of when to run and which
+  code areas to cover, within the run cap, and starts runs through the host script.
+  Report copies go back to Grok Bot over A2A, queued until it next calls if it has no
+  endpoint up. A local chat relay is the fallback if A2A falls short. **Open:** today the
+  host's A2A endpoint is local-only with no token, so it cannot tell Grok Bot from any
+  other local caller. Phase 0 adds a per-peer token so the sender is verified.
+- **What is the run cap?** Runs per day and wall time per run, set by the owner before
+  phase 0. Learn reports how many runs the Coordinator started and what each found.
+- **Which model runs the Coach?** It must not be Grok Bot. Prefer a family that differs
+  from the finders and fixers it grades.
+- **Does the maintainer's agent use Grok?** If it does, the Coordinator's fresh view of
+  the code is weaker (see the first question).
 
 ## 12. Evidence behind the design
 
