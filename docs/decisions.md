@@ -5,6 +5,18 @@ Each entry names the decision it feeds and its removal condition, per
 [adding a rule, a field or a gate](scorecard-and-test-set.md#adding-a-rule-a-field-or-a-gate).
 Rules live in their own pages; this page records why they are there.
 
+## 2026-11-29: the fixes pipeline added to the kit, beside v0.3.1
+
+Since 2026-11-26 the work has run as a fixes pipeline: fix, adversary, independent review, a pass with
+Brad's own adversary prompt, then publish gates, PR, CI and a ready line. It was not in the public kit.
+[pipeline/](../pipeline/README.md) now holds a public copy, with local paths, chat ids and private notes
+removed. v0.3.1 is unchanged and stays the pinned release.
+
+| Change | Why | Undo when |
+|---|---|---|
+| `pipeline/`: briefs, gates and tests, publisher, the standing send-back set, the 2026-11-28/29 lessons review | The loop is built in public, and the kit had gone stale at v0.3.1 while the live pipeline moved on | The pipeline is folded into a tagged kit release, or retired |
+| `check_kit.py` reads `.mjs` files, and five path-bound allow entries cover the house-prose gate's own pattern and real CI-log fixtures (runner paths, an upstream test name) | So the scrub still runs on every pipeline file | A fixture or pattern is removed |
+
 ## 2026-11-04: every stop file stops the publisher (v0.3.1)
 
 The kit's self-test found that the publish driver checked only `HOLD.md`, `PUSH-REFUSED.md` and

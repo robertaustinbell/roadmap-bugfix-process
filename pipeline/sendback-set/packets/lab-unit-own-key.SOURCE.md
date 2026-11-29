@@ -1,0 +1,4 @@
+# SOURCE: lab-unit-own-key (pipeline #14, Low)
+`packages/health-core/src/lab-catalog.ts:521` `entry.conversions?.[spelling]`: the key is the unit text (MCP add_lab_values, web "+ Add a value", upload). With unit `constructor` or `__proto__` on any of the 81 tests that have conversions (e.g. urate), the write is accepted with value NaN; after save and reload the value is null and the row shows unreadable.
+Evidence: `PROTO-SWEEP.md` "Confirmed reachable" New 1 (tsx probe).
+SHARED WITH THE iPHONE ENGINE (Austin approved including it, 2026-11-26). Keep the change TypeScript-only in health-core; do not touch ios/. Run health-core tests and check whether ios/engine has a parity/golden test that reads lab-catalog (git grep lab-catalog ios/ tools/ scripts/); if a parity fixture must change, write HOLD.md instead of editing Swift. PR body must say the change reaches the iPhone engine on Brad's next signed engine release.

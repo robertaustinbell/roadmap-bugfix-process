@@ -1,0 +1,71 @@
+2026-11-03T03:16:30.5478834Z  [32m✓[39m packages/health-core/src/calculations-rule-pins.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-11-03T03:16:30.7570755Z  [32m✓[39m app/lib/chat-dedup.server.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-03T03:16:30.9437869Z  [32m✓[39m widget-src/src/lib/cut-text.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+2026-11-03T03:16:31.2824352Z  [32m✓[39m packages/health-core/src/reminders-date-only.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-03T03:16:31.8007690Z [90mstderr[2m | app/lib/email.server.test.ts
+2026-11-03T03:16:31.8047443Z [22m[39mSupabase environment variables not fully configured
+2026-11-03T03:16:31.8047981Z 
+2026-11-03T03:16:31.8278958Z [90mstdout[2m | app/lib/email.server.test.ts[2m > [22m[2msendFeedbackEmail[2m > [22m[2mis callable and returns a boolean for guest user
+2026-11-03T03:16:31.8281221Z [22m[39mResend not configured, skipping feedback email
+2026-11-03T03:16:31.8282057Z 
+2026-11-03T03:16:31.8283622Z [90mstdout[2m | app/lib/email.server.test.ts[2m > [22m[2msendFeedbackEmail[2m > [22m[2mis callable and returns a boolean for logged-in user
+2026-11-03T03:16:31.8285468Z [22m[39mResend not configured, skipping feedback email
+2026-11-03T03:16:31.8286463Z 
+2026-11-03T03:16:31.8288442Z [90mstdout[2m | app/lib/email.server.test.ts[2m > [22m[2msendFeedbackEmail[2m > [22m[2mnever throws even with empty inputs
+2026-11-03T03:16:31.8290202Z [22m[39mResend not configured, skipping feedback email
+2026-11-03T03:16:31.8291080Z 
+2026-11-03T03:16:31.8301979Z  [32m✓[39m app/lib/email.server.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-11-03T03:16:31.8868972Z  [32m✓[39m widget-src/src/lib/storage-lab-limits.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 6[2mms[22m[39m
+2026-11-03T03:16:32.1808450Z  [32m✓[39m packages/health-core/src/storage-self-test.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 22[2mms[22m[39m
+2026-11-03T03:16:32.4265102Z [90mstdout[2m | widget-src/src/upload-entry.test.ts
+2026-11-03T03:16:32.4266408Z [22m[39mWarning: Please use the `legacy` build in Node.js environments.
+2026-11-03T03:16:32.4266941Z 
+2026-11-03T03:16:32.9405965Z  [32m✓[39m widget-src/src/upload-entry.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 4[2mms[22m[39m
+2026-11-03T03:16:32.9590986Z 
+2026-11-03T03:16:32.9592209Z [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-11-03T03:16:32.9592648Z 
+2026-11-03T03:16:32.9596336Z [41m[1m FAIL [22m[49m app/lib/chat-question-scrub.server.test.ts[2m > [22mscrubQuestion — US-15 AC44 the model pass[2m > [22mUS-15 AC44a: skips a placeholder that stands for a lab value as an age
+2026-11-03T03:16:32.9602647Z [31m[1mAssertionError[22m: expected 'my ferritin is [age 40s] ug/L, is tha…' to be null[39m
+2026-11-03T03:16:32.9603412Z 
+2026-11-03T03:16:32.9603725Z [32m- Expected:[39m
+2026-11-03T03:16:32.9604267Z null
+2026-11-03T03:16:32.9604500Z 
+2026-11-03T03:16:32.9604794Z [31m+ Received:[39m
+2026-11-03T03:16:32.9605883Z "my ferritin is [age 40s] ug/L, is that low?"
+2026-11-03T03:16:32.9606595Z 
+2026-11-03T03:16:32.9607485Z [36m [2m❯[22m app/lib/chat-question-scrub.server.test.ts:[2m116:51[22m[39m
+2026-11-03T03:16:32.9670708Z     [90m114|[39m     ['a masked widget dose as an age', 'I take ## mg of metformin', 'I…
+2026-11-03T03:16:32.9671870Z     [90m115|[39m   ])('US-15 AC44a: skips a placeholder that stands for %s', async (_, …
+2026-11-03T03:16:32.9673611Z     [90m116|[39m     [34mexpect[39m([35mawait[39m [34mscrubWith[39m([34mtoolAnswer[39m(a)[33m,[39m q)[33m.[39mout)[33m.[39m[34mtoBeNull[39m()[33m;[39m
+2026-11-03T03:16:32.9675034Z     [90m   |[39m                                                   [31m^[39m
+2026-11-03T03:16:32.9675795Z     [90m117|[39m   })[33m;[39m
+2026-11-03T03:16:32.9676550Z     [90m118|[39m
+2026-11-03T03:16:32.9676806Z 
+2026-11-03T03:16:32.9677273Z [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+2026-11-03T03:16:32.9677619Z 
+2026-11-03T03:16:32.9681806Z 
+2026-11-03T03:16:32.9713026Z [2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m539 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (541)[39m
+2026-11-03T03:16:32.9802462Z [2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m11969 passed[39m[22m[2m | [22m[33m6 skipped[39m[90m (11976)[39m
+2026-11-03T03:16:32.9803599Z [2m   Start at [22m 03:08:38
+2026-11-03T03:16:32.9810863Z [2m   Duration [22m 474.36s[2m (transform 24.33s, setup 0ms, import 221.74s, tests 973.44s, environment 123.88s)[22m
+2026-11-03T03:16:32.9812716Z 
+2026-11-03T03:16:32.9964672Z 
+2026-11-03T03:16:32.9990103Z ##[error]AssertionError: expected 'my ferritin is [age 40s] ug/L, is tha…' to be null
+
+- Expected:
+null
+
++ Received:
+"my ferritin is [age 40s] ug/L, is that low?"
+
+ ❯ app/lib/chat-question-scrub.server.test.ts:116:51
+
+
+2026-11-03T03:16:33.1460668Z ##[error]Process completed with exit code 1.
+2026-11-03T03:16:33.1617452Z Post job cleanup.
+2026-11-03T03:16:33.2568568Z [command]/usr/bin/git version
+2026-11-03T03:16:33.2621307Z git version 2.56.0
+2026-11-03T03:16:33.2670520Z Temporarily overriding HOME='/home/runner/work/_temp/76e078c0-818e-463e-8a69-58bdcf3f4cce' before making global git config changes
+2026-11-03T03:16:33.2672117Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-03T03:16:33.2675861Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/roadmap/roadmap
+2026-11-03T03:16:33.2730217Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
