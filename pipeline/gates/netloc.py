@@ -33,6 +33,16 @@ DATA = re.compile(r'\.(json|csv|tsv|ya?ml|lock|toml)$')
 HASH = re.compile(r'\.(sh|bash|py|rb|toml|ya?ml)$|(^|/)Dockerfile$')
 CODE = re.compile(r'\.([cm]?[jt]sx?|css|scss|swift|kt|java|go|rs|py|sh|bash|html|vue|svelte)$|(^|/)Dockerfile$')
 HUNK = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
+REV_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}(?:[~^][0-9]{0,3}){0,4}')
+
+
+def _rev(value):
+    """A git revision an agent may pass (a sha, a ref, HEAD~1, sha^): never an option, never a range."""
+    if not isinstance(value, str) or not REV_RE.fullmatch(value) or '..' in value:
+        raise ValueError(f'not a valid revision: {value!r}')
+    return value
+
+
 GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',
             '-M', '-U0']
 
@@ -92,13 +102,14 @@ def code_lines(text, path):
 
 
 def _show(wt, rev, path):
-    p = sp.run(['git', 'show', f'{rev}:{path}'], cwd=wt, capture_output=True)
+    p = sp.run(['git', 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
     return p.stdout.decode('utf-8', 'replace') if p.returncode == 0 else ''
 
 
 def count_revs(wt, old, new):
     """Net code lines between two revisions, each changed line judged against its whole file."""
-    diff = sp.run(['git', *GIT_DIFF, old, new], cwd=wt, capture_output=True, check=True).stdout.decode('utf-8', 'replace')
+    diff = sp.run(['git', *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
+                  check=True).stdout.decode('utf-8', 'replace')
     files, data_files = {}, set()
     old_path = new_path = path = None
     old_code = new_code = None
@@ -153,7 +164,8 @@ def count_revs(wt, old, new):
 
 
 def count(wt, base='upstream/main', head='HEAD'):
-    mb = sp.run(['git', 'merge-base', base, head], cwd=wt, capture_output=True, text=True, check=True).stdout.strip()
+    mb = sp.run(['git', 'merge-base', '--end-of-options', _rev(base), _rev(head)], cwd=wt, capture_output=True, text=True,
+                check=True).stdout.strip()
     return count_revs(wt, mb, head)
 
 
@@ -217,7 +229,14 @@ if __name__ == '__main__':
     ap.add_argument('--base', default='upstream/main')
     ap.add_argument('--head', default='HEAD')
     a = ap.parse_args()
-    r = count(os.path.abspath(a.worktree), a.base, a.head)
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
+    import gates as G
+    try:
+        wt, base, head = G.safe_path(a.worktree), _rev(a.base), _rev(a.head)
+    except (G.GateError, ValueError) as e:
+        raise SystemExit(f'netloc: {e}')
+    r = count(wt, base, head)
     print(fmt(r))
     for p, (ad, dl) in sorted(r['files'].items()):
         print(f'  {p}: +{ad} / -{dl}')
