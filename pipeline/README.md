@@ -49,7 +49,9 @@ briefs, and the publisher and gates enforce the ones a script can check.
    scanner tests); the secret-shape check and local gitleaks pass (gitleaks fails closed when its binary is
    missing); the story and AC checks pass; and [prepost_check.py](gates/prepost_check.py) has no FAIL.
    Facts that go stale (overlap with open PRs, file lists, test counts) are generated at publish time
-   by [pr_facts.py](gates/pr_facts.py).
+   by [pr_facts.py](gates/pr_facts.py), including the net prod-LOC count from [netloc.py](gates/netloc.py)
+   (code lines only, as the maintainer's CLAUDE.md counts them); prepost_check fails when a commit message
+   or the body states a different number.
 7. **PR.** The publisher pushes the branch to the fork, opens the PR, and reads it back (author, base,
    head, title and body must match), then writes the ledger.
 8. **CI.** `new_pr.py --ci` waits for every required job of Brad's CI on the exact pushed commit. A red
@@ -99,6 +101,15 @@ Adopted on 2026-11-29 (Austin approved):
 - **Papercuts.** Agents log tool and doc misbehaviour in `PAPERCUTS.md`; [gates/papercuts.py](gates/papercuts.py) collects them.
 - **The standing send-back set** (below) is run before a brief rule is adopted.
 
+Adopted later on 2026-11-29, after the Meta catching-tests paper (arXiv 2601.22832) was backtested on the
+send-back set ([lessons/TRIALS.md](lessons/TRIALS.md), [the score](sendback-set/runs/2026-11-29-jit/SCORE.md)):
+
+- **One row per case.** A claim that counts test cases which already pass without the fix claims more than the
+  tests show; each case is its own test row, and rows that pass on base are labelled controls.
+- **Net prod-LOC by script.** [gates/netloc.py](gates/netloc.py) and prepost_check check 12.
+- **Trial: wrong-fix mutants.** For each stated requirement, the most plausible wrong implementation must fail
+  the new tests.
+
 ## Trials and their stage-1 results
 
 A trial rule is kept only if it meets its bar. The bars were written before any result
@@ -127,7 +138,7 @@ Scores: [SCORE-stage1.md](sendback-set/runs/2026-11-29/SCORE-stage1.md),
 | Path | What it is |
 |---|---|
 | [briefs/](briefs/) | The role briefs: fix, adversary, review, Brad's-reviewer pass, repair, issue drafter, sweep; plus the first run's plan |
-| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `papercuts.py`, `secret_check.mjs`, and their tests |
+| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `netloc.py`, `papercuts.py`, `secret_check.mjs`, and their tests |
 | [publisher/new_pr.py](publisher/new_pr.py) | Publishes one prepared fix as a new PR, then waits for CI |
 | [sendback-set/](sendback-set/README.md) | The standing send-back regression set: manifest, answer key, packets, the two arms, and run 1 (2026-11-29) |
 | [lessons/](lessons/) | The 2026-11-28/29 lessons review: failures, rubric, report, trials |

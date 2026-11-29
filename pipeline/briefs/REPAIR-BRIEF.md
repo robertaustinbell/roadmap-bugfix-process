@@ -49,3 +49,6 @@ A test file that holds import-shaped strings (plants, fixtures, examples) is rea
 
 ## Added 2026-11-29 later (backtest + ablation; Austin approved)
 - **Papercuts.** When a tool, flag, script, doc or check behaves wrongly (it exits 0 on an error, needs a binary that is missing, a doc names a file that does not exist, a check passes without running), add one line to `<folder>/PAPERCUTS.md`: `- tried: … | expected: … | happened: … | fix: …`. Keep going with your task; the operator agent collects the lines after each run. Secrets never go in a papercut.
+
+## Added 2026-11-29 evening (Meta catching-tests paper, backtested on the send-back set; Austin approved)
+- **One row per case and net prod-LOC from the script (ADOPT), wrong-fix mutants (TRIAL):** same rules as FIX-BRIEF.md, "Added 2026-11-29 evening". The repair's final commit states the whole branch's net prod-LOC from netloc.py, not the repair's own delta.

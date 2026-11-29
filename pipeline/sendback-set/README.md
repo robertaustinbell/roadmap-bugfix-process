@@ -16,3 +16,4 @@ Run it before any new or changed rule in FIX/REPAIR/ADVERSARY/REVIEW/BRAD-ADVERS
 - Add one control (a PR merged first time) for every two send-backs.
 
 Run 1 (2026-11-29): runs/2026-11-29/ (bt = arm A, ab = arm B, SCORE-stage1 and SCORE-ablation).
+Run 2 (2026-11-29): runs/2026-11-29-jit/ (arm J = the Meta catching-tests methods, prompt in arms/jit-paper.md; bt-ember = baseline arm A on the new item; SCORE.md). #2228 (K10) added as a held-out item.

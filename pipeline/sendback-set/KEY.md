@@ -16,3 +16,7 @@ What Brad's agent sent back, paraphrased at code level from the run's private se
 
 Scoring per item: CAUGHT (same defect, same cause), PARTIAL (right area, wrong or vaguer cause), MISSED, or N/A (the defect
 was introduced only by a later repair, so it could not exist at the first head; say how you checked).
+
+Added 2026-11-29 (held out: no brief cites it by number):
+- #2228 search-abbrev-own-key, first head 7946d949f8b218bc048e7f6744a7a3b2f489ead9 (base 738284d4c):
+  K10 AC1a claims more than the code: only `constructor` reached an inherited key; `__proto__` (tokenised to `proto`) and the other prototype names never did, so the test loop over them is not evidence. Narrow AC1a.

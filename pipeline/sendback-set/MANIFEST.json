@@ -43,6 +43,17 @@
    ]
   },
   {
+   "pr": 2228,
+   "slug": "search-abbrev-own-key",
+   "head": "7946d949f8b218bc048e7f6744a7a3b2f489ead9",
+   "base": "738284d4c",
+   "role": "sendback",
+   "key": [
+    "K10"
+   ],
+   "added": "2026-11-29, held out (not cited by number in any brief)"
+  },
+  {
    "pr": 2258,
    "slug": "lab-unit-own-key",
    "head": "b4686a5d063118428f88cad65fb2b192172eab5d",
@@ -77,6 +88,9 @@
   [
    "document-viewer-dialog",
    "height-boxes-other-device"
+  ],
+  [
+   "search-abbrev-own-key"
   ]
  ]
 }

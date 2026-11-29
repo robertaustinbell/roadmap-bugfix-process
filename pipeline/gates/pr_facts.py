@@ -88,6 +88,12 @@ def build(wt, head, folder, prs=None, now=None):
     for p, a, d in rows:
         out.append(f'- `{p}` (+{a} / -{d})')
     out.append('')
+    import netloc as NL   # 2026-11-29: the count CLAUDE.md asks for, by script (comments, tests and docs not counted)
+    nl = NL.count(wt, 'upstream/main', head)
+    out.append(f'Net prod-LOC, counted by netloc.py (code lines only; tests, comments, blank lines and docs not '
+               f'counted): {NL.fmt(nl)}.' + (f' Data files changed, not counted: {", ".join(f"`{d}`" for d in nl["data_files"])}.'
+                                             if nl['data_files'] else ''))
+    out.append('')
     hits = []
     for pr in (prs if prs is not None else open_prs()):
         shared = sorted(mine & {f['path'] for f in pr.get('files') or []})
