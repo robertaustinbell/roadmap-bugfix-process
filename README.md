@@ -77,6 +77,7 @@ Editable version (Mermaid): [diagrams/README.md](diagrams/README.md).
 | [schedules/](schedules/) | Cron, launchd, and Hermes Agent job examples |
 | [data/](data/) | Real public PR outcomes, scorecard baseline, test-set seed |
 | [skills/](skills/) | The loop as an agent skill, for Claude Code and Hermes Agent |
+| [pipeline/](pipeline/README.md) | The fixes pipeline as run since 2026-11-26: briefs, publish gates, publisher, send-back set, lessons. Separate from v0.3.1 |
 | [diagrams/](diagrams/) | Still, animation, Mermaid, animation source |
 
 ## Picking this up (for Brad's agent, or anyone new)

@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
+Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
+import json, os, subprocess as sp, sys, tempfile, unittest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gates as G  # noqa: E402
+
+SHA = '0fbad24b64297d72e980dbfe3560f92058573371'
+OTHER = '5ac9727a96aa1c581b292895c1fafd1697a97037'
+
+
+def cr(name, status='completed', conclusion='success', i=1, started='2026-11-04T05:00:00Z'):
+    return {'id': i, 'name': name, 'status': status, 'conclusion': conclusion if status == 'completed' else None,
+            'started_at': started, 'html_url': f'https://github.com/x/runs/{i}', 'output': {'title': '', 'summary': ''}}
+
+
+def wr(name, status='completed', conclusion='success', i=1, event='pull_request', attempt=1):
+    return {'id': i, 'name': name, 'event': event, 'status': status, 'conclusion': conclusion if status == 'completed' else None,
+            'run_attempt': attempt, 'html_url': f'https://github.com/x/actions/runs/{i}'}
+
+
+GREEN_CRS = [cr('test', i=1), cr('checks', i=2), cr('review', i=3)] + [cr(f'unit ({k})', i=10 + k) for k in range(1, 7)]
+GREEN_WRS = [wr('CI', i=100), wr('Claude Review', i=101)]
+
+
+class CI(unittest.TestCase):
+    def test_green(self):
+        v, d = G.classify_ci(GREEN_CRS, GREEN_WRS, [])
+        self.assertEqual(v, 'green'); self.assertEqual(len(d['check_runs']), 9)
+
+    def test_skipped_and_neutral_are_green(self):
+        # (2026-11-04b: was GREEN_CRS[:-1], which also dropped shard 'unit (6)'; a missing shard is now pending)
+        crs = [c for c in GREEN_CRS if c['name'] != 'review'] + [cr('review', conclusion='skipped', i=3), cr('lint', conclusion='neutral', i=4)]
+        self.assertEqual(G.classify_ci(crs, [wr('CI', i=100), wr('Claude Review', conclusion='skipped', i=101)])[0], 'green')
+
+    def test_pending_shard(self):
+        crs = GREEN_CRS[:3] + [cr('unit (1)', status='in_progress', i=11)]
+        v, d = G.classify_ci(crs, [wr('CI', status='in_progress', i=100)])
+        self.assertEqual(v, 'pending'); self.assertIn('unit (1)', d['pending'])
+
+    def test_red_beats_pending(self):
+        crs = [cr('unit (2)', conclusion='failure', i=12), cr('unit (3)', status='queued', i=13)]
+        v, d = G.classify_ci(crs, [wr('CI', status='in_progress', i=100)])
+        self.assertEqual(v, 'red'); self.assertEqual([f['name'] for f in d['failed']], ['unit (2)'])
+
+    def test_timed_out_cancelled_are_red(self):
+        for c in ('timed_out', 'cancelled', 'startup_failure', 'stale'):
+            self.assertEqual(G.classify_ci([cr('test', conclusion=c)], GREEN_WRS)[0], 'red', c)
+
+    def test_rerun_newest_attempt_counts(self):
+        crs = [c for c in GREEN_CRS if c['name'] != 'test'] + [  # 2026-11-04b: the full job set, shards included
+               cr('test', conclusion='failure', i=1, started='2026-11-04T05:00:00Z'),
+               cr('test', conclusion='success', i=2, started='2026-11-04T05:10:00Z')]
+        wrs = [wr('CI', conclusion='failure', i=100, attempt=1), wr('CI', conclusion='success', i=100, attempt=2)]
+        self.assertEqual(G.classify_ci(crs, wrs)[0], 'green')
+
+    def test_no_ci_workflow_yet_is_pending(self):
+        # a fast workflow finished before CI's run exists: never green early
+        v, d = G.classify_ci([cr('review', i=3)], [wr('Claude Review', i=101)])
+        self.assertEqual(v, 'pending'); self.assertEqual(d['missing_workflows'], ['CI'])
+
+    def test_empty_is_pending(self):
+        self.assertEqual(G.classify_ci([], [])[0], 'pending')
+
+    def test_action_required_is_blocked(self):
+        self.assertEqual(G.classify_ci([], [wr('CI', conclusion='action_required', i=100)])[0], 'blocked')
+
+    def test_commit_status_failure_and_pending(self):
+        self.assertEqual(G.classify_ci(GREEN_CRS, GREEN_WRS, [{'context': 'vercel', 'state': 'failure', 'id': 1}])[0], 'red')
+        self.assertEqual(G.classify_ci(GREEN_CRS, GREEN_WRS, [{'context': 'vercel', 'state': 'pending', 'id': 1}])[0], 'pending')
+
+    def test_wait_ci_polls_until_verdict_and_times_out(self):
+        seq = [([], [], []), ([cr('test', status='in_progress')], [wr('CI', status='in_progress')], []), (GREEN_CRS, GREEN_WRS, [])]
+        calls, slept = iter(seq), []
+        # GREEN_CRS uses the 2026-11-04 job names, so pin the jobs to that shape; this test used to read live
+        # main's ci.yml and pass only because the reader fell back to these names.
+        jobs = list(G.FALLBACK_CI_JOBS)
+        self.assertEqual(G.wait_ci(SHA, timeout_s=999, poll_s=1, fetch=lambda s: next(calls), sleep=slept.append, now=lambda: 0, required_jobs=jobs)[0], 'green')
+        self.assertEqual(len(slept), 2)
+        t = iter(range(0, 10000, 600))
+        self.assertEqual(G.wait_ci(SHA, timeout_s=1800, poll_s=1, fetch=lambda s: ([], [], []), sleep=lambda x: None, now=lambda: next(t), required_jobs=jobs)[0], 'pending')
+
+    def test_write_ci_result_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = os.path.join(d, 'ci.jsonl')
+            v, det = G.classify_ci([cr('unit (4)', conclusion='failure', i=14)], GREEN_WRS)
+            G.write_ci_result(d, SHA, v, det, led, excerpt=lambda i: 'FAIL widget-src/x.test.ts > a case\nAssertionError: expected 1 to be 2')
+            red = open(os.path.join(d, 'CI-RED.md')).read()
+            self.assertIn('unit (4): failure', red); self.assertIn('AssertionError', red); self.assertEqual(red.splitlines()[1], f'HEAD: {SHA}')
+            self.assertEqual(G.ci_state(d, SHA), 'red'); self.assertIsNone(G.ci_state(d, OTHER))
+            G.write_ci_result(d, OTHER, *G.classify_ci(GREEN_CRS, GREEN_WRS), led)
+            self.assertEqual(G.ci_state(d, OTHER), 'green')
+            self.assertEqual(len(open(led).read().splitlines()), 2)
+            ob = os.path.join(d, 'outbox.txt')
+            G.append_outbox(ob, 373, OTHER); G.append_outbox(ob, 373, OTHER)
+            self.assertEqual(open(ob).read(), f'PR #373 ready, head {OTHER}\n')
+
+
+class Guard(unittest.TestCase):
+    PRS = [{'number': 831, 'headRefName': 'claude/group-logout', 'body': f"Austin Bell's #320 at its pinned head {OTHER}, merged as is."},
+           {'number': 840, 'headRefName': 'claude/batch-7', 'body': f'373 {SHA[:8]}\n'},
+           {'number': 900, 'headRefName': 'claude/other', 'body': SHA},
+           {'number': 901, 'headRefName': 'fix/x', 'body': SHA}]
+
+    def test_hits_only_batch_and_group(self):
+        self.assertEqual(G.in_review_hits(SHA, self.PRS), [840])
+        self.assertEqual(G.in_review_hits(OTHER, self.PRS), [831])
+        self.assertEqual(G.in_review_hits('1' * 40, self.PRS), [])
+
+    def test_short_prefix_under_7_ignored_and_longer_hex_not_prefix(self):
+        prs = [{'number': 1, 'headRefName': 'claude/batch-a', 'body': f'{SHA[:6]} and x{SHA}0'}]
+        self.assertEqual(G.in_review_hits(SHA, prs), [])
+
+    def test_guard_raises_and_lists_batch_prs(self):
+        with self.assertRaises(G.GateError):
+            G.in_review_guard(SHA, self.PRS)
+        self.assertEqual(G.in_review_guard('1' * 40, self.PRS), [831, 840])
+
+
+class Files(unittest.TestCase):
+    def test_adversary_contract(self):
+        ok = lambda t, h=SHA: G.adversary_verdict(t, h)[0]
+        self.assertTrue(ok(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n- [R1] RESIDUAL: cross-tab write window; in AC text\n'))
+        self.assertTrue(ok(f'ADVERSARY: CLEAR\nHEAD: {SHA[:12]}\n- [B1] BLOCKING fixed: x\n- [B2] BLOCKING (resolved) y\n'))
+        self.assertFalse(ok(f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n- [B1] BLOCKING open: x\n'))
+        self.assertFalse(ok(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n- [B1] BLOCKING open: stalled body\n'))
+        self.assertFalse(ok(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n- B2 BLOCKING: no status given\n'))
+        self.assertFalse(ok(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n'))
+        self.assertFalse(ok('VERDICT: APPROVE\nHEAD: ' + SHA))
+        self.assertFalse(ok('ADVERSARY: CLEAR'))
+
+    def test_latest_files_by_number(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(f'{d}/adversary.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n')
+            open(f'{d}/adversary2.md', 'w').write(f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n')
+            open(f'{d}/adversary-notes.md', 'w').write('ignored')
+            self.assertEqual(G.latest_adversary_ok(d, SHA), (False, 'adversary: BLOCKING'))
+            open(f'{d}/adversary10.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n')
+            self.assertTrue(G.latest_adversary_ok(d, SHA)[0])
+            self.assertFalse(G.latest_review_ok(d, SHA)[0])
+            open(f'{d}/review.md', 'w').write(f'VERDICT: APPROVE\nHEAD: {SHA}\n')
+            open(f'{d}/review2.md', 'w').write(f'VERDICT: CHANGES\nHEAD: {SHA}\n')
+            self.assertFalse(G.latest_review_ok(d, SHA)[0])
+            open(f'{d}/review3.md', 'w').write(f'VERDICT: APPROVE\nHEAD: {SHA}\n')
+            self.assertTrue(G.latest_review_ok(d, SHA)[0])
+
+    def test_no_suite_claim(self):
+        G.no_suite_claim('Targeted tests: 12 files. CI will run on the push.', 'c')
+        for t in ('The full suite runs before publication.', 'npm run test:all passed', 'full-suite: green'):
+            with self.assertRaises(G.GateError):
+                G.no_suite_claim(t, 'c')
+
+
+MD_BASE = """# User Stories
+## Epic A
+### US-01 · First
+- AC1: one
+- AC2: two
+### US-02 · Second
+- AC1: alpha
+"""
+
+
+class Stories(unittest.TestCase):
+    def test_dropped_story(self):
+        self.assertEqual(G.dropped_stories(MD_BASE, MD_BASE.replace('### US-02 · Second\n- AC1: alpha\n', '')), ['US-02'])
+        self.assertEqual(G.dropped_stories(MD_BASE, MD_BASE), [])
+
+    def test_ac_collisions(self):
+        main = MD_BASE.replace('- AC2: two\n', '- AC2: two\n- AC3: main took three\n')
+        head_same_number = MD_BASE.replace('- AC2: two\n', '- AC2: two\n- AC3: our new criterion\n')
+        c = G.ac_collisions(MD_BASE, main, head_same_number)
+        self.assertEqual([(s, l) for s, l, _ in c], [('US-01', 'AC3')])
+        head_next_free = MD_BASE.replace('- AC2: two\n', '- AC2: two\n- AC4: our new criterion\n')
+        self.assertEqual(G.ac_collisions(MD_BASE, main, head_next_free), [])
+        merged_dup = main.replace('- AC3: main took three\n', '- AC3: main took three\n- AC3: our new criterion\n')
+        self.assertEqual([(s, l) for s, l, _ in G.ac_collisions(MD_BASE, main, merged_dup)], [('US-01', 'AC3')])
+        amended = MD_BASE.replace('- AC2: two', '- AC2: two, amended')       # an existing AC edited: not a new number
+        self.assertEqual(G.ac_collisions(MD_BASE, main, amended), [])
+        self.assertEqual(G.ac_collisions(MD_BASE, MD_BASE, MD_BASE.replace('- AC1: alpha', '- AC1a: alpha a\n- AC1: alpha')), [])
+        reuse_base_label = MD_BASE.replace('- AC2: two\n', '- AC2: two\n- AC2: our new criterion\n')
+        self.assertEqual([(s, l) for s, l, _ in G.ac_collisions(MD_BASE, MD_BASE, reuse_base_label)], [('US-01', 'AC2')])
+        base_dup = MD_BASE.replace('- AC2: two\n', '- AC2: two\n- AC2: old duplicate on main\n')
+        self.assertEqual(G.ac_collisions(base_dup, base_dup, base_dup.replace('old duplicate', 'old duplicate, amended')), [])
+
+
+def git(cwd, *a):
+    return sp.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@unittest.skipUnless(os.path.isdir(G.REPO), 'needs a roadmap clone at $ROOT/repo')
+class SecretHelper(unittest.TestCase):
+    """End to end through node + the roadmap repo's own rules at upstream/main."""
+    REPO = G.REPO
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); w = self.w = self.tmp.name
+        git(w, 'init', '-q', '-b', 'main')
+        os.makedirs(f'{w}/tools')
+        for f in ('tools/secret-rules.mjs', 'tools/merge-batch.mjs'):
+            open(f'{w}/{f}', 'w').write(sp.run(['git', 'show', f'upstream/main:{f}'], cwd=self.REPO, capture_output=True, text=True, check=True).stdout)
+        git(w, 'add', '.'); git(w, 'commit', '-q', '-m', 'base'); self.base = git(w, 'rev-parse', 'HEAD')
+        git(w, 'checkout', '-q', '-b', 'fix')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def commit(self, text):
+        open(f'{self.w}/fixture.test.ts', 'a').write(text + '\n')
+        git(self.w, 'add', '.'); git(self.w, 'commit', '-q', '-m', 'c')
+        return git(self.w, 'rev-parse', 'HEAD')
+
+    def test_clean_plain_fixture(self):
+        h = self.commit("const token = 'test-token-good';")
+        self.assertIn('secret check ok', G.secret_check(self.w, h, base=self.base))
+
+    def test_github_token_shape_blocks(self):
+        h = self.commit("const token = '" + 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R' + "';")
+        with self.assertRaises(G.GateError) as e:
+            G.secret_check(self.w, h, base=self.base)
+        self.assertIn('fixture.test.ts:1 github_token', str(e.exception))
+
+    def test_generic_key_shape_blocks(self):
+        h = self.commit("const cfg = { apiKey: 'Q8z" + "1vR4xT9mK2pL7' };")
+        with self.assertRaises(G.GateError) as e:
+            G.secret_check(self.w, h, base=self.base)
+        self.assertIn('generic-api-key', str(e.exception))
+
+    def test_unknown_head_fails_closed(self):
+        with self.assertRaises(G.GateError) as e:
+            G.secret_check(self.w, 'f' * 40, base=self.base)
+        self.assertIn('could not run', str(e.exception))
+
+
+# ---------- 2026-11-04b: shard completeness, CI-INCOMPLETE, log parsing, triage, masking ----------
+FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
+CI_YML_SAMPLE = """name: CI
+on:
+  pull_request:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm ci
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: npm run test:all -- --shard=${{ matrix.shard }}/6
+  test:
+    if: always()
+    needs: [checks, unit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check and every test shard passed
+        run: true
+"""
+SUITE = 112500617477
+
+
+def crs_suite(names, suite=SUITE, **kw):
+    out = []
+    for k, n in enumerate(names):
+        c = cr(n, i=200 + k, **kw); c['check_suite'] = {'id': suite}; out.append(c)
+    return out
+
+
+def ci_wr(**kw):
+    w = wr('CI', i=100, **kw); w['check_suite_id'] = SUITE; w['created_at'] = '2026-11-04T05:00:00Z'; return w
+
+
+class Shards(unittest.TestCase):
+    JOBS = list(G.FALLBACK_CI_JOBS)
+
+    def test_parse_ci_yml(self):
+        self.assertEqual(G.parse_ci_jobs(CI_YML_SAMPLE), (self.JOBS, 'test'))
+        block_needs = CI_YML_SAMPLE.replace('    needs: [checks, unit]\n', '    needs:\n      - checks\n      - unit\n')
+        self.assertEqual(G.parse_ci_jobs(block_needs), (self.JOBS, 'test'))
+        named = CI_YML_SAMPLE.replace('  unit:\n    runs-on', '  unit:\n    name: shard\n    runs-on')
+        self.assertIn('shard (6)', G.parse_ci_jobs(named)[0])
+        two_dims = CI_YML_SAMPLE.replace('        shard: [1, 2, 3, 4, 5, 6]\n', '        shard: [1, 2]\n        os: [a, b]\n')
+        self.assertIsNone(G.parse_ci_jobs(two_dims))
+        self.assertIsNone(G.parse_ci_jobs('name: x\n'))
+
+    # 2026-11-12: main's ci.yml added a second matrix dimension whose values come from an expression
+    # (tz: ${{ fromJSON(...) }}; PRs run UTC only, pushes add Los Angeles). GitHub names those jobs
+    # `unit (1, UTC)`. The reader used to give up on two dimensions and fall back to `unit (1)`, which
+    # never appears, so every green head read as CI-INCOMPLETE and its body/title was never applied.
+    EXPR_DIM = CI_YML_SAMPLE.replace(
+        '        shard: [1, 2, 3, 4, 5, 6]\n',
+        '        shard: [1, 2, 3, 4, 5, 6]\n'
+        '        # PRs run in UTC only\n'
+        "        tz: ${{ fromJSON(github.event_name == 'pull_request' && '[\"UTC\"]' || '[\"UTC\", \"LA\"]') }}\n")
+    EXPR_JOBS = ['checks'] + [f'unit ({k}, *)' for k in range(1, 7)] + ['test']
+
+    def test_parse_ci_yml_expression_dimension_is_a_wildcard(self):
+        self.assertEqual(G.parse_ci_jobs(self.EXPR_DIM), (self.EXPR_JOBS, 'test'))
+        expr_first = self.EXPR_DIM.replace('        shard: [1, 2, 3, 4, 5, 6]\n', '').replace(
+            '        tz:', '        shard: [1, 2]\n        tz:')  # literal dim still first
+        self.assertEqual(G.parse_ci_jobs(expr_first)[0][1:3], ['unit (1, *)', 'unit (2, *)'])
+        only_expr = self.EXPR_DIM.replace('        shard: [1, 2, 3, 4, 5, 6]\n', '')
+        self.assertIsNone(G.parse_ci_jobs(only_expr))  # no literal dimension: nothing to count shards by
+
+    def test_wildcard_jobs_green_on_utc_only_and_on_two_zones(self):
+        utc = ['checks'] + [f'unit ({k}, UTC)' for k in range(1, 7)] + ['test']
+        self.assertEqual(G.classify_ci(crs_suite(utc), [ci_wr()], [], required_jobs=self.EXPR_JOBS)[0], 'green')
+        two = utc + [f'unit ({k}, America/Los_Angeles)' for k in range(1, 7)]
+        self.assertEqual(G.classify_ci(crs_suite(two), [ci_wr()], [], required_jobs=self.EXPR_JOBS)[0], 'green')
+
+    def test_wildcard_shard_missing_is_pending_and_skipped_is_incomplete(self):
+        utc = ['checks'] + [f'unit ({k}, UTC)' for k in range(1, 7)] + ['test']
+        v, d = G.classify_ci(crs_suite([n for n in utc if n != 'unit (4, UTC)']), [ci_wr()], [], required_jobs=self.EXPR_JOBS)
+        self.assertEqual(v, 'pending'); self.assertEqual(d['missing_jobs'], ['unit (4, *)'])
+        crs = crs_suite(utc + ['unit (4, LA)']); crs[-1]['conclusion'] = 'skipped'
+        v, d = G.classify_ci(crs, [ci_wr()], [], required_jobs=self.EXPR_JOBS)
+        self.assertEqual(v, 'incomplete'); self.assertEqual(d['not_success'], ['unit (4, LA)=skipped'])
+        # a wildcard never matches across a comma or bracket: `unit (14, UTC)` is not shard 1
+        near = [n for n in utc if n != 'unit (1, UTC)'] + ['unit (14, UTC)']
+        self.assertEqual(G.classify_ci(crs_suite(near), [ci_wr()], [], required_jobs=self.EXPR_JOBS)[1]['missing_jobs'], ['unit (1, *)'])
+
+    def test_required_jobs_from_upstream_main_and_fallback(self):
+        names, agg, src = G.ci_required_jobs()
+        self.assertTrue(src.startswith('upstream/main:'), src)
+        self.assertEqual(agg, 'test')
+        self.assertTrue({f'unit ({k}, *)' for k in range(1, 7)} <= set(names), names)
+        self.assertEqual(G.ci_required_jobs(repo=tempfile.gettempdir()), (self.JOBS, 'test', 'fallback'))
+
+    def test_all_present_is_green(self):
+        v, d = G.classify_ci(crs_suite(self.JOBS + ['review']), [ci_wr()], [], required_jobs=self.JOBS)
+        self.assertEqual(v, 'green'); self.assertEqual(d['required_jobs'], self.JOBS)
+
+    def test_one_shard_missing_is_pending(self):
+        v, d = G.classify_ci(crs_suite([n for n in self.JOBS if n != 'unit (4)']), [ci_wr()], [], required_jobs=self.JOBS)
+        self.assertEqual(v, 'pending'); self.assertEqual(d['missing_jobs'], ['unit (4)'])
+
+    def test_aggregate_missing_is_pending(self):
+        v, d = G.classify_ci(crs_suite(self.JOBS[:-1]), [ci_wr()], [], required_jobs=self.JOBS)
+        self.assertEqual(v, 'pending'); self.assertEqual(d['missing_jobs'], ['test'])
+
+    def test_shard_from_another_workflow_does_not_count(self):
+        crs = crs_suite(self.JOBS[:-1]) + crs_suite(['test'], suite=999)
+        self.assertEqual(G.classify_ci(crs, [ci_wr()], [], required_jobs=self.JOBS)[1]['missing_jobs'], ['test'])
+
+    def test_skipped_required_job_is_incomplete_not_green(self):
+        crs = crs_suite(self.JOBS[:-1]) + crs_suite(['test'], conclusion='skipped')
+        crs[-1]['id'] = 999
+        v, d = G.classify_ci(crs, [ci_wr()], [], required_jobs=self.JOBS)
+        self.assertEqual(v, 'incomplete'); self.assertEqual(d['not_success'], ['test=skipped'])
+
+    def test_failed_shard_is_red_with_attempt(self):
+        crs = crs_suite(self.JOBS); crs[3]['conclusion'] = 'failure'
+        v, d = G.classify_ci(crs, [ci_wr(attempt=2)], [], required_jobs=self.JOBS)
+        self.assertEqual(v, 'red'); self.assertEqual(d['ci_attempt'], 2); self.assertEqual(d['failed'][0]['name'], 'unit (3)')
+
+    def test_missing_jobs_past_timeout_write_incomplete(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = os.path.join(d, 'ci.jsonl')
+            v, det = G.classify_ci(crs_suite(self.JOBS[:-2]), [ci_wr()], [], required_jobs=self.JOBS)
+            t_ci = 1793768400  # 2026-11-04T05:00:00Z
+            self.assertEqual(G.write_ci_result(d, SHA, v, det, led, pushed_at=t_ci - 60, now=lambda: t_ci + 600), 'pending')
+            self.assertTrue(os.path.exists(os.path.join(d, 'CI-PENDING')))
+            self.assertEqual(G.write_ci_result(d, SHA, v, det, led, pushed_at=t_ci - 60, now=lambda: t_ci + G.CI_TIMEOUT_S + 1), 'incomplete')
+            txt = open(os.path.join(d, 'CI-INCOMPLETE.md')).read()
+            self.assertIn("missing_jobs: ['unit (6)', 'test']", txt); self.assertEqual(G.ci_state(d, SHA), 'incomplete')
+            self.assertFalse(os.path.exists(os.path.join(d, 'CI-PENDING')))
+            # a re-run that started later restarts the clock
+            det2 = dict(det, ci_created_at='2026-11-04T06:00:00Z')
+            self.assertEqual(G.write_ci_result(d, OTHER, 'pending', det2, led, pushed_at=t_ci, now=lambda: t_ci + G.CI_TIMEOUT_S + 1), 'pending')
+
+
+def ts(lines, t='2026-11-04T05:01:02.1234567Z '):
+    return '\n'.join(t + l for l in lines.splitlines())
+
+
+VITEST_ANNOT = ts("""\x1b[31m ❯ widget-src/x/a.test.ts  (2 tests | 1 failed) 191ms\x1b[39m
+   ❯ widget-src/x/a.test.ts > switch retry > keeps the device copy
+     → expected 1 to be 2 // Object.is equality
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  widget-src/x/b.test.ts [ widget-src/x/b.test.ts ]
+Error: Failed to load url ./missing-module
+::error file=/home/runner/work/roadmap/roadmap/widget-src/x/a.test.ts,title=widget-src/x/a.test.ts > switch retry > keeps the device copy,line=2,column=49::AssertionError: expected 1 to be 2%0A
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  widget-src/x/a.test.ts > switch retry > keeps the device copy
+AssertionError: expected 1 to be 2 // Object.is equality
+ Test Files  2 failed (2)
+      Tests  1 failed | 1 passed (2)
+##[error]Process completed with exit code 1.""")
+
+
+class LogParse(unittest.TestCase):
+    def test_real_ci_unit_log(self):
+        log = open(os.path.join(FIX, 'ci-log-unit-failure.txt')).read()
+        self.assertEqual(G.parse_vitest_failures(log), [('app/lib/chat-question-scrub.server.test.ts',
+                         'scrubQuestion \u2014 US-15 AC44 the model pass > US-15 AC44a: skips a placeholder that stands for a lab value as an age')])
+        ex = G.test_excerpt(log)
+        self.assertTrue(ex.startswith('⎯') and 'AssertionError' in ex and 'Tests  1 failed' in ex, ex)
+        self.assertNotRegex(ex, r'\d{4}-\d\d-\d\dT')
+
+    def test_annotations_suites_and_ansi(self):
+        got = G.parse_vitest_failures(VITEST_ANNOT)
+        self.assertEqual(got, [('widget-src/x/b.test.ts', '(suite failed to load)'), ('widget-src/x/a.test.ts', 'switch retry > keeps the device copy')])
+
+    def test_passing_log_has_no_failures(self):
+        self.assertEqual(G.parse_vitest_failures(ts(' ✓ app/lib/x.test.ts (3 tests) 5ms\n Test Files  1 passed (1)\n')), [])
+
+    def test_gitleaks_step_excerpt(self):
+        log = open(os.path.join(FIX, 'ci-log-gitleaks-failure.txt')).read()
+        self.assertEqual(G.parse_vitest_failures(log), [])
+        ex = G.failing_step_excerpt(log)
+        self.assertTrue(ex.startswith('##[group]Run set -euo pipefail'), ex[:80])
+        self.assertIn('leaks found: 1', ex); self.assertIn('##[error]Process completed with exit code 1.', ex)
+
+    def test_mask_secrets(self):
+        tok = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'
+        s = G.mask_secrets(f'token {tok} and Authorization: Bearer abcDEF123456789xyz head {SHA} file widget-src/x/a.test.ts '
+                           'aws ' + 'AKIA' + 'ABCDEFGHIJKLMNOP' + ' rand Qm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFiY2RlZg9Zz')
+        self.assertNotIn(tok, s); self.assertNotIn('abcDEF123456789xyz', s); self.assertNotIn('AKIA' + 'ABCDEFGHIJKLMNOP', s)
+        self.assertNotIn('Qm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFiY2RlZg9Zz', s)
+        self.assertIn(SHA, s); self.assertIn('widget-src/x/a.test.ts', s)
+        self.assertEqual(G.mask_secrets('expected 1 to be 2 // Object.is equality'), 'expected 1 to be 2 // Object.is equality')
+
+
+def failed(*names, conclusion='failure'):
+    return [{'name': n, 'conclusion': conclusion, 'id': 300 + k, 'url': f'https://github.com/x/runs/{300 + k}', 'output': ''} for k, n in enumerate(names)]
+
+
+class Triage(unittest.TestCase):
+    UNIT_LOG = open(os.path.join(FIX, 'ci-log-unit-failure.txt')).read()
+    GL_LOG = open(os.path.join(FIX, 'ci-log-gitleaks-failure.txt')).read()
+    F = 'app/lib/chat-question-scrub.server.test.ts'
+
+    def plan(self, fl, logs, infos=None):
+        return G.triage_plan(fl, logs, infos or {})
+
+    def test_plan_ignores_aggregate_and_workflow_rows(self):
+        fl = failed('unit (3)', 'test') + [{'name': 'workflow CI', 'conclusion': 'failure', 'id': None, 'url': '', 'output': ''}]
+        p = self.plan(fl, {300: self.UNIT_LOG, 301: 'aggregate'})
+        self.assertEqual(p['files'], [self.F]); self.assertEqual(p['non_test'], [])
+        self.assertEqual(p['tests'][0][0], 'unit (3)')
+
+    def test_three_fail_is_real(self):
+        p = self.plan(failed('unit (3)'), {300: self.UNIT_LOG})
+        self.assertEqual(G.triage_decision(p, {self.F: [False, False, False]})[0], 'real')
+
+    def test_three_pass_is_flaky(self):
+        p = self.plan(failed('unit (3)'), {300: self.UNIT_LOG})
+        k, why = G.triage_decision(p, {self.F: [True, True, True]})
+        self.assertEqual(k, 'flaky'); self.assertIn('3/3 local runs passed', why[0])
+
+    def test_mixed_is_flaky_suspect(self):
+        p = self.plan(failed('unit (3)'), {300: self.UNIT_LOG})
+        self.assertEqual(G.triage_decision(p, {self.F: [True, False, True]})[0], 'flaky-suspect')
+
+    def test_one_file_real_one_flaky_is_real(self):
+        p = self.plan(failed('unit (3)', 'unit (5)'), {300: self.UNIT_LOG, 301: VITEST_ANNOT})
+        self.assertEqual(len(p['files']), 3)
+        rr = {f: [True] * 3 for f in p['files']}; rr['widget-src/x/b.test.ts'] = [False] * 3
+        self.assertEqual(G.triage_decision(p, rr)[0], 'real')
+
+    def test_non_test_job_is_real_with_step_excerpt(self):
+        fl = failed('checks', 'test')
+        p = self.plan(fl, {300: self.GL_LOG, 301: ''}, {300: {'failed_steps': ['Secret scan (gitleaks)']}})
+        self.assertEqual([n['job'] for n in p['non_test']], ['checks'])
+        self.assertEqual(p['non_test'][0]['step'], 'Secret scan (gitleaks)'); self.assertIn('leaks found', p['non_test'][0]['excerpt'])
+        k, why = G.triage_decision(p, {})
+        self.assertEqual(k, 'real'); self.assertIn('Secret scan (gitleaks)', why[0])
+
+    def test_unit_job_without_parsable_tests_is_real(self):
+        p = self.plan(failed('unit (2)'), {300: ts('npm ERR! network\n##[error]Process completed with exit code 1.')})
+        self.assertEqual(G.triage_decision(p, {})[0], 'real')
+        p = self.plan(failed('unit (2)', conclusion='timed_out'), {300: self.UNIT_LOG})
+        self.assertEqual(G.triage_decision(p, {})[0], 'real')
+
+    def test_flaky_again_after_rerun_is_suspect(self):
+        p = self.plan(failed('unit (3)'), {300: self.UNIT_LOG})
+        self.assertEqual(G.triage_decision(p, {self.F: [True] * 3}, prior_flaky_files=[self.F])[0], 'flaky-suspect')
+
+    def test_rerun_refuses_empty_or_unknown_file(self):
+        for bad in ('', 'app/lib/missing.test.ts', 'package.json'):
+            with self.assertRaises(G.GateError):
+                G.rerun_file(tempfile.gettempdir(), bad)
+
+
+class TriageRed(unittest.TestCase):
+    """write_ci_result(red) -> triage_red with fake fetchers and a fake re-runner (no network, no vitest)."""
+    F = Triage.F
+
+    def run_triage(self, d, rerun_result, jobs=('unit (3)', 'test'), logs=None):
+        led, ob = os.path.join(d, 'ci.jsonl'), os.path.join(d, 'outbox.txt')
+        det = {'failed': failed(*jobs), 'ci_attempt': 1}
+        logs = logs or {300: Triage.UNIT_LOG, 301: ''}
+        G.write_ci_result(d, SHA, 'red', det, led, excerpt=lambda i: G.log_excerpt(i, text=logs.get(i, '')))
+        self.assertEqual(G.red_kind(d, SHA), 'untriaged')
+        calls = []
+
+        def rerun(wt, f, logdir=None):
+            calls.append(f); return list(rerun_result)
+        k, line = G.triage_red(d, SHA, 794, ob, '/wt', fetch_log=lambda i: logs.get(i, ''),
+                               fetch_info=lambda i: {'failed_steps': []}, rerun=rerun, aggregate='test')
+        return k, line, calls, ob
+
+    def test_flaky_writes_ci_flaky_and_outbox(self):
+        with tempfile.TemporaryDirectory() as d:
+            k, line, calls, ob = self.run_triage(d, [True] * 3)
+            self.assertEqual((k, calls), ('flaky', [self.F]))
+            self.assertEqual(G.ci_state(d, SHA), 'flaky'); self.assertFalse(os.path.exists(os.path.join(d, 'CI-RED.md')))
+            fl = open(os.path.join(d, 'CI-FLAKY.md')).read()
+            self.assertIn(f'- {self.F}: pass, pass, pass', fl); self.assertIn('AssertionError', fl); self.assertIn(line, fl)
+            self.assertTrue(line.startswith(f'PR #794 CI flaky at head {SHA} (attempt 1): unit (3) {self.F} > '), line)
+            self.assertEqual(open(ob).read(), line + '\n')
+            # the same red written again for the same attempt keeps the flaky call
+            G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
+            self.assertEqual(G.ci_state(d, SHA), 'flaky')
+            # a re-run (attempt 2) that fails again: new untriaged red, then flaky-suspect
+            G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 2}, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
+            self.assertEqual(G.red_kind(d, SHA), 'untriaged')
+            k2, _ = G.triage_red(d, SHA, 794, ob, '/wt', fetch_log=lambda i: Triage.UNIT_LOG, fetch_info=lambda i: {},
+                                 rerun=lambda wt, f, logdir=None: [True] * 3, aggregate='test')
+            self.assertEqual(k2, 'flaky-suspect'); self.assertEqual(G.red_kind(d, SHA), 'flaky-suspect')
+            self.assertEqual(G.recorded_attempt(d, 'CI-RED.md'), 2)
+
+    def test_real_rewrites_ci_red_kind(self):
+        with tempfile.TemporaryDirectory() as d:
+            k, line, calls, ob = self.run_triage(d, [False] * 3)
+            self.assertEqual((k, line), ('real', None)); self.assertEqual(G.red_kind(d, SHA), 'real')
+            red = open(os.path.join(d, 'CI-RED.md')).read()
+            self.assertIn('0/3 local runs passed', red); self.assertIn(f'failing test: unit (3): {self.F}', red)
+            self.assertFalse(os.path.exists(ob))
+            G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
+            self.assertEqual(G.red_kind(d, SHA), 'real')   # a later poll of the same attempt keeps the triage
+
+    def test_non_test_red_skips_reruns(self):
+        with tempfile.TemporaryDirectory() as d:
+            k, line, calls, ob = self.run_triage(d, [True] * 3, jobs=('checks', 'test'), logs={300: Triage.GL_LOG, 301: ''})
+            self.assertEqual((k, calls), ('real', []))
+            self.assertIn('leaks found', open(os.path.join(d, 'CI-RED.md')).read())
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=1)

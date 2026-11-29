@@ -1,0 +1,82 @@
+{
+ "key": "KEY.md",
+ "items": [
+  {
+   "pr": 2253,
+   "slug": "chatbot-harness-concurrency",
+   "head": "02d9f2886723db606d11a604f5b26c85eee60e5a",
+   "role": "sendback",
+   "key": [
+    "K1",
+    "K2"
+   ]
+  },
+  {
+   "pr": 2260,
+   "slug": "chat-date-calendar-day",
+   "head": "ec83308da6ae5769109591a091463be8945cd673",
+   "role": "sendback",
+   "key": [
+    "K5"
+   ]
+  },
+  {
+   "pr": 2255,
+   "slug": "publish-guides-unescape",
+   "head": "1d8d30df362aad902360176c831f60b3032122ac",
+   "role": "sendback",
+   "key": [
+    "K3",
+    "K4"
+   ]
+  },
+  {
+   "pr": 2262,
+   "slug": "document-viewer-dialog",
+   "head": "76772e580beda61b5b60258400a6be3de753c03b",
+   "role": "sendback",
+   "key": [
+    "K6",
+    "K7",
+    "K8",
+    "K9"
+   ]
+  },
+  {
+   "pr": 2258,
+   "slug": "lab-unit-own-key",
+   "head": "b4686a5d063118428f88cad65fb2b192172eab5d",
+   "role": "control",
+   "key": []
+  },
+  {
+   "pr": 2238,
+   "slug": "lab-history-own-key",
+   "head": "fe1930a930d595cca0cb305dea793681745cc9ce",
+   "role": "control",
+   "key": []
+  },
+  {
+   "pr": 2247,
+   "slug": "height-boxes-other-device",
+   "head": "189fed6ae299e49ac819ad7c0b7b0043a78e1626",
+   "role": "control",
+   "key": []
+  }
+ ],
+ "groups": [
+  [
+   "chatbot-harness-concurrency",
+   "chat-date-calendar-day",
+   "lab-unit-own-key"
+  ],
+  [
+   "publish-guides-unescape",
+   "lab-history-own-key"
+  ],
+  [
+   "document-viewer-dialog",
+   "height-boxes-other-device"
+  ]
+ ]
+}

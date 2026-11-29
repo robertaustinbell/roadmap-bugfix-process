@@ -1,0 +1,53 @@
+2026-11-04T02:17:00.5598113Z > npx tsx scripts/rebuild-blog-index.ts
+2026-11-04T02:17:00.5598336Z 
+2026-11-04T02:17:00.9959175Z Found 318 .md files in /home/runner/work/roadmap/roadmap/docs/blog
+2026-11-04T02:17:01.0339746Z Found 11 .md files in /home/runner/work/roadmap/roadmap/docs/guideline
+2026-11-04T02:17:01.0454918Z 
+2026-11-04T02:17:01.0455788Z Wrote 329 entries to /home/runner/work/roadmap/roadmap/docs/blog/index.json
+2026-11-04T02:17:01.0456579Z   318 blog + 11 guideline
+2026-11-04T02:17:01.2074811Z ✓ Blog index is in sync with .md frontmatter
+2026-11-04T02:17:01.2135836Z ##[group]Run npx audit-ci@^7 --config audit-ci.jsonc
+2026-11-04T02:17:01.2136405Z [36;1mnpx audit-ci@^7 --config audit-ci.jsonc[0m
+2026-11-04T02:17:01.2189944Z shell: /usr/bin/bash -e {0}
+2026-11-04T02:17:01.2190214Z ##[endgroup]
+2026-11-04T02:17:02.0703334Z npm warn exec The following package was not found and will be installed: audit-ci@7.1.0
+2026-11-04T02:17:04.2984959Z [36mNPM audit report results:[0m
+2026-11-04T02:17:04.2985633Z {
+2026-11-04T02:17:04.2985986Z   "advisories": {},
+2026-11-04T02:17:04.2986401Z   "metadata": {
+2026-11-04T02:17:04.2986806Z     "vulnerabilities": {
+2026-11-04T02:17:04.2987277Z       "info": 0,
+2026-11-04T02:17:04.2987719Z       "low": 0,
+2026-11-04T02:17:04.2988115Z       "moderate": 6,
+2026-11-04T02:17:04.2988519Z       "high": 0,
+2026-11-04T02:17:04.2988921Z       "critical": 0,
+2026-11-04T02:17:04.2989327Z       "total": 6
+2026-11-04T02:17:04.2989731Z     },
+2026-11-04T02:17:04.2990108Z     "dependencies": {
+2026-11-04T02:17:04.2990599Z       "prod": 350,
+2026-11-04T02:17:04.2991000Z       "dev": 229,
+2026-11-04T02:17:04.2991401Z       "optional": 109,
+2026-11-04T02:17:04.2991795Z       "peer": 0,
+2026-11-04T02:17:04.2992201Z       "peerOptional": 0,
+2026-11-04T02:17:04.2992715Z       "total": 679
+2026-11-04T02:17:04.2993072Z     }
+2026-11-04T02:17:04.2993784Z   }
+2026-11-04T02:17:04.2994123Z }
+2026-11-04T02:17:04.2997550Z [32mPassed npm security audit.[0m
+2026-11-04T02:17:04.3248103Z ##[group]Run set -euo pipefail
+2026-11-04T02:17:04.3248447Z [36;1mset -euo pipefail[0m
+2026-11-04T02:17:04.3248693Z [36;1mVER=8.28.0[0m
+2026-11-04T02:17:04.3249207Z [36;1mcurl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" \[0m
+2026-11-04T02:17:04.3249773Z [36;1m  | tar -xz -C /tmp gitleaks[0m
+2026-11-04T02:17:04.3250204Z [36;1m/tmp/gitleaks dir . --redact --no-banner --config .gitleaks.toml --exit-code 1[0m
+2026-11-04T02:17:04.3298214Z shell: /usr/bin/bash -e {0}
+2026-11-04T02:17:04.3298470Z ##[endgroup]
+2026-11-04T02:17:08.1341779Z [90m2:17AM[0m [32mINF[0m [1mscanned ~121593877 bytes (121.59 MB) in 2.86s[0m
+2026-11-04T02:17:08.1342632Z [90m2:17AM[0m [33mWRN[0m [1mleaks found: 1[0m
+2026-11-04T02:17:08.1433290Z ##[error]Process completed with exit code 1.
+2026-11-04T02:17:08.1596041Z Post job cleanup.
+2026-11-04T02:17:08.2492616Z [command]/usr/bin/git version
+2026-11-04T02:17:08.2539134Z git version 2.56.0
+2026-11-04T02:17:08.2580235Z Temporarily overriding HOME='/home/runner/work/_temp/6d157484-1c11-410d-aef2-7c025a9da043' before making global git config changes
+2026-11-04T02:17:08.2581783Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-04T02:17:08.2585313Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/roadmap/roadmap

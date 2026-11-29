@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""prepost_check.py: mechanical first-try checks for a roadmap fix before push (2026-11-11).
+
+Catches the return reasons a script can see (REVISION-DIAGNOSIS.md): AC ids that disagree
+across title/story/tests, AC ids already taken on main, in open PRs or in Brad's recent
+claude/* branches, PR bodies calling a changed file untouched, AC examples with no test,
+oversized diffs, and retyped string lists that already exist elsewhere.
+
+Usage: prepost_check.py --worktree W --title-file T --body-file B [--base upstream/main] [--pr N]
+Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL.
+"""
+import argparse, json, re, subprocess, sys
+
+def sh(args, cwd=None, check=True):
+    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if check and p.returncode:
+        raise SystemExit(f'command failed: {args}: {p.stderr.strip()[:300]}')
+    return p.stdout
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--worktree', required=True)
+ap.add_argument('--title-file', required=True)
+ap.add_argument('--body-file', required=True)
+ap.add_argument('--base', default='upstream/main')
+ap.add_argument('--pr', type=int, default=0, help='this PR number, if it already exists')
+ap.add_argument('--repo', default='DrBradStanfield/roadmap')
+a = ap.parse_args()
+W = a.worktree
+title = open(a.title_file).read().strip()
+body = open(a.body_file).read()
+out = []
+def res(level, msg): out.append((level, msg))
+
+# --- coordination guards (2026-11-13): a pause file or a HOLD.md beside the PR text blocks posting
+import os as _os
+_slug_dir = _os.path.dirname(_os.path.abspath(a.title_file))
+_batch_dir = _os.path.dirname(_slug_dir)
+if _os.path.exists(_os.path.join(_slug_dir, 'HOLD.md')):
+    res('FAIL', f'HOLD.md in {_slug_dir}: this fix is held; read it before posting')
+if _os.path.exists(_os.path.join(_batch_dir, 'POSTING-PAUSED.md')) and not _os.path.exists(_os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')):
+    res('FAIL', f'POSTING-PAUSED.md in {_batch_dir} and no DIRECTIVES-ACK.md: read the directives file there and write the ack first')
+
+base = sh(['git', 'merge-base', a.base, 'HEAD'], cwd=W).strip()
+files = [f for f in sh(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=W).split() if f]
+diff = sh(['git', 'diff', '-U0', f'{base}...HEAD'], cwd=W)
+
+# --- added AC lines in the story
+STORY = 'docs/user-stories.md'
+story_diff = sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', STORY], cwd=W)
+added_ac = [l[1:] for l in story_diff.splitlines() if l.startswith('+') and not l.startswith('+++') and re.search(r'\bAC\d+[a-z]?\b', l)]
+ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
+us_in_title = re.findall(r'\bUS-(\d+)\b', title)
+ac_in_title = re.findall(r'\bAC(\d+[a-z]?)\b', title)
+
+# 1. title, story, tests and comments agree on the AC id
+if not ac_in_title:
+    res('WARN', 'title names no AC id')
+for ac in ac_in_title:
+    if added_ac and ac not in ac_ids_story:
+        res('FAIL', f'title says AC{ac} but the story diff adds {["AC"+x for x in ac_ids_story]}')
+test_files = [f for f in files if re.search(r'\.test\.(t|j)sx?$', f)]
+for ac in ac_in_title:
+    hits = [f for f in test_files if re.search(rf'\bAC{ac}\b', open(f'{W}/{f}', errors='ignore').read())]
+    if test_files and not hits:
+        res('FAIL', f'no changed test file names AC{ac}')
+stale = set(re.findall(r'\bAC(\d+[a-z]?)\b', diff)) - set(ac_in_title) - set(ac_ids_story)
+for f in files:
+    if f == STORY: continue
+    for l in sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', f], cwd=W).splitlines():
+        if l.startswith('+') and not l.startswith('+++'):
+            for ac in re.findall(r'\b(?:US-\d+ )?AC(\d+[a-z]?)\b', l):
+                if ac_in_title and ac not in ac_in_title and ac not in ac_ids_story:
+                    res('WARN', f'{f} adds a line naming AC{ac}, not the title AC (check it is a reference, not a stale id): {l[1:80].strip()}')
+
+# 2. AC id free on main, open PRs, recent claude/* branches
+def story_has(ref_text, us, ac):
+    # find the story block for US-<us> and look for AC<ac> as a criterion label
+    m = re.search(rf'^#+ .*\bUS-{us}\b.*$(.*?)(?=^#+ .*\bUS-\d+\b|\Z)', ref_text, re.M | re.S)
+    block = m.group(1) if m else ref_text
+    return re.search(rf'^\s*[-*]?\s*\**AC{ac}\b', block, re.M) is not None
+main_story = sh(['git', 'show', f'{a.base}:{STORY}'], cwd=W)
+us = us_in_title[0] if us_in_title else None
+for ac in ac_ids_story:
+    if us and story_has(main_story, us, ac):
+        res('FAIL', f'US-{us} AC{ac} already exists on {a.base}; pick the next free id or a letter suffix')
+prs = json.loads(sh(['gh', 'pr', 'list', '-R', a.repo, '--state', 'open', '--limit', '100', '--json', 'number,files']))
+for p in prs:
+    if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
+    d = sh(['gh', 'pr', 'diff', str(p['number']), '-R', a.repo], check=False)
+    for ac in ac_ids_story:
+        if us and re.search(rf'^\+\s*[-*]?\s*\**AC{ac}\b', d, re.M) and re.search(rf'\bUS-{us}\b', d):  # label at line start only (2026-11-27: '+... US-16 AC2a' inside another AC is a reference, not a claim)
+            res('FAIL', f'open PR #{p["number"]} also adds a line with AC{ac} in a US-{us} story diff')
+refs = sh(['git', 'ls-remote', 'https://github.com/DrBradStanfield/roadmap.git', 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
+br = [r.split('\t')[1] for r in refs if '\t' in r]
+if br:
+    sh(['git', 'fetch', '-q', 'https://github.com/DrBradStanfield/roadmap.git'] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
+    for b in br:
+        name = 'brad/' + b[len('refs/heads/'):]
+        age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
+        if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
+        d = sh(['git', 'diff', '-U0', f'{a.base}...{name}', '--', STORY], cwd=W, check=False)
+        if not d.strip(): continue
+        btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
+        heads = [(i, m.group(1)) for i, l in enumerate(btext) for m in [re.match(r'^#+ .*?\bUS-(\d+)\b', l)] if m]
+        def story_at(i):  # the US id whose section holds 0-based line i of the branch's story file
+            prev = [u for j, u in heads if j <= i]
+            return prev[-1] if prev else None
+        for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
+            start = int(hunk.group(1)) - 1
+            added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]
+            for k, line in enumerate(added):
+                for ac in ac_ids_story:
+                    if us and re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(start + k) == us:
+                        res('FAIL', f"Brad's branch {name} adds US-{us} AC{ac} in the story; it will take the id first")
+
+# 3. body calls a changed file untouched
+for m in re.finditer(r'`([\w./-]+\.\w+)`((?:(?!\.\s)[^\n]){0,80}?)\b(untouched|unchanged|not touched|not changed|no change)', body, re.I):
+    path = m.group(1)
+    if any(f.endswith(path) for f in files):
+        res('FAIL', f'body says `{path}` is {m.group(3)}, but the diff changes it')
+    for extra in re.findall(r'`([\w./-]+\.\w+)`', m.group(2)):
+        if any(f.endswith(extra) for f in files):
+            res('FAIL', f'body says `{extra}` is {m.group(3)}, but the diff changes it')
+for m in re.finditer(r'\b(untouched|unchanged|not touched|no change)[^.\n]{0,40}`([\w./-]+\.\w+)`', body, re.I):
+    path = m.group(2)
+    if any(f.endswith(path) for f in files):
+        res('FAIL', f'body says `{path}` is {m.group(1)}, but the diff changes it')
+
+# 4. AC examples appear in a test
+tests_text = '\n'.join(open(f'{W}/{f}', errors='ignore').read() for f in test_files)
+for l in added_ac:
+    for ex in re.findall(r'`([^`]{2,30})`|"([^"]{2,30})"', l):
+        ex = next(x for x in ex if x)
+        if re.search(r'\.(tsx?|jsx?|mjs|md|json|swift)$', ex): continue
+        if ex.lower() not in tests_text.lower():
+            res('WARN', f'AC example "{ex}" does not appear in any changed test file')
+
+# 5. size budget
+# Golden files regenerated by the repo's own golden test (*.golden.json) are generated data: they are counted and
+# reported, but not against the budget, since they must move in the same commit as the behaviour (2026-11-18, Austin's
+# session; the body must still explain them).
+_num = [x.split('\t') for x in sh(['git', 'diff', '--numstat', f'{base}...HEAD'], cwd=W).splitlines() if x]
+gen = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1].endswith('.golden.json'))
+add = sum(int(n[0]) for n in _num if n[0].isdigit() and not n[-1].endswith(STORY) and not n[-1].endswith('.golden.json'))
+if gen: res('WARN', f'{gen} added lines in regenerated *.golden.json, outside the budget; the body must say why it moved')
+if add > 250: res('FAIL', f'{add} added lines outside the story (budget 150, split over 250 or explain in the body)')
+elif add > 150: res('WARN', f'{add} added lines outside the story (budget 150)')
+
+# 6. retyped string lists that already exist on base
+for l in diff.splitlines():
+    if not l.startswith('+') or l.startswith('+++'): continue
+    strs = re.findall(r"'([^'\n]{2,30})'|\"([^\"\n]{2,30})\"", l)
+    strs = [next(x for x in s if x) for s in strs]
+    if len(strs) >= 3:
+        pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
+        hit = sh(['git', 'grep', '-n', '-P', '-I', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
+        if hit:
+            res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
+
+# 7. house prose
+for name, text in (('title', title), ('body', body), ('story', '\n'.join(added_ac))):
+    if '\u2014' in text: res('FAIL', f'{name} contains an em dash')
+    if re.search(r'load-bearing', text, re.I): res('FAIL', f'{name} says "load-bearing"')
+# Sign-off line: the agent's name is a setting in the public kit (AGENT_NAME); unset fails closed.
+_agent = _os.environ.get('AGENT_NAME', '')
+if not _agent: res('FAIL', 'AGENT_NAME is not set, so the "Prepared by" attribution line cannot be checked')
+elif f'Prepared by {_agent}' not in body: res('FAIL', f'body lacks the "Prepared by {_agent}" attribution line')
+
+# 8. facts that go stale are generated, not hand-written (2026-11-19: about a third of review blocks in the Nov 17-19
+# batches were overlap sentences, open-PR counts or test totals that had gone false by publish time).
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import pr_facts as _PF
+if _PF.MARKER not in body and _PF.START not in body:
+    res('FAIL', f'body has no "{_PF.MARKER}" line; put it where the overlap / files / test-count facts go (new_pr.py fills it)')
+hand = _PF.outside_block(body)
+for pat, what in ((r'\b(?:\d+|no|none of the|no other|one|two|three) (?:other )?open (?:pull requests?|PRs?)\b', 'an open-PR count or overlap claim'),
+                  (r'\bopen PRs? (?:also )?(?:edits?|touch(?:es)?|lists?|changes?)\b', 'an overlap claim'),
+                  (r'\b\d+ commits? behind\b', 'a behind-main count')):
+    m = re.search(pat, hand, re.I)
+    if m: res('FAIL', f'body states {what} by hand ("{m.group(0)}"); the generated block says it at posting time')
+m = re.search(r'\b\d+ (?:test )?files?\W{1,3}\d+ tests\b', hand, re.I)
+if m: res('WARN', f'body states a test total by hand ("{m.group(0)}"); keep it only if it is the new tests, not a suite total')
+
+# 9. claims first: claims.md beside the body, an untested section, and readers of a changed shared rule
+claims_p = _os.path.join(_slug_dir, 'claims.md')
+if not _os.path.exists(claims_p):
+    res('FAIL', 'no claims.md beside the PR text: write claims (input -> result -> test) before the body')
+if not re.search(r'^#+\s*(not tested|further testing needed)', body, re.I | re.M):
+    res('FAIL', 'body has no "Not tested" (or "Further testing needed") section; what no test shows goes there')
+if any(f.startswith('packages/health-core/src/') and not re.search(r'\.test\.tsx?$', f) for f in files):
+    ct = open(claims_p, errors='ignore').read() if _os.path.exists(claims_p) else ''
+    if not re.search(r'^#+\s*readers\b', ct, re.I | re.M):
+        res('FAIL', 'shared health logic changed: claims.md needs a "## Readers" section listing every reader of the '
+                    'changed rule (plan, reminders, form, upload, iPhone engine, MCP/CLI) and the test that makes them agree')
+
+# 10. universal claims (2026-11-28, Austin approved): the commonest send-back was a claim broader than its test
+# (#2262 "any import form" took five rounds; #2255 "as on main"). Each sentence in the body or the added story lines
+# that says any/every/all <forms|inputs|cases|...>, never/always, or "as on main" must be listed in claims.md under
+# "## Universal claims" with the test or enumeration that proves it, or be narrowed.
+def _sents(t):
+    t = re.sub(r'```.*?```', '', t, flags=re.S); t = re.sub(r'`[^`]*`', '', t)
+    t = re.sub(re.escape(_PF.START) + r'.*?' + re.escape(getattr(_PF, 'END', _PF.START)), '', t, flags=re.S) if _PF.START in t else t
+    t = ' '.join(l for l in t.splitlines() if not l.lstrip().startswith('>'))
+    return [x.strip() for x in re.split(r'(?<=[.!?])\s+', t) if x.strip()]
+_UNIV = re.compile(r"\b(any|every|all)\b[^.;:]{0,40}?\b(forms?|inputs?|cases?|ways?|paths?|variants?|shapes?|values?)\b"
+                   r"|\b(never|always)\b|\b(as on main|same as (?:on )?main|unchanged from main|as main does)\b", re.I)
+_SKIP = re.compile(r'invented|made-up|mutant|never opened as a PR', re.I)
+_univ = [x for x in _sents(body + '\n' + '\n'.join(added_ac)) if _UNIV.search(x) and not _SKIP.search(x)]
+if _univ:
+    _ct = open(claims_p, errors='ignore').read() if _os.path.exists(claims_p) else ''
+    if not re.search(r'^#+\s*universal claims\b', _ct, re.I | re.M):
+        res('FAIL', f'{len(_univ)} universal claim(s) in the body/story and claims.md has no "## Universal claims" section '
+                    'listing each with its proof (test, enumeration or probe), e.g. "' + _univ[0][:90] + '"')
+    for x in _univ:
+        res('WARN', f'universal claim, check it is proven or narrowed: "{x[:140]}"')
+
+# 11. self-mock (2026-11-29, loop-lessons A1, Austin approved): a changed test that vi.mock()s a module this diff
+# changes cannot see the change (#1968: the pin test mocked ./reminders with its own copy of the sentence; Brad asked
+# for an assertion on the real class). Let through when another changed test imports the module unmocked.
+_MOCK = re.compile(r"""vi\.(?:do)?[mM]ock\(\s*['"](\.[^'"]+)['"]""")
+_prod = {f for f in files if not re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', f)}
+_tsrc = {t: open(f'{W}/{t}', errors='ignore').read() for t in files
+         if re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', t) and _os.path.exists(f'{W}/{t}')}
+def _mock_target(t, spec):
+    p = _os.path.normpath(_os.path.join(_os.path.dirname(t), spec))
+    return next((p + e for e in ('', '.ts', '.tsx', '.js', '.mjs', '.jsx', '/index.ts', '/index.tsx') if p + e in _prod), None)
+for _t, _s in _tsrc.items():
+    for _spec in _MOCK.findall(_s):
+        _hit = _mock_target(_t, _spec)
+        if not _hit:
+            continue
+        _stem = re.escape(_os.path.splitext(_os.path.basename(_hit))[0])
+        _real = any(re.search(rf"""(from\s*|import\(\s*)['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
+                    and not re.search(rf"""vi\.(?:do)?[mM]ock\(\s*['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
+                    for _u, _o in _tsrc.items() if _u != _t)
+        if not _real:
+            res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
+                        'or say in NOTES why the mock is enough (#1968)')
+
+fails = [m for l, m in out if l == 'FAIL']
+for l, m in out: print(f'{l}: {m}')
+print(f'prepost_check: {len(fails)} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
+sys.exit(1 if fails else 0)
