@@ -11,19 +11,31 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
 import gates as G  # noqa: E402  (safe_path: the root is agent-chosen)
 
-# Fields end at the next '| <name>:'; the spaces around each value are cut in parse(), not by the regex, so no two
-# quantifiers compete for the same spaces (that backtracking was super-linear on long runs of spaces).
-LINE = re.compile(r'^\s*-\s*tried:(?P<tried>.*?)\|\s*expected:(?P<exp>.*?)\|\s*happened:(?P<hap>.*?)\|\s*fix:(?P<fix>.*)$', re.I)
+# A papercut line is "- tried: ... | expected: ... | happened: ... | fix: ...". It is split with str.find, not a regex:
+# each field ends at the first '|' that is followed (after spaces) by the next label, as the old lazy regex read it.
+_LABELS = ('expected:', 'happened:', 'fix:')
 
 
 def parse(line):
-    """The four fields of a papercut line (as the old single regex gave them), or None."""
-    m = LINE.match(line)
-    if not m:
+    """The four fields of a papercut line, or None."""
+    s = line[:-1] if line.endswith('\n') else line
+    t = s.lstrip()
+    if not t.startswith('-'):
         return None
-    g = {k: v.strip() for k, v in m.groupdict().items()}
-    g['fix'] = m['fix'].lstrip()
-    return g
+    t = t[1:].lstrip()
+    if t[:6].lower() != 'tried:':
+        return None
+    rest, fields = t[6:], []
+    for label in _LABELS:
+        i = rest.find('|')
+        while i != -1 and rest[i + 1:].lstrip()[:len(label)].lower() != label:
+            i = rest.find('|', i + 1)
+        if i == -1:
+            return None
+        fields.append(rest[:i])
+        rest = rest[i + 1:].lstrip()[len(label):]
+    tried, exp, hap = (f.strip() for f in fields)
+    return {'tried': tried, 'exp': exp, 'hap': hap, 'fix': rest.lstrip()}
 
 
 def collect(root):

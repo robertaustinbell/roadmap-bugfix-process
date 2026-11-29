@@ -127,7 +127,7 @@ Scores: [SCORE-stage1.md](sendback-set/runs/2026-11-29/SCORE-stage1.md),
 | Path | What it is |
 |---|---|
 | [briefs/](briefs/) | The role briefs: fix, adversary, review, Brad's-reviewer pass, repair, issue drafter, sweep; plus the first run's plan |
-| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `helper_audit.py`, `papercuts.py`, `secret_check.mjs`, and their tests |
+| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `papercuts.py`, `secret_check.mjs`, and their tests |
 | [publisher/new_pr.py](publisher/new_pr.py) | Publishes one prepared fix as a new PR, then waits for CI |
 | [sendback-set/](sendback-set/README.md) | The standing send-back regression set: manifest, answer key, packets, the two arms, and run 1 (2026-11-29) |
 | [lessons/](lessons/) | The 2026-11-28/29 lessons review: failures, rubric, report, trials |
@@ -139,12 +139,12 @@ live behaviour does not change.
 
 | Variable | Used by | Default |
 |---|---|---|
-| `ROOT` | gates, publisher, `helper_audit.py` | `~/Projects/roadmap-contributions` (holds `repo/`, `tools/`, `code-standard/`) |
+| `ROOT` | gates, publisher | `~/Projects/roadmap-contributions` (holds `repo/`, `tools/`, `code-standard/`) |
 | `AGENT_NAME` | `prepost_check.py`, `new_pr.py` | none: unset fails closed. The name in the PR sign-off line `Prepared by <AGENT_NAME>, Austin's AI agent.` |
 | `GATES_DIR` | `new_pr.py` | `pipeline/gates` beside it when present, else `$ROOT/code-standard/publish-gates` |
 | `PUBLISH_LEDGER_DIR` | `new_pr.py` | the publisher's own folder |
 | `SCRATCH` | `test_pr_facts.py`, briefs | the system temp folder |
-| `SKILLS` | `helper_audit.py`, briefs | none: unset skips the skill check and says so |
+| `SKILLS` | briefs | none |
 | `BRIEFS` | `sendback-set/held_out.py` | `pipeline/briefs` |
 
 In the briefs, `$ROOT`, `$SCRATCH`, `$SKILLS` and `$HOME` stand for local folders. The briefs also name
@@ -174,3 +174,5 @@ failure is old and is not caused by this copy. These tests are not part of the k
 - Per-PR working folders, the go log, the publish ledger and the bug-hunt list: private run state.
 - `test_ci_watch.py` and `test_driver_dry.py`: they test the CI watcher and an older publish driver, which are not in this kit.
 - Backup copies of the gates and publisher.
+
+Not copied: `helper_audit.py`, the operator's own check that helper agents stayed in their sandbox. It walks the operator machine's shared temp folder and skills folder, so it stays with the private tooling.

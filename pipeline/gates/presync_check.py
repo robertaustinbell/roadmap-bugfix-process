@@ -35,7 +35,7 @@ a = ap.parse_args()
 try:
     W = G.safe_path(a.worktree)
     STATE = G.safe_path(a.state) if a.state else None
-    G.checked(a.repo, G.REPO_RE, 'repo')
+    REPO = G.checked(a.repo, G.REPO_RE, 'repo')
 except G.GateError as e:
     raise SystemExit(f'presync_check: {e}')
 ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NODE_ENV')}
@@ -66,7 +66,7 @@ if STATE:
         res('FAIL', f'STATE head {str(st.get("head"))[:12]} != worktree HEAD {head[:12]}')
 
 if a.pr:
-    live = sh(['gh', 'pr', 'view', str(a.pr), '-R', a.repo, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
+    live = sh(['gh', 'pr', 'view', str(a.pr), '-R', REPO, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
     if live == head:
         res('INFO', f'PR #{a.pr} live head already equals HEAD {head[:12]} (nothing to push)')
     elif not G.SHA_RE.fullmatch(live):

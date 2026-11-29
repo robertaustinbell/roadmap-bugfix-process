@@ -29,7 +29,7 @@ ap.add_argument('--repo', default='DrBradStanfield/roadmap')
 a = ap.parse_args()
 try:
     W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
-    G.checked(a.base, G.REF_RE, 'ref'); G.checked(a.repo, G.REPO_RE, 'repo')
+    BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.checked(a.repo, G.REPO_RE, 'repo')
 except G.GateError as e:
     raise SystemExit(f'prepost_check: {e}')
 title = open(title_file).read().strip()
@@ -46,7 +46,7 @@ if _os.path.exists(_os.path.join(_slug_dir, 'HOLD.md')):
 if _os.path.exists(_os.path.join(_batch_dir, 'POSTING-PAUSED.md')) and not _os.path.exists(_os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')):
     res('FAIL', f'POSTING-PAUSED.md in {_batch_dir} and no DIRECTIVES-ACK.md: read the directives file there and write the ack first')
 
-base = sh(['git', 'merge-base', a.base, 'HEAD'], cwd=W).strip()
+base = sh(['git', 'merge-base', BASE, 'HEAD'], cwd=W).strip()
 files = [f for f in sh(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=W).split() if f]
 diff = sh(['git', 'diff', '-U0', f'{base}...HEAD'], cwd=W)
 
@@ -84,15 +84,15 @@ def story_has(ref_text, us, ac):
     m = re.search(rf'^#+ .*\bUS-{us}\b.*$(.*?)(?=^#+ .*\bUS-\d+\b|\Z)', ref_text, re.M | re.S)
     block = m.group(1) if m else ref_text
     return re.search(rf'^\s*[-*]?\s*\**AC{ac}\b', block, re.M) is not None
-main_story = sh(['git', 'show', f'{a.base}:{STORY}'], cwd=W)
+main_story = sh(['git', 'show', f'{BASE}:{STORY}'], cwd=W)
 us = us_in_title[0] if us_in_title else None
 for ac in ac_ids_story:
     if us and story_has(main_story, us, ac):
-        res('FAIL', f'US-{us} AC{ac} already exists on {a.base}; pick the next free id or a letter suffix')
-prs = json.loads(sh(['gh', 'pr', 'list', '-R', a.repo, '--state', 'open', '--limit', '100', '--json', 'number,files']))
+        res('FAIL', f'US-{us} AC{ac} already exists on {BASE}; pick the next free id or a letter suffix')
+prs = json.loads(sh(['gh', 'pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']))
 for p in prs:
     if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
-    d = sh(['gh', 'pr', 'diff', str(p['number']), '-R', a.repo], check=False)
+    d = sh(['gh', 'pr', 'diff', str(p['number']), '-R', REPO], check=False)
     for ac in ac_ids_story:
         if us and re.search(rf'^\+\s*[-*]?\s*\**AC{ac}\b', d, re.M) and re.search(rf'\bUS-{us}\b', d):  # label at line start only (2026-11-27: '+... US-16 AC2a' inside another AC is a reference, not a claim)
             res('FAIL', f'open PR #{p["number"]} also adds a line with AC{ac} in a US-{us} story diff')
@@ -104,7 +104,7 @@ if br:
         name = 'brad/' + b[len('refs/heads/'):]
         age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
         if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
-        d = sh(['git', 'diff', '-U0', f'{a.base}...{name}', '--', STORY], cwd=W, check=False)
+        d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
         if not d.strip(): continue
         btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
         heads = [(i, m.group(1)) for i, l in enumerate(btext) for m in [re.match(r'^#+ .*?\bUS-(\d+)\b', l)] if m]
