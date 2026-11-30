@@ -124,6 +124,12 @@ fix from a wrong one. Whether the rounds were worth it is not known until the ma
   a public body.
 The rules are untested until the next batch runs under them.
 
+Added later on 2026-11-30 (Austin approved), as a trial: each fix names the unwritten rule the bug broke, lists the
+other lines in the touched files and their callers that rely on it, and for a value rule writes a scratch property
+that fails on base and passes on head. A whole sweep for unwritten rules is not run every pass: the one sweep so
+far wrote down 689 rules, found 64 reachable breaks, and 8 survived checking against current main. It reruns only
+when a file set is new, has changed a lot since its pin, or two fixes in a batch name the same rule.
+
 ## Trials and their stage-1 results
 
 A trial rule is kept only if it meets its bar. The bars were written before any result
