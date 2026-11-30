@@ -135,5 +135,49 @@ class Check12(unittest.TestCase):
         self.assertIn('+1 / -1 = net +0', block)
 
 
+class SizeReason(unittest.TestCase):
+    """2026-11-30: 151 to 250 added lines outside the story pass only with a 'Size:' line that gives the count."""
+    def _repo(self, n):
+        r = T.Repo()
+        T.write(f'{r.wt}/app/big.ts', ''.join(f'export const v{i} = {i};\n' for i in range(n)))
+        T.git(r.wt, 'add', '.'); T.git(r.wt, 'commit', '-q', '-m', 'fix\n\nNet prod-LOC: +0')
+        return r
+
+    def _size_lines(self, out):
+        return [l for l in out.splitlines() if 'added lines outside the story' in l]
+
+    def test_over_150_without_reason_fails(self):
+        out = T.prepost(self._repo(160), T.BODY_OK, claims='x\n')
+        self.assertTrue(self._size_lines(out)[0].startswith('FAIL: 161 added lines'), out)
+
+    def test_over_150_with_reason_warns(self):
+        body = T.BODY_OK + '\nSize: 161 added lines outside the story, over the 150 aim, because the rows are one table.\n'
+        self.assertTrue(self._size_lines(T.prepost(self._repo(160), body, claims='x\n'))[0].startswith('WARN: 161'))
+
+    def test_reason_with_another_count_fails(self):
+        for line in ('Size: 1161 added lines, because x.', 'Size: 16 added lines, because x.', 'Size:', 'Oversize: 161 lines',
+                     'Size: 1,161 added lines, because x.', 'Size: small, see PR #161, because x.', 'Size: 161px icons, because x.',
+                     'Size: 161', 'Size: 161 added lines.', 'Size: 161 added lines, because <why it is not split>',
+                     '```\nSize: 161 added lines, because x.\n```', '<!--\nSize: 161 added lines, because x.\n-->',
+                     '<!-- generated-facts:start -->\nSize: 161 added lines, because x.\n<!-- generated-facts:end -->'):
+            out = T.prepost(self._repo(160), T.BODY_OK + '\n' + line + '\n', claims='x\n')
+            self.assertTrue(self._size_lines(out)[0].startswith('FAIL: 161'), (line, out))
+
+    def test_second_size_line_counts_and_crlf(self):
+        body = T.BODY_OK + '\nSize: the icon is 12 KB.\n\nSize: 161 lines, because the rows are one table.\r\n'
+        self.assertTrue(self._size_lines(T.prepost(self._repo(160), body, claims='x\n'))[0].startswith('WARN: 161'))
+
+    def test_story_named_file_elsewhere_counts(self):
+        r = self._repo(100)
+        T.write(f'{r.wt}/packages/x/docs/user-stories.md', 'line\n' * 100)
+        T.git(r.wt, 'add', '.'); T.git(r.wt, 'commit', '-q', '-m', 'more\n\nNet prod-LOC: +0')
+        self.assertTrue(self._size_lines(T.prepost(r, T.BODY_OK, claims='x\n'))[0].startswith('FAIL: 201'))
+
+    def test_at_150_no_size_line_and_over_250_still_fails(self):
+        self.assertEqual(self._size_lines(T.prepost(self._repo(149), T.BODY_OK, claims='x\n')), [])
+        body = T.BODY_OK + '\nSize: 261 added lines, because x.\n'
+        self.assertTrue(self._size_lines(T.prepost(self._repo(260), body, claims='x\n'))[0].startswith('FAIL: 261'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -12,7 +12,7 @@ prepost_check.py FAILs when a body states these facts by hand outside the block.
 
 Usage (preview): pr_facts.py --worktree W --head SHA --folder F [--no-network]
 """
-import argparse, datetime, glob, json, os, re, subprocess as sp
+import argparse, datetime, glob, json, os, re, subprocess as sp, sys
 
 MARKER = '<!-- generated-facts -->'
 START, END = '<!-- generated-facts:start -->', '<!-- generated-facts:end -->'
@@ -111,8 +111,12 @@ def build(wt, head, folder, prs=None, now=None):
             out.append(f'- #{pr["number"]} {pr["title"]}: {files}; {merge_with(wt, head, pr)} with this branch')
     out.append('')
     counts, why = latest_green(folder, wt, head)
-    out.append(f'Targeted tests, last local run after the final commit: {counts}.' if counts
-               else f'Targeted test counts: not shown ({why}).')
+    # 2026-11-30: the reason ("green3.log is older than the head commit; rerun it") speaks to the agent, not to the
+    # reader, and reached two public PR bodies. It now goes to stderr and the body carries no line at all.
+    if counts:
+        out.append(f'Targeted tests, last local run after the final commit: {counts}.')
+    else:
+        print(f'pr_facts: targeted test counts left out of the body ({why})', file=sys.stderr)
     out.append(END)
     return '\n'.join(out)
 

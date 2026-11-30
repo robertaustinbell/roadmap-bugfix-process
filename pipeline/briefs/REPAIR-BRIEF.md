@@ -52,3 +52,15 @@ A test file that holds import-shaped strings (plants, fixtures, examples) is rea
 
 ## Added 2026-11-29 evening (Meta catching-tests paper, backtested on the send-back set; Austin approved)
 - **One row per case and net prod-LOC from the script (ADOPT), wrong-fix mutants (TRIAL):** same rules as FIX-BRIEF.md, "Added 2026-11-29 evening". The repair's final commit states the whole branch's net prod-LOC from netloc.py, not the repair's own delta.
+
+## Added 2026-11-30 (look back at PRs 2325, 2326, 2327; Austin approved)
+Why: those three PRs took 22 review passes and 5 repair commits. No repair changed a production line. Five of the seven blocking findings were a sentence that said more than the tests show, and two were a test row that could not tell a right fix from a wrong one.
+- **Start from `REMEDY-<k>.md` when the parent wrote one.** It holds one remedy per sentence, already merged from the three reports. Apply it as written. With no REMEDY file and two or more texts for the same sentence, take the one that claims least, and say which in REPAIR-N.md. This replaces "applied verbatim" where reports disagree.
+- **Class rule from the first repair.** A [wording] finding that a sentence says more than the tests show is fixed as a class the first time, not the second: re-audit every clause of the AC and of pr-body.md against claims.md (one row per clause, see FIX-BRIEF.md "Added 2026-11-30"), and narrow every clause that has no row. Why: both times this was done, the next round cleared; both times it was not, the next round blocked on a sibling clause.
+- **A repair narrows or deletes. It adds no claim without a row.** Any new sentence or phrase in the AC or body needs a committed test row or a labelled probe in the same commit, or it goes to Limits as "not tested". Why: the first repair of PR 2327 added "the commands written in this repo", and that phrase blocked the next round.
+- **Controls the AC states need a mutant too:** same rule as FIX-BRIEF.md "Added 2026-11-30".
+- **Write REPAIR-N.md as you go,** one line per finding with the exact text chosen, so a context loss does not send you back to the three reports.
+- **End presync before STATE.json:** `presync_check.py --worktree W --state STATE.json --head <new sha> --pr N` checks the new commit while STATE.json is still written last.
+- **Run the slug's test files again after the commit,** even when only wording changed, and save the newest `green<k>.log` then.
+- **Over 150 added lines needs a `Size:` line** in pr-body.md (see FIX-BRIEF.md "Added 2026-11-30"); a repair that adds lines updates the count.
+- **`tools/loop-push.test.ts` is not a local gate on this Mac.** It fails 41 of 63 on every tree, the pin included, because the system gitconfig of `/usr/bin/git` sets `credential.helper` and `init.defaultbranch`, and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that off. Leave it out of every local run and say so in one line. Do not look into it again. If the change touches `tools/loop-push*`, say CI is the only check for that file.

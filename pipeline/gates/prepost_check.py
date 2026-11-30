@@ -147,10 +147,25 @@ for l in added_ac:
 # session; the body must still explain them).
 _num = [x.split('\t') for x in sh(['git', 'diff', '--numstat', f'{base}...HEAD'], cwd=W).splitlines() if x]
 gen = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1].endswith('.golden.json'))
-add = sum(int(n[0]) for n in _num if n[0].isdigit() and not n[-1].endswith(STORY) and not n[-1].endswith('.golden.json'))
+add = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1] != STORY and not n[-1].endswith('.golden.json'))
 if gen: res('WARN', f'{gen} added lines in regenerated *.golden.json, outside the budget; the body must say why it moved')
-if add > 250: res('FAIL', f'{add} added lines outside the story (budget 150, split over 250 or explain in the body)')
-elif add > 150: res('WARN', f'{add} added lines outside the story (budget 150)')
+if add > 250: res('FAIL', f'{add} added lines outside the story (budget 150; over 250 is split)')
+elif add > 150:
+    # 2026-11-30 (Austin approved: a warning that forces a stated reason, not a hard stop): 151 to 250 lines pass only when the
+    # body has a line starting 'Size:' that gives the count and why the change is not split.
+    # Only text a reader sees counts: no code fences, HTML comments or generated block. Any 'Size:' line may qualify.
+    # It must give the count as '<count> added lines' or '<count> lines' and a reason after 'because' (not the
+    # '<why ...>' placeholder from the message below).
+    import pr_facts as _PF0
+    _seen = re.sub(r'```.*?```|<!--.*?-->', '', _PF0.outside_block(body), flags=re.S)
+    _size = [l for l in re.findall(r'^Size:.*$', _seen, re.M)
+             if re.search(r'(?<![\w.,#])' + str(int(add)) + r'\s+(?:added\s+)?lines\b', l)
+             and re.search(r'\bbecause\s+(?!<)\S', l)]
+    if _size:
+        res('WARN', f'{add} added lines outside the story (budget 150); the body explains: "{_size[0].strip()[:120]}"')
+    else:
+        res('FAIL', f'{add} added lines outside the story (budget 150): add a body line "Size: {add} added lines outside '
+                    f'the story, over the 150 aim, because <why it is not split>"')
 
 # 6. retyped string lists that already exist on base
 for l in diff.splitlines():
