@@ -58,7 +58,8 @@ class Facts(unittest.TestCase):
         self.assertIn('`app/x.ts` (+1 / -1)', block)
         self.assertIn('Open PRs on the same code files: none', block)
         self.assertIn('0 commits behind', block)
-        self.assertIn('Targeted test counts: not shown (no green*.log', block)
+        self.assertNotIn('Targeted test', block)   # 2026-11-30: no agent-facing line in a public body
+        self.assertNotIn('rerun', block)
 
     def test_build_names_overlapping_pr_with_merge_result(self):
         r = Repo()

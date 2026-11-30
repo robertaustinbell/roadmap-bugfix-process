@@ -110,6 +110,20 @@ send-back set ([lessons/TRIALS.md](lessons/TRIALS.md), [the score](sendback-set/
 - **Trial: wrong-fix mutants.** For each stated requirement, the most plausible wrong implementation must fail
   the new tests.
 
+Adopted on 2026-11-30, after a look back at three published fixes (roadmap PRs 2325, 2326, 2327; Austin approved).
+Those took 22 review passes and 5 repair commits, and no repair changed a production line: five of seven blocking
+findings were an AC or body clause wider than its test rows, and two were a test row that could not tell a right
+fix from a wrong one. Whether the rounds were worth it is not known until the maintainer reviews those PRs.
+- `claims.md` has one row per clause, and the adversary fills a whole clause table in round 1. Every checker
+  reports every gap in one pass.
+- A repair narrows or deletes. It adds no claim without a row, and it re-audits every clause on the first wording
+  finding. The parent first merges the three reports into one remedy per sentence.
+- A control the AC states ("still accepted") needs a row that fails on the plausible wrong version.
+- `prepost_check.py` fails 151 to 250 added lines outside the story unless the body has a `Size:` line with the
+  count and a reason. `presync_check.py` takes `--head`. `pr_facts.py` no longer writes an agent-facing line into
+  a public body.
+The rules are untested until the next batch runs under them.
+
 ## Trials and their stage-1 results
 
 A trial rule is kept only if it meets its bar. The bars were written before any result
