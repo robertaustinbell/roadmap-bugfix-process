@@ -1,0 +1,77 @@
+# Hunting methods
+
+One card per method. A Hunter is given [hunter.md](../hunter.md), which holds the rules every Hunter keeps, plus
+exactly one card from this folder. The card says what the method checks the code against and how. The stage
+these cards serve is [process.md, section 4.3](../../docs/process.md#43-hunt).
+
+**New in v0.9, untested.** The cards are written from the hunts and trials named on each one. None has yet been
+run from its card.
+
+## The methods
+
+Standing and evidence are copied from the table in process.md, section 4.3. That table is the source: when it
+changes, this one follows.
+
+| Method | Card | Checks the code against | Standing | What it has found here |
+|---|---|---|---|---|
+| Break-it personas | [break-it.md](break-it.md) | The running app, used several ways (chaos and timing, odd input, small device, keyboard only, newcomer) | Member | 6 of the 15 findings of the 2026-11-26 hunt on 83 settled files, 5 of them found by nothing else, the only Medium among them |
+| Checklist audit skills (FMSM; a vulnerability-scan skill) | [checklist-audit.md](checklist-audit.md) | Their own checklists | Member | Same hunt: 5 findings each, 2 each found by nothing else |
+| Siblings of a fixed bug | [siblings.md](siblings.md) | A bug already fixed | Member | One fix led to the same own-key mistake in three more places; a second and third reader of one file format |
+| Unwritten rules, whole sweep | [unwritten-rules.md](unwritten-rules.md) | A rule the code relies on and never checks | Member, only on a trigger (below) | One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed. None had been found by the audit skills |
+| Clock-shift | [clock-shift.md](clock-shift.md) | The same tests on a later date | Member (script, weekly) | Two lab tests that fail from 2027-01-01. Built after a dated test turned every open PR red |
+| Structure | [structure.md](structure.md) | "Should these pieces change together?" | Member, in finished areas | One audit: 9 bugs along the way, 7 fixed and merged |
+| Test strength | [test-strength.md](test-strength.md) | Mutants the tests should kill | Member for test gaps, not bugs | Same hunt: 664 mutation sites in 18 files, 52 real test gaps, no survivor that showed wrong code |
+| Line-level review (Open Code Review), tech-debt-audit | [checklist-audit.md](checklist-audit.md) | Their own checklists | Optional | Earlier rounds: 31 and 38 merged PRs. About half of Open Code Review comments were not bugs |
+| Spec against code | [spec-against-code.md](spec-against-code.md) | Story acceptance criteria, the algorithm doc | Trial | Not yet run as its own method. Stories are the expectation source for most fixes, which is not the same thing |
+| Twin against twin | [twin-against-twin.md](twin-against-twin.md) | The other copy, by feeding both the same generated inputs | Trial | Not yet run. First step: which twins have outputs a script can compare |
+| Step-order model | [step-order-model.md](step-order-model.md) | Every order the steps can happen in | Trial | One run on the daily cron lock: no bug, and a map of what each guard protects |
+
+**The unwritten-rules sweep reruns only on a trigger:** a file set is new, has changed a lot since its pin, or
+two fixes in one batch name the same broken rule.
+
+## Which shape each method fits
+
+The map gives every file its shapes ([process.md, section 4.2](../../docs/process.md#42-map)). The plan picks the
+method by shape.
+
+| Shape | What it looks like | Methods |
+|---|---|---|
+| Value | Parses, formats, converts, ranges, rounds | Checklist audit. Unwritten rules, on its trigger. (A property per fix is the Fixer's, not a Hunter's) |
+| Step-order | Locks, leases, day stamps, retries, debounced saves, page-leave handlers | Break-it, the chaos and timing lens. Step-order model (trial) |
+| Twin | Has a copy that must agree | Siblings. Twin against twin (trial) |
+| Dated | Reads the clock or builds dates | Clock-shift |
+| Seen | What a person sees or is sent | Break-it. Checklist audit |
+| Glue | None of the above | Structure. Checklist audit. Test strength |
+| Content | Reads shipped text (articles, guides, stories) | No card of its own. Whatever method runs there checks all the shipped content, not one example |
+| Boundary | Sign-in, tokens, keys, one person's data near another's | No card of its own. Whatever method runs there, every candidate is private from the first line ([hunter.md](../hunter.md#private-candidates)) |
+
+Spec against code has no row in the process's shape table. Its card proposes where it fits.
+
+A file can have several shapes, and then several methods fit it. Each method and area is its own Hunter run.
+
+## How a method earns or loses standing
+
+Standing is earned, not assigned.
+
+- **Member:** the method has found, on this repo, at least one proved bug that no other method found in the same
+  run.
+- **Trial:** everything else that is on. A trial has a bar written before it runs, listed in
+  `$STATE_DIR/memory/trials.md`, and the owner approves it. At its end it is kept, changed or cut by its bar
+  ([process.md, section 8](../../docs/process.md#8-how-a-rule-changes)). Each trial card states its bar.
+- **Optional:** off unless the owner turns it on for a run.
+- **Losing standing:** a method that goes two runs and five results without a proved bug of its own drops to
+  optional until the owner turns it back on.
+- **What counts.** Learn counts proved items by method from the run folders, so a method's standing rests on
+  what the Decider proved from its candidates, not on how many candidates it wrote. A run that was not full
+  ([partial is never clean](../hunter.md#the-run-status)) counts as a run that did not look.
+
+A Hunter never changes a standing, and neither does the Coordinator. The Coach proposes; the owner decides.
+
+## What every card holds
+
+What the method checks the code against; which shapes it fits; the tools it needs and how to pin them; the
+procedure, step by step; what counts as a candidate and what never does; how to plant a violation that shows the
+method can fail; its bounds and what to record as coverage; its evidence so far; and, for a trial, its bar.
+
+A card does not repeat the rules in [hunter.md](../hunter.md): the candidate fields, private candidates, the
+known lists, the run status, the instrument rules and the output files are all there.

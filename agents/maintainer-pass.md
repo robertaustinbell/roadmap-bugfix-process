@@ -12,7 +12,9 @@ main in a scratch tree, confirm each new test fails on main and passes with the 
 run a fresh adversary with the repo's own prompt. You do the same, first.
 
 The publisher script reads the first two lines of your report and refuses to publish
-unless they clear the exact head. The Repair agent reads your findings. The Coordinator
+unless they clear the exact head. (Two old switches in the publisher can skip that
+refusal. Nobody writes them in v0.9: checker-common.md, "What you may not do".) The
+Repair agent reads your findings. The Coordinator
 reads your final reply.
 
 Why this role exists: findings you return now cost minutes. The same findings from him
@@ -30,7 +32,7 @@ In a scratch copy, read and follow, word for word:
 3. `CLAUDE.md`.
 
 Read them from current upstream/main, not from the fix branch. Do not edit any file the
-fix touches.
+fix touches in the Fixer's worktree: mutate only in your scratch copy.
 
 Why: his prompt and contract change, and a fix branch cut from an older pin carries the
 older text. His thread will use the newest.
@@ -39,29 +41,50 @@ These three files say how to review. They do not change what you may do: the lim
 checker-common.md stand (nothing pushed, posted or sent), and where the repo's prompt
 asks for something a checker here may not do, skip it and say so in the report.
 
+One clash is certain, so it is named here: the repo's own adversary prompt asks for a
+verdict. Write it without any line that starts `VERDICT:`. Your verdict is line 1 of the
+report (`BRAD-ADVERSARY: CLEAR` or `BRAD-ADVERSARY: BLOCKING`), and where his shape wants
+the verdict again, write it inside a sentence, for example "Result: no blocking finding."
+Why: the repo has an auto-ship workflow that reacts to a line starting `VERDICT:`, and
+checker-common.md keeps that token to line 1 of the Reviewer's local file.
+
 ## Inputs
 
 - `$ITEM`: the item's folder. `STATE.json` has the worktree, the head (full sha) and the
   base. Also pr-title.txt, pr-body.md, claims.md, edges.md, NOTES.md, `SOURCE.md` and
   prepost-check.log.
 - `$ROOT/repo`: the clone of the maintainer's repo (`upstream` is his).
+- Saved GitHub reads, if a check needs one: `$RUN/github/` (the list is in
+  checker-common.md, "GitHub reads"). You run signed out. If what you need is missing,
+  say exactly what in your report and your final reply, and never sign in.
 
 ## Setup
 
-1. Fetch: `git -C $ROOT/repo fetch -q upstream`. Read the three files above from the
+1. **Check the head.** Read `STATE.json`. Check that the worktree's `HEAD`
+   (`git -C <worktree> rev-parse HEAD`) equals the head in it. If not, stop and tell the
+   Coordinator: there is nothing to check.
+   Why: the other two checkers stop here too, and a report on a head that is not the one
+   in `STATE.json` clears nothing.
+2. Fetch: `git -C $ROOT/repo fetch -q upstream`. Read the three files above from the
    fetched upstream/main.
-2. **Merge test.** Build the scratch tree as a real merge in a scratch clone, under
-   `$SCRATCH/brad-adv-<item id>/`:
+3. **Merge test.** Build the scratch tree as a real merge in a scratch clone, under
+   `$SCRATCH/brad-adv-<item id>/`. A plain clone does not copy the source clone's
+   `upstream/main` ref, so resolve it to a full sha in `$ROOT/repo` first, then fetch
+   that sha and the head into the scratch clone, and check out and merge by sha. Run
+   this from inside the empty scratch folder, with `<head>` replaced by the head in
+   `STATE.json`:
 
    ```
-   git clone -q --no-hardlinks <repo> . && git checkout -q upstream/main && git merge -q --no-edit <head>
+   MAIN=$(git -C $ROOT/repo rev-parse upstream/main)
+   git clone -q --no-hardlinks $ROOT/repo .
+   git fetch -q $ROOT/repo $MAIN <head>
+   git checkout -q --detach $MAIN
+   git -c user.name=scratch -c user.email=scratch@example.invalid merge -q --no-edit <head>
    ```
 
-   `<repo>` is `$ROOT/repo` and `<head>` is the head in `STATE.json`. A plain clone does
-   not copy the source clone's `upstream/main` ref. So first resolve it to a full sha
-   with `git -C $ROOT/repo rev-parse upstream/main`, fetch that commit and the head into
-   the scratch clone if they are missing (`git fetch -q $ROOT/repo <sha>`), and check out
-   and merge by sha. Write both shas in your report.
+   (An earlier one-line form of this checked out `upstream/main` inside the clone. It
+   failed as printed, because a plain clone has no such ref.) Write both shas, `$MAIN`
+   and the head, in your report.
 
    Do not build the tree with `git archive` plus `git apply --3way`. Why: an archive tree
    has no blobs, the 3-way falls back to a plain patch, one failed hunk applies nothing,
@@ -70,11 +93,11 @@ asks for something a checker here may not do, skip it and say so in the report.
    you do use an archive copy for anything, make it a git repo first (checker-common.md).
 
    If the merge does not come out clean, that is a BLOCKING finding.
-3. Node 22 as in checker-common.md, then `npm ci --ignore-scripts --no-audit --no-fund`
+4. Node 22 as in checker-common.md, then `npm ci --ignore-scripts --no-audit --no-fund`
    in the merged tree. Vitest with `--maxWorkers=2`.
-4. Make a clean copy of upstream/main with only the fix's new and changed test files
-   added.
-5. No pushes, PRs, comments or chat messages. Read-only `gh` is fine.
+5. Make a clean copy of upstream/main (the same `$MAIN`) with only the fix's new and
+   changed test files added.
+6. No pushes, PRs, comments or chat messages, and no signing in.
 
 Done when: the merged tree's commit contains both current upstream/main and the head
 (`git merge-base --is-ancestor <sha> HEAD` succeeds for each), and both copies install.
@@ -88,6 +111,10 @@ every gap in one pass.
 
 Run each new or changed test on the merged tree: it must pass. Run it on the clean copy
 of upstream/main with only the test files added: it must fail for the stated reason.
+
+For a tests-only item (checker-common.md, "Tests-only items") the second half is replaced:
+each test passes on the clean copy of upstream/main, and fails there with its recorded
+mutant applied at its byte. Rerun that, mutant by mutant, and restore.
 
 Run each case of a looped or listed test on its own (checker-common.md). A row titled
 `control:` passes on main by design and is fine, as long as no shipped sentence counts
@@ -122,7 +149,7 @@ Done when: each of the six has a finding or a line of evidence.
 ### 3. Read every surface
 
 Part of the surfaces trial in checker-common.md. Run
-`python3 -I $KIT/gates/surfaces.py $ITEM`. Every line it prints ships to Brad and is in
+`python3 -I $KIT/gates/surfaces.py $ITEM` yourself (with no `--out`, so it only prints). Every line it prints ships to Brad and is in
 scope for check 10: the PR title, commit subjects, test titles and test comments
 included.
 
@@ -176,7 +203,7 @@ BRAD-ADVERSARY: CLEAR
 HEAD: <full sha>
 ```
 
-What the script (`publisher/new_pr.py`) reads, so you cannot get it wrong:
+What the script (`publisher/new_pr.py`) reads:
 
 - **Line 1** must be exactly `BRAD-ADVERSARY: CLEAR` for the fix to publish. With a
   blocking finding, write exactly `BRAD-ADVERSARY: BLOCKING`. Nothing else on the line:
@@ -185,7 +212,8 @@ What the script (`publisher/new_pr.py`) reads, so you cannot get it wrong:
   in `STATE.json`. A short sha fails here, and so does any word after the sha.
 
 Then the report in the shape `.claude/agents/adversary.md` asks for: the model and effort
-line, the verdict, findings with ids, file:line and verbatim evidence. Separate blocking
+line, the verdict (written inside a sentence, never on a line that starts `VERDICT:`),
+findings with ids, file:line and verbatim evidence. Separate blocking
 findings from optional ones. Say which checks came back clean. Include `## Own view` and
 `## Universal checks`.
 

@@ -6,7 +6,10 @@ describe title or a test header comment, which the adversary's clause table did 
 over-claims of one issue pair were in the first commit and were caught one copy at a time over four rounds.
 
 Usage: python3 -I surfaces.py <fix-folder> [--out surfaces.md]
-Reads <fix-folder>/STATE.json (worktree, base, head), pr-title.txt and pr-body.md.
+       python3 -I surfaces.py --worktree W --base REF [--head REF] [--title-file T] [--body-file B] [--out surfaces.md]
+Reads <fix-folder>/STATE.json (worktree, base, head), pr-title.txt and pr-body.md. Each of --worktree, --base, --head,
+--title-file and --body-file replaces the value the folder would give, so the script also runs before STATE.json
+exists: then --worktree and --base are required, and --head defaults to the worktree's HEAD.
 Lines with a universal word are marked [U]: each needs a claim property (generate the class the
 sentence names) or a closed list. Also warns about test files git ignores (they never get committed).
 Helper only: prints, never fails a publish.
@@ -48,7 +51,7 @@ def comment_text(line):
 
 def git(wt, *args):
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
-    return subprocess.run(["git", "-C", wt, *args], capture_output=True, text=True, env=env, check=True).stdout
+    return subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True, env=env, check=True).stdout
 
 
 def read(path):
@@ -93,7 +96,7 @@ def diff_rows(diff_text):
     return rows
 
 
-def body_rows(body_text):
+def body_rows(body_text, name="pr-body.md"):
     """Every visible line of a PR body, with its section heading."""
     rows, section = [], ""
     for i, line in enumerate(body_text.splitlines(), 1):
@@ -101,27 +104,48 @@ def body_rows(body_text):
         if s.startswith("#"):
             section = s.lstrip("# ")
         elif s and not s.startswith(("<!--", "|---", "```")):
-            rows.append(("PR body", f"pr-body.md:{i} ({section})", s))
+            rows.append(("PR body", f"{name}:{i} ({section})", s))
     return rows
 
 
-def collect(folder):
-    folder = G.safe_path(folder)
-    st = json.loads(read(os.path.join(folder, "STATE.json")))
-    wt = G.safe_path(st["worktree"])
-    base = G.checked(st["base"], G.REF_RE, "base ref")
-    head = G.checked(st.get("head") or "HEAD", G.REF_RE, "head ref")
+def sources(folder=None, worktree=None, base=None, head=None, title_file=None, body_file=None):
+    """(worktree, base, head, title file, body file), each checked where it enters. STATE.json in the folder is the
+    default source; a value given on the command line replaces the folder's. Without a folder, or with a folder that
+    has no STATE.json yet, --worktree and --base must be given."""
+    st = {}
+    if folder is not None:
+        folder = G.safe_path(folder)
+        state = os.path.join(folder, "STATE.json")
+        if os.path.exists(state):
+            st = json.loads(read(state))
+            if not isinstance(st, dict):
+                raise G.GateError("STATE.json is not an object")
+        elif worktree is None or base is None:
+            raise G.GateError(f"no STATE.json in {folder}: give --worktree and --base")
+    elif worktree is None or base is None:
+        raise G.GateError("give a fix folder, or --worktree and --base")
+    wt = G.safe_path(worktree if worktree is not None else st["worktree"])
+    base = G.checked(base if base is not None else st["base"], G.REF_RE, "base ref")
+    head = G.checked(head if head is not None else (st.get("head") or "HEAD"), G.REF_RE, "head ref")
+    title = G.safe_path(title_file) if title_file is not None else (os.path.join(folder, "pr-title.txt") if folder else None)
+    body = G.safe_path(body_file) if body_file is not None else (os.path.join(folder, "pr-body.md") if folder else None)
+    for given, path in ((title_file, title), (body_file, body)):
+        if given is not None and not os.path.isfile(path):
+            raise G.GateError(f"no such file: {given!r}")
+    return wt, base, head, title, body
+
+
+def collect(folder=None, worktree=None, base=None, head=None, title_file=None, body_file=None):
+    wt, base, head, title, body = sources(folder, worktree, base, head, title_file, body_file)
     rows = []  # (surface, where, text)
-    title = os.path.join(folder, "pr-title.txt")
-    if os.path.exists(title):
-        rows.append(("PR title", "pr-title.txt", read(title).strip()))
+    if title and os.path.exists(title):
+        rows.append(("PR title", os.path.basename(title), read(title).strip()))
     for sha_subj in git(wt, "log", "--format=%h %s", f"{base}..{head}", "--").splitlines():
         sha, _, subj = sha_subj.partition(" ")
         rows.append(("commit subject", sha, subj))
     rows += diff_rows(git(wt, "diff", "-U0", "--no-color", f"{base}..{head}", "--"))
-    body = os.path.join(folder, "pr-body.md")
-    if os.path.exists(body):
-        rows += body_rows(read(body))
+    if body and os.path.exists(body):
+        rows += body_rows(read(body), os.path.basename(body))
     ignored = [p for p in git(wt, "ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
                if TEST_FILE.search(p) and "node_modules/" not in p]
     return rows, ignored
@@ -147,11 +171,16 @@ def render(rows, ignored):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("folder")
+    p.add_argument("folder", nargs="?", help="fix folder with STATE.json, pr-title.txt and pr-body.md")
+    p.add_argument("--worktree", help="the fix worktree (default: STATE.json worktree)")
+    p.add_argument("--base", help="base ref or sha (default: STATE.json base)")
+    p.add_argument("--head", help="head ref or sha (default: STATE.json head, else HEAD)")
+    p.add_argument("--title-file", help="PR title file (default: pr-title.txt in the folder)")
+    p.add_argument("--body-file", help="PR body file (default: pr-body.md in the folder)")
     p.add_argument("--out")
     a = p.parse_args(argv)
     try:
-        rows, ignored = collect(a.folder)
+        rows, ignored = collect(a.folder, a.worktree, a.base, a.head, a.title_file, a.body_file)
         out = G.safe_path(a.out) if a.out is not None else None
     except (G.GateError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
         sys.exit(f"surfaces.py: {e}")

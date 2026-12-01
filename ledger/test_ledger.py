@@ -2,6 +2,7 @@
 Run: python3 -m unittest test_ledger -v   (from this folder)"""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -126,6 +127,40 @@ class Scope(unittest.TestCase):
         self.assertFalse(L.in_scope(old_pr, set()))
         self.assertTrue(L.in_scope(old_pr, {9}))
         self.assertTrue(L.in_scope({"id": 8, "kind": "issue", "state": "closed", "created": "2026-01-01T00:00:00Z"}, set()))
+
+
+class Settings(unittest.TestCase):
+    """ledger.py and weekly_report.py find one state folder from the same variables; the fork owner is a setting."""
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    NAMES = ("LEDGER_STATE", "ROADMAP_CONTRIB", "ROOT", "LEDGER_AUTHOR", "GH_FORK_OWNER")
+
+    def values(self, **env):
+        base = {k: v for k, v in os.environ.items() if k not in self.NAMES}
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import ledger, weekly_report; "
+                "print(ledger.STATE); print(weekly_report.STATE); print(ledger.AUTHOR)")
+        out = subprocess.run([sys.executable, "-I", "-c", code, self.HERE], capture_output=True, text=True,
+                             env=dict(base, **env), check=True).stdout.split("\n")
+        return out[0], out[1], out[2]
+
+    def test_unset_keeps_the_old_default_folder_and_author_for_both(self):
+        old = os.path.join(os.path.expanduser("~/Projects/roadmap-contributions"), "local-audits", "problem-ledger")
+        self.assertEqual(self.values(), (old, old, "robert" + "austinbell"))
+
+    def test_ledger_state_is_read_by_both(self):
+        led, weekly, _ = self.values(LEDGER_STATE="/s/ledger", ROOT="/r", ROADMAP_CONTRIB="/c")
+        self.assertEqual((led, weekly), ("/s/ledger", "/s/ledger"))
+
+    def test_root_alone_still_places_the_weekly_report_and_now_the_ledger_too(self):
+        want = os.path.join("/r", "local-audits", "problem-ledger")
+        self.assertEqual(self.values(ROOT="/r")[:2], (want, want))
+
+    def test_roadmap_contrib_wins_over_root_for_both(self):
+        want = os.path.join("/c", "local-audits", "problem-ledger")
+        self.assertEqual(self.values(ROOT="/r", ROADMAP_CONTRIB="/c")[:2], (want, want))
+
+    def test_author_is_ledger_author_then_the_fork_owner_setting(self):
+        self.assertEqual(self.values(GH_FORK_OWNER="fork-owner-x")[2], "fork-owner-x")
+        self.assertEqual(self.values(GH_FORK_OWNER="fork-owner-x", LEDGER_AUTHOR="other-login")[2], "other-login")
 
 
 if __name__ == "__main__":

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Mutation run for test_prepost_check / test_presync_check (2026-12-01).
+"""Mutation run for test_prepost_check / test_presync_check / test_new_pr (2026-12-01).
 For each FAIL check: copy the script (with gates.py, pr_facts.py, netloc.py beside it) to a temp folder, delete the
 check by turning its res('FAIL', ...) call at the listed line into a no-op, and run the seeded test(s) against the copy.
-Killed = the seeded test fails on the mutant. The real scripts are never edited.
+The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, so its checks are listed by a piece of
+text that sits on exactly one line of the script (a line number would move with every edit) and the raise on that
+line becomes the no-op. Killed = the seeded test fails on the mutant. The real scripts are never edited.
 Run: /opt/homebrew/bin/python3 run_mutants.py  (prints a markdown table)"""
 import os, shutil, subprocess as sp, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
-P, S = 'test_prepost_check', 'test_presync_check'
+P, S, N = 'test_prepost_check', 'test_presync_check', 'test_new_pr'
+PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
+ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR'}
 CHECKS = [   # (script, line, what, seeded tests)
     ('prepost_check.py', 45, 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails']),
     ('prepost_check.py', 47, 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
@@ -33,6 +37,8 @@ CHECKS = [   # (script, line, what, seeded tests)
     ('prepost_check.py', 289, 'universal claim without ## Universal claims', [f'{P}.Claims.test_universal_claim_without_section_fails']),
     ('prepost_check.py', 338, 'commit net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_commit_number_fails']),
     ('prepost_check.py', 343, 'body net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_body_number_fails']),
+    ('prepost_check.py', 354, "a line starting VERDICT: in the title, body or a commit message", [f'{P}.PostedText.test_verdict_line_fails_on_each_surface']),
+    ('prepost_check.py', 356, 'the private harm class in the title, body or a commit message', [f'{P}.PostedText.test_harm_class_fails_on_each_surface']),
     ('presync_check.py', 63, 'uncommitted tracked changes', [f'{S}.Worktree.test_uncommitted_tracked_change_fails']),
     ('presync_check.py', 67, '--head differs from HEAD', [f'{S}.ExpectedHead.test_head_mismatch_fails']),
     ('presync_check.py', 72, 'STATE.json head differs from HEAD', [f'{S}.ExpectedHead.test_state_mismatch_fails', f'{S}.ExpectedHead.test_state_missing_head_fails']),
@@ -43,16 +49,36 @@ CHECKS = [   # (script, line, what, seeded tests)
     ('presync_check.py', 106, 'new src import of standalone/', [f'{S}.ImportBoundary.test_new_src_import_of_standalone_fails']),
     ('presync_check.py', 125, 'scanner tests did not run', [f'{S}.ScannerTests.test_tests_did_not_run_fails']),
     ('presync_check.py', 139, 'scanner test fails at HEAD, passes on main', [f'{S}.ScannerTests.test_new_scanner_failure_fails']),
+    ('new_pr.py', "raise GateError('already published')", 'branch already in the publish ledger', [f'{N}.StopFiles.test_already_published_branch_is_refused']),
+    ('new_pr.py', "raise GateError(f'{f} present')", 'a stop file in the folder (ten names)', [f'{N}.StopFiles.test_each_stop_file_refuses_an_otherwise_clean_folder']),
+    ('new_pr.py', 'v0.9 does not honour it', 'TEXT-DEFERRED.md or LEGACY-NO-FIRST-TRY in the folder', [f'{N}.RefusedSwitches.test_each_switch_file_refuses_an_otherwise_clean_folder']),
+    ('new_pr.py', "raise GateError('worktree HEAD != STATE head')", 'worktree not on the STATE.json head', [f'{N}.Worktree.test_head_mismatch_is_refused']),
+    ('new_pr.py', "raise GateError('worktree dirty')", 'uncommitted tracked changes', [f'{N}.Worktree.test_dirty_worktree_is_refused']),
+    ('new_pr.py', "raise GateError('review check: ' + why)", 'review missing, not APPROVE, or on another head', [f'{N}.ThreeChecks']),
+    ('new_pr.py', "raise GateError('adversary check: ' + why)", 'adversary missing, not CLEAR, or on another head', [f'{N}.ThreeChecks']),
+    ('new_pr.py', "raise GateError('maintainer pass: ' + why)", "maintainer's pass missing, not CLEAR, or on another head", [f'{N}.ThreeChecks']),
+    ('new_pr.py', "raise GateError('prepost_check failed", 'prepost_check exit status ignored', [f'{N}.PostedText.test_verdict_line_in_the_body_is_refused']),
+    ('new_pr.py', "raise GateError('pr-body.md needs the", 'no attribution line, AGENT_NAME unset, or a bad title length', [f'{N}.PostedText.test_agent_name_unset_is_refused']),
+    ('new_pr.py', "raise GateError('READBACK MISMATCH')", 'the PR read back differs from what was sent', [f'{N}.Go.test_read_back_by_another_author_is_a_mismatch']),
 ]
+
+
+def source(script):
+    return PATHS.get(script, os.path.join(HERE, script))
 
 
 def mutant(script, line):
     d = tempfile.mkdtemp(prefix='mutant-')
     for h in HELPERS:
         shutil.copy(os.path.join(HERE, h), d)
-    src = open(os.path.join(HERE, script)).read().split('\n')
-    assert "res('FAIL'" in src[line - 1], (script, line, src[line - 1])
-    src[line - 1] = src[line - 1].replace("res('FAIL'", "(lambda *_: None)('FAIL'", 1)   # the check is deleted
+    src = open(source(script)).read().split('\n')
+    if isinstance(line, str):   # a publisher check: the one line holding this text; its raise becomes a no-op
+        at = [i for i, l in enumerate(src) if line in l]
+        assert len(at) == 1 and 'raise GateError(' in src[at[0]], (script, line, at)
+        src[at[0]] = src[at[0]].replace('raise GateError(', '(lambda *_: None)(', 1)
+    else:
+        assert "res('FAIL'" in src[line - 1], (script, line, src[line - 1])
+        src[line - 1] = src[line - 1].replace("res('FAIL'", "(lambda *_: None)('FAIL'", 1)   # the check is deleted
     with open(os.path.join(d, script), 'w') as f:
         f.write('\n'.join(src))
     return d, os.path.join(d, script)
@@ -60,11 +86,12 @@ def mutant(script, line):
 
 def control():
     """every seeded test passes against an unmutated copy, so a kill means the deleted check, not a broken copy."""
-    for script, var, mod in (('prepost_check.py', 'PREPOST_CHECK', P), ('presync_check.py', 'PRESYNC_CHECK', S)):
+    for script, var in ENV_VAR.items():
         d = tempfile.mkdtemp(prefix='control-')
-        for h in HELPERS + (script,):
+        for h in HELPERS:
             shutil.copy(os.path.join(HERE, h), d)
-        tests = [t for c in CHECKS if c[0] == script for t in c[3]]
+        shutil.copy(source(script), d)
+        tests = sorted({t for c in CHECKS if c[0] == script for t in c[3]})
         p = sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=dict(os.environ, **{var: os.path.join(d, script)}),
                    capture_output=True, text=True)
         shutil.rmtree(d)
@@ -77,13 +104,13 @@ def main():
     rows, survived = [], 0
     for script, line, what, tests in CHECKS:
         d, path = mutant(script, line)
-        env = dict(os.environ, PREPOST_CHECK=path if script.startswith('prepost') else '',
-                   PRESYNC_CHECK=path if script.startswith('presync') else '')
-        env = {k: v for k, v in env.items() if v != ''}
+        env = {k: v for k, v in os.environ.items() if k not in ENV_VAR.values()}
+        env[ENV_VAR[script]] = path
         p = sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=env, capture_output=True, text=True)
         killed = p.returncode != 0
         survived += not killed
-        rows.append(f'| {script}:{line} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
+        where = f'{script}:{line}' if isinstance(line, int) else script
+        rows.append(f'| {where} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
                     f'{"killed" if killed else "SURVIVED"} |')
         shutil.rmtree(d)
         print(rows[-1], flush=True)

@@ -342,6 +342,19 @@ for _n in _NL.stated_numbers(hand):
     if _n != _nl['net']:
         res('FAIL', f'body states net prod-LOC {_n:+d} by hand; netloc.py counts {_NL.fmt(_nl)}. The generated block prints it')
 
+# 13. nothing posted carries a 'VERDICT:' line or the loop's private harm class (v0.9, process.md rules 8 and 11).
+# What is posted: the title, the body file as given (new_pr.py passes the final one) and the message of every commit
+# the branch adds to its base, merge commits included (their messages are pushed too).
+_posted = [('title', title), ('body', body)]
+for _c in sh(['git', 'log', '--format=%h%x01%B%x00', f'{base}..HEAD'], cwd=W).split('\0'):
+    _h, _sep, _m = _c.strip().partition('\x01')
+    if _sep: _posted.append((f'commit message {_h}', _m))
+for _what, _text in _posted:
+    for _l in G.verdict_lines(_text):
+        res('FAIL', f'{_what} has a line starting "VERDICT:" (the auto-ship workflow reacts to one; never post it): {_l[:60]!r}')
+    for _hit in G.harm_class_hits(_text):
+        res('FAIL', f'{_what} names the private harm class ({_hit!r}); it is the loop\'s own estimate and is never posted')
+
 fails = [m for l, m in out if l == 'FAIL']
 for l, m in out: print(f'{l}: {m}')
 print(f'prepost_check: {len(fails)} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')

@@ -129,7 +129,9 @@ areas, methods, budget and what is left out.
 
 ### 4.2 Map
 
-**Who:** a script, then the Mapper. **Writes:** `map/` in the run folder. Touches nothing.
+**Who:** the Mapper. **Writes:** `map/` in the run folder. Touches nothing. The parts
+marked (script) below are meant for a script and are done by hand today
+([enforced.md](enforced.md)).
 
 The map says where to look and how. It is rebuilt at the start of every run that hunts.
 An old map is never reused: open PRs and the maintainer's refactor ledger move daily.
@@ -255,7 +257,10 @@ test ran, or no output is `could_not_run`. It is not a witness.
 
 ### 4.5 Class and route
 
-**Who:** two raters, then the Decider under the rules below. **Writes:** the ledger row.
+**Who:** two raters, then the Decider again under the rules below. The Decider runs twice:
+once to prove (4.4), and once to route after the raters. **Writes:** the `Harm:` line at
+the top of the item's `SOURCE.md` and the decision log. The item gets a ledger row once it
+is an issue or a pull request on the maintainer's repo.
 
 **Class.** Two fresh raters on two models class every proved item with the
 [harm rubric](../ledger/HARM-RUBRIC.md), reading only the item text. Where they
@@ -272,10 +277,10 @@ The default when unsure is private.
 | Route | When | What happens |
 |---|---|---|
 | `fix` | A maintainer-written expectation is broken, and there is one right fix | Stage 6 |
-| `question` | The intent is unclear, the expectation is loop-inferred, or it needs a product, clinical, schema or policy call | A decision packet (below) |
+| `question` | The intent is unclear, the expectation is loop-inferred, or it needs a product, clinical, schema or policy call | An issue draft; for H2 and H3, a decision packet (below) |
 | `security-private` | The private check says so | [security-findings.md](security-findings.md), never a public PR, issue or comment |
 | `park` | Not reachable today, or blocked on a named fact | Parked with a reason code and a trigger to revisit |
-| `prevent` | The third proved bug of one class | One guard proposed to the maintainer: a lint rule or a test, preferring one structural fix behind several bugs |
+| `prevent` | The third proved bug of one class. The bug itself still takes its own route; this is one more record naming the three | One guard proposed to the maintainer: a lint rule or a test, preferring one structural fix behind several bugs |
 | `drop` | Refuted, duplicate, intended, or no cost to a person or the maintainer | Decision log only |
 
 **Decision packets.** A question routed at H2 or H3 is built as a packet before anything
@@ -300,7 +305,8 @@ Nothing is pushed or posted by any of them.
 
 **The Fixer** ([agents/fixer.md](../agents/fixer.md)):
 
-1. Re-checks the bug on the maintainer's newest `main`. Gone: stop with `NOT-REPRODUCED.md`.
+1. Re-checks the bug at the run's pin and, if `main` has moved, on the maintainer's newest
+   `main` too. Gone: stop with `NOT-REPRODUCED.md`.
 2. Searches for an existing decision, an open PR or a duplicate. A decision it would
    overturn: stop with `DECISION-NEEDED.md`. Waits on another change: `PREREQ.md`.
    Security path: `SECURITY-ROUTE.md` before any public text exists.
@@ -404,6 +410,11 @@ edit**: text is written, read back, and posted as a separate step.
   `main`. A test that is gone gets an explanation or becomes a lead.
 - **The loop's own miss.** A merged loop change that is reverted or needs a fix forward
   goes first in the next run, and its case joins the test set.
+- **Repair pushes are by hand.** No script in this kit pushes to an open PR. A repaired
+  head stops at Ready, and the Coordinator pushes it on the owner's go after checking rule 14.
+- **The sweep.** At the end of a run a fresh agent lists every other open PR and issue of
+  the owner's on the maintainer's repo and what each needs
+  ([agents/sweep.md](../agents/sweep.md)). It proposes and changes nothing.
 - **The clock on open high-harm items** is reported weekly to the owner, who decides what
   to raise with the maintainer. The loop does not nudge him.
 
@@ -454,8 +465,8 @@ never resumed in place. Never run two copies of one role on one item.
 
 **Seats.** The Coordinator seat and the Coach seat are settings, and must be two
 different agents. In the owner's own setup the Coordinator seat is held by a manager
-agent on another machine, which may start Map, Hunt, Fix and Learn runs inside the run
-cap and can never start a Publish run. A Coordinator that sits outside the role launcher
+agent on another machine, which may start Map, Hunt, Fix and Learn runs inside a session the owner started and inside
+the run cap, and can never start a Publish run. A Coordinator that sits outside the role launcher
 is bound by instruction, not enforcement, and [enforced.md](enforced.md) says so.
 
 **Channels with the maintainer.** GitHub first; his agent's chat channel for the ready
@@ -478,6 +489,10 @@ $STATE_DIR/
     trials.md                        # every rule on trial, its bar, its result
   runs/<run>/
     MANIFEST.json                    # options, start and end state, what is left
+    github/                          # reads the Coordinator saved for roles, which run signed out
+    AC-CLAIMS.md                     # story ids claimed by this run's fixers
+    decider/decisions.json           # 4.4, 4.5: one record per item, with its route
+    sweep/                           # 4.7: the end-of-run sweep
     map/                             # 4.2: areas, shapes, harm reach, twins, safe list, coverage
     hunt/<method>/<area>/            # 4.3: orient note, candidates, run status
     items/<id>/                      # 4.4 to 4.7: the item's one folder

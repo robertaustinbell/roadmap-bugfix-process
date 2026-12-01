@@ -26,10 +26,13 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONTRIB = os.environ.get("ROADMAP_CONTRIB", os.path.expanduser("~/Projects/roadmap-contributions"))
-STATE = os.environ.get("LEDGER_STATE", os.path.join(CONTRIB, "local-audits", "problem-ledger"))
+# The working root: ROADMAP_CONTRIB, else ROOT (the name the gates and the publisher use), else the first install's path.
+CONTRIB = os.environ.get("ROADMAP_CONTRIB") or os.environ.get("ROOT") or os.path.expanduser("~/Projects/roadmap-contributions")
+# The ledger state folder: LEDGER_STATE (weekly_report.py reads the same variable), else under the working root.
+STATE = os.environ.get("LEDGER_STATE") or os.path.join(CONTRIB, "local-audits", "problem-ledger")
 REPO = os.environ.get("LEDGER_REPO", "DrBradStanfield/roadmap")
-AUTHOR = os.environ.get("LEDGER_AUTHOR", "robertaustinbell")
+# Whose PRs the ledger follows: LEDGER_AUTHOR, else the fork owner setting GH_FORK_OWNER, else the first install's login.
+AUTHOR = os.environ.get("LEDGER_AUTHOR") or os.environ.get("GH_FORK_OWNER") or "robertaustinbell"
 CLONE = os.environ.get("LEDGER_CLONE", os.path.join(CONTRIB, "repo"))
 RATERS = (("A", "opus"), ("B", "sonnet"))
 RANK = {"U": -1, "H0": 0, "H1": 1, "H2": 2, "H3": 3}

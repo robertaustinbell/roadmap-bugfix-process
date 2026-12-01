@@ -572,5 +572,38 @@ class TriageRed(unittest.TestCase):
             self.assertIn('leaks found', open(os.path.join(d, 'CI-RED.md')).read())
 
 
+class PostedText(unittest.TestCase):
+    """The pure parts of prepost check 13 (the gate itself is seeded in test_prepost_check.PostedText)."""
+    V = 'VER' + 'DICT:'      # split, so this file never holds the refused line start whole
+    H = 'Harm' + ': H'
+
+    def test_verdict_line_start_after_whitespace_or_quote_markers(self):
+        for line in (self.V + ' APPROVE abc', '  ' + self.V, '> ' + self.V + ' x', '\t>> > ' + self.V):
+            self.assertEqual(G.verdict_lines('a\n' + line + '\nb'), [line.strip()], line)
+
+    def test_verdict_elsewhere_in_a_line_or_in_lower_case_is_not_refused(self):
+        for line in ('the ' + self.V + ' line stays local', '- ' + self.V + ' in a list', '`' + self.V + '`',
+                     self.V.lower() + ' approve', 'VERDICT approve', 'NO-' + self.V):
+            self.assertEqual(G.verdict_lines(line), [], line)
+
+    def test_harm_class_shapes(self):
+        for text in (self.H + '0', self.H + '3.', self.H.upper() + '2', 'harm:H1', 'x (' + self.H + '2)',
+                     'its harm ' + 'class is', 'Harm\n  ' + 'Class', 'the harm\t' + 'class.'):
+            self.assertTrue(G.harm_class_hits(text), text)
+
+    def test_ordinary_text_is_not_a_harm_class(self):
+        for text in ('an H2 heading', 'HTTP/2 over h2', 'Harm: none', self.H + '4', self.H + '20', self.H + '2x',
+                     'charm: H2', 'harmless', 'harm to a first-class user', 'charm ' + 'class', 'harm ' + 'classes of drug',
+                     'pharm: H1'):
+            self.assertEqual(G.harm_class_hits(text), [], text)
+
+    def test_fork_owner_setting_must_be_a_login(self):
+        for ok in ('fork-owner-x', 'a', 'A1-b2'):
+            self.assertEqual(G.checked(ok, G.LOGIN_RE, 'GH_FORK_OWNER'), ok)
+        for bad in ('', '-x', 'a b', 'a/b', '--repo', 'a' * 40, 'a..b'):
+            with self.assertRaises(G.GateError):
+                G.checked(bad, G.LOGIN_RE, 'GH_FORK_OWNER')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

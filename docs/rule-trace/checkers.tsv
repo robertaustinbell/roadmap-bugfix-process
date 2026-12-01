@@ -1,7 +1,7 @@
 # Rule trace for the three checker briefs (ADVERSARY, REVIEW, MAINTAINER) into agents/checker-common.md, agents/adversary.md, agents/reviewer.md and agents/maintainer-pass.md.
 # id	status	home	note
 ADVERSARY:3	kept	agents/adversary.md#1-make-your-own-copy	the limits are also in checker-common.md under What you may not do; the source file is a retired private path; drop: code-standard/QUALITY-GATES-2026-11-04.md
-ADVERSARY:10	kept	agents/adversary.md#inputs	
+ADVERSARY:10	kept	agents/adversary.md#inputs	The patch file is no longer an input: the local commit replaced it. The diff command is kept.
 ADVERSARY:14	kept	agents/adversary.md#5-try-to-break-it	
 ADVERSARY:15	kept	agents/adversary.md#5-try-to-break-it	
 ADVERSARY:17	kept	agents/adversary.md#5-try-to-break-it	
@@ -43,7 +43,7 @@ ADVERSARY:83	kept	agents/adversary.md#3-fill-the-whole-clause-table
 ADVERSARY:84	merged	agents/checker-common.md#report-every-gap-in-one-pass	
 ADVERSARY:85	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
 ADVERSARY:86	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
-ADVERSARY:87	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+ADVERSARY:87	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	'This Mac' is now any machine whose system git config sets the two keys. drop: /usr/bin/git
 ADVERSARY:90	kept	agents/adversary.md#8-check-the-broken-rule	
 ADVERSARY:93	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
 ADVERSARY:94	merged	agents/checker-common.md#every-surface-is-in-scope	the clause-table part is repeated in agents/adversary.md step 3; the script is now $KIT/gates/surfaces.py and the folder $ITEM; drop: python3 -I gates/surfaces.py <slug folder>
@@ -106,9 +106,9 @@ MAINTAINER:81	kept	agents/maintainer-pass.md#4-one-row-per-universal-check
 MAINTAINER:82	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
 MAINTAINER:83	kept	agents/maintainer-pass.md#setup	
 MAINTAINER:84	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
-MAINTAINER:85	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+MAINTAINER:85	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	'This Mac' is now any machine whose system git config sets the two keys. drop: /usr/bin/git
 MAINTAINER:88	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
-MAINTAINER:89	merged	agents/checker-common.md#every-surface-is-in-scope	the script is now $KIT/gates/surfaces.py and the folder $ITEM; drop: python3 -I gates/surfaces.py <slug folder>
+MAINTAINER:89	merged	agents/checker-common.md#every-surface-is-in-scope	the script is now $KIT/gates/surfaces.py and the folder $ITEM; the pass still runs the script itself, as this block asked; drop: python3 -I gates/surfaces.py <slug folder>
 MAINTAINER:90	merged	agents/checker-common.md#your-replacement-text-is-checked-like-the-fixers-sentences	
 REVIEW:3	kept	agents/reviewer.md#setup	the job is under The job and why it matters, the limits also in checker-common.md; the scratch folder is named by item id; drop: $SCRATCH/rv-<slug>/
 REVIEW:13	kept	agents/reviewer.md#inputs	the batch folder is now $ITEM, the audit folder is retired, and the fixer brief is now agents/fixer.md; drop: code-standard/fixes-20261126-pipeline/<slug>/, code-standard/bughunt-settled-20261126/, FIX-BRIEF.md
@@ -155,7 +155,7 @@ REVIEW:91	merged	agents/checker-common.md#report-every-gap-in-one-pass
 REVIEW:92	kept	agents/reviewer.md#5-every-factual-claim-in-the-pr-body-is-true	
 REVIEW:93	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
 REVIEW:94	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
-REVIEW:95	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+REVIEW:95	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	'This Mac' is now any machine whose system git config sets the two keys. drop: /usr/bin/git
 REVIEW:98	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
 REVIEW:99	kept	agents/reviewer.md#11-logs-present-and-fresh	
 REVIEW:102	merged	agents/checker-common.md#high-harm-additions	the privacy part is also under What you may not do

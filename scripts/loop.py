@@ -12,23 +12,30 @@
     loop.py adopt --by OWNER --label TEXT N [N...]
         The owner claims open PRs this state folder did not open (an older run, a hand PR).
         They then count for follow-up and for the start gate like the loop's own.
-    loop.py run-role ROLE --round R --prompt-file F [--id ID]
+    loop.py run-role ROLE (--round R | --run RUN) --prompt-file F [--id ID] [--cwd DIR]
         Start one role as its own process, from ROLE_CMD plus the prompt, with an environment
-        built from a short allow-list. See "What run-role enforces" below.
+        built from a short allow-list. See "What run-role enforces" below. ROLE is a v0.9 name
+        (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
+        question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
+        independent-reviewer, drop-recheck). --round R records the start under
+        $STATE_DIR/rounds/R/ (v0.3.1); --run RUN records it under $STATE_DIR/runs/RUN/ (v0.9).
 
 What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings and the names in ROLE_PASS
   (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
 - gh sees an empty config folder, so it is signed out. git has every credential helper turned
   off and every github.com push URL rewritten to an address that fails, so `git push` cannot work.
-- Finders write to a fresh private folder outside STATE_DIR with their own copy of known.json;
-  their output moves into rounds/<round>/findings/<id>/ only when they exit. A finder cannot
-  read another finder's output by its known path while both run.
+- Finders and Hunters write to a fresh private folder outside STATE_DIR with their own copy of
+  known.json; their output moves into place only when they exit: a finder's into
+  <round or run folder>/findings/<id>/, a Hunter's into <round or run folder>/hunt/<id>/ (the
+  Coordinator names <id> for the method and area, for example break-it.sleep-import). Neither can
+  read another's output by its known path while both run. A Hunter's known.json is the round or
+  run folder's copy when there is one, else $STATE_DIR/memory/known.json.
 - It cannot stop a role that runs as your user from opening files by absolute path (for
   example ~/.config/gh) or asking the macOS keychain directly. Only a separate user account or
   a container stops that. The roles.md table says the same.
-- Each start is recorded in rounds/<round>/dispatch.json: the variable NAMES the role got
-  (never values) and what was disabled.
+- Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
+  role got (never values) and what was disabled.
 """
 import argparse
 import fcntl
@@ -43,7 +50,12 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROLES = ('finder', 'decider', 'bug-fixer', 'repair', 'independent-reviewer', 'coach', 'drop-recheck')
+ROLES_V03 = ('finder', 'decider', 'bug-fixer', 'repair', 'independent-reviewer', 'coach', 'drop-recheck')
+ROLES_V09 = ('mapper', 'hunter', 'decider', 'rater', 'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'repair',
+             'question', 'sweep', 'coach', 'coordinator')
+ROLES = ROLES_V03 + tuple(r for r in ROLES_V09 if r not in ROLES_V03)
+# Roles that must not see each other's output while they run: role -> the subfolder their output lands in.
+PRIVATE_OUT = {'finder': 'findings', 'hunter': 'hunt'}
 ROLE_KEEP = ('PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR')
 NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
 FINDER_TOOLS = {  # finder: (setting, must be a folder or a file)
@@ -281,25 +293,31 @@ def watch(verb, role, mid):
 def run_role(a):
     if a.role not in ROLES:
         sys.exit(f'loop.py: unknown role {a.role} ({", ".join(ROLES)})')
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.id or a.role) or not re.fullmatch(r'[A-Za-z0-9._-]+', a.round):
-        sys.exit('loop.py: --id and --round may hold only letters, digits, . _ -')
+    if bool(a.round) == bool(a.run):
+        sys.exit('loop.py: give exactly one of --round R (v0.3.1 rounds/) or --run RUN (v0.9 runs/)')
+    name = a.round or a.run
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.id or a.role) or not re.fullmatch(r'[A-Za-z0-9._-]+', name) \
+            or not name.strip('.'):
+        sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ -')
     cmd = env('ROLE_CMD')
     if not cmd:
         sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
     sd = state_dir()
-    rd = os.path.join(sd, 'rounds', a.round)
+    rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
     mid = a.id or a.role
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(a.prompt_file) as f:
         prompt = f.read()
-    final_out = os.path.join(rd, 'findings', mid) if a.role == 'finder' else ''
+    private = PRIVATE_OUT.get(a.role)
+    final_out = os.path.join(rd, private, mid) if private else ''
     out = ''
-    if a.role == 'finder':
+    if private:
         if os.path.exists(final_out) and os.listdir(final_out):
-            sys.exit(f'loop.py: {final_out} already has output; a finder never overwrites another run')
-        out = tempfile.mkdtemp(prefix=f'finder-{mid}-')
-        known = os.path.join(rd, 'known.json')
-        if os.path.exists(known):
+            sys.exit(f'loop.py: {final_out} already has output; a {a.role} never overwrites another run')
+        out = tempfile.mkdtemp(prefix=f'{a.role}-{mid}-')
+        known = next((p for p in (os.path.join(rd, 'known.json'), os.path.join(sd, 'memory', 'known.json'))
+                      if os.path.exists(p)), '')
+        if known:
             shutil.copy(known, os.path.join(out, 'known.json'))
         prompt = prompt.replace('$OUT', out).replace('$KNOWN', os.path.join(out, 'known.json'))
     e = role_env(sd, os.path.join(sd, '.no-gh'))
@@ -344,7 +362,8 @@ def main(argv):
     ad.add_argument('n', type=int, nargs='+')
     rr = sub.add_parser('run-role')
     rr.add_argument('role')
-    rr.add_argument('--round', required=True)
+    rr.add_argument('--round', default='', help='v0.3.1: record the start under $STATE_DIR/rounds/<round>/')
+    rr.add_argument('--run', default='', help='v0.9: record the start under $STATE_DIR/runs/<run>/')
     rr.add_argument('--prompt-file', required=True)
     rr.add_argument('--id', default='')
     rr.add_argument('--cwd', default='')

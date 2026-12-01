@@ -121,7 +121,7 @@ The Decider labels each candidate with one status:
 |---|---|---|
 | `confirmed` | Meets a level above and is reachable through a supported journey | `fix`, `question` or `security-private` |
 | `latent` | Mechanism confirmed, but only reachable through a hand-edited or corrupt file, near-impossible timing, an unsupported call order, or a removed feature | `park` with a revisit trigger |
-| `suspected` | Below the bar | `human-review` |
+| `suspected` | Below the bar | `park` with a reason, or `question` |
 | `decision-needed` | Real, but the correct behaviour is a choice Brad has not made, or a fix would reverse a written decision | `question` |
 | `refuted` | Disproved by a caller, a guard, a constraint or written intent | `drop` |
 | `known` | Already on the known list with no new evidence | `drop` (link the known item) |

@@ -64,7 +64,15 @@ KEYS = {
     'FIXES_DIR': (False, 'OCR pipeline: fixes folder'),
     'PUBLISH_DRIVER': (False, 'OCR pipeline: path to scripts/publish/driver.py'),
     'NOTIFY_CMD': (False, 'command that receives notices on stdin'),
+    # Read from the environment by gates/, publisher/ and ledger/, which do not load this file themselves: the
+    # scripts here load it and loop.py run-role hands these on to each role. Export them for a publisher run by hand.
+    'ROOT': (False, 'working root of the gates, publisher and ledger: holds repo/ (the roadmap clone), worktrees, fix folders and tools/ (default ~/Projects/roadmap-contributions)'),
+    'SCRATCH': (False, 'second folder the gates accept paths in, beside ROOT and the system temp folder'),
+    'AGENT_NAME': (False, 'agent name in the "Prepared by" line of every PR body; the publisher refuses while it is unset'),
+    'PUBLISH_LEDGER_DIR': (False, 'where the publisher keeps published.jsonl, ci.jsonl and outbox.txt (default: beside publisher/new_pr.py, inside the kit)'),
+    'LEDGER_STATE': (False, 'problem-ledger state folder of ledger/ledger.py and ledger/weekly_report.py (default $ROOT/local-audits/problem-ledger)'),
 }
+PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
 # Read by scripts but never from the file: set per process, not per installation.
 INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH'}
 SECRET = re.compile(r'TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL|^GH_TOKEN$|^GITHUB_TOKEN$', re.I)
@@ -97,7 +105,7 @@ def parse(text, where='loop.env'):
             val = val[1:-1]
         if not val:
             continue  # an empty line from loop.env.example means "not set"
-        out[key] = os.path.expanduser(val) if key in ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG') else val
+        out[key] = os.path.expanduser(val) if key in PATHS else val
     return out
 
 

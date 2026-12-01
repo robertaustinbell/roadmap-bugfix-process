@@ -8,6 +8,7 @@ What a script enforces, as against what a prompt only asks, is in
 | Stage | Role | Prompt |
 |---|---|---|
 | 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md) |
+| 3 Hunt | Hunter, one per method and area | [hunter.md](hunter.md), with one method card from [methods/](methods/README.md) |
 | 6 Fix and check | Fixer | [fixer.md](fixer.md) |
 | 6 | Adversary | [adversary.md](adversary.md), with [checker-common.md](checker-common.md) |
 | 6 | Reviewer | [reviewer.md](reviewer.md), with [checker-common.md](checker-common.md) |
@@ -16,9 +17,16 @@ What a script enforces, as against what a prompt only asks, is in
 | 5 | Question writer (decision packets and issues) | [question.md](question.md) |
 | 7 | Sweep of open PRs and issues | [sweep.md](sweep.md) |
 | 8 Learn | Coach | [coach.md](coach.md) |
+| 2 Map | Mapper | [mapper.md](mapper.md) |
+| 4 Prove, 5 route | Decider (two passes: prove, then route) | [decider.md](decider.md) |
+| 5 Class | Rater (two, on two models) | [rater.md](rater.md) |
 
-The prompts for Map, Hunt, Prove and the raters are being written. Until they land, the
-v0.3.1 prompts for the Decider and the finders stay in this folder and are marked as such.
+Older prompts kept from v0.3.1 until the release removes them: [bug-fixer.md](bug-fixer.md),
+[independent-reviewer.md](independent-reviewer.md), [ocr-pipeline-agent.md](ocr-pipeline-agent.md).
+The outside finders in [finders/](finders/) are used through the checklist-audit method card.
+
+A Hunter also gets `$METHOD` (its method card), `$AREA` (its area from the map) and `$OUT`
+(its private output folder).
 
 ## Placeholders
 

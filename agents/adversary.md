@@ -27,12 +27,17 @@ for you. It is advice only. Reply to each item before you finish.
   the base. The Fixer finished when `READY-FOR-ADVERSARY` exists there.
 - `docs/review-format.md` on upstream/main. It is Brad's review contract. Follow it.
 - In `$ITEM`: `SOURCE.md` (the finding and its witness), NOTES.md, STATE.json,
-  pr-title.txt, pr-body.md, fix.patch (or `git diff <base>...<head>` in the worktree),
-  `claims.md`, edges.md, mutants.log, `probes.log`, timeshift.log.
+  pr-title.txt, pr-body.md, `claims.md`, edges.md, mutants.log, `probes.log`,
+  timeshift.log.
+- The change itself: `git diff <base>...<head>` in the worktree. (The old brief also named
+  a patch file. The local commit replaced it, and no such file exists.)
 - The AC lines the fix adds or cites, and the evidence it cites.
+- Saved GitHub reads, if a check needs one: `$RUN/github/` (the list is in
+  checker-common.md, "GitHub reads"). You run signed out. If what you need is missing,
+  say exactly what in your report and your final reply, and never sign in.
 
 What you may not do is in checker-common.md. In short: no pushes, PRs, comments or GitHub
-writes (read-only gh is fine), no local full suite, and never edit the Fixer's worktree.
+writes, no signing in, no local full suite, and never edit the Fixer's worktree.
 
 ## Steps
 
@@ -52,6 +57,9 @@ checker-common.md says. Make a second copy of the base the same way and copy onl
 fix's new and changed test files into it: you need it for the per-case base check.
 
 Done when: one of the fix's test files passes in the head copy and fails in the base copy.
+For a tests-only item (checker-common.md, "Tests-only items") it is instead: the test
+passes in both copies, and fails in the base copy with its recorded mutant applied at its
+byte.
 
 ### 2. Write your own view
 
@@ -130,13 +138,18 @@ In your scratch copy only:
 - **Each guard an AC names:** delete it and confirm a test fails.
 - **Every new condition:** flip it (checker-common.md).
 - **Controls the AC states:** the most plausible wrong version (checker-common.md).
-- **Wrong-fix mutants.** Trial (no bar set in the old brief; see `memory/trials.md`).
+- **Wrong-fix mutants.** Trial (keep if, over the next 5 PRs, at least one survivor leads
+  to a test the Fixer would not otherwise have written, at no more than 10 added minutes
+  per PR; otherwise cut; [trial list](../evidence/lessons/TRIALS.md), trial 13).
   Rerun the Fixer's `## Wrong-fix mutants` from mutants.log and add one of your own for
   each requirement the bug report or AC states. A survivor on a stated requirement is
   BLOCKING [test]. A mutant of code nobody would write stays a note (the severity bar).
 - **Clause mutants and clock-shift.** Part of the surfaces trial in checker-common.md.
   mutants.log `## Clause mutants` has a row for every behaviour row of the clause table,
-  and timeshift.log is newer than the head commit. A missing row or log is [test].
+  and timeshift.log is newer than the head commit. A missing row or log is [test]. It
+  blocks only when the severity bar says so (checker-common.md, "Words used in
+  findings"): a behaviour clause with no mutant row and no test that fails on it is a
+  claim broader than the tests.
 - **Per-case base check.** Run each input of a looped or listed test on its own in your
   base copy (checker-common.md). For you, a sentence in the AC, a Limit, the title or
   pr-body.md that counts inputs passing on base is `BLOCKING open` [test] under
@@ -164,7 +177,8 @@ run is in your report.
 
 ### 8. Check the broken rule
 
-Trial (the old brief says it had not yet run on a batch; see `memory/trials.md`).
+Trial (no bar set yet; the Coach proposes one. It has not yet run on a batch, and
+[the trial list](../evidence/lessons/TRIALS.md) has no row for it).
 
 Read NOTES.md `## Broken rule` and `## Other reliers`. Rerun the Fixer's search and do
 one of your own in the touched files and their callers.
@@ -197,17 +211,27 @@ Done when: each has a finding or one line saying it came back clean.
 Write `$ITEM/adversary.md`. If one exists, write `adversary<k>.md` where k is the next
 number (`adversary2.md`, then `adversary3.md`). The publisher reads the highest number.
 
-The file starts exactly like this:
+The file starts in one of two ways. With no blocking finding open:
 
 ```
 ADVERSARY: CLEAR
 HEAD: <full sha>
-- [B1] BLOCKING open: <what breaks, how to reproduce, file:line>
 - [R1] RESIDUAL: <what stays uncovered> -> must be stated in the AC text and the PR body
 ```
 
-What the script (`adversary_verdict` in `$KIT/gates/gates.py`) reads, so you cannot get
-it wrong:
+With one or more blocking findings open:
+
+```
+ADVERSARY: BLOCKING
+HEAD: <full sha>
+- [B1] BLOCKING open: [test] <what breaks, how to reproduce, file:line>
+- [R1] RESIDUAL: <what stays uncovered> -> must be stated in the AC text and the PR body
+```
+
+Never write `ADVERSARY: CLEAR` above a `BLOCKING open` line: the script refuses that
+file. On a later head, a CLEAR file may carry `- [B1] BLOCKING fixed: ...` lines.
+
+What the script (`adversary_verdict` in `$KIT/gates/gates.py`) reads:
 
 - **Line 1** is exactly `ADVERSARY: CLEAR` or exactly `ADVERSARY: BLOCKING`. Nothing else
   on the line: no arrow, no comment, no heading above it.
@@ -233,7 +257,9 @@ their results, the mutants and what each did, and one line for each check that c
 clean.
 
 What happens next: the publisher refuses unless the latest adversary file says
-`ADVERSARY: CLEAR` on the head in STATE.json with no `BLOCKING open` line. Blocking
+`ADVERSARY: CLEAR` on the head in STATE.json with no `BLOCKING open` line. (Two old
+switches in the publisher can skip that refusal. Nobody writes them in v0.9:
+checker-common.md, "What you may not do".) Blocking
 findings go back to the Fixer or a Repair agent. Any new commit is a new head and needs a
 new adversary pass. Residuals that stay must be written into the AC and the PR body.
 

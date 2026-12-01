@@ -66,8 +66,19 @@ class DecisionContract(unittest.TestCase):
         self.assertEqual(sorted(statuses), sorted(self.s['properties']['status']['enum']))
 
     def test_routes_match_process(self):
-        routes = table_column(text('docs/process-v0.3.1.md'), '### 3.4 Decide')
+        md, heading = text('docs/process.md'), '### 4.5 Class and route'
+        after = md[md.index(heading):].split('\n')[1:]
+        header = next(ln for ln in after if ln.startswith('|'))
+        self.assertTrue(header.startswith('| Route |'), 'the first table under 4.5 must be the route table')
+        routes = table_column(md, heading)
         self.assertEqual(sorted(routes), sorted(self.s['properties']['route']['enum']))
+        self.assertNotIn('human-review', routes)
+
+    def test_expectation_source_is_recorded_for_every_decision(self):
+        self.assertIn('expectation_source', self.s['required'])
+        self.assertEqual(self.s['properties']['expectation_source']['enum'], ['maintainer-written', 'loop-inferred'])
+        block = first_json_block(text('agents/decider.md'), '## Outputs')
+        self.assertIn('"expectation_source": "maintainer-written | loop-inferred"', block)
 
     def test_status_routes_in_evidence_bar_are_known_routes(self):
         md = text('docs/evidence-bar.md')
@@ -112,6 +123,7 @@ class CoachFeedbackContract(unittest.TestCase):
         'open-code-review': 'agents/finders/open-code-review.md',
         'fixer': 'agents/fixer.md', 'adversary': 'agents/adversary.md', 'reviewer': 'agents/reviewer.md',
         'maintainer-pass': 'agents/maintainer-pass.md', 'question': 'agents/question.md', 'sweep': 'agents/sweep.md',
+        'mapper': 'agents/mapper.md', 'hunter': 'agents/hunter.md', 'rater': 'agents/rater.md',
     }
 
     def roles_in_items_py(self):
@@ -241,6 +253,19 @@ class SettingsInOneFile(unittest.TestCase):
         for k in self.le.KEYS:
             with self.subTest(k):
                 self.assertRegex(ex, r'(?m)^(# )?' + k + '=')
+
+    def test_settings_of_the_gates_publisher_and_ledger_are_accepted(self):
+        names = ('ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
+        got = self.le.parse('ROOT=~/work\nSCRATCH=/s\nAGENT_NAME="Agent Example"\nPUBLISH_LEDGER_DIR=~/pub\nLEDGER_STATE=/l\n')
+        self.assertEqual(sorted(got), sorted(names))
+        self.assertEqual(got['ROOT'], os.path.expanduser('~/work'), 'a folder setting has ~ expanded')
+        self.assertEqual(got['PUBLISH_LEDGER_DIR'], os.path.expanduser('~/pub'))
+        self.assertEqual(got['AGENT_NAME'], 'Agent Example')
+        ex = text('loop.env.example')
+        for k in names:
+            with self.subTest(k):
+                self.assertFalse(self.le.KEYS[k][0], 'optional: the v0.3.1 loop runs without it')
+                self.assertRegex(ex, r'(?m)^# [^\n]+\n# ' + k + '=$', 'one comment line, then the key')
 
     def test_file_rules(self):
         P, E = self.le.parse, self.le.ConfigError

@@ -1,0 +1,88 @@
+# Method: clock-shift
+
+Read with [hunter.md](../hunter.md). Standing: **member (script, weekly)**.
+
+## What it checks the code against
+
+The same tests on a later date. A test or the code under it that reads the real clock can pass today and fail
+on a later day, at a month end or at a year end. The script moves Node's clock forward, reruns the tests, and
+finds the first day each new failure appears.
+
+## Shapes it fits
+
+Dated. The weekly scan runs over the whole test suite, so its area is the suite, not one map area.
+
+## Two uses
+
+| Use | Who runs it | Command |
+|---|---|---|
+| Per fix | The Fixer and the Adversary, on new and changed test files ([fixer.md](../fixer.md#clock-shift)). Not a Hunter | `python3 -I $KIT/gates/timeshift/timeshift.py --worktree <worktree> --edges <test files>` |
+| Weekly scan | You | `python3 -I $KIT/gates/timeshift/timeshift.py --worktree <scratch copy> --suite --days 45 --report $OUT/timeshift.md` |
+
+This card is the weekly scan. A schedule only queues it: it runs when the owner's session allows (process rule 4).
+
+## Tools and pins
+
+- The script is `$KIT/gates/timeshift/timeshift.py`, with `shift.mjs` and `known.json` beside it. Its pin is the
+  kit's commit: record it.
+- `NODE22_BIN` is the Node 22 executable (default: `node` on `PATH`).
+- The worktree and the report path must be inside `$ROOT`, `$SCRATCH` or the system temp folder, or the script
+  refuses. Use a scratch copy with `npm ci --ignore-scripts` done.
+- It runs only the repo's test runner. It shifts only Node's `Date`.
+
+## Procedure
+
+1. Plant the violation (below).
+2. Run the weekly command. `--days` is how far forward the suite is shifted; the script's default is 45.
+   If your budget allows, run it again with `--edges` added, which also tries the moments either side of each
+   month and year end in the next year.
+   Why: a whole-day shift lands on the same time of day as now. A control row in one batch failed from 10:00 UTC
+   every 31 December, which only a run at that moment shows.
+3. Read the report. It gives the count failing with no shift (not counted), new failures per shift, how many
+   were skipped as known artifacts, and each dated failure with the first day it fails.
+4. For each dated failure, open the test and the code and **say which one is dated**: the test (it builds its
+   expected value from a fixed date, or reads the real clock where it should freeze it) or the code (it
+   computes something wrong after that day). Retell it in the code's words before you write it down.
+5. Check each against the known list by test name (hunter.md, step 6). A dated test that an open fix already
+   repairs is known, not new.
+
+## What counts as a candidate, and what never does
+
+Counts: a dated failure you have traced to a line. If the test is dated, it is a tests-only candidate
+(`bug_class`: `dated test`), and `smallest_test` says how the test should fix its clock. If the code is dated,
+it is an ordinary candidate with the story line that states the right behaviour. Say the first failing day in
+`trigger`: "runs on or after <date>".
+
+Never counts:
+
+- A test already failing with no shift. That is a state of the suite: report the count and the names in
+  `run.json`, as a lead.
+- A failure in a file listed in `known.json`. Those tests keep real time from outside Node's `Date` (test
+  certificates made by a command-line tool, file modification times, a shell script, process ids), so they fail
+  falsely under a shifted clock.
+- "The run wrote no report." That is `could_not_run`, and the run's status is `error`.
+
+## Planting a violation
+
+In the scratch copy add two small test files. One asserts that the current year equals this year, read from the
+real clock: the script must report it as dated, with the first failing day on 1 January. One freezes its clock
+and asserts the same: the script must not report it. Run the per-fix command on those two files, record both
+results, then delete them before the suite run.
+
+## Bounds and coverage
+
+Record in `run.json`: the shift in days; whether `--edges` ran and how many moments it tried; the count failing
+at no shift; the count skipped as known artifacts; the test files in the suite run.
+
+State these limits in `not_assessed` every time:
+
+- Only Node's `Date` is shifted. A clock read any other way is not moved.
+- `known.json` matches by file, so a real dated failure inside one of those files is not reported.
+- Swift tests are not run.
+- A pass covers the shifts tried, from the day of the run. It says nothing about dates beyond them.
+
+## Evidence so far
+
+Two lab tests that fail from 2027-01-01. Built after a dated test turned every open PR red. Source:
+[process.md, section 4.3](../../docs/process.md#43-hunt). The per-fix use is on trial in the Fixer's prompt, and
+the publisher does not yet require its log ([enforced.md](../../docs/enforced.md#fix-and-check)).

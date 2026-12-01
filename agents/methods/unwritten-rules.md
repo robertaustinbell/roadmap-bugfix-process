@@ -1,0 +1,115 @@
+# Method: unwritten rules, the whole sweep
+
+Read with [hunter.md](../hunter.md). Standing: **member, only on a trigger**.
+
+## What it checks the code against
+
+A rule the code relies on and never checks. An unwritten rule is something a function needs or promises that no
+type, assert or test title states: the list is sorted, the day string is a real calendar day, the save never
+returns before the value is stored, the two copies of a list match. You write down every such rule in your
+files, then give each one a verdict a second person can rerun.
+
+This is the whole sweep. The per-fix part (name the one rule the bug broke, and who else relies on it) is the
+Fixer's, in [fixer.md](../fixer.md#the-broken-rule).
+
+## Trigger
+
+The sweep runs only when one of these holds, and your task says which:
+
+- the file set is new;
+- the file set has changed a lot since the pin of its last sweep;
+- two fixes in one batch name the same broken rule.
+
+Why: about 1 rule in 100 became a finding, so the sweep is too dear to run every pass. If your task names no
+trigger, stop and say so in your final reply.
+
+## Shapes it fits
+
+Value first. The pure core of a Step-order or Seen file (a reducer, a state machine, a parser, a guard) can be
+swept too. Effect timing, the network, the DOM and the file system mostly do not fit: mark those rules open.
+
+## Tools and pins
+
+- The repo's own test runner, in a scratch copy.
+- A property-testing library (fast-check) from an install outside the roadmap repo, pinned to an exact version.
+  It is not a dependency of the repo and is never added to it.
+- Optionally a proof assistant for integer, bit, boolean, enum or small-string logic, pinned, with no extra
+  libraries downloaded. Prefer the cheapest tool that gives a real guarantee: not everything needs a proof.
+
+Record every pin in `run.json`.
+
+## Procedure
+
+1. **Read every file in the area fully,** and the callers and tests you need to judge what is relied on.
+2. **Write the rule ledger before you try to prove anything:** `$OUT/rules.md`, one line per rule with an id,
+   the file and lines, the rule in one plain sentence, and its source. Rewrite it as you go. Look for:
+   - what a function assumes about its inputs without checking (sorted, non-empty, finite, same day, trimmed,
+     unique ids);
+   - what callers rely on in its output (never throws, never returns NaN, idempotent, order kept, round-trips,
+     bounded);
+   - state rules (a state is never reached from another, a lock has at most one holder, a counter never goes
+     down);
+   - agreement rules (two constants or two copies of a list that must match, an encoder and its decoder, a
+     server shape and its reader);
+   - time and number rules (day boundaries, time zones, integer ranges, rounding, unit conversion);
+   - a comment that says "always", "never", "must", "only", "at most" or "exactly" where nothing enforces it.
+3. **Every rule names what shows the code relies on it:** the comment, the caller, the test or the structure.
+   Do not invent a rule the code has no stake in.
+4. **Do not reword a rule to fit its result.** If it needed a narrower form, the original stays as its own row
+   with its own verdict.
+   Why: a rule reworded after the check always passes.
+5. **Work the rules harm first:** lost or wrong data a person saved, erase and privacy, money and
+   subscriptions, time and day boundaries, dedup and locks, then the rest.
+6. **Give each rule one verdict:**
+
+   | Verdict | What it needs |
+   |---|---|
+   | Proved, exhaustive | The real code run on every member of a finite input domain. State the domain, why it is the whole domain, and the count. A bounded domain proves that bound only |
+   | Proved, by model | A machine-checked proof about a model that copies the code branch by branch, plus a bridge test that runs the real function and the model on the same inputs and finds no difference |
+   | Tested | A property over generated inputs, with the seeds and the run count recorded. Evidence, not proof |
+   | Argued | A short written proof from cited lines. Ranks below the three above |
+   | Broken | A test that runs the real code and shows the rule broken, written to pass while the break exists, plus a control input that behaves correctly |
+   | Open | Neither proved nor broken. Say what was tried and what would settle it |
+
+7. **Sort every broken rule:** *reachable* (a real caller can deliver that input: name the route, the caller,
+   the line); *not reachable today* (name the guard that stops it); *rule guessed wrong* (a comment, test, story
+   or dated maintainer decision shows the behaviour is intended: cite it).
+8. **For a security guard,** check only that the guard matches its stated rule
+   ([hunter.md](../hunter.md#private-candidates)).
+
+## What counts as a candidate, and what never does
+
+Counts: a broken rule that is reachable. The expectation is yours, so the source tag is
+`[source: loop-inferred, relied on at <file>:<line>]`, and the Decider routes it to a question first unless a
+maintainer-written source also states the rule. If one does, name it too.
+
+Never counts:
+
+- A rule broken only by an input no caller can deliver. It goes in `run.json` `not_reachable_today`.
+- A rule guessed wrong. It goes in `fine.md`.
+- An open rule. It stays in the ledger, and its count goes in `run.json`.
+- A rule about a clinical value that you inferred. Tag it and leave it to a question (process rule 10).
+
+## Planting a violation
+
+Every check that passes gets its own plant: change the real function in the scratch copy so the rule is broken,
+rerun the check, and see it fail. Record the plant beside the rule in the ledger. Then restore the file and
+confirm the scratch copy is byte-equal to the reading worktree again. For a proof by model, plant the bug in the
+model and see the proof fail, and keep the bridge test: a proof covers the model, and only the bridge covers the
+gap to the real code. Never write "proved" for the real code on a model result alone.
+
+## Bounds and coverage
+
+Record in `run.json`: files read fully and files not; the count of rules per verdict; for broken rules, the
+count per sort; the checks whose plant was caught and those whose plant was not tried; domains and bounds for
+every exhaustive check; seeds and run counts for every property. Say plainly which results another agent has
+rerun and which only you have run.
+Why: in the one sweep the parent reran the tests and did not re-plant the bugs, and the report had to say so.
+
+A broken rule goes stale fast: of the 64 reachable breaks of the one sweep, 8 were left after checking against
+current `main`. Give the pin with every count.
+
+## Evidence so far
+
+One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed.
+None had been found by the audit skills. Source: [process.md, section 4.3](../../docs/process.md#43-hunt).

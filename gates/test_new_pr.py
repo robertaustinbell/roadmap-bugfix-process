@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Tests for the publisher's gates (publisher/new_pr.py, v0.9). One seeded folder per refusal and one clean folder that
+passes every gate in dry-run mode. Nothing leaves the machine: remote 'upstream' and remote 'origin' are local bare
+repositories, every https://github.com/ URL is rewritten to a path that does not exist, a fake `gh` on PATH answers
+from files, and $ROOT is a temp folder holding a stand-in gitleaks binary. The fixture is test_prepost_check.Fix (the
+worktree, the fix folder, the title and body) plus what only the publisher needs: STATE.json, the three check files,
+the secret-rule files on upstream main, a fake vitest, and the fork remote.
+Run: python3 -m unittest test_new_pr -v      (needs git and node, as test_presync_check does)
+NEW_PR=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
+import hashlib, json, os, subprocess as sp, sys, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gates as G  # noqa: E402
+import test_prepost_check as TP  # noqa: E402  (sets SCRATCH and AGENT_NAME; Fix, write, git, TITLE, BODY)
+from test_presync_check import FAKE_VITEST  # noqa: E402
+
+SCRIPT = os.environ.get('NEW_PR', os.path.join(HERE, '..', 'publisher', 'new_pr.py'))
+VERDICT = 'VER' + 'DICT:'      # the line the text check refuses, split so this file never holds it whole
+HARM = 'Harm' + ': H2'         # likewise the private class line
+# Stand-ins for the two rule files secret_check.mjs loads from upstream main (the real ones are the maintainer's).
+RULES = "export const PATTERNS = { github_token: 'gh[pousr]_[A-Za-z0-9]{36}' };\n"
+SHAPES = """const GENERIC = /x^/g;
+const SHAPES = Object.entries(PATTERNS).map(([rule, re]) => [rule, new RegExp(re, 'g')]);
+function secretShapes(diff) {
+  const hits = [];
+  for (const l of diff.split('\\n')) {
+    if (l.startsWith('+') && !l.startsWith('+++')) for (const [rule, re] of SHAPES) if (l.match(re)) hits.push('f:0 ' + rule);
+  }
+  return hits;
+}
+"""
+# fake gh: 'pr list' prints [], 'pr diff' nothing, 'pr create' records its arguments and the body it was given and
+# prints a URL, 'pr view' prints the PR as the test's view.json says (body: the one 'pr create' received).
+FAKE_GH = """#!{py}
+import json, os, sys
+d, a = {d!r}, sys.argv[1:]
+open(os.path.join(d, 'calls.log'), 'a').write(' '.join(a) + chr(10))
+if a[:2] == ['pr', 'list']:
+    print('[]')
+elif a[:2] == ['pr', 'diff']:
+    pass
+elif a[:2] == ['pr', 'create']:
+    json.dump(a, open(os.path.join(d, 'create.json'), 'w'))
+    open(os.path.join(d, 'posted-body'), 'w').write(open(a[a.index('--body-file') + 1]).read())
+    print('https://github.com/DrBradStanfield/roadmap/pull/7')
+elif a[:2] == ['pr', 'view']:
+    v = json.load(open(os.path.join(d, 'view.json')))
+    v.setdefault('body', open(os.path.join(d, 'posted-body')).read())
+    print(json.dumps(v))
+else:
+    sys.stderr.write('fake gh: unexpected ' + ' '.join(a)); sys.exit(2)
+"""
+
+
+def read(path):
+    with open(path) as fh:
+        return fh.read()
+
+
+class Folder(TP.Fix):
+    """A fix folder the publisher accepts: clean worktree on fix/x, all three checks clear on its head."""
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        t = self.t
+        seed = f'{t}/seed2'                                    # upstream main gains the secret-rule files
+        TP.git(t, 'clone', '-q', self.up, seed)
+        TP.write(f'{seed}/tools/secret-rules.mjs', RULES); TP.write(f'{seed}/tools/merge-batch.mjs', SHAPES)
+        TP.git(seed, 'add', '.'); TP.git(seed, 'commit', '-q', '-m', 'rules'); TP.git(seed, 'push', '-q', 'origin', 'HEAD:main')
+        self.fork = f'{t}/fork.git'                            # the fork: remote 'origin'
+        TP.git(t, 'init', '-q', '--bare', self.fork); TP.git(self.wt, 'remote', 'add', 'origin', self.fork)
+        TP.write(f'{self.wt}/node_modules/vitest/vitest.mjs', FAKE_VITEST)
+        TP.write(f'{t}/tools/gitleaks/gitleaks', '#!/bin/sh\nexit 0\n'); os.chmod(f'{t}/tools/gitleaks/gitleaks', 0o755)
+        with open(f'{t}/tools/gitleaks/gitleaks', 'rb') as fh:
+            TP.write(f'{t}/tools/gitleaks/gitleaks.sha256', hashlib.sha256(fh.read()).hexdigest() + '\n')
+        os.makedirs(f'{t}/ledger'); os.makedirs(f'{t}/ghd')
+        TP.write(f'{t}/bin/gh', FAKE_GH.format(py=sys.executable, d=f'{t}/ghd')); os.chmod(f'{t}/bin/gh', 0o755)
+        self.head = TP.git(self.wt, 'rev-parse', 'HEAD')
+        self.other = TP.git(self.wt, 'rev-parse', 'upstream/main')   # a real sha that is not the head
+        F = self.folder
+        TP.write(f'{F}/STATE.json', json.dumps({'worktree': self.wt, 'branch': 'fix/x', 'head': self.head}))
+        TP.write(f'{F}/pr-title.txt', TP.TITLE); TP.write(f'{F}/pr-body.md', TP.BODY); TP.write(f'{F}/claims.md', 'x\n')
+        self.checks()
+
+    def checks(self, review='APPROVE', adversary='ADVERSARY: CLEAR', maintainer='BRAD-ADVERSARY: CLEAR', head=None):
+        """(re)write the three check files; None leaves that file out."""
+        for name, first in (('review.md', review), ('adversary.md', adversary), ('brad-adversary.md', maintainer)):
+            p = f'{self.folder}/{name}'
+            if first is None:
+                if os.path.exists(p):
+                    os.remove(p)
+            else:
+                TP.write(p, f'{first}\nHEAD: {head or self.head}\n')
+
+    def publish(self, *args, **env_extra):
+        env = dict(os.environ, ROOT=self.t, PATH=f'{self.t}/bin:' + os.environ['PATH'], GATES_DIR=HERE,
+                   PUBLISH_LEDGER_DIR=f'{self.t}/ledger', AGENT_NAME='Agent Example', GIT_CONFIG_COUNT='2',
+                   GIT_CONFIG_KEY_0=f'url.file://{self.brad}.insteadOf', GIT_CONFIG_VALUE_0=TP.BRAD_URL,
+                   GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
+        env.pop('GH_FORK_OWNER', None)
+        env.update(env_extra)
+        p = sp.run([sys.executable, '-I', SCRIPT, self.folder, '--gates-20261104', *args], capture_output=True, text=True,
+                   env=env, timeout=180)
+        return p.returncode, p.stdout + p.stderr
+
+    def pushed(self):
+        return TP.git(self.fork, 'for-each-ref', '--format=%(refname) %(objectname)')
+
+    def gh_calls(self):
+        p = f'{self.t}/ghd/calls.log'
+        return read(p) if os.path.exists(p) else ''
+
+
+class Base(unittest.TestCase):
+    def refused(self, rc_out, needle):
+        rc, out = rc_out
+        self.assertEqual(rc, 1, out)
+        self.assertIn('REFUSED: ' + needle, out)
+
+    def passed(self, rc_out):
+        rc, out = rc_out
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn('REFUSED', out)
+        return out
+
+
+class CleanFolder(Base):
+    def test_clean_folder_passes_every_gate_in_dry_run_and_posts_nothing(self):
+        f = Folder()
+        # files that only look like a stop file or a switch file do not stop it
+        for name in ('NOTES.md', 'HOLD-history.md', 'STALLED.txt', 'TEXT-DEFERRED-old.md'):
+            TP.write(f'{f.folder}/{name}', 'x\n')
+        out = self.passed(f.publish())
+        self.assertIn('fix/x @' + f.head[:8], out)
+        self.assertIn('1 commits behind upstream/main; merge clean', out)
+        self.assertEqual(f.pushed(), '', 'a dry run pushes nothing')
+        self.assertNotIn('pr create', f.gh_calls())
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.assertFalse(os.path.exists(f'{f.t}/ledger/published.jsonl'))
+        self.assertIn('prepost_check: 0 FAIL', read(f'{f.folder}/prepost-check.log'))
+
+    def test_called_without_the_gates_flag_is_refused(self):
+        f = Folder()
+        p = sp.run([sys.executable, '-I', SCRIPT, f.folder], capture_output=True, text=True, env=dict(os.environ, ROOT=f.t, GATES_DIR=HERE))
+        self.assertEqual(p.returncode, 1); self.assertIn('REFUSED: called without --gates-20261104', p.stdout)
+
+
+class StopFiles(Base):
+    NAMES = ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md', 'PREREQ.md', 'SECURITY-ROUTE.md',
+             'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md')
+
+    def test_each_stop_file_refuses_an_otherwise_clean_folder(self):
+        f = Folder()
+        for name in self.NAMES:
+            with self.subTest(name):
+                TP.write(f'{f.folder}/{name}', 'stopped\n')
+                self.refused(f.publish(), f'{name} present')
+                os.remove(f'{f.folder}/{name}')
+
+    def test_already_published_branch_is_refused(self):
+        f = Folder()
+        TP.write(f'{f.t}/ledger/published.jsonl', json.dumps({'branch': 'fix/x', 'number': 1}) + '\n')
+        self.refused(f.publish(), 'already published')
+
+
+class RefusedSwitches(Base):
+    def test_text_deferred_no_longer_lets_a_failing_check_through(self):
+        # the old bypass, complete: the file names this head and the body carries its section; the review blocks
+        f = Folder()
+        TP.write(f'{f.folder}/TEXT-DEFERRED.md', f'TEXT-DEFERRED: {f.head}\n')
+        TP.write(f'{f.folder}/pr-body.md', TP.BODY + '\n## Wording follow-ups\n- one\n')
+        f.checks(review='CHANGES REQUESTED', adversary='ADVERSARY: BLOCKING', maintainer='BRAD-ADVERSARY: BLOCKING')
+        self.refused(f.publish(), 'TEXT-DEFERRED.md present: v0.9 does not honour it')
+        os.remove(f'{f.folder}/TEXT-DEFERRED.md')
+        self.refused(f.publish(), 'review check: ')
+
+    def test_each_switch_file_refuses_an_otherwise_clean_folder(self):
+        f = Folder()
+        for name in ('TEXT-DEFERRED.md', 'LEGACY-NO-FIRST-TRY', 'LEGACY-NO-FIRST-TRY.md'):
+            with self.subTest(name):
+                TP.write(f'{f.folder}/{name}', 'reason\n')
+                self.refused(f.publish(), f'{name} present: v0.9 does not honour it')
+                os.remove(f'{f.folder}/{name}')
+
+    def test_legacy_switch_no_longer_skips_the_maintainer_pass(self):
+        f = Folder(); f.checks(maintainer=None)
+        TP.write(f'{f.folder}/LEGACY-NO-FIRST-TRY', 'prepared before the gates\n')
+        self.refused(f.publish(), 'LEGACY-NO-FIRST-TRY present: v0.9 does not honour it')
+        os.remove(f'{f.folder}/LEGACY-NO-FIRST-TRY')
+        self.refused(f.publish(), 'maintainer pass: no brad-adversary*.md')
+
+
+class Worktree(Base):
+    def test_dirty_worktree_is_refused(self):
+        f = Folder(); TP.write(f'{f.wt}/app/x.ts', 'export const a = 3;\n')
+        self.refused(f.publish(), 'worktree dirty')
+
+    def test_head_mismatch_is_refused(self):
+        f = Folder()
+        TP.write(f'{f.folder}/STATE.json', json.dumps({'worktree': f.wt, 'branch': 'fix/x', 'head': f.other}))
+        f.checks(head=f.other)     # the checks agree with STATE.json; only the worktree differs
+        self.refused(f.publish(), 'worktree HEAD != STATE head')
+
+    def test_state_values_that_are_not_a_ref_a_sha_or_an_allowed_path_are_refused(self):
+        f = Folder()
+        for state, needle in (({'worktree': f.wt, 'branch': '--force', 'head': f.head}, 'not a valid branch'),
+                              ({'worktree': f.wt, 'branch': 'fix/x', 'head': 'HEAD'}, 'not a valid sha'),
+                              ({'worktree': '/', 'branch': 'fix/x', 'head': f.head}, "path '/' is outside the allowed folders")):
+            with self.subTest(needle):
+                TP.write(f'{f.folder}/STATE.json', json.dumps(state))
+                self.refused(f.publish(), needle)
+
+
+class ThreeChecks(Base):
+    """Each check: file missing, file not clear, file clear on another head. Each folder is otherwise clean."""
+    CASES = (
+        ('review', 'review check: no review*.md', 'CHANGES REQUESTED', 'review check: latest review is not APPROVE',
+         'review check: latest review HEAD line does not match'),
+        ('adversary', 'adversary check: no adversary*.md', 'ADVERSARY: BLOCKING', 'adversary check: adversary: BLOCKING',
+         'adversary check: adversary HEAD line does not match'),
+        ('maintainer', 'maintainer pass: no brad-adversary*.md', 'BRAD-ADVERSARY: BLOCKING',
+         'maintainer pass: brad-adversary.md is not "BRAD-ADVERSARY: CLEAR" on HEAD',
+         'maintainer pass: brad-adversary.md is not "BRAD-ADVERSARY: CLEAR" on HEAD'),
+    )
+    CLEAR = {'review': 'APPROVE', 'adversary': 'ADVERSARY: CLEAR', 'maintainer': 'BRAD-ADVERSARY: CLEAR'}
+
+    def test_missing_check_file_is_refused(self):
+        for which, missing, _, _, _ in self.CASES:
+            with self.subTest(which):
+                f = Folder(); f.checks(**{which: None})
+                self.refused(f.publish(), missing)
+
+    def test_check_that_is_not_clear_is_refused(self):
+        for which, _, first, not_clear, _ in self.CASES:
+            with self.subTest(which):
+                f = Folder(); f.checks(**{which: first})
+                self.refused(f.publish(), not_clear)
+
+    def test_check_clear_on_another_head_is_refused(self):
+        for which, _, _, _, stale in self.CASES:
+            with self.subTest(which):
+                f = Folder()
+                name = {'review': 'review.md', 'adversary': 'adversary.md', 'maintainer': 'brad-adversary.md'}[which]
+                TP.write(f'{f.folder}/{name}', f'{self.CLEAR[which]}\nHEAD: {f.other}\n')
+                self.refused(f.publish(), stale)
+
+    def test_newest_file_of_a_check_decides(self):
+        f = Folder()
+        TP.write(f'{f.folder}/review2.md', f'CHANGES REQUESTED\nHEAD: {f.head}\n')    # a later round blocked
+        self.refused(f.publish(), 'review check: latest review is not APPROVE')
+        TP.write(f'{f.folder}/review3.md', f'APPROVE\nHEAD: {f.head}\n')
+        TP.write(f'{f.folder}/adversary2.md', f'ADVERSARY: CLEAR\nHEAD: {f.head}\n- [B1] BLOCKING open: x\n')
+        self.refused(f.publish(), 'adversary check: adversary says CLEAR but lists an open blocking finding')
+
+
+class PostedText(Base):
+    """The text check of prepost_check.py runs on every publish, on the title, the body and the commit messages."""
+    def test_verdict_line_in_the_body_is_refused(self):
+        f = Folder(); TP.write(f'{f.folder}/pr-body.md', TP.BODY + f'\n{VERDICT} APPROVE {f.head}\n')
+        rc, out = f.publish()
+        self.refused((rc, out), 'prepost_check failed')
+        self.assertIn('body has a line starting "' + VERDICT + '"', out)
+
+    def test_harm_class_in_a_commit_message_is_refused(self):
+        f = Folder(msg=TP.MSG + '\n\n' + HARM + '\n')
+        rc, out = f.publish()
+        self.refused((rc, out), 'prepost_check failed')
+        self.assertIn('names the private harm class', out)
+
+    def test_agent_name_unset_is_refused(self):
+        self.refused(Folder().publish(AGENT_NAME=''), 'pr-body.md needs the "Prepared by $AGENT_NAME" line')
+
+
+class Go(Base):
+    """--go against the local fork and the fake gh: the read-back uses the fork owner from GH_FORK_OWNER."""
+    def view(self, f, login, **over):
+        TP.write(f'{f.t}/ghd/view.json', json.dumps(dict({
+            'number': 7, 'url': 'https://github.com/DrBradStanfield/roadmap/pull/7', 'author': {'login': login},
+            'baseRefName': 'main', 'headRefOid': f.head, 'isDraft': False, 'title': TP.TITLE, 'state': 'OPEN'}, **over)))
+
+    def test_fork_owner_comes_from_the_setting(self):
+        f = Folder(); self.view(f, 'fork-owner-x')
+        self.passed(f.publish('--go', GH_FORK_OWNER='fork-owner-x'))
+        args = json.loads(read(f'{f.t}/ghd/create.json'))
+        self.assertEqual(args[args.index('--head') + 1], 'fork-owner-x:fix/x')
+        self.assertEqual(f.pushed(), f'refs/heads/fix/x {f.head}')
+        self.assertEqual(read(f'{f.folder}/PUSHED').strip(), f.head)
+        rec = json.loads(read(f'{f.t}/ledger/published.jsonl'))
+        self.assertTrue(rec['verified'])
+        self.refused(f.publish(), 'already published')
+
+    def test_unset_setting_keeps_the_default_owner(self):
+        f = Folder(); self.view(f, G.DEFAULT_FORK_OWNER)
+        self.passed(f.publish('--go'))
+        args = json.loads(read(f'{f.t}/ghd/create.json'))
+        self.assertEqual(args[args.index('--head') + 1], G.DEFAULT_FORK_OWNER + ':fix/x')
+
+    def test_read_back_by_another_author_is_a_mismatch(self):
+        f = Folder(); self.view(f, 'someone-else')
+        self.refused(f.publish('--go', GH_FORK_OWNER='fork-owner-x'), 'READBACK MISMATCH')
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.assertFalse(json.loads(read(f'{f.t}/ledger/published.jsonl'))['verified'])
+
+    def test_read_back_of_a_changed_title_is_a_mismatch(self):
+        f = Folder(); self.view(f, 'fork-owner-x', title='another title')
+        self.refused(f.publish('--go', GH_FORK_OWNER='fork-owner-x'), 'READBACK MISMATCH')
+
+    def test_fork_owner_that_is_not_a_login_is_refused_before_any_push(self):
+        f = Folder(); self.view(f, 'x')
+        self.refused(f.publish('--go', GH_FORK_OWNER='--repo evil/x'), 'not a valid GH_FORK_OWNER')
+        self.assertEqual(f.pushed(), '')
+        self.assertNotIn('pr create', f.gh_calls())
+
+
+if __name__ == '__main__':
+    unittest.main()

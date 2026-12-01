@@ -13,7 +13,9 @@ Usage: new_pr.py <folder> --gates-20261104            dry run: every gate, print
                                                       CI-INCOMPLETE.md; still pending -> exit 75. (2026-11-04b)
 Without --gates-20261104 it refuses: the caller is a driver started before 2026-11-04 (restart it).
 Folder: STATE.json {worktree, branch, head[, base]}, review*.md (latest APPROVE on head), adversary*.md (latest
-ADVERSARY: CLEAR on head, no open blocking finding), pr-title.txt, pr-body.md (no full-suite claim; "Prepared by $AGENT_NAME" line);
+ADVERSARY: CLEAR on head, no open blocking finding), brad-adversary*.md (latest BRAD-ADVERSARY: CLEAR on head), no stop
+file (STOP_FILES) and no switch file (TEXT-DEFERRED.md and LEGACY-NO-FIRST-TRY are refused in v0.9: no check is waived),
+pr-title.txt, pr-body.md (no full-suite claim; "Prepared by $AGENT_NAME" line);
 optional WAIT-FOR-PUSH, LOCAL-SUITE (opt-in old suite: suite.json + suite-head.txt at head). All gh/git calls are argv
 lists. The in-review push guard is not needed for a new branch. Exit: 0 ok; 1 refused; 75 CI still pending.
 """
@@ -38,6 +40,12 @@ LEDGERS = os.environ.get('PUBLISH_LEDGER_DIR', HERE)   # where the ledgers and o
 LEDGER = os.path.join(LEDGERS, 'published.jsonl')
 CI_LEDGER = os.path.join(LEDGERS, 'ci.jsonl')
 OUTBOX = os.path.join(LEDGERS, 'outbox.txt')
+# A folder holding one of these is stopped (process.md 4.6 and 7; NO-TRIGGER, DUPLICATE and ALREADY-RULED are the
+# Fixer's and Decider's "do not publish this" results). The file's presence is the refusal; its text is not read.
+STOP_FILES = ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md', 'PREREQ.md', 'SECURITY-ROUTE.md',
+              'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md')
+# Switch files of the earlier pipeline that let a failing check through. v0.9 honours neither: present = refused.
+REFUSED_SWITCHES = ('TEXT-DEFERRED.md', 'LEGACY-NO-FIRST-TRY', 'LEGACY-NO-FIRST-TRY.md')
 PUSHED_LEDGERS = [f'{CS}/round-{d}/pushed.jsonl' for d in ('20261031', '20261102', '20261103', '20261104')]
 
 
@@ -71,36 +79,50 @@ def suite_ok(F, wt, head):
         raise GateError(f'LOCAL-SUITE failures: {bad}')
 
 
-def text_deferred(F, head):
-    """Austin 2026-11-27: publish once the CODE has cleared review; text/wording findings are repaired on the published
-    PR at the end of the pipeline. TEXT-DEFERRED.md (written by the operator agent only, after reading every open finding) must
-    start 'TEXT-DEFERRED: <head>' and the body must carry a '## Wording follow-ups' section listing them."""
-    p = f'{F}/TEXT-DEFERRED.md'
-    if not os.path.exists(p):
-        return False
-    if open(p).readline().strip() != f'TEXT-DEFERRED: {head}':
-        raise GateError('TEXT-DEFERRED.md is not for this head')
-    if '## Wording follow-ups' not in open(f'{F}/pr-body.md').read():
-        raise GateError('TEXT-DEFERRED.md present but pr-body.md has no "## Wording follow-ups" section')
-    return True
+def maintainer_pass_ok(F, head):
+    """(ok, why) for the maintainer's-reviewer pass: the newest brad-adversary*.md must read 'BRAD-ADVERSARY: CLEAR' on
+    line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main)."""
+    ba = sorted(glob.glob(f'{F}/brad-adversary*.md'), key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 0))
+    if not ba:
+        return False, 'no brad-adversary*.md (the repo .claude/agents/adversary.md pass on the fix merged onto main)'
+    lines = open(ba[-1]).read().splitlines() + ['', '']
+    if lines[0].strip() != 'BRAD-ADVERSARY: CLEAR' or lines[1].strip() != f'HEAD: {head}':
+        return False, f'{os.path.basename(ba[-1])} is not "BRAD-ADVERSARY: CLEAR" on HEAD {head[:12]}'
+    return True, 'maintainer pass CLEAR on head'
 
 
-def gates_before_publish(F):
+def folder_gates(F):
+    """The gates that read only the fix folder and its worktree (no fetch, no gh): not published before, no stop
+    file, no switch file, worktree on the checked head and clean, and the newest file of each of the three checks
+    clear on that exact head. Returns (worktree, branch, head). v0.9: nothing here can be waived by a file."""
     st, branch, head = load_state(F)
     wt = G.safe_path(st['worktree'])
     if ledger_rec(branch):
         raise GateError('already published')
-    for f in ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md'):
+    for f in STOP_FILES:
         if os.path.exists(f'{F}/{f}'):
             raise GateError(f'{f} present')
+    for f in REFUSED_SWITCHES:
+        if os.path.exists(f'{F}/{f}'):
+            raise GateError(f'{f} present: v0.9 does not honour it (nothing publishes with a failing check); remove the file and clear the checks')
     if run(['git', 'rev-parse', 'HEAD'], wt) != head:
         raise GateError('worktree HEAD != STATE head')
     if run(['git', 'status', '--porcelain', '--untracked-files=no'], wt):
         raise GateError('worktree dirty')
-    deferred = text_deferred(F, head)
-    for ok, why in (G.latest_review_ok(F, head), G.latest_adversary_ok(F, head)):
-        if not ok and not deferred:
-            raise GateError(why)
+    ok, why = G.latest_review_ok(F, head)
+    if not ok:
+        raise GateError('review check: ' + why)
+    ok, why = G.latest_adversary_ok(F, head)
+    if not ok:
+        raise GateError('adversary check: ' + why)
+    ok, why = maintainer_pass_ok(F, head)
+    if not ok:
+        raise GateError('maintainer pass: ' + why)
+    return wt, branch, head
+
+
+def gates_before_publish(F):
+    wt, branch, head = folder_gates(F)
     if G.local_suite_on(F):
         suite_ok(F, wt, head)
     if os.path.exists(f'{F}/WAIT-FOR-PUSH'):  # PR numbers whose round-repair push this body's wording depends on
@@ -140,21 +162,14 @@ def gates_before_publish(F):
             raise GateError(f'generated facts: {e}')
         body_file = f'{F}/pr-body.final.md'
         open(body_file, 'w').write(body)
-    # First-try gates (2026-11-11, REVISION-DIAGNOSIS.md): Brad's own adversary prompt must be CLEAR on this head,
-    # and the mechanical claim/AC-id/size check must pass. Folders prepared before these gates opt out with
-    # LEGACY-NO-FIRST-TRY (written by the operator agent only, with the reason).
-    if not os.path.exists(f'{F}/LEGACY-NO-FIRST-TRY'):
-        ba = sorted(glob.glob(f'{F}/brad-adversary*.md'), key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 0))
-        if not ba:
-            raise GateError('no brad-adversary*.md (the repo .claude/agents/adversary.md pass on the fix merged onto main)')
-        lines = open(ba[-1]).read().splitlines() + ['', '']
-        if (lines[0].strip() != 'BRAD-ADVERSARY: CLEAR' or lines[1].strip() != f'HEAD: {head}') and not deferred:
-            raise GateError(f'{os.path.basename(ba[-1])} is not "BRAD-ADVERSARY: CLEAR" on HEAD {head[:12]}')
-        pc = sp.run([sys.executable, '-I', PREPOST, '--worktree', wt, '--title-file', f'{F}/pr-title.txt',
-                     '--body-file', body_file], capture_output=True, text=True)
-        open(f'{F}/prepost-check.log', 'w').write(pc.stdout + pc.stderr)
-        if pc.returncode:
-            raise GateError('prepost_check failed:\n' + pc.stdout[-1500:])
+    # The mechanical text check (claims, story ids, size, stated counts, house prose, and no 'VERDICT:' line or harm
+    # class in the title, body or commit messages) runs on every publish, on the file that will be posted. v0.9
+    # removed the LEGACY-NO-FIRST-TRY opt-out, so no folder skips it.
+    pc = sp.run([sys.executable, '-I', PREPOST, '--worktree', wt, '--title-file', f'{F}/pr-title.txt',
+                 '--body-file', body_file], capture_output=True, text=True)
+    open(f'{F}/prepost-check.log', 'w').write(pc.stdout + pc.stderr)
+    if pc.returncode:
+        raise GateError('prepost_check failed:\n' + pc.stdout[-1500:])
     remote = run(['git', 'ls-remote', 'origin', f'refs/heads/{branch}'], wt).split()
     if remote and remote[0] != head:
         raise GateError(f'origin already has {branch} at {remote[0][:12]}')
@@ -201,10 +216,11 @@ def main(argv):
         print(f"{p['branch']} @{p['head'][:8]} ({p['behind']} commits behind upstream/main; merge clean): {p['title']}; {p['secret']}")
         if not go:
             return 0
+        owner = G.checked(G.AUSTIN, G.LOGIN_RE, 'GH_FORK_OWNER')   # the fork owner: setting GH_FORK_OWNER, else the default
         run(['git', 'push', 'origin', f"{p['head']}:refs/heads/{p['branch']}"], p['wt'])
-        url = run(['gh', 'pr', 'create', '--repo', UP, '--base', 'main', '--head', f"{G.AUSTIN}:{p['branch']}", '--title', p['title'], '--body-file', p['body_file']])
+        url = run(['gh', 'pr', 'create', '--repo', UP, '--base', 'main', '--head', f"{owner}:{p['branch']}", '--title', p['title'], '--body-file', p['body_file']])
         v = G.gh_json(['pr', 'view', url, '--json', 'number,url,author,baseRefName,headRefOid,isDraft,title,body,state'])
-        ok = (v['author']['login'] == G.AUSTIN and v['baseRefName'] == 'main' and v['headRefOid'] == p['head'] and not v['isDraft']
+        ok = (v['author']['login'] == owner and v['baseRefName'] == 'main' and v['headRefOid'] == p['head'] and not v['isDraft']
               and v['title'] == p['title'] and v['body'].strip() == p['body'].strip() and v['state'] == 'OPEN')
         rec = dict(folder=os.path.basename(F), branch=p['branch'], number=v['number'], url=v['url'], head=p['head'], verified=ok,
                    ci='pending', at=datetime.datetime.now().isoformat(timespec='seconds'))

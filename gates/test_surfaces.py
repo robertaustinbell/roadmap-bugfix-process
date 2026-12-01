@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for surfaces.py's pure parts (2026-12-01). Synthetic strings only. Run: python3 -m unittest test_surfaces"""
-import os, sys, unittest
+"""Tests for surfaces.py (2026-12-01). Synthetic strings for the pure parts; a small git repository in the system temp
+folder for the argument and STATE.json sources. Run: python3 -m unittest test_surfaces"""
+import contextlib, io, json, os, subprocess as sp, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import surfaces as S  # noqa: E402
@@ -97,6 +98,102 @@ class Arguments(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             S.main(['/'])
         self.assertIn('outside the allowed folders', str(cm.exception.code))
+
+
+def git(cwd, *a):
+    return sp.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *a], cwd=cwd, check=True,
+                  capture_output=True, text=True).stdout.strip()
+
+
+def write(p, t):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w') as f:
+        f.write(t)
+
+
+class Sources(unittest.TestCase):
+    """Where the worktree, base, head, title and body come from: STATE.json by default, the command line when given."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()            # the system temp folder is an allowed root
+        self.addCleanup(self.tmp.cleanup)
+        t = self.t = os.path.realpath(self.tmp.name)
+        self.wt, self.folder = f'{t}/wt', f'{t}/item'
+        os.makedirs(self.wt); os.makedirs(self.folder)
+        git(self.wt, 'init', '-q', '-b', 'main')
+        write(f'{self.wt}/app/x.ts', 'export const a = 1;\n')
+        git(self.wt, 'add', '.'); git(self.wt, 'commit', '-q', '-m', 'base'); self.base = git(self.wt, 'rev-parse', 'HEAD')
+        write(f'{self.wt}/app/x.ts', '// keeps every row\nexport const a = 2;\n')
+        git(self.wt, 'commit', '-q', '-am', 'fix: keep the first value'); self.mid = git(self.wt, 'rev-parse', 'HEAD')
+        write(f'{self.wt}/app/x.test.ts', "it('never drops a row', () => {});\n")
+        git(self.wt, 'add', '.'); git(self.wt, 'commit', '-q', '-m', 'test: rows'); self.head = git(self.wt, 'rev-parse', 'HEAD')
+        write(f'{t}/title.txt', 'Keep the first value\n'); write(f'{t}/body.md', '## Summary\nOnly spaces count.\n')
+
+    def out(self, *argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            S.main(list(argv))
+        return buf.getvalue()
+
+    def refused(self, *argv):
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stdout(io.StringIO()):
+            S.main(list(argv))
+        return str(cm.exception.code)
+
+    def test_runs_from_arguments_before_state_json_exists(self):
+        text = self.out('--worktree', self.wt, '--base', self.base, '--title-file', f'{self.t}/title.txt',
+                        '--body-file', f'{self.t}/body.md')
+        self.assertIn('- `title.txt`: Keep the first value', text)
+        self.assertIn(f'- `{self.mid[:7]}`: fix: keep the first value', text)
+        self.assertIn('- [U] `app/x.ts:1`: keeps every row', text)
+        self.assertIn('- [U] `app/x.test.ts:1`: never drops a row', text)
+        self.assertIn('- [U] `body.md:2 (Summary)`: Only spaces count.', text)
+        self.assertTrue(text.endswith('6 surface lines, 3 with a universal word, 0 ignored test files.\n'), text)
+
+    def test_folder_without_state_json_takes_its_title_and_body(self):
+        write(f'{self.folder}/pr-title.txt', 'Folder title\n')
+        text = self.out(self.folder, '--worktree', self.wt, '--base', self.base, '--head', self.mid)
+        self.assertIn('- `pr-title.txt`: Folder title', text)
+        self.assertNotIn('never drops a row', text, '--head stops at the first commit')
+        self.assertIn('keeps every row', text)
+
+    def test_state_json_is_the_default_and_an_argument_replaces_one_value(self):
+        write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': self.base, 'head': self.mid}))
+        write(f'{self.folder}/pr-title.txt', 'Folder title\n'); write(f'{self.folder}/pr-body.md', 'Folder body.\n')
+        text = self.out(self.folder)
+        self.assertIn('- `pr-title.txt`: Folder title', text); self.assertIn('pr-body.md:1 ()`: Folder body.', text)
+        self.assertNotIn('never drops a row', text)
+        text = self.out(self.folder, '--head', self.head, '--title-file', f'{self.t}/title.txt')
+        self.assertIn('never drops a row', text); self.assertIn('- `title.txt`: Keep the first value', text)
+        self.assertIn('Folder body.', text)
+        out = f'{self.folder}/surfaces.md'
+        self.out(self.folder, '--out', out)
+        with open(out) as fh:
+            self.assertTrue(fh.read().startswith('# Shipped surfaces'))
+
+    def test_missing_sources_are_refused(self):
+        self.assertIn('give a fix folder, or --worktree and --base', self.refused('--worktree', self.wt))
+        self.assertIn('give a fix folder, or --worktree and --base', self.refused('--base', self.base))
+        self.assertIn('give --worktree and --base', self.refused(self.folder))
+        self.assertIn('give --worktree and --base', self.refused(self.folder, '--worktree', self.wt))
+
+    def test_every_value_is_checked_where_it_enters(self):
+        ok = ('--worktree', self.wt, '--base', self.base)
+        for argv, needle in ((('--worktree', '/', '--base', self.base), 'outside the allowed folders'),
+                             (('--worktree', self.wt, '--base=--output=x'), 'not a valid base ref'),
+                             (('--worktree', self.wt, '--base', 'a..b'), 'not a valid base ref'),
+                             (ok + ('--head=-n1',), 'not a valid head ref'),
+                             (ok + ('--title-file', '/etc/hosts'), 'outside the allowed folders'),
+                             (ok + ('--body-file', '/etc/hosts'), 'outside the allowed folders'),
+                             (ok + ('--title-file', f'{self.t}/none.txt'), 'no such file'),
+                             (ok + ('--out', '/etc/surfaces.md'), 'outside the allowed folders')):
+            with self.subTest(argv=argv[-1]):
+                self.assertIn(needle, self.refused(*argv))
+
+    def test_state_json_values_are_still_checked(self):
+        write(f'{self.folder}/STATE.json', json.dumps({'worktree': '/', 'base': self.base}))
+        self.assertIn('outside the allowed folders', self.refused(self.folder))
+        write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': '--all'}))
+        self.assertIn('not a valid base ref', self.refused(self.folder))
 
 
 if __name__ == '__main__':

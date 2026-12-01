@@ -11,8 +11,9 @@ owner (Austin) decides to publish: in the code, in the tests, and in every claim
 makes, measured against the maintainer's review contract.
 
 The publisher script reads the first two lines of your report and refuses to publish
-unless they approve the exact head. The Repair agent reads your findings. The Coordinator
-reads your final reply.
+unless they approve the exact head. (Two old switches in the publisher can skip that
+refusal. Nobody writes them in v0.9: checker-common.md, "What you may not do".) The
+Repair agent reads your findings. The Coordinator reads your final reply.
 
 How you differ from the Adversary: the Adversary attacks the fix and owns the full clause
 table. You check that the work is whole and honest: every caller fixed, nothing on base
@@ -43,9 +44,12 @@ you. It is advice only. Reply to each item before you finish.
 - The cited story in `docs/user-stories.md`.
 - The original finding in the item's `SOURCE.md` (the finding and its witness).
 - [fixer.md](fixer.md) in this folder: the rules the Fixer followed.
+- Saved GitHub reads: `$RUN/github/` (the list is in checker-common.md, "GitHub reads").
+  You run signed out. Check 4 needs `open-prs.json` and `pr-diffs/`. If what you need is
+  missing, say exactly what in your report and your final reply, and never sign in.
 
-What you may not do is in checker-common.md. In short: read-only toward GitHub (read-only
-gh is fine), no pushes, PRs, comments or chat messages, no servers, no local full suite,
+What you may not do is in checker-common.md. In short: nothing written to GitHub and no
+signing in, no pushes, PRs, comments or chat messages, no servers, no local full suite,
 and never edit the Fixer's worktree.
 
 ## Setup
@@ -98,6 +102,9 @@ Done when: each of the five has a finding or a line saying what you checked.
 - Rerun them yourself, base and head.
 - Delete each guard in your scratch copy and confirm a test fails.
 - Check that the counts the fix claims match the logs.
+- For a tests-only item (checker-common.md, "Tests-only items") "fails on base" is
+  replaced by: each test passes on base and fails on its recorded mutant applied at its
+  byte. Rerun that, mutant by mutant.
 
 Why: a test that passes on base proves nothing, and a test that fails on base for another
 reason proves the wrong thing.
@@ -108,9 +115,12 @@ Done when: your own base and head results are in the report beside the Fixer's.
 
 - The AC line is no broader than the code and tests.
 - It is the only story change.
-- Its id is free on main and not used by any open PR's diff
-  (`gh pr list -R DrBradStanfield/roadmap --state open`, then `gh pr diff` for each that
-  touches the story).
+- Its id is free on main and not used by any open PR's diff. You run signed out, so read
+  the saved files: `$RUN/github/open-prs.json` (the Coordinator's read of
+  `gh pr list -R DrBradStanfield/roadmap --state open`), then `$RUN/github/pr-diffs/<n>.diff`
+  (its read of `gh pr diff`) for each PR that touches the story. If a diff you need is
+  not there, name the PR in your report and your final reply and write the id check as
+  "could not read", not as free. Never sign in.
 - No two fixes in this run share an id. See `$RUN/AC-CLAIMS.md`, where Fixers claim an
   id before using it.
 - Run `git merge-tree --write-tree <this head> <sibling head>` against every sibling item
@@ -213,10 +223,16 @@ Done when: the count from the script is in your report.
 
 Part of the surfaces trial in checker-common.md. surfaces.md, probes.log
 `## Claim properties`, mutants.log `## Clause mutants` and timeshift.log exist and are
-newer than the head commit. If not, rerun `surfaces.py` and `timeshift.py` yourself
+newer than the head commit. surfaces.md must also be newer than pr-title.txt and
+pr-body.md, because the script lists the title and body lines only once those files
+exist. gates.md must name this head on its `HEAD:` line. If surfaces.md or timeshift.log
+is missing or stale, rerun `surfaces.py` and `timeshift.py` yourself
 (`python3 -I $KIT/gates/surfaces.py $ITEM`, and
-`python3 -I $KIT/gates/timeshift/timeshift.py --worktree <your scratch copy> --edges <new and changed test files>`).
-A gap is [test].
+`python3 -I $KIT/gates/timeshift/timeshift.py --worktree <your scratch copy> --edges <new and changed test files>`),
+printing to your terminal and not over the Fixer's files.
+A gap is [test]. Whether it blocks is decided by the severity bar (checker-common.md,
+"Words used in findings"): a stale log alone does not, a behaviour clause left with no
+row does.
 
 Why: the publisher does not require these logs, so you are the check that they exist and
 describe this head and not an earlier one.
@@ -243,8 +259,9 @@ VERDICT: APPROVE
 HEAD: <full sha>
 ```
 
-What the script (`review_verdict` in `$KIT/gates/gates.py`) reads, so you cannot get it
-wrong:
+What the script (`review_verdict` in `$KIT/gates/gates.py`) reads. It checks less than
+this page asks (only that line 1 holds APPROVE and neither CHANGES nor HOLD, and that
+line 2 matches the head), so the exact shape is yours to get right:
 
 - **Line 1** is `VERDICT: APPROVE` or `VERDICT: CHANGES`, and nothing else. The script
   refuses a first line that holds the word CHANGES or HOLD anywhere, so never write both
@@ -257,12 +274,23 @@ Then `## Own view`, then numbered findings tagged [defect], [test], [wording] or
 each with file:line, a scenario and a suggested fix. Then one line for each check that
 came back clean.
 
-**When to approve.** `VERDICT: APPROVE` only when all of these hold: no [defect], no
-finding a rule marks BLOCKING, and no FAIL from `prepost_check.py`. Otherwise
-`VERDICT: CHANGES`. (The first version of this role approved on "no [defect]" alone.
-Later rules made a prepost FAIL, a breach of a written rule, a stale shipped doc line, a
-surviving stated control and the high-harm findings block as well, and the later rules
-win.)
+**When to approve.** `VERDICT: APPROVE` only when all of these hold:
+
+- no [defect];
+- no finding a rule marks BLOCKING;
+- no FAIL from `prepost_check.py`;
+- no clause of the AC, or of any other shipped surface (title, commit subject, test
+  title, test comment, code comment, story line, body), that is wider than its test row.
+
+Otherwise `VERDICT: CHANGES`. A [test] finding that is none of these does not change the
+verdict by itself (checker-common.md, "Words used in findings").
+(The first version of this role approved on "no [defect]" alone. Later rules made a
+prepost FAIL, a breach of a written rule, a stale shipped doc line, a surviving stated
+control and the high-harm findings block as well, and the later rules win. A clause
+wider than its row is item 3 of the severity bar, a claim broader than the tests. It is
+named here so that a [wording] tag is never read as "does not block".)
+Why: 15 of 20 blocks in one batch were a sentence wider than the code, and the
+maintainer's review blocks on exactly that.
 
 This file stays in `$ITEM`. It is never posted, quoted in a PR or sent to anyone.
 

@@ -15,6 +15,9 @@ os.makedirs(SCRATCH, exist_ok=True)
 os.environ['SCRATCH'] = SCRATCH
 EM = '\u2014'            # the em dash the prose check refuses, written as an escape
 LB = 'load' + '-bearing'  # the phrase the prose check refuses, split so this file passes that check itself
+VERDICT = 'VER' + 'DICT:'   # the line start check 13 refuses, split so this file never holds it whole
+HARM = 'Harm' + ': H'       # 'Harm: H0'..'Harm: H3', the private class line check 13 refuses
+HARM_WORDS = 'harm' + ' class'
 _MADE = []  # temp folders this run created; removed at exit
 
 
@@ -383,6 +386,41 @@ class NetLoc(Base):
 
     def test_right_body_number_passes(self):
         self.clean(Fix().run(body=BODY.replace('x\n', 'Net prod-LOC: 0.\n')))
+
+
+
+class PostedText(Base):
+    """Check 13: no 'VERDICT:' line and no private harm class in the title, the body or a commit message."""
+    def test_verdict_line_fails_on_each_surface(self):
+        f = Fix()
+        for body in (BODY + f'\n{VERDICT} APPROVE abc1234\n', BODY + f'\n  > > {VERDICT}\n', BODY + f'\n```\n{VERDICT} x\n```\n'):
+            with self.subTest(body=body[-30:]):
+                self.seeded(f.run(body=body), 'body has a line starting "' + VERDICT + '"')
+        self.seeded(f.run(title=VERDICT + ' US-01 AC2: two'), 'title has a line starting "' + VERDICT + '"')
+        self.seeded(Fix(msg=f'fix\n\n{VERDICT} APPROVE\n\nNet prod-LOC: 0').run(), 'commit message ')
+        older = Fix(msg=f'first\n\n> {VERDICT} quoted')       # not the newest commit: every message is read
+        git(older.wt, 'commit', '-q', '--allow-empty', '-m', MSG)
+        self.seeded(older.run(), 'has a line starting "' + VERDICT + '"')
+
+    def test_verdict_inside_a_line_or_in_another_case_passes(self):
+        mid = BODY.replace('x\n', f'The reviewer file holds its {VERDICT} line locally. Its verdict: approve.\n')
+        self.clean(Fix(msg='fix: the word verdict: in a subject\n\nNet prod-LOC: 0').run(body=mid))
+
+    def test_harm_class_fails_on_each_surface(self):
+        f = Fix()
+        for n in '0123':
+            with self.subTest(n=n):
+                self.seeded(f.run(body=BODY.replace('x\n', f'{HARM}{n}\n')), 'body names the private harm class')
+        self.seeded(f.run(body=BODY.replace('x\n', HARM.lower() + '2 for this one.\n')), 'body names the private harm class')
+        self.seeded(f.run(body=BODY.replace('x\n', 'Its ' + HARM_WORDS.title() + ' is high.\n')), 'body names the private harm class')
+        self.seeded(f.run(body=BODY.replace('x\n', 'Its harm\nclass is high.\n')), 'body names the private harm class')
+        self.seeded(f.run(title=TITLE + ' (' + HARM + '3)'), 'title names the private harm class')
+        self.seeded(Fix(msg=MSG + '\n\n' + HARM + '1').run(), 'names the private harm class')
+
+    def test_ordinary_h_words_and_harm_pass(self):
+        body = BODY.replace('x\n', 'An H2 heading and HTTP/2 over h2. Harm: none seen. No harm to a person; first-class '
+                                    'support. Harm: H4 and Harm: H22 are not classes. The charm class stays.\n')
+        self.clean(Fix(msg='fix H2 heading; harmless\n\nNet prod-LOC: 0').run(title=TITLE + ' under the H2 heading', body=body))
 
 
 if __name__ == '__main__':

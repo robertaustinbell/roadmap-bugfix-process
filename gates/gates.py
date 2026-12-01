@@ -9,7 +9,10 @@ Callers run with python3 -I, so they add this folder to sys.path explicitly.
 import glob, json, os, re, subprocess as sp, tempfile, time
 
 UP = 'DrBradStanfield/roadmap'
-AUSTIN = 'robertaustinbell'
+# The GitHub login that owns the fork: the PR author and head owner the read-back must see. The setting
+# GH_FORK_OWNER (loop.env, exported) names it; unset or empty keeps the login this pipeline first ran under.
+DEFAULT_FORK_OWNER = 'robertaustinbell'
+AUSTIN = os.environ.get('GH_FORK_OWNER') or DEFAULT_FORK_OWNER
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 # The agent's name in the sign-off line every PR body ends with: "Prepared by <AGENT_NAME>, Austin's AI agent."
@@ -40,6 +43,7 @@ class GateError(Exception):
 SHA_RE = re.compile(r'[0-9a-f]{7,40}')
 REF_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}')
 REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+')
+LOGIN_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}')   # a GitHub login (GH_FORK_OWNER) before it reaches gh
 
 
 def allowed_roots():
@@ -295,6 +299,29 @@ def no_suite_claim(text, what):
     bad = [l.strip() for l in text.splitlines() if NO_SUITE_CLAIM.search(l)]
     if bad:
         raise GateError(f'{what} still mentions the local full suite (no longer a gate; CI result is added after green): {bad[0][:120]!r}')
+
+
+# ---------- text that must never be posted (v0.9; process.md rules 8 and 11) ----------
+# Checked by prepost_check.py over the PR title, the PR body and every commit message of the branch.
+# Narrow on purpose: a bare "H2" is ordinary text (a heading level, a version), so only the SOURCE.md line shape
+# "Harm: H0" to "Harm: H3" and the two words together are refused. Replayed over the maintainer's history before it
+# was allowed to block (GATES.md).
+HARM_LINE = re.compile(r'(?<![A-Za-z])harm:[ \t]{0,3}H[0-3](?![0-9A-Za-z])', re.I)
+HARM_WORDS = re.compile(r'(?<![A-Za-z])harm[ \t]{1,3}class(?![A-Za-z])', re.I)
+
+
+def verdict_lines(text):
+    """Lines that start with 'VERDICT:' after optional whitespace or '>' quote markers. The maintainer's auto-ship
+    workflow reacts to such a line in a comment, so the loop posts none anywhere. Plain string work, no regex."""
+    return [l.strip() for l in text.splitlines() if l.lstrip(' \t>').startswith('VERDICT:')]
+
+
+def harm_class_hits(text):
+    """The loop's private harm class in text: 'Harm: H0'..'Harm: H3' or the words 'harm class', any letter case.
+    The words are looked for with line breaks folded to spaces, so a wrapped line does not hide them."""
+    hits = [m.group(0) for m in HARM_LINE.finditer(text)]
+    hits += [m.group(0) for m in HARM_WORDS.finditer(' '.join(text.split()))]
+    return hits
 
 
 # ---------- CI gate (gate 11) ----------

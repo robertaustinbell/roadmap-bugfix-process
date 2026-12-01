@@ -5,7 +5,9 @@ Runs ledger.py refresh, then ledger.py report, and prints only what report print
 open H3/H2 rows since the last report. Empty stdout sends nothing. A refresh that fails is logged
 locally and reported only once the ledger is more than 8 days old. Always exits 0.
 
-ROOT is the contributions folder (default ~/Projects/roadmap-contributions).
+ROOT is the contributions folder (default ~/Projects/roadmap-contributions). The ledger state folder is found the way
+ledger.py finds it, so both use one folder: LEDGER_STATE when set, else local-audits/problem-ledger under
+ROADMAP_CONTRIB, else under ROOT (the old way, still the default).
 """
 import datetime as dt
 import json
@@ -18,7 +20,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.environ.get("LEDGER_TOOL") or next(
     (p for p in (os.path.join(_HERE, "ledger.py"), os.path.join(ROOT, "code-standard", "problem-ledger", "ledger.py"))
      if os.path.exists(p)), "")
-STATE = os.path.join(ROOT, "local-audits", "problem-ledger")
+STATE = os.environ.get("LEDGER_STATE") or os.path.join(os.environ.get("ROADMAP_CONTRIB") or ROOT, "local-audits", "problem-ledger")
 HOME_BIN = os.path.expanduser("~/.local/bin")
 ENV = dict(os.environ, PATH=os.pathsep.join([HOME_BIN, "/opt/homebrew/bin", "/usr/bin", "/bin", os.environ.get("PATH", "")]))
 PY = "/opt/homebrew/bin/python3" if os.path.exists("/opt/homebrew/bin/python3") else sys.executable

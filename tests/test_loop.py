@@ -89,7 +89,8 @@ class Preflight(Base):
         self.assertIn('signed in as loopbot', r.stdout)
 
 
-class RunRole(Base):
+class RoleBase(Base):
+    """A stand-in agent CLI as ROLE_CMD, a round folder with known.json, and credentials in the caller's environment."""
     def setUp(self):
         super().setUp()
         # a stand-in agent CLI: dumps its environment and git's effective config, writes a finding
@@ -117,6 +118,8 @@ EOF
         self.env.update(ROLE_CMD='agent', GH_TOKEN='ghp_x', GITHUB_TOKEN='y', SSH_AUTH_SOCK='/tmp/s',
                         OPENAI_API_KEY='k', ANTHROPIC_API_KEY='a', ROLE_PASS='ANTHROPIC_API_KEY')
 
+
+class RunRole(RoleBase):
     def test_finder_gets_no_credentials_and_its_own_folder(self):
         r = self.run_('run-role', 'finder', '--round', 'R1', '--id', 'fmsm', '--prompt-file', self.prompt)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -161,6 +164,81 @@ EOF
         self.assertEqual(self.run_('run-role', 'finder', '--round', 'R1', '--id', 'f', '--prompt-file', self.prompt).returncode, 0)
         r = self.run_('run-role', 'finder', '--round', 'R1', '--id', 'f', '--prompt-file', self.prompt)
         self.assertNotEqual(r.returncode, 0)
+
+
+class RunRoleV09(RoleBase):
+    """The v0.9 role names and --run: same isolation, the start recorded under runs/<run>/."""
+    V09 = ('mapper', 'hunter', 'decider', 'rater', 'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'repair',
+           'question', 'sweep', 'coach', 'coordinator')
+
+    def seen(self, folder):
+        with open(os.path.join(folder, 'seen.json')) as f:
+            return json.load(f)
+
+    def test_every_v09_role_starts_isolated_and_is_recorded_under_the_run(self):
+        run = os.path.join(self.sd, 'runs', 'RUN1')
+        for role in self.V09:
+            with self.subTest(role):
+                r = self.run_('run-role', role, '--run', 'RUN1', '--id', f'{role}-1', '--prompt-file', self.prompt)
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                e = self.seen(os.path.join(run, 'hunt', 'hunter-1') if role == 'hunter' else self.sd)['env']
+                for k in ('GH_TOKEN', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'OPENAI_API_KEY'):
+                    self.assertNotIn(k, e)
+                self.assertEqual(os.listdir(e['GH_CONFIG_DIR']), [], 'gh is signed out')
+                self.assertTrue(os.path.exists(os.path.join(run, 'logs', f'{role}-{role}-1.log')))
+        with open(os.path.join(run, 'dispatch.json')) as f:
+            d = json.load(f)
+        self.assertEqual([x['role'] for x in d['agents']], list(self.V09))
+        self.assertNotIn('ghp_x', json.dumps(d), 'dispatch.json holds names, never values')
+        self.assertFalse(os.path.exists(os.path.join(self.sd, 'rounds', 'RUN1')), '--run writes nothing under rounds/')
+
+    def test_hunter_gets_a_private_folder_and_its_own_copy_of_known(self):
+        os.makedirs(os.path.join(self.sd, 'memory'))
+        with open(os.path.join(self.sd, 'memory', 'known.json'), 'w') as f:
+            f.write('{"items": ["m"]}')
+        r = self.run_('run-role', 'hunter', '--run', 'RUN1', '--id', 'break-it.sleep', '--prompt-file', self.prompt)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        out = os.path.join(self.sd, 'runs', 'RUN1', 'hunt', 'break-it.sleep')
+        seen = self.seen(out)
+        self.assertNotIn(self.sd, seen['env']['OUT'], 'hunter output is staged outside the state folder')
+        self.assertIn(seen['env']['OUT'], seen['prompt'], '$OUT in the prompt is the private folder')
+        self.assertEqual(seen['env']['KNOWN'], os.path.join(seen['env']['OUT'], 'known.json'))
+        with open(os.path.join(out, 'known.json')) as f:
+            self.assertEqual(json.load(f), {'items': ['m']}, 'its own copy of memory/known.json')
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')) as f:
+            self.assertEqual(json.load(f)['agents'][0]['writes'], out)
+        again = self.run_('run-role', 'hunter', '--run', 'RUN1', '--id', 'break-it.sleep', '--prompt-file', self.prompt)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn('never overwrites another run', again.stderr)
+
+    def test_a_v09_role_that_is_not_a_hunter_gets_no_private_folder(self):
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', self.prompt,
+                      ROOT='/work', SCRATCH='/scratch', AGENT_NAME='Agent Example')
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        seen = self.seen(self.sd)
+        for k, v in (('ROOT', '/work'), ('SCRATCH', '/scratch'), ('AGENT_NAME', 'Agent Example')):
+            self.assertEqual(seen['env'].get(k), v, 'the gate settings reach a role, so its gate runs use them')
+        self.assertNotIn('OUT', seen['env'])
+        self.assertIn('$OUT', seen['prompt'])
+
+    def test_round_still_works_for_a_v09_role_and_a_hunter(self):
+        r = self.run_('run-role', 'hunter', '--round', 'R1', '--id', 'h1', '--prompt-file', self.prompt)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        out = os.path.join(self.sd, 'rounds', 'R1', 'hunt', 'h1')
+        self.assertTrue(os.path.exists(os.path.join(out, 'known.json')), 'the round folder copy of known.json')
+        with open(os.path.join(self.sd, 'rounds', 'R1', 'dispatch.json')) as f:
+            self.assertEqual(json.load(f)['agents'][0]['role'], 'hunter')
+
+    def test_exactly_one_of_round_and_run(self):
+        both = self.run_('run-role', 'fixer', '--round', 'R1', '--run', 'RUN1', '--prompt-file', self.prompt)
+        neither = self.run_('run-role', 'fixer', '--prompt-file', self.prompt)
+        for r in (both, neither):
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('exactly one of --round', r.stderr)
+        for bad in ('../x', '..', 'a/b'):
+            with self.subTest(bad):
+                self.assertNotEqual(self.run_('run-role', 'fixer', '--run', bad, '--prompt-file', self.prompt).returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.sd, 'runs')))
 
 
 if __name__ == '__main__':

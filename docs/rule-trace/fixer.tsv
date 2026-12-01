@@ -3,12 +3,12 @@ FIX:3	merged	agents/fixer.md#the-job-and-why	One item at a time, nothing pushed,
 FIX:8	merged	agents/fixer.md#the-worktree	Clone, remotes, fetch and cut from the pin; the clone is also described under What you are given. The pinned commit of one batch is now $PIN and the fetch is written with $ROOT/repo. drop: 9c86b76be0536910081f49fe9d4d7ef72068ca85, git -C <repo> fetch -q upstream
 FIX:12	merged	agents/fixer.md#what-you-are-given	The batch and slug folders are now $ITEM; the audit folder of one batch is retired. drop: $ROOT/code-standard/fixes-20261126-pipeline/, <batch>/<slug>/, code-standard/bughunt-settled-20261126/
 FIX:14	kept	agents/fixer.md#the-worktree	The pl26 prefix of one batch is now the item id. drop: git switch -c fix/pl26-<slug>
-FIX:17	merged	agents/fixer.md#the-environment	The no-whole-suite sentence sits under Gates, joined with FIX:113.
-FIX:20	merged	agents/fixer.md#reference-docs	The two skills live outside the kit; the prompt points at the kit docs that hold the same rules and still says this page wins. drop: roadmap-contribution
+FIX:17	merged	agents/fixer.md#the-environment	The no-whole-suite ban is restated under The environment and detailed under Gates, joined with FIX:113 and TEMPLATE:68. By the owner's decision of 2026-12-01 the ban stands: no full run by default, and one only when the Coordinator's task for the item asks for it.
+FIX:20	merged	agents/fixer.md#reference-docs	The two skills live outside the kit. Their rules for this repo now have a kit home, docs/repo-guide.md, which Reference docs lists as required reading (its sections Lanes, Contribution bar, Test ladder, The maintainer's batch merge process, What the maintainer wants to receive, First-try acceptance and Repo rules that never change); the per-PR gates are in docs/code-standard.md section 4 and docs/quality-gates.md, and the gate tool is named under Gates. The prompt still says this page wins. drop: roadmap-contribution
 FIX:23	kept	agents/fixer.md#what-you-may-not-do	
 FIX:26	merged	agents/fixer.md#the-steps	The private template path is gone; its steps 1-11 are merged into this page from TEMPLATE.
 FIX:27	merged	agents/fixer.md#the-steps	Joined with TEMPLATE:27.
-FIX:28	merged	agents/fixer.md#earlier-decisions-and-duplicates	The stop-file outcomes are in the Stop files table. Its HOLD.md for a security weakness is replaced by SECURITY-ROUTE.md (FIX:92).
+FIX:28	merged	agents/fixer.md#earlier-decisions-and-duplicates	The stop-file outcomes are in the Stop files table. Its HOLD.md for a security weakness is replaced by SECURITY-ROUTE.md (FIX:92), which no script reads yet: Stop files says so and names the Coordinator's hand check. The two GitHub searches are now saved reads under $RUN/github/, because roles run signed out.
 FIX:35	merged	agents/fixer.md#the-acceptance-criterion-and-its-id	Joined with TEMPLATE:28. The batch folder is now the run folder. drop: <batch>/AC-CLAIMS.md
 FIX:38	merged	agents/fixer.md#gates	RED is under The test; GREEN and the gate logs under Gates.
 FIX:40	kept	agents/fixer.md#gates	The crapper skill is named as the tools the code standard names.
@@ -29,8 +29,8 @@ FIX:76	kept	agents/fixer.md#the-acceptance-criterion-and-its-id
 FIX:77	merged	agents/fixer.md#claims-and-wording	Also stated under The PR title and body.
 FIX:80	merged	agents/fixer.md#overlap-with-other-work	The stacking rule is kept. The pin restatement is one batch. PUBLISHED.jsonl as the source of a sibling head is replaced by FIX:131.
 FIX:81	cut		Replaced by the later blocks FIX:124, FIX:125 and FIX:144 to FIX:147: a sentence wider than its test row blocks, so wording is no longer left to the end.
-FIX:84	kept	agents/fixer.md#reference-tools	Context7 is named as one example of a documentation tool.
-FIX:85	kept	agents/fixer.md#reference-tools	Wolfram is named as one example of an independent calculator.
+FIX:84	kept	agents/fixer.md#reference-tools	The look-up is required and only the tool is a choice. Context7 is named as one example of a tool; the runtime tool-call names are left out because they belong to one runtime (as in REPAIR:25).
+FIX:85	kept	agents/fixer.md#reference-tools	The independent calculation is required and only the tool is a choice. Wolfram is named as one example; with no tool the working is shown from a short script or by hand. The runtime tool-call name is left out.
 FIX:86	kept	agents/fixer.md#reference-tools	
 FIX:89	kept	agents/fixer.md#edges	
 FIX:90	kept	agents/fixer.md#claims-and-wording	
@@ -50,7 +50,7 @@ FIX:109	kept	agents/fixer.md#edges	Trial; the bar is taken from evidence/lessons
 FIX:110	kept	agents/fixer.md#properties-and-probes	Trial; the bar is taken from evidence/lessons/TRIALS.md.
 FIX:111	kept	agents/fixer.md#the-fix	Trial; the bar is taken from evidence/lessons/TRIALS.md.
 FIX:112	kept	agents/fixer.md#edges	Trial; the bar is taken from evidence/lessons/TRIALS.md.
-FIX:113	merged	agents/fixer.md#gates	Joined with the no-whole-suite sentences of FIX:17 and TEMPLATE:68.
+FIX:113	merged	agents/fixer.md#gates	Joined with the no-whole-suite sentences of FIX:17 and TEMPLATE:68. The once-per-head and load-check limits now apply to the one full run the Coordinator's task may ask for (owner decision 2026-12-01); with no such ask there is none.
 FIX:116	kept	agents/fixer.md#notes-you-leave	The folder is now $ITEM and the operator agent is the Coordinator. drop: <folder>/PAPERCUTS.md
 FIX:119	kept	agents/fixer.md#the-test	
 FIX:120	kept	agents/fixer.md#the-commit	The script path is now $KIT/gates/netloc.py.
@@ -61,11 +61,11 @@ FIX:126	kept	agents/fixer.md#mutants
 FIX:127	kept	agents/fixer.md#the-fix	
 FIX:128	kept	agents/fixer.md#the-worktree	
 FIX:129	kept	agents/fixer.md#the-commit	
-FIX:130	merged	agents/fixer.md#gates	The fast-check path is under Properties and probes.
+FIX:130	merged	agents/fixer.md#gates	The fast-check path is under Properties and probes. The two gate tools are named without their install folder, which was a detail of one machine. drop: $HOME/.local/bin/crapper, $HOME/.local/bin/mutator
 FIX:131	kept	agents/fixer.md#overlap-with-other-work	
 FIX:132	kept	agents/fixer.md#overlap-with-other-work	
 FIX:133	kept	agents/fixer.md#gates	
-FIX:134	kept	agents/fixer.md#gates	
+FIX:134	kept	agents/fixer.md#gates	The machine detail is worded as any machine whose system git config sets the two keys. drop: /usr/bin/git
 FIX:137	kept	agents/fixer.md#the-broken-rule	
 FIX:138	kept	agents/fixer.md#the-broken-rule	
 FIX:139	kept	agents/fixer.md#the-broken-rule	
@@ -73,7 +73,7 @@ FIX:140	kept	agents/fixer.md#properties-and-probes
 FIX:141	kept	agents/fixer.md#properties-and-probes	
 FIX:144	kept	agents/fixer.md#claims-and-wording	
 FIX:145	kept	agents/fixer.md#claims-and-wording	The script path is now $KIT/gates/surfaces.py.
-FIX:146	merged	agents/fixer.md#claims-and-wording	The fast-check path is under Properties and probes.
+FIX:146	merged	agents/fixer.md#claims-and-wording	The fast-check path is under Properties and probes. The name of a deleted scratch copy is left out. drop: $SCRATCH/b2-fc
 FIX:147	kept	agents/fixer.md#mutants	
 FIX:148	kept	agents/fixer.md#clock-shift	The script path is now $KIT/gates/timeshift/timeshift.py.
 FIX:151	merged	agents/fixer.md#high-harm-additions	The private harm line is also under What you may not do.
@@ -94,7 +94,7 @@ TEMPLATE:15	merged	agents/fixer.md#earlier-decisions-and-duplicates	The reading 
 TEMPLATE:18	kept	agents/fixer.md#the-environment	
 TEMPLATE:20	kept	agents/fixer.md#sandbox	The fetch of FIX:8 and the worktree add are named as the only commands run in the shared clone, because FIX-BRIEF wins.
 TEMPLATE:27	merged	agents/fixer.md#the-steps	Joined with FIX:27.
-TEMPLATE:28	merged	agents/fixer.md#the-acceptance-criterion-and-its-id	The search for earlier and sibling rulings is under Earlier decisions and duplicates.
+TEMPLATE:28	merged	agents/fixer.md#the-acceptance-criterion-and-its-id	The search for earlier and sibling rulings is under Earlier decisions and duplicates. 'The owner' in the old text meant the repo's owner, the maintainer, and the prompt says the maintainer; in v0.9 'owner' means the person who runs the loop.
 TEMPLATE:41	merged	agents/fixer.md#the-test	Its step 3a (readers and the agreement test) has its own heading, Readers.
 TEMPLATE:60	kept	agents/fixer.md#the-fix	
 TEMPLATE:67	kept	agents/fixer.md#gates	
@@ -104,8 +104,8 @@ TEMPLATE:97	merged	agents/fixer.md#the-commit	Joined with FIX:43.
 TEMPLATE:98	kept	agents/fixer.md#kinds-of-item	Also asked for in the final reply.
 TEMPLATE:100	merged	agents/fixer.md#claims-and-wording	The generated-facts and How it was tested parts are under The PR title and body.
 TEMPLATE:126	merged	agents/fixer.md#final-checks	Joined with FIX:49.
-TEMPLATE:129	kept	agents/fixer.md#what-you-are-given	
+TEMPLATE:129	kept	agents/fixer.md#what-you-are-given	Steps 2-4 of the old procedure (earlier rulings and the AC, the failing test, the readers, the smallest production change) are steps 2 to 7 of the new step list, and the prompt says so.
 TEMPLATE:132	merged	agents/fixer.md#notes-you-leave	The folder is now $ITEM. drop: fixes/<slug>/STATUS.md
 TEMPLATE:135	merged	agents/fixer.md#the-item-folder	fix.patch and receipt.json are named as replaced by the local commit and STATE.json (FIX:43, FIX:53); the title is in pr-title.txt (FIX:44).
 TEMPLATE:143	kept	agents/fixer.md#handing-over	The dated batch folder is now $ITEM. drop: fixes-<date>/<slug>/
-TEMPLATE:157	kept	agents/fixer.md#stop-files	
+TEMPLATE:157	kept	agents/fixer.md#stop-files	HOLD.md for a security weakness became SECURITY-ROUTE.md (FIX:92). A script refuses on HOLD.md and none reads SECURITY-ROUTE.md yet, so Stop files says which files a script refuses and that the Coordinator checks the others by hand before every publisher run.

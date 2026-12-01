@@ -30,9 +30,14 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
 
 ## What you may not do
 
-- File an issue, post a comment, open a PR, push, or send a message. Read-only `gh` is
-  fine. Posting is the Coordinator's step, and it happens only with the owner's word for
-  that item.
+- File an issue, post a comment, open a PR, push, send a message, or sign in to GitHub.
+  You run signed out, and the GitHub reads you need are saved files (see "Inputs and
+  setup"). Posting is the Coordinator's step, and it happens only with the owner's word
+  for that item.
+- Write `TEXT-DEFERRED.md` or `LEGACY-NO-FIRST-TRY` in any folder, or any checker's
+  report.
+  Why: the publisher still honours these two switches and they publish past a check.
+  v0.9 does not use them.
 - Answer the question yourself. A clinical expectation (a threshold, an interval, a
   dose, an age, the wording of a warning) is never the loop's own. Your recommendation
   names the option you would build; the clinical call stays with the maintainer and the
@@ -55,35 +60,80 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
 | The repo clone | `$ROOT/repo` | Read only. `upstream` is the maintainer's repo |
 | The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from |
 | The existing issue, if any | Its number and text, copied into your folder by the Coordinator | With the neighbouring issues it cites |
+| Saved GitHub reads | `$RUN/github/` | `issues.json` (the owner's open issues), `searches/<name>.json` (issue and PR searches the Coordinator ran on request), `open-prs.json` (every open PR: number, title, headRefName, headRefOid, body), `pr-diffs/<n>.diff`, `branches.json` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open question` | Advice only. Reply to each item before you finish with `items.py reply` |
 
-Your sandbox is your own worktree. Give `git worktree add` an absolute path:
+You run signed out, so `gh` reads nothing for you. Read the saved files under
+`$RUN/github/` first. If what you need is missing (a search with your words, an issue's
+text), say exactly what in your `NOTES.md` and in your final reply: the exact words to
+search, or the issue number. Never sign in. A search you could not make is written as
+"not searched", never as "none found".
+Why: the role launcher takes your GitHub access away on purpose, and a saved read is
+better than a skipped search or a signed-in role.
+
+Your sandbox is your own worktree, one per output. Give `git worktree add` an absolute
+path:
+
+| Output | Worktree | Cut at |
+|---|---|---|
+| A: an issue draft | `$ROOT/worktrees/<item id>-question` | `$PIN` |
+| B: a decision packet | `$ROOT/worktrees/<item id>-packet` | The current `upstream/main`, as a full sha, because a packet says what is wrong today |
+
+An item that gets both outputs gets both worktrees. Never move one worktree from one
+commit to the other.
+Why: the issue draft cites `$PIN` and the packet's patches must apply to today's `main`,
+so one path cannot serve both.
 
 ```
 git -C $ROOT/repo fetch -q upstream
-git -C $ROOT/repo worktree add --detach $ROOT/worktrees/<item id>-question <commit>
-cd $ROOT/worktrees/<item id>-question && npm ci --ignore-scripts --no-audit --no-fund
+git -C $ROOT/repo worktree add --detach $ROOT/worktrees/<item id>-question $PIN
+git -C $ROOT/repo worktree add --detach $ROOT/worktrees/<item id>-packet $(git -C $ROOT/repo rev-parse upstream/main)
+cd <the worktree> && npm ci --ignore-scripts --no-audit --no-fund
 export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV
 node node_modules/vitest/vitest.mjs run <file> --maxWorkers=2
 ```
 
-`<commit>` is `$PIN` for an issue draft. For a decision packet it is the current
-`upstream/main`, because a packet says what is wrong today.
+Run only the `worktree add` line for the output you are building.
+`$ROOT/tools/node22` is where the owner's setup keeps the Node the repo's CI uses. If
+that folder is not on your machine, put a Node that matches the repo's CI first on `PATH`
+another way, check `node -v`, and say so in `NOTES.md`.
 
 Read the maintainer's own rules for issues before you write: `CLAUDE.md`, `SECURITY.md`,
 `docs/review-format.md` and the story that owns the behaviour, all in his repo at the
-commit you cut from.
+commit you cut from. Then read `docs/repo-guide.md` in `$KIT`, the section "Filing an
+issue or a decision question", and follow it step by step. (The old brief loaded these
+steps from a private skill. That section is their home in the kit.) Where it differs
+from this page, this page wins on what you may do, and the stricter rule wins on
+everything else.
+
+### Stop files
+
+Each of these ends your work on the item. Write it in `$ITEM` (not in `issue/` or
+`packet/`), and name it in the first line of your final reply.
+
+| File | When |
+|---|---|
+| `DUPLICATE.md` | An open issue already covers the question. Name it |
+| `ALREADY-RULED.md` | The maintainer has already approved an option. Name the ruling, with file, line and commit |
+| `NOT-REPRODUCED.md` | The posted test passes on current `main` and nothing is left |
+| `SECURITY-ROUTE.md` | The item touches sign-in, sessions, tokens or keys, or one person's data reaching another |
+
+No script reads any of the four in a question item's folder. The Coordinator reads your
+final reply and the folder, so the file and the reply must agree.
 
 ## Output A: a new issue draft
 
 Work in `$ITEM/issue/`. Each step ends with what done looks like.
 
 1. **Search for a duplicate, and read the governing text.** Search issues and PRs, open
-   and closed, with several phrasings:
-   `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs`. Read the
-   acceptance criterion (AC) that governs the behaviour. Record every query, its hits
-   and the AC text in `search.log`. If an open issue already covers it, write
-   `DUPLICATE.md` naming it and stop.
+   and closed, with several phrasings. The searches are saved reads of
+   `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs`, in
+   `$RUN/github/searches/`, beside `issues.json` and `open-prs.json`. If the phrasings
+   you need are not there, write the exact words in `NOTES.md` and your final reply and
+   stop at this step until the Coordinator saves them: do not go on with a search you
+   could not make. Read the acceptance criterion (AC) that governs the behaviour. Record
+   every query, the file it came from, its hits and the AC text in `search.log`. If an
+   open issue already covers it, write `$ITEM/DUPLICATE.md` naming it and stop.
    Why: the loop must never re-raise the maintainer's own work, and a second issue for
    one question splits his answer.
    *Done when* `search.log` holds several phrasings with their hits and the AC text, or
@@ -130,8 +180,8 @@ The Coordinator verifies the draft and files it. You do not.
 ## Output B: a decision packet
 
 New in v0.9. Build this for an item classed H2 or H3. Work in `$ITEM/packet/`, in a
-fresh worktree at the current `upstream/main`. Build the whole packet locally before
-anything is posted.
+fresh worktree at the current `upstream/main` (`$ROOT/worktrees/<item id>-packet`, never
+the issue draft's worktree). Build the whole packet locally before anything is posted.
 
 ### What the packet holds
 
@@ -150,7 +200,8 @@ anything is posted.
 1. **Read the sources first, the maintainer's drafts and decisions included.** Read the
    owning story, `docs/drafts/` and the decisions the repo records, and closed issues.
    An option the maintainer has already approved is not a question: it is a fix that
-   builds his ruling and cites it. Write `ALREADY-RULED.md` naming the ruling and stop.
+   builds his ruling and cites it. Write `$ITEM/ALREADY-RULED.md` naming the ruling and
+   stop.
    Why: a 30-day-old "clinical question" turned out to be an approved, unbuilt change.
    *Done when* `SOURCES.md` lists each source with file, line and commit.
 2. **Run the exact test that will be posted, on current `main`, first.** Save it as
