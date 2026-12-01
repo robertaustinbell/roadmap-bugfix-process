@@ -42,7 +42,8 @@ _loop_settings()
 
 VERBS = ('applied', 'not_applied', 'disputed')
 ROLES = ('coordinator', 'decider', 'bug-fixer', 'repair', 'independent-reviewer', 'ocr-pipeline-agent',
-         'fmsm', 'tech-debt-audit', 'trail-of-bits', 'open-code-review')
+         'fmsm', 'tech-debt-audit', 'trail-of-bits', 'open-code-review',
+         'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'question', 'sweep')
 
 
 def paths():

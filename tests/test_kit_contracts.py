@@ -110,6 +110,8 @@ class CoachFeedbackContract(unittest.TestCase):
         'fmsm': 'agents/finders/fmsm.md', 'tech-debt-audit': 'agents/finders/tech-debt-audit.md',
         'trail-of-bits': 'agents/finders/trail-of-bits.md',
         'open-code-review': 'agents/finders/open-code-review.md',
+        'fixer': 'agents/fixer.md', 'adversary': 'agents/adversary.md', 'reviewer': 'agents/reviewer.md',
+        'maintainer-pass': 'agents/maintainer-pass.md', 'question': 'agents/question.md', 'sweep': 'agents/sweep.md',
     }
 
     def roles_in_items_py(self):

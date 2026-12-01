@@ -464,7 +464,8 @@ Private findings use the private form of the same channels.
 
 ## 7. State layout
 
-All state lives outside the maintainer's repo, in one folder. Each file has one owning stage.
+All state lives outside every repo, in one folder under `$ROOT` (the gate scripts accept
+paths only inside `$ROOT`, `$SCRATCH` or the system temp folder). Each file has one owning stage.
 
 ```
 $STATE_DIR/

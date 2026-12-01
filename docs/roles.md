@@ -129,7 +129,8 @@ human relaying it:
 
 Role names for `items.py`: `coordinator`, `decider`, `bug-fixer`, `repair`,
 `independent-reviewer`, `ocr-pipeline-agent`, `fmsm`, `tech-debt-audit`,
-`trail-of-bits`, `open-code-review`.
+`trail-of-bits`, `open-code-review`, and the v0.9 roles `fixer`, `adversary`, `reviewer`,
+`maintainer-pass`, `question`, `sweep`.
 
 ## Authority matrix
 

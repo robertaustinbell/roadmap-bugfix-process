@@ -1,0 +1,166 @@
+# Rule trace for the three checker briefs (ADVERSARY, REVIEW, MAINTAINER) into agents/checker-common.md, agents/adversary.md, agents/reviewer.md and agents/maintainer-pass.md.
+# id	status	home	note
+ADVERSARY:3	kept	agents/adversary.md#1-make-your-own-copy	the limits are also in checker-common.md under What you may not do; the source file is a retired private path; drop: code-standard/QUALITY-GATES-2026-11-04.md
+ADVERSARY:10	kept	agents/adversary.md#inputs	
+ADVERSARY:14	kept	agents/adversary.md#5-try-to-break-it	
+ADVERSARY:15	kept	agents/adversary.md#5-try-to-break-it	
+ADVERSARY:17	kept	agents/adversary.md#5-try-to-break-it	
+ADVERSARY:18	kept	agents/adversary.md#5-try-to-break-it	
+ADVERSARY:19	kept	agents/adversary.md#6-mutate	
+ADVERSARY:20	kept	agents/adversary.md#4-read-the-fixers-notes-and-try-to-make-each-claim-false	the later clause-table rule (ADVERSARY:83) makes a wide AC clause BLOCKING
+ADVERSARY:22	kept	agents/adversary.md#the-exact-output	the folder is now $ITEM; drop: <folder>/adversary.md
+ADVERSARY:35	kept	agents/adversary.md#4-read-the-fixers-notes-and-try-to-make-each-claim-false	
+ADVERSARY:36	merged	agents/checker-common.md#the-storys-direction-and-shared-rules	same rule as MAINTAINER:23 and MAINTAINER:24
+ADVERSARY:37	kept	agents/adversary.md#4-read-the-fixers-notes-and-try-to-make-each-claim-false	
+ADVERSARY:40	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+ADVERSARY:41	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+ADVERSARY:42	merged	agents/checker-common.md#reference-tools	a checker says it in its own report, because NOTES.md is the Fixer's file
+ADVERSARY:45	merged	agents/checker-common.md#repo-wide-scanners	
+ADVERSARY:48	merged	agents/checker-common.md#attack-the-edges-of-what-the-fix-accepts-or-refuses	
+ADVERSARY:49	merged	agents/checker-common.md#universal-claims-need-proof	
+ADVERSARY:50	merged	agents/checker-common.md#the-severity-bar	joined with the later written-rule and BLOCKING-marked rules, which widen it
+ADVERSARY:51	merged	agents/checker-common.md#wording-findings-carry-exact-replacement-text	
+ADVERSARY:54	merged	agents/checker-common.md#docs-follow-behaviour	
+ADVERSARY:55	merged	agents/checker-common.md#local-only-files-are-notes	
+ADVERSARY:56	merged	agents/checker-common.md#real-content-not-one-example	
+ADVERSARY:57	merged	agents/checker-common.md#every-hint-must-work	
+ADVERSARY:60	merged	agents/checker-common.md#zero-findings-is-a-fine-result	
+ADVERSARY:61	merged	agents/checker-common.md#import-boundaries	
+ADVERSARY:62	merged	agents/checker-common.md#same-rule-elsewhere	
+ADVERSARY:63	merged	agents/checker-common.md#flip-every-new-condition	
+ADVERSARY:66	merged	agents/checker-common.md#delete-first-check	
+ADVERSARY:67	merged	agents/checker-common.md#prerequisite-check	
+ADVERSARY:68	merged	agents/checker-common.md#put-back-check	
+ADVERSARY:69	merged	agents/checker-common.md#your-own-view-first	
+ADVERSARY:70	merged	agents/checker-common.md#rerun-the-sweep	
+ADVERSARY:71	merged	agents/checker-common.md#other-writers	
+ADVERSARY:74	merged	agents/checker-common.md#a-breach-of-a-written-rule-blocks	"this brief" is now this page and the role prompt
+ADVERSARY:75	merged	agents/checker-common.md#papercuts	the folder is now $ITEM and the operator agent is the Coordinator; drop: <folder>/PAPERCUTS.md
+ADVERSARY:78	merged	agents/checker-common.md#a-looped-test-proves-only-the-cases-that-fail-on-base	role rating (BLOCKING open [test]) is named there and repeated in agents/adversary.md step 6
+ADVERSARY:79	kept	agents/adversary.md#6-mutate	
+ADVERSARY:82	merged	agents/checker-common.md#report-every-gap-in-one-pass	the evidence line of the 2026-11-30 section, kept as the Why of this rule
+ADVERSARY:83	kept	agents/adversary.md#3-fill-the-whole-clause-table	
+ADVERSARY:84	merged	agents/checker-common.md#report-every-gap-in-one-pass	
+ADVERSARY:85	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
+ADVERSARY:86	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
+ADVERSARY:87	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+ADVERSARY:90	kept	agents/adversary.md#8-check-the-broken-rule	
+ADVERSARY:93	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
+ADVERSARY:94	merged	agents/checker-common.md#every-surface-is-in-scope	the clause-table part is repeated in agents/adversary.md step 3; the script is now $KIT/gates/surfaces.py and the folder $ITEM; drop: python3 -I gates/surfaces.py <slug folder>
+ADVERSARY:95	kept	agents/adversary.md#7-check-the-claim-properties	
+ADVERSARY:96	merged	agents/checker-common.md#your-replacement-text-is-checked-like-the-fixers-sentences	
+ADVERSARY:97	kept	agents/adversary.md#6-mutate	
+ADVERSARY:100	merged	agents/checker-common.md#high-harm-additions	the privacy part is also under What you may not do
+ADVERSARY:104	merged	agents/checker-common.md#high-harm-additions	
+ADVERSARY:105	merged	agents/checker-common.md#high-harm-additions	
+ADVERSARY:107	merged	agents/checker-common.md#high-harm-additions	
+ADVERSARY:109	merged	agents/checker-common.md#high-harm-additions	"the parent" is the Coordinator; the lines go after the two a script reads
+ADVERSARY:111	merged	agents/checker-common.md#high-harm-additions	
+MAINTAINER:3	kept	agents/maintainer-pass.md#the-job-and-why-it-matters	
+MAINTAINER:6	kept	agents/maintainer-pass.md#your-instructions-are-the-repos-own	
+MAINTAINER:7	kept	agents/maintainer-pass.md#your-instructions-are-the-repos-own	
+MAINTAINER:8	kept	agents/maintainer-pass.md#your-instructions-are-the-repos-own	
+MAINTAINER:9	kept	agents/maintainer-pass.md#your-instructions-are-the-repos-own	
+MAINTAINER:13	kept	agents/maintainer-pass.md#inputs	the batch folder is now $ITEM; drop: $ROOT/code-standard/fixes-20261126-pipeline/<slug>/
+MAINTAINER:14	kept	agents/maintainer-pass.md#setup	the fetch, the scratch folder and the BLOCKING finding on an unclean result are kept; the archive-and-apply build is replaced by the real merge of MAINTAINER:83, a later rule that names it as wrong; drop: mkdir -p $SCRATCH/brad-adv-<slug> && cd, git -C <worktree> archive upstream/main | tar -x, git -C <worktree> diff <base>..<head> | git apply --3way
+MAINTAINER:15	kept	agents/maintainer-pass.md#setup	
+MAINTAINER:16	kept	agents/maintainer-pass.md#1-new-tests-fail-on-main-and-pass-on-the-merge	control rows pass on main by the later per-case rule (MAINTAINER:75)
+MAINTAINER:17	kept	agents/maintainer-pass.md#setup	
+MAINTAINER:20	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	
+MAINTAINER:21	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	
+MAINTAINER:22	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	
+MAINTAINER:23	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	also in checker-common.md under The story's direction and shared rules
+MAINTAINER:24	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	also in checker-common.md under The story's direction and shared rules
+MAINTAINER:25	kept	agents/maintainer-pass.md#2-what-his-reviewers-returned-on-recent-prs	
+MAINTAINER:28	kept	agents/maintainer-pass.md#the-exact-output	the folder is now $ITEM; drop: <folder>/brad-adversary.md
+MAINTAINER:36	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+MAINTAINER:37	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+MAINTAINER:38	merged	agents/checker-common.md#reference-tools	a checker says it in its own report, because NOTES.md is the Fixer's file
+MAINTAINER:41	merged	agents/checker-common.md#repo-wide-scanners	
+MAINTAINER:44	merged	agents/checker-common.md#attack-the-edges-of-what-the-fix-accepts-or-refuses	
+MAINTAINER:45	merged	agents/checker-common.md#universal-claims-need-proof	
+MAINTAINER:46	merged	agents/checker-common.md#the-severity-bar	joined with the later written-rule and BLOCKING-marked rules, which widen it
+MAINTAINER:47	merged	agents/checker-common.md#wording-findings-carry-exact-replacement-text	
+MAINTAINER:50	merged	agents/checker-common.md#docs-follow-behaviour	
+MAINTAINER:51	merged	agents/checker-common.md#local-only-files-are-notes	
+MAINTAINER:52	merged	agents/checker-common.md#real-content-not-one-example	
+MAINTAINER:53	merged	agents/checker-common.md#every-hint-must-work	
+MAINTAINER:56	merged	agents/checker-common.md#zero-findings-is-a-fine-result	
+MAINTAINER:57	merged	agents/checker-common.md#import-boundaries	
+MAINTAINER:58	merged	agents/checker-common.md#same-rule-elsewhere	
+MAINTAINER:59	merged	agents/checker-common.md#flip-every-new-condition	
+MAINTAINER:62	merged	agents/checker-common.md#delete-first-check	
+MAINTAINER:63	merged	agents/checker-common.md#prerequisite-check	
+MAINTAINER:64	merged	agents/checker-common.md#put-back-check	
+MAINTAINER:65	merged	agents/checker-common.md#your-own-view-first	
+MAINTAINER:66	merged	agents/checker-common.md#rerun-the-sweep	
+MAINTAINER:67	merged	agents/checker-common.md#other-writers	
+MAINTAINER:68	kept	agents/maintainer-pass.md#4-one-row-per-universal-check	
+MAINTAINER:71	merged	agents/checker-common.md#a-breach-of-a-written-rule-blocks	"this brief" is now this page and the role prompt
+MAINTAINER:72	merged	agents/checker-common.md#papercuts	the folder is now $ITEM and the operator agent is the Coordinator; drop: <folder>/PAPERCUTS.md
+MAINTAINER:75	merged	agents/checker-common.md#a-looped-test-proves-only-the-cases-that-fail-on-base	role rating (FAIL on check 10) is named there and repeated in agents/maintainer-pass.md check 4
+MAINTAINER:76	merged	agents/checker-common.md#net-prod-loc-comes-from-the-script	old script path is now $KIT/gates/netloc.py
+MAINTAINER:79	merged	agents/checker-common.md#report-every-gap-in-one-pass	the evidence line of the 2026-11-30 section, kept as the Why of this rule
+MAINTAINER:80	merged	agents/checker-common.md#report-every-gap-in-one-pass	
+MAINTAINER:81	kept	agents/maintainer-pass.md#4-one-row-per-universal-check	
+MAINTAINER:82	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
+MAINTAINER:83	kept	agents/maintainer-pass.md#setup	
+MAINTAINER:84	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
+MAINTAINER:85	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+MAINTAINER:88	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
+MAINTAINER:89	merged	agents/checker-common.md#every-surface-is-in-scope	the script is now $KIT/gates/surfaces.py and the folder $ITEM; drop: python3 -I gates/surfaces.py <slug folder>
+MAINTAINER:90	merged	agents/checker-common.md#your-replacement-text-is-checked-like-the-fixers-sentences	
+REVIEW:3	kept	agents/reviewer.md#setup	the job is under The job and why it matters, the limits also in checker-common.md; the scratch folder is named by item id; drop: $SCRATCH/rv-<slug>/
+REVIEW:13	kept	agents/reviewer.md#inputs	the batch folder is now $ITEM, the audit folder is retired, and the fixer brief is now agents/fixer.md; drop: code-standard/fixes-20261126-pipeline/<slug>/, code-standard/bughunt-settled-20261126/, FIX-BRIEF.md
+REVIEW:19	kept	agents/reviewer.md#the-checks	
+REVIEW:20	kept	agents/reviewer.md#1-every-caller-and-transport-is-fixed	
+REVIEW:22	kept	agents/reviewer.md#2-nothing-that-works-on-base-breaks	
+REVIEW:24	kept	agents/reviewer.md#3-the-tests-fail-on-base-and-pass-on-the-fix-for-the-right-reason	
+REVIEW:26	kept	agents/reviewer.md#4-the-ac-line-and-the-story	
+REVIEW:30	kept	agents/reviewer.md#5-every-factual-claim-in-the-pr-body-is-true	
+REVIEW:32	kept	agents/reviewer.md#6-no-drive-by-changes-and-the-net-prod-loc-is-the-scripts	old script path is now $KIT/gates/netloc.py
+REVIEW:33	kept	agents/reviewer.md#7-the-audit-skill-gate	the skill is named as the FMSM audit skill with a pointer to agents/finders/fmsm.md; drop: fuck-my-shit-mountain
+REVIEW:37	kept	agents/reviewer.md#the-exact-output	the approve rule is widened by later blocks (REVIEW:43, REVIEW:62, REVIEW:82, REVIEW:93, REVIEW:107); the folder is now $ITEM; drop: code-standard/fixes-20261126-pipeline/<slug>/review.md
+REVIEW:43	kept	agents/reviewer.md#8-the-mechanical-gate	old script path is now $KIT/gates/prepost_check.py
+REVIEW:44	kept	agents/reviewer.md#9-the-claims-file	
+REVIEW:45	kept	agents/reviewer.md#10-size	
+REVIEW:48	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+REVIEW:49	merged	agents/checker-common.md#reference-tools	the tools are named as examples
+REVIEW:50	merged	agents/checker-common.md#reference-tools	a checker says it in its own report, because NOTES.md is the Fixer's file
+REVIEW:53	merged	agents/checker-common.md#repo-wide-scanners	
+REVIEW:56	merged	agents/checker-common.md#attack-the-edges-of-what-the-fix-accepts-or-refuses	
+REVIEW:57	merged	agents/checker-common.md#universal-claims-need-proof	
+REVIEW:58	merged	agents/checker-common.md#the-severity-bar	joined with the later written-rule and BLOCKING-marked rules, which widen it
+REVIEW:59	merged	agents/checker-common.md#wording-findings-carry-exact-replacement-text	
+REVIEW:62	merged	agents/checker-common.md#docs-follow-behaviour	
+REVIEW:63	merged	agents/checker-common.md#local-only-files-are-notes	
+REVIEW:64	merged	agents/checker-common.md#real-content-not-one-example	
+REVIEW:65	merged	agents/checker-common.md#every-hint-must-work	
+REVIEW:68	merged	agents/checker-common.md#zero-findings-is-a-fine-result	
+REVIEW:69	merged	agents/checker-common.md#import-boundaries	
+REVIEW:70	merged	agents/checker-common.md#same-rule-elsewhere	
+REVIEW:71	merged	agents/checker-common.md#flip-every-new-condition	
+REVIEW:74	merged	agents/checker-common.md#delete-first-check	
+REVIEW:75	merged	agents/checker-common.md#prerequisite-check	
+REVIEW:76	merged	agents/checker-common.md#put-back-check	
+REVIEW:77	merged	agents/checker-common.md#your-own-view-first	
+REVIEW:78	merged	agents/checker-common.md#rerun-the-sweep	
+REVIEW:79	merged	agents/checker-common.md#other-writers	
+REVIEW:82	merged	agents/checker-common.md#a-breach-of-a-written-rule-blocks	"this brief" is now this page and the role prompt
+REVIEW:83	merged	agents/checker-common.md#papercuts	the folder is now $ITEM and the operator agent is the Coordinator; drop: <folder>/PAPERCUTS.md
+REVIEW:86	merged	agents/checker-common.md#a-looped-test-proves-only-the-cases-that-fail-on-base	role rating ([defect]) is named there and repeated in agents/reviewer.md check 9
+REVIEW:87	merged	agents/checker-common.md#net-prod-loc-comes-from-the-script	old script path is now $KIT/gates/netloc.py
+REVIEW:90	merged	agents/checker-common.md#report-every-gap-in-one-pass	the evidence line of the 2026-11-30 section, kept as the Why of this rule
+REVIEW:91	merged	agents/checker-common.md#report-every-gap-in-one-pass	
+REVIEW:92	kept	agents/reviewer.md#5-every-factual-claim-in-the-pr-body-is-true	
+REVIEW:93	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
+REVIEW:94	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
+REVIEW:95	merged	agents/checker-common.md#the-loop-push-test-is-not-a-local-gate	"this Mac" is now "the owner's machine"
+REVIEW:98	merged	agents/checker-common.md#every-surface-is-in-scope	the evidence line and trial bar of the 2026-12-01 section, kept as the Why and the trial bar of this rule
+REVIEW:99	kept	agents/reviewer.md#11-logs-present-and-fresh	
+REVIEW:102	merged	agents/checker-common.md#high-harm-additions	the privacy part is also under What you may not do
+REVIEW:106	merged	agents/checker-common.md#high-harm-additions	
+REVIEW:107	merged	agents/checker-common.md#high-harm-additions	
+REVIEW:109	merged	agents/checker-common.md#high-harm-additions	
+REVIEW:111	merged	agents/checker-common.md#high-harm-additions	"the parent" is the Coordinator; the lines go after the two a script reads
+REVIEW:113	merged	agents/checker-common.md#high-harm-additions	

@@ -55,7 +55,8 @@ reads the open items addressed to it at the start of its next run.
 
 - `to` is one role: `coordinator`, `decider`, `bug-fixer`, `repair`,
   `independent-reviewer`, `ocr-pipeline-agent`, or a finder (`fmsm`,
-  `tech-debt-audit`, `trail-of-bits`, `open-code-review`).
+  `tech-debt-audit`, `trail-of-bits`, `open-code-review`), or a v0.9 role (`fixer`, `adversary`,
+  `reviewer`, `maintainer-pass`, `question`, `sweep`).
 - A suggestion is something the role can do inside its own next run, within its
   template. Anything that needs a template, gate, threshold or process change is a
   `coach-proposal` for a human instead.

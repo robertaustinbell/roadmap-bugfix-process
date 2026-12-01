@@ -26,7 +26,7 @@ v0.3.1 prompts for the Decider and the finders stay in this folder and are marke
 |---|---|
 | `$KIT` | This repository, checked out at the release the owner approved |
 | `$ROOT` | The working root: `$ROOT/repo` is the clone of the maintainer's repo (`upstream` is his, `origin` is the fork), `$ROOT/worktrees/` holds one worktree per item |
-| `$RUN` | This run's folder under `$STATE_DIR/runs/` |
+| `$RUN` | This run's folder under `$STATE_DIR/runs/`. `$STATE_DIR` sits under `$ROOT`, outside every repo, because the gate scripts accept paths only inside `$ROOT`, `$SCRATCH` or the system temp folder |
 | `$ITEM` | The item's folder, `$RUN/items/<id>/` |
 | `$PIN` | The full commit of the maintainer's `main` this run cut from |
 | `$SCRATCH` | A scratch folder outside every repo. Never the system temp folder |
