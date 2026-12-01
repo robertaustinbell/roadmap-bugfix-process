@@ -248,8 +248,8 @@ model, and the first false refusals from a gate replay were a mistake in the rep
    delays. If none is possible, a failure rate over at least 50 runs against a control
    that fails 0 times.
 8. **Seal.** The pin, the witness, the control, the logs and the expectation source, with
-   hashes. A script reruns the sealed witness and control in a clean copy. Both must
-   behave as recorded.
+   hashes. The Fixer and each checker rerun the sealed witness and control in their own
+   clean copy, and both must behave as recorded. A script for this rerun is not built.
 9. **Give up honestly.** No progress in 30 minutes: park as `not-reproduced` with what
    was tried. An item whose harm reach is H2 or H3 is not dropped: it becomes a question.
 
