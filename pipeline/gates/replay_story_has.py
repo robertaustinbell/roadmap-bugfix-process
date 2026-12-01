@@ -8,6 +8,7 @@ is a refusal of a change he accepted. Prints counts for the old and the new chec
 
 Usage: replay_story_has.py <repo clone> [max commits, default 250]
 """
+import os
 import re
 import subprocess
 import sys
@@ -32,6 +33,17 @@ def old_story_has(ref_text, us, ac):
     return re.search(rf"^\s*[-*]?\s*\**AC{ac}\b", block, re.M) is not None
 
 
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def repo_dir(arg):
+    """The clone as an absolute, existing directory that holds a .git entry; anything else stops the run."""
+    path = os.path.realpath(arg)
+    if not os.path.isdir(path) or not os.path.exists(os.path.join(path, ".git")):
+        sys.exit("not a git clone: " + path)
+    return path
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True).stdout
 
@@ -40,12 +52,8 @@ def labels(lines):
     return set(re.findall(r"\bAC(\d+[a-z]?)\b", " ".join(l.split(":")[0] for l in lines)))
 
 
-def lead(lines):
-    return {m.group(1) for m in (re.match(r"\s*[-*]?\s*\**AC(\d+[a-z]?)\b", l) for l in lines) if m}
-
-
 def main():
-    repo = sys.argv[1]
+    repo = repo_dir(sys.argv[1])
     limit = int(sys.argv[2]) if len(sys.argv) > 2 else 250
     taken = load_new()
     commits = git(repo, "log", "--first-parent", "--format=%H%x09%s", "upstream/main", "--", STORY).splitlines()
@@ -54,9 +62,10 @@ def main():
         if seen >= limit:
             break
         sha, subject = row.split("\t", 1)
+        if not _SHA.fullmatch(sha):
+            continue
         diff = git(repo, "diff", "-U0", f"{sha}^1", sha, "--", STORY).splitlines()
         added = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++") and re.search(r"\bAC\d+[a-z]?\b", l)]
-        removed = [l[1:] for l in diff if l.startswith("-") and not l.startswith("---") and re.search(r"\bAC\d+[a-z]?\b", l)]
         ids = sorted(labels(added))
         if not ids:
             continue
