@@ -130,6 +130,21 @@ that fails on base and passes on head. A whole sweep for unwritten rules is not 
 far wrote down 689 rules, found 64 reachable breaks, and 8 survived checking against current main. It reruns only
 when a file set is new, has changed a lot since its pin, or two fixes in a batch name the same rule.
 
+Added on 2026-12-01 (Austin approved), as a trial, after a look back at the bug-property batch
+([lessons/LOOKBACK-2026-12-01.md](lessons/LOOKBACK-2026-12-01.md)). Its 10 PRs took 54 checker runs for a minimum of
+30; 15 of 20 blocking findings were a sentence wider than the code, and 8 of those sat in a PR title, commit
+subject, test title or test comment that round 1 never read.
+- **Every surface in the clause table.** [gates/surfaces.py](gates/surfaces.py) lists every line a fix ships (PR
+  title, commit subjects, test titles, test and code comments, story lines, body) and marks universal words `[U]`.
+- **Claim properties.** Each `[U]` line is rewritten as a closed list or checked by a generator over the class it
+  names; checkers do the same for their own replacement text.
+- **Clause mutants.** Every behaviour row of `claims.md`, controls included, gets a mutant that a test row kills.
+- **Clock-shift gate.** [gates/timeshift/](gates/timeshift/timeshift.py) runs new and changed test files with Node's
+  clock moved forward (+1, +31, +366 days and the month and year ends with `--edges`) and bisects a dated failure to
+  its first day. The same script scans the whole suite weekly on the operator machine.
+The measure, set before the trial: blocking wording findings per PR fall from 1.5 to under 0.5 and checker runs
+per PR from 5.4 to under 4 over the next 10 fixes.
+
 ## Trials and their stage-1 results
 
 A trial rule is kept only if it meets its bar. The bars were written before any result
@@ -158,10 +173,10 @@ Scores: [SCORE-stage1.md](sendback-set/runs/2026-11-29/SCORE-stage1.md),
 | Path | What it is |
 |---|---|
 | [briefs/](briefs/) | The role briefs: fix, adversary, review, Brad's-reviewer pass, repair, issue drafter, sweep; plus the first run's plan |
-| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `netloc.py`, `papercuts.py`, `secret_check.mjs`, and their tests |
+| [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `netloc.py`, `papercuts.py`, `surfaces.py`, `timeshift/`, `secret_check.mjs`, and their tests |
 | [publisher/new_pr.py](publisher/new_pr.py) | Publishes one prepared fix as a new PR, then waits for CI |
 | [sendback-set/](sendback-set/README.md) | The standing send-back regression set: manifest, answer key, packets, the two arms, and run 1 (2026-11-29) |
-| [lessons/](lessons/) | The 2026-11-28/29 lessons review: failures, rubric, report, trials |
+| [lessons/](lessons/) | The 2026-11-28/29 lessons review: failures, rubric, report, trials; the [2026-12-01 look-back](lessons/LOOKBACK-2026-12-01.md) on the bug-property batch |
 
 ## Settings
 
@@ -176,6 +191,7 @@ live behaviour does not change.
 | `PUBLISH_LEDGER_DIR` | `new_pr.py` | the publisher's own folder |
 | `SCRATCH` | `test_pr_facts.py`, briefs | the system temp folder |
 | `SKILLS` | briefs | none |
+| `NODE22_BIN` | `timeshift/timeshift.py` | `node` on PATH. The Node 22 executable the roadmap's vitest runs under |
 | `BRIEFS` | `sendback-set/held_out.py` | `pipeline/briefs` |
 
 In the briefs, `$ROOT`, `$SCRATCH`, `$SKILLS` and `$HOME` stand for local folders. The briefs also name
@@ -189,10 +205,11 @@ Offline, from the repo root:
 ```sh
 python3 -I pipeline/gates/test_gates.py
 python3 -I pipeline/gates/test_pr_facts.py
+python3 -I pipeline/gates/test_surfaces.py
 python3 -I pipeline/sendback-set/held_out.py
 ```
 
-`test_pr_facts.py` passes (8 tests). `test_gates.py` runs 53 tests. Without a roadmap clone at
+`test_pr_facts.py` passes (8 tests) and `test_surfaces.py` passes (12 tests). `test_gates.py` runs 53 tests. Without a roadmap clone at
 `$ROOT/repo`, the 4 secret-check tests are skipped. One test,
 `test_required_jobs_from_upstream_main_and_fallback`, fails in this copy and in the live copy alike: it
 expects the jobs read from the clone's `upstream/main` CI file, and falls back to the fixed list. That
