@@ -20,10 +20,30 @@ import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-c
 
 UNIVERSAL = re.compile(r"\b(any|every|each|all|always|never|cannot|can't|no|none|nothing|only|whole|as on main)\b", re.I)
 TITLE_CALL = re.compile(r"""\b(?:describe|it|test)(?:\.each\([^)]*\))?\s*\(\s*(['"`])(.+?)\1""")
-COMMENT = re.compile(r"^\s*(//+|/\*+|\*(?!/))\s?(.*)$")
 TEST_FILE = re.compile(r"\.test\.[cm]?[jt]sx?$")
 HUNK_START = re.compile(r"\+(\d+)")
 CODE_EXT = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".py")
+
+
+def comment_text(line):
+    """Text of a comment line ('//', '/*', or a '*' continuation), else None.
+
+    A plain string parser, not a regex: Sonar rule S8786 flagged the regex form as super-linear.
+    Same results as the old r"^\\s*(//+|/\\*+|\\*(?!/))\\s?(.*)$" on 200,000 random lines and
+    203,944 real added lines (2026-12-01).
+    """
+    s = line.lstrip()
+    if s.startswith("//"):
+        body = s.lstrip("/")
+    elif s.startswith("/*"):
+        body = s[1:].lstrip("*")
+    elif s.startswith("*") and not s.startswith("*/"):
+        body = s[1:]
+    else:
+        return None
+    if body[:1].isspace():
+        body = body[1:]
+    return body
 
 
 def git(wt, *args):
@@ -67,9 +87,9 @@ def diff_rows(diff_text):
         if is_test:
             for m in TITLE_CALL.finditer(text):
                 rows.append(("test title", f"{path}:{n}", m.group(2)))
-        c = COMMENT.match(text)
-        if c and c.group(2).strip():
-            rows.append(("test comment" if is_test else "code comment", f"{path}:{n}", c.group(2).strip()))
+        c = comment_text(text)
+        if c and c.strip():
+            rows.append(("test comment" if is_test else "code comment", f"{path}:{n}", c.strip()))
     return rows
 
 

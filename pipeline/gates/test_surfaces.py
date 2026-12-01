@@ -37,8 +37,8 @@ class TestTitles(unittest.TestCase):
 
 class Comments(unittest.TestCase):
     def comment(self, line):
-        m = S.COMMENT.match(line)
-        return m.group(2).strip() if m else None
+        c = S.comment_text(line)
+        return c.strip() if c is not None else None
 
     def test_comment_forms(self):
         self.assertEqual(self.comment('  // keeps every row'), 'keeps every row')
