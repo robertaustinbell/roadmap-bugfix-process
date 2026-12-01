@@ -1,0 +1,15 @@
+{
+  "_why": "Tests that fail under a shifted JS clock because something outside Node's Date keeps the real time. Not dated failures. Found 2026-12-01 at main e82838060 (whole suite, +45 days). Matching is by file, so a real dated failure in these files is NOT reported: a known trial limit.",
+  "files": {
+    "app/lib/app-attest.server.test.ts": "test certificates made by the openssl CLI on the real clock, valid 3 to 30 days",
+    "app/lib/app-routes.server.test.ts": "same openssl test certificates (fakeDevice)",
+    "app/lib/app-lab-read.server.test.ts": "same openssl test certificates (fakeDevice)",
+    "app/lib/app-routes.prompt-missing.test.ts": "same openssl test certificates (fakeDevice)",
+    "tests/worktree-guard.test.ts": "compares with real file modification times",
+    "ios/scripts/sim-run.test.ts": "shell script reads the real clock",
+    "tools/mac-slot.test.ts": "real process ids and lock files",
+    "widget-src/src/lib/docx-extract.test.ts": "linear-time check, fails under load",
+    "packages/health-core/src/instrument-scrub-parity.test.ts": "linear-time check, fails under load",
+    "tools/loop-push.test.ts": "not a local gate on the operator machine (system gitconfig)"
+  }
+}
