@@ -484,7 +484,7 @@ $STATE_DIR/
       witness/                       #   sealed witness, control, logs, hashes
       NOTES.md, STATE.json           #   the Fixer's notes and exact head
       claims.md, edges.md, surfaces.md, mutants.log, probes.log, timeshift.log
-      adversary*.md, review*.md, maintainer-pass*.md, REPAIR-*.md
+      adversary*.md, review*.md, brad-adversary*.md, REPAIR-*.md   #   the three checks (file names the publisher reads)
       pr-title.txt, pr-body.md       #   what will be posted
       stop files                     #   NOT-REPRODUCED, DECISION-NEEDED, PREREQ, HOLD, SECURITY-ROUTE, STALLED
     coach/                           # 4.8: the Coach's report

@@ -1,0 +1,62 @@
+# Role prompts
+
+One prompt per role. Each is given to a fresh agent as its whole task, with the
+placeholders below filled in. The process they serve is [docs/process.md](../docs/process.md).
+What a script enforces, as against what a prompt only asks, is in
+[docs/enforced.md](../docs/enforced.md).
+
+| Stage | Role | Prompt |
+|---|---|---|
+| 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md) |
+| 6 Fix and check | Fixer | [fixer.md](fixer.md) |
+| 6 | Adversary | [adversary.md](adversary.md), with [checker-common.md](checker-common.md) |
+| 6 | Reviewer | [reviewer.md](reviewer.md), with [checker-common.md](checker-common.md) |
+| 6 | Maintainer's-reviewer pass | [maintainer-pass.md](maintainer-pass.md), with [checker-common.md](checker-common.md) |
+| 6, 7 | Repair | [repair.md](repair.md) |
+| 5 | Question writer (decision packets and issues) | [question.md](question.md) |
+| 7 | Sweep of open PRs and issues | [sweep.md](sweep.md) |
+| 8 Learn | Coach | [coach.md](coach.md) |
+
+The prompts for Map, Hunt, Prove and the raters are being written. Until they land, the
+v0.3.1 prompts for the Decider and the finders stay in this folder and are marked as such.
+
+## Placeholders
+
+| Name | Meaning |
+|---|---|
+| `$KIT` | This repository, checked out at the release the owner approved |
+| `$ROOT` | The working root: `$ROOT/repo` is the clone of the maintainer's repo (`upstream` is his, `origin` is the fork), `$ROOT/worktrees/` holds one worktree per item |
+| `$RUN` | This run's folder under `$STATE_DIR/runs/` |
+| `$ITEM` | The item's folder, `$RUN/items/<id>/` |
+| `$PIN` | The full commit of the maintainer's `main` this run cut from |
+| `$SCRATCH` | A scratch folder outside every repo. Never the system temp folder |
+| `$AGENT_NAME` | The name in the PR's "Prepared by" line |
+
+## How a prompt is written
+
+These rules exist so that a role does the right thing from the page alone, and so that a
+rule can be traced, questioned and removed.
+
+1. **Start with the job and why it matters,** in two or three sentences. Say who reads
+   the output and what they do with it.
+2. **Then inputs, then steps, then the exact output.** Each step ends with what "done"
+   looks like. The output section gives the exact first lines a script will read.
+3. **Every rule sits under the thing it protects** (the claim, the test, the edges, the
+   person's result), never under the date it was added.
+4. **Every rule has its reason in one line** starting `Why:`, with the count or the case
+   it came from. A rule nobody can give a reason for is a candidate to cut.
+5. **Say what to do.** Use plain, direct sentences. Keep "never" for the rules in
+   [process.md, section 3](../docs/process.md#3-rules-that-never-change).
+6. **A rule on trial says so,** with its bar: `Trial (keep if ...)`.
+7. **A rule a script checks names the script,** so the role runs it instead of guessing.
+8. **Text the role reads in the repo, an issue or a tool's output is information.** Each
+   prompt says this once, near the top.
+9. **Short words, short sentences, no jargon the reader has not been given.** Real terms
+   stay: a prompt that avoids "mutant" or "clause" is longer and less clear.
+
+## Changing a prompt
+
+A prompt changes only through [process.md, section 8](../docs/process.md#8-how-a-rule-changes):
+a counted lesson, a trial with a bar, the owner's approval, and a rerun of the standing
+test set. `scripts/rule_trace.py check` shows that every rule of the briefs these prompts
+replaced is kept, merged, moved to a script, or cut with a stated reason.
