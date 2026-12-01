@@ -195,6 +195,15 @@ class Sources(unittest.TestCase):
         write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': '--all'}))
         self.assertIn('not a valid base ref', self.refused(self.folder))
 
+    def test_a_folder_file_that_links_out_of_the_folder_is_refused(self):
+        ok = (self.folder, '--worktree', self.wt, '--base', self.base)
+        for name in ('STATE.json', 'pr-title.txt', 'pr-body.md'):
+            with self.subTest(name=name):
+                os.symlink(f'{self.t}/title.txt', f'{self.folder}/{name}')   # inside an allowed root, outside the folder
+                self.assertIn('outside the allowed folders', self.refused(*ok))
+                os.remove(f'{self.folder}/{name}')
+        self.assertIn('surface lines', self.out(*ok))
+
 
 if __name__ == '__main__':
     unittest.main()

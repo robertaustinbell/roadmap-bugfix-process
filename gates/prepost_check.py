@@ -67,7 +67,7 @@ if a.github_dir == '': ap.error('--github-dir needs a folder')
 if a.github_max_age_min < 1: ap.error('--github-max-age-min must be 1 or more')
 try:
     W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
-    BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.checked(a.repo, G.REPO_RE, 'repo')
+    BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.REPO_RE.fullmatch(G.checked(a.repo, G.REPO_RE, 'repo')).group(0)   # the text the pattern matched
     GH_DIR = G.safe_path(a.github_dir) if a.github_dir is not None else None
 except G.GateError as e:
     stop(str(e))
@@ -194,10 +194,10 @@ def github_unread(what, why):
                 'not run. Run signed in to gh, or pass --github-dir with the reads the Coordinator saved')
 
 def gh_read(args):
-    """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails."""
+    """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails. args: fixed words, REPO, an int."""
     what = 'gh ' + ' '.join(args[:3])
     try:
-        p = subprocess.run(['gh'] + args, capture_output=True, text=True)
+        p = subprocess.run(['gh', *args], capture_output=True, text=True)
     except OSError as e:
         return github_unread(what, f'gh did not start: {e}')
     if p.returncode:
@@ -301,7 +301,7 @@ else:
         prs = github_unread('gh pr list', 'its output is not the JSON list of number and files that was asked for')
 for p in prs or []:
     if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
-    d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(p['number']), '-R', REPO])
+    d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(int(p['number'])), '-R', REPO])
     if d is not None: pr_clash(p['number'], d)
 if GH_DIR:
     for b in saved_json('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:

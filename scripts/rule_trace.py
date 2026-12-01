@@ -119,9 +119,42 @@ def slug(heading):
     return h.replace(' ', '-')
 
 
+def heading_texts(text):
+    """Heading texts of a Markdown text, the same list the old pattern gave:
+    re.finditer(r'^#{1,6}\\s+(.+?)\\s*#*\\s*$', text, re.M), group 1. A line scan, because Sonar rule S8786 flagged
+    that pattern as super-linear. One oddity of the pattern is kept: an ATX heading with no text takes the next
+    line that has text as its text, and that line is then not read as a heading itself (slug() of white space is '').
+    The other: a line of only '#' after a heading that has no closing '#' is that heading's closing run, not a heading."""
+    out, lines, i = [], text.split('\n'), 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        rest = line.lstrip('#')
+        if not 1 <= len(line) - len(rest) <= 6 or rest[:1].strip():
+            continue                      # no '#', more than six, or no space after them
+        blank = [rest]
+        while not rest.strip() and i < len(lines):
+            rest = lines[i]               # empty heading: the pattern's \s+ ran on over the line end
+            blank.append(rest)
+            i += 1
+        if rest.strip():
+            rest = rest.strip()
+            out.append(rest.rstrip('#').rstrip() or rest[0])
+            if len(out[-1]) == len(rest):         # no closing '#' on the line: the pattern's \s*#* ran on over
+                k = i                             # blank lines and took a line of only '#' as the closing ones
+                while k < len(lines) and not lines[k].strip():
+                    k += 1
+                if k < len(lines) and not lines[k].strip().strip('#'):
+                    i = k + 1
+        else:                             # only white space up to the end of the text: the pattern gave its last
+            tail = '\n'.join(blank)[1:].replace('\n', '')   # character that is neither the first nor a line end
+            out += [tail[-1]] if tail else []
+    return out
+
+
 def heading_slugs(path):
     with open(path, encoding='utf-8') as fh:
-        return {slug(m.group(1)) for m in re.finditer(r'^#{1,6}\s+(.+?)\s*#*\s*$', fh.read(), re.M)}
+        return {slug(h) for h in heading_texts(fh.read())}
 
 
 def read_rows():
@@ -174,9 +207,9 @@ def check():
             problems.append(where + ': no heading #' + frag + ' in ' + path)
             continue
         dropped = set()
-        m = re.search(r'drop:\s*(.*)$', note)
-        if m:
-            dropped = {t.strip().strip('`') for t in m.group(1).split(',') if t.strip()}
+        _, found, listed = note.partition('drop:')   # was r'drop:\s*(.*)$' (Sonar S8786); a note has no line break
+        if found:
+            dropped = {t.strip().strip('`') for t in listed.split(',') if t.strip()}
         with open(full, encoding='utf-8') as fh:
             body = fh.read()
         for tok in sorted(tokens(src[rid]) - dropped):

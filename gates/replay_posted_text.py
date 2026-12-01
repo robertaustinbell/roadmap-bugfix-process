@@ -13,8 +13,12 @@ import gates as G  # noqa: E402
 
 
 def replay(clone, ref, n):
-    out = subprocess.run(['git', 'log', ref, '--format=%h%x01%B%x00', '-n', str(n), '--'], cwd=clone, capture_output=True,
-                         text=True, check=True).stdout
+    """(commits, lines, refused). The three arguments are checked here, where they reach git: the clone must lie in an
+    allowed folder and is git's cwd, the ref is the text REF_RE matched (it cannot start with '-'), n is an int."""
+    where = G.safe_path(clone)
+    rev = G.REF_RE.fullmatch(G.checked(ref, G.REF_RE, 'ref')).group(0)
+    out = subprocess.run(['git', 'log', rev, '--format=%h%x01%B%x00', '-n', str(int(n)), '--'], cwd=where,
+                         capture_output=True, text=True, check=True).stdout
     commits, lines, refused = 0, 0, []
     for chunk in out.split('\0'):
         sha, sep, msg = chunk.strip().partition('\x01')
@@ -34,8 +38,7 @@ def main(argv=None):
     ap.add_argument('-n', type=int, default=3000)
     a = ap.parse_args(argv)
     try:
-        clone, ref = G.safe_path(a.clone), G.checked(a.ref, G.REF_RE, 'ref')
-        commits, lines, refused = replay(clone, ref, max(1, a.n))
+        commits, lines, refused = replay(a.clone, a.ref, max(1, a.n))
     except (G.GateError, OSError, subprocess.CalledProcessError) as e:
         sys.exit(f'replay_posted_text: {e}')
     print(f'{commits} commit messages, {lines} lines, {len(refused)} refused')

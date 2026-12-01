@@ -50,12 +50,15 @@ def comment_text(line):
 
 
 def git(wt, *args):
+    """stdout of one git call in the checked worktree (cwd=, never -C). args: fixed words and checked refs only."""
+    wt = G.safe_path(wt)
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
     return subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True, env=env, check=True).stdout
 
 
 def read(path):
-    with open(path, encoding="utf-8") as f:
+    """Text of a file that lies inside an allowed folder (checked again here, where it is opened)."""
+    with open(G.safe_path(path), encoding="utf-8") as f:
         return f.read()
 
 
@@ -115,7 +118,7 @@ def sources(folder=None, worktree=None, base=None, head=None, title_file=None, b
     st = {}
     if folder is not None:
         folder = G.safe_path(folder)
-        state = os.path.join(folder, "STATE.json")
+        state = G.safe_path(os.path.join(folder, "STATE.json"), [folder])   # joined, then checked to lie in the folder
         if os.path.exists(state):
             st = json.loads(read(state))
             if not isinstance(st, dict):
@@ -125,10 +128,12 @@ def sources(folder=None, worktree=None, base=None, head=None, title_file=None, b
     elif worktree is None or base is None:
         raise G.GateError("give a fix folder, or --worktree and --base")
     wt = G.safe_path(worktree if worktree is not None else st["worktree"])
-    base = G.checked(base if base is not None else st["base"], G.REF_RE, "base ref")
-    head = G.checked(head if head is not None else (st.get("head") or "HEAD"), G.REF_RE, "head ref")
-    title = G.safe_path(title_file) if title_file is not None else (os.path.join(folder, "pr-title.txt") if folder else None)
-    body = G.safe_path(body_file) if body_file is not None else (os.path.join(folder, "pr-body.md") if folder else None)
+    # base and head are the text REF_RE matched (a plain name, never an option), not the argument passed through
+    base = G.REF_RE.fullmatch(G.checked(base if base is not None else st["base"], G.REF_RE, "base ref")).group(0)
+    head = G.REF_RE.fullmatch(G.checked(head if head is not None else (st.get("head") or "HEAD"), G.REF_RE, "head ref")).group(0)
+    title, body = (os.path.join(folder, "pr-title.txt"), os.path.join(folder, "pr-body.md")) if folder else (None, None)
+    title = G.safe_path(title_file) if title_file is not None else (G.safe_path(title, [folder]) if title else None)
+    body = G.safe_path(body_file) if body_file is not None else (G.safe_path(body, [folder]) if body else None)
     for given, path in ((title_file, title), (body_file, body)):
         if given is not None and not os.path.isfile(path):
             raise G.GateError(f"no such file: {given!r}")
