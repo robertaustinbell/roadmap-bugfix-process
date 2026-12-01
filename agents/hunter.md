@@ -8,7 +8,7 @@ explained in [README.md](README.md#placeholders). Your task also gives you three
 |---|---|
 | `$METHOD` | The method you run: the file name of your card in [methods/](methods/README.md), without `.md` |
 | `$AREA` | The area id from the map, and the list of files in it that you may hunt in |
-| `$OUT` | Your output folder. It is `$RUN/hunt/$METHOD/$AREA/`, or a private folder the launcher moves there when you exit |
+| `$OUT` | Your output folder. Started through the launcher, it is a private folder that the launcher moves to `$RUN/hunt/$METHOD-$AREA/` when you exit. Started any other way, it is `$RUN/hunt/$METHOD-$AREA/` itself. Every reader looks there |
 
 Read this page first, then your card. The card says how to look. This page holds the rules every Hunter keeps,
 and the card does not repeat them. Where the card and this page differ, this page wins: say so in `run.json`.
@@ -47,8 +47,8 @@ harness lessons come from the hunts named on each card.
   with a real account, no `shopify app dev`. Never start the server app (`app/`) locally.
   Why: the maintainer merges and the publisher holds the only push access (process rules 1 and 13). The shell you
   run in may hold real service keys, so a local server could touch production rows.
-- **Read another Hunter's output.** Read nothing under `$RUN/hunt/` except your own folder, and nothing under
-  `$RUN/items/`.
+- **Read another Hunter's output.** Read nothing under `$RUN/hunt/` except your own folder
+  (`$RUN/hunt/$METHOD-$AREA/`), and nothing under `$RUN/items/`.
   Why: two Hunters that agree count as two looks only if neither saw the other. `scripts/loop.py run-role`
   enforces this for a Hunter started through it (a private output folder per run). Started any other way, it is
   asked of you and nothing stops you.
@@ -68,11 +68,11 @@ harness lessons come from the hunts named on each card.
 |---|---|---|
 | The map | `$RUN/map/` | Written by the Mapper in this run ([mapper.md](mapper.md#the-exact-output)). `MAP.md` must start `MAP: BUILT` with `PIN:` equal to `$PIN`; if it does not, stop and say so. `areas.json` has your area's files, their shapes, the harm reach with its path to a person, churn and past bugs. `safe-list.json` says which files the loop may work in. `twins.json` lists pairs that must agree. `coverage.json` says what earlier runs looked at. Read the entries for `$AREA`. Do not open `map/private/` |
 | Your area and files | Your task (`$AREA`) | Every file must be on the safe list. If one is not, do not hunt in it: record a map error (step 2) |
-| The known list | `$STATE_DIR/memory/known.json`, or the copy the launcher gives you | Everything already raised or fixed, anchored by symbol and test name |
+| The known list | `$KNOWN` when the launcher started you (its copy, in your private folder), else `$STATE_DIR/memory/known.json` | Everything already raised or fixed, anchored by symbol and test name |
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Things that looked wrong and are fine. Each entry is bound to a code hash |
 | Your method card | `$KIT/agents/methods/$METHOD.md` | Exactly one |
 | The code | `$ROOT/repo`, at `$PIN` | Read only. `upstream` is the maintainer's repo |
-| Coach feedback | `python3 $KIT/scripts/coach/items.py open hunter` | Advice only. It never overrides this page, your card or the evidence. Reply to each item before you finish (`items.py reply ... --role hunter`). If the script refuses the role name, put your replies in your final reply, record a papercut in `run.json`, and go on |
+| Coach feedback | `python3 $KIT/scripts/coach/items.py open hunter` | Advice only. It never overrides this page, your card or the evidence. Reply to each item before you finish (`items.py reply ... --role hunter`) |
 
 Also read, in the roadmap repo at `$PIN`: `CLAUDE.md`, `SECURITY.md`, and the stories in `docs/user-stories.md`
 that own your files (the file is very large: search it, do not read it end to end).
@@ -288,8 +288,10 @@ Every run records a status. Only a full run counts as looked at.
 | `truncated` | You stopped early for any other reason, or at least one file is `partial` or `not` |
 | `error` | A tool, a build or a harness failed so that a check on your card could not run. Also the value you write at step 1 |
 
-The Coordinator writes `timeout` (it stopped you) and `empty_invalid` (no output, or output that does not
-parse). You never write those two.
+Two more statuses are the Coordinator's: `timeout` (it stopped you) and `empty_invalid` (no output, or output
+that does not parse). It records them in its manifest, never in your files, and you never write those two.
+`ok` and `empty_valid` are the only full runs, and the Coordinator, the Mapper and the Decider all count them
+so.
 
 - **Partial is never clean.** A run that errored, timed out, ran out of budget or was cut off has not looked at
   the area, and the area keeps its coverage state. Do not round up: 12 of 40 files read is 12 files, not the area.

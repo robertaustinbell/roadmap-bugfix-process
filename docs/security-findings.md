@@ -1,10 +1,11 @@
 # Security findings
 
-> Read in v0.9 by the Coordinator, who sends the report, and by the Decider and the Fixer, who stop and hand over. This is the private route (`security-private`).
+> Read in v0.9 by the Coordinator, who sends the report, and by every role that can find one: the Decider, the Fixer, the Repair and the Question writer, who stop and write the stop file, and the three checkers, who only report. This is the private route (`security-private`).
 
 Security findings never go into a public PR, issue, commit message, branch name, test name or
-comment. A public write-up is a working recipe for an attacker. This repo contains no security
-findings, only the procedure.
+comment. A public write-up is a working recipe for an attacker. This repo is meant to hold no
+security findings, only the procedure. A lead of this kind that an older page named has been
+cut to a neutral line and moved out of the public kit.
 
 ## What counts
 
@@ -21,9 +22,13 @@ about a link, an escape, a guard, sign-in, a token or one person's data.
 
 1. **Stop the normal path at once.** No fix branch on the fork, no public PR, issue or comment,
    and no failing test in public: a failing test discloses the problem. The role that found it
-   writes `SECURITY-ROUTE.md` in the item folder (the affected file and commit, the impact, a
-   minimal reproduction with synthetic data, a suggested fix) and tells the Coordinator in one
-   line with no detail. The publisher refuses a folder that holds that file.
+   reports it, in one line with no detail. The Decider, the Fixer, the Repair or the Question
+   writer writes the stop file `SECURITY-ROUTE.md` in the item folder when it is the finder (the
+   affected file and commit, the impact, a minimal reproduction with synthetic data, a suggested
+   fix). A checker writes no stop file: it marks the finding "security route" in its report and
+   its final reply and writes nothing else, and for a checker the Coordinator writes
+   `SECURITY-ROUTE.md` and stops the item, whatever the three verdicts say. The publisher
+   refuses a folder that holds that file.
 2. **Confirm before sending.** The finding needs a witness that fails, or a traced path that a
    second, independent check agrees with. Grade severity honestly: a gap that only weakens one
    of several alarms, or that needs the maintainer's own credentials, is Low at most.
@@ -64,4 +69,6 @@ public about it, and write `SECURITY-ROUTE.md`
 
 A script refuses to publish a folder that holds `SECURITY-ROUTE.md`. The private check itself,
 which decides whether an item is private, is asked of the Decider and is not a script
-([enforced.md](enforced.md)).
+([enforced.md](enforced.md)). Writing the file is asked too: of the finder, and of the
+Coordinator when a checker is the finder. No script reads a checker's report for the words
+"security route".

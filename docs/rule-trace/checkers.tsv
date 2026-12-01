@@ -28,7 +28,7 @@ ADVERSARY:60	merged	agents/checker-common.md#zero-findings-is-a-fine-result
 ADVERSARY:61	merged	agents/checker-common.md#import-boundaries	
 ADVERSARY:62	merged	agents/checker-common.md#same-rule-elsewhere	
 ADVERSARY:63	merged	agents/checker-common.md#flip-every-new-condition	
-ADVERSARY:66	merged	agents/checker-common.md#delete-first-check	
+ADVERSARY:66	merged	agents/checker-common.md#delete-first-check	Stronger than the old block, on purpose: the old text called a missing Delete option a finding citing check 8. The common page adds that check 8 is a written rule, so the written-rule section applies and the finding blocks for all three checkers.
 ADVERSARY:67	merged	agents/checker-common.md#prerequisite-check	
 ADVERSARY:68	merged	agents/checker-common.md#put-back-check	
 ADVERSARY:69	merged	agents/checker-common.md#your-own-view-first	
@@ -39,7 +39,7 @@ ADVERSARY:75	merged	agents/checker-common.md#papercuts	the folder is now $ITEM a
 ADVERSARY:78	merged	agents/checker-common.md#a-looped-test-proves-only-the-cases-that-fail-on-base	role rating (BLOCKING open [test]) is named there and repeated in agents/adversary.md step 6
 ADVERSARY:79	kept	agents/adversary.md#6-mutate	
 ADVERSARY:82	merged	agents/checker-common.md#report-every-gap-in-one-pass	the evidence line of the 2026-11-30 section, kept as the Why of this rule
-ADVERSARY:83	kept	agents/adversary.md#3-fill-the-whole-clause-table	
+ADVERSARY:83	kept	agents/adversary.md#3-fill-the-whole-clause-table	Stronger than the old block, on purpose: the old text made a wide AC clause its own BLOCKING [wording] finding. The prompt keeps that and adds that a clause wider than its row on any other shipped surface (title, commit subject, test title, comment) also blocks, under the severity bar.
 ADVERSARY:84	merged	agents/checker-common.md#report-every-gap-in-one-pass	
 ADVERSARY:85	merged	agents/checker-common.md#controls-the-ac-states-need-a-mutant-too	
 ADVERSARY:86	merged	agents/checker-common.md#scratch-copies-must-be-git-repos	
@@ -89,7 +89,7 @@ MAINTAINER:56	merged	agents/checker-common.md#zero-findings-is-a-fine-result
 MAINTAINER:57	merged	agents/checker-common.md#import-boundaries	
 MAINTAINER:58	merged	agents/checker-common.md#same-rule-elsewhere	
 MAINTAINER:59	merged	agents/checker-common.md#flip-every-new-condition	
-MAINTAINER:62	merged	agents/checker-common.md#delete-first-check	
+MAINTAINER:62	merged	agents/checker-common.md#delete-first-check	Stronger than the old block, on purpose: the old text called a missing Delete option a finding citing check 8. The common page adds that check 8 is a written rule, so the written-rule section applies and the finding blocks for all three checkers.
 MAINTAINER:63	merged	agents/checker-common.md#prerequisite-check	
 MAINTAINER:64	merged	agents/checker-common.md#put-back-check	
 MAINTAINER:65	merged	agents/checker-common.md#your-own-view-first	
@@ -140,7 +140,7 @@ REVIEW:68	merged	agents/checker-common.md#zero-findings-is-a-fine-result
 REVIEW:69	merged	agents/checker-common.md#import-boundaries	
 REVIEW:70	merged	agents/checker-common.md#same-rule-elsewhere	
 REVIEW:71	merged	agents/checker-common.md#flip-every-new-condition	
-REVIEW:74	merged	agents/checker-common.md#delete-first-check	
+REVIEW:74	merged	agents/checker-common.md#delete-first-check	Stronger than the old block, on purpose: the old text called a missing Delete option a finding citing check 8. The common page adds that check 8 is a written rule, so the written-rule section applies and the finding blocks for all three checkers.
 REVIEW:75	merged	agents/checker-common.md#prerequisite-check	
 REVIEW:76	merged	agents/checker-common.md#put-back-check	
 REVIEW:77	merged	agents/checker-common.md#your-own-view-first	

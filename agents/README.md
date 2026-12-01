@@ -28,7 +28,13 @@ The outside finders in [finders/](finders/) are v0.3.1 prompts too. v0.9 uses th
 checklist-audit method card, and where one differs from [hunter.md](hunter.md), the Hunter prompt rules.
 
 A Hunter also gets `$METHOD` (its method card), `$AREA` (its area from the map) and `$OUT`
-(its private output folder).
+(its private output folder). The launcher moves that folder to `$RUN/hunt/<method>-<area>/`
+when the Hunter exits, and every reader looks there.
+
+Roles are started with
+`python3 $KIT/scripts/loop.py run-role <role> --run <run> --prompt-file <file> [--id ID] [--cwd DIR]`.
+The role names it takes and what `--id` does are in
+[coordinator.md](coordinator.md#starting-a-role).
 
 ## Placeholders
 
@@ -69,4 +75,7 @@ rule can be traced, questioned and removed.
 A prompt changes only through [process.md, section 8](../docs/process.md#8-how-a-rule-changes):
 a counted lesson, a trial with a bar, the owner's approval, and a rerun of the standing
 test set. `scripts/rule_trace.py check` shows that every rule of the briefs these prompts
-replaced is kept, merged, moved to a script, or cut with a stated reason.
+replaced is kept, merged, moved to a script, or cut with a stated reason. The trace files
+are in [docs/rule-trace/](../docs/rule-trace/). The `drop:` lists in their notes quote
+retired tokens of the old briefs word for word, old folder and file names among them, so
+that the check can show each one is gone from the prompts.

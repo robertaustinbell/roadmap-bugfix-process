@@ -91,7 +91,7 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
 ```
  1 Start ──> 2 Map ──> 3 Hunt ──> 4 Prove ──> 5 Class and route ──┬─> 6 Fix and check ──> 7 Publish and follow up
    owner      script     one agent   Decider,    two raters,       │     fixer, three       script holds the
-   says go    + agent    per method  then script then rules        │     fresh checkers     only push access
+   says go    + agent    per method  then by hand then rules       │     fresh checkers     only push access
                                                                    ├─> question (decision packet)
                                                                    ├─> private security route (`security-private`)
                                                                    ├─> park, with a reason
@@ -105,11 +105,15 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
 
 1. The owner starts a session in their own words: **manual** (one pass on an agreed
    scope) or **automated** (runs until told to stop, inside a run cap the owner sets).
-   `scripts/coordinator/session.py` holds the session and refuses to open work without
-   one. A scheduler can continue a session. It can never start one.
-2. **Preflight** (`scripts/loop.py preflight`) checks everything a run needs, at once:
-   settings, the tools each method needs, Node matching the repo's CI, and that the
-   signed-in GitHub account has no write role on the maintainer's repo.
+   `scripts/coordinator/session.py` holds the session and refuses to open a run without
+   one. The role launcher and the publisher do not ask it, so the Coordinator holds that
+   part. A scheduler can continue a session. It can never start one.
+2. **Preflight** (`scripts/loop.py preflight`) checks what a run needs, at once: settings,
+   the four outside finder tools when the plan names them, Node matching the repo's CI,
+   and that the signed-in GitHub account has no write role on the maintainer's repo. It
+   does not check the tools of the other method cards, or the publisher's own copy of the
+   secret scanner: the Coordinator checks that folder by hand
+   ([first-run.md](first-run.md#the-publishers-secret-scanner)).
 3. **Isolation probe.** Before the first role of a run, start a throwaway role whose
    prompt only reports whether it can reach GitHub signed in. If it can, start no role.
    Why: a role launcher can scrub its own environment while the agent runtime runs tool
@@ -225,7 +229,8 @@ model, and the first false refusals from a gate replay were a mistake in the rep
 
 ### 4.4 Prove
 
-**Who:** the Decider, then a script. **Writes:** `items/<id>/` with a sealed proof.
+**Who:** the Decider. The sealed proof is then rerun by hand: the script for it is not
+built (step 8). **Writes:** `items/<id>/` with a sealed proof.
 
 1. **Merge and dedupe** by mechanism, not wording. Drop what the known list already has
    unless it adds evidence. Check the maintainer's refactor ledger, his open PRs and his
@@ -260,14 +265,22 @@ test ran, or no output is `could_not_run`. It is not a witness.
 
 **Who:** two raters, then the Decider again under the rules below. The Decider runs twice:
 once to prove (4.4), and once to route after the raters. **Writes:** the `Harm:` line at
-the top of the item's `SOURCE.md` and the decision log. The item gets a ledger row once it
-is an issue or a pull request on the maintainer's repo.
+the top of the item's `SOURCE.md` and the decision log. Until an item is published, those
+two are its whole record: `SOURCE.md` with the `Harm:` lines, and its entry in
+`decider/decisions.json` with its route, and for a parked item the reason code and the
+trigger to revisit. The item gets a ledger row once it is an issue or a pull request on
+the maintainer's repo. The ledger holds one row per issue or pull request, and it is
+rebuilt on every refresh, so no per-item fact is ever typed into a row.
 
 **Class.** Two fresh raters on two models class every proved item with the
 [harm rubric](../ledger/HARM-RUBRIC.md), reading only the item text. Where they
-differ, the higher class stands and the row says so. The class is an estimate from text.
-The rubric met its agreement bar narrowly (80.4% exact over 377 items against a bar of
-80%), so the class is used only to order work and add steps (rule 11).
+differ, the higher class stands and the `Harm:` line says so. `ledger.py rate-source`
+runs them and writes the line. Where that script cannot run, the Coordinator starts the
+two raters through the launcher and copies their result into the same line. The
+Coordinator is the only writer of that line, and it never chooses a class. The class is
+an estimate from text. The rubric met its agreement bar narrowly (80.4% exact over 377
+items against a bar of 80%), so the class is used only to order work and add steps
+(rule 11).
 
 **Private check (first).** An item is private if it touches sign-in, sessions, tokens or
 keys, shows one person's data reaching anyone else, or any role flagged it as security.
@@ -280,9 +293,9 @@ The default when unsure is private.
 | `fix` | A maintainer-written expectation is broken, and there is one right fix | Stage 6 |
 | `question` | The intent is unclear, the expectation is loop-inferred, or it needs a product, clinical, schema or policy call | An issue draft; for H2 and H3, a decision packet (below) |
 | `security-private` | The private check says so | [security-findings.md](security-findings.md), never a public PR, issue or comment |
-| `park` | Not reachable today, or blocked on a named fact | Parked with a reason code and a trigger to revisit |
+| `park` | Not reachable today, or blocked on a named fact | Parked with a reason code and a trigger to revisit, both in its `decisions.json` record |
 | `prevent` | The third proved bug of one class. The bug itself still takes its own route; this is one more record naming the three | One guard proposed to the maintainer: a lint rule or a test, preferring one structural fix behind several bugs |
-| `drop` | Refuted, duplicate, intended, or no cost to a person or the maintainer | Decision log only |
+| `drop` | Refuted, duplicate, intended, or no cost to a person or the maintainer | Decision log only. The Coach re-checks three dropped items a run, blind |
 
 **Decision packets.** A question routed at H2 or H3 is built as a packet before anything
 is posted: what is wrong on current `main`, the witness, the sources read, the options
@@ -297,7 +310,9 @@ the wording of a change and the fix builds only part of it, the docs would diffe
 his text. Post the draft lines and ask.
 
 **Order.** Work is taken by harm class first, then by age. Open H2 and H3 items carry a
-clock: the ledger reports their age every week, to the owner only.
+clock. For an item that is already an issue or a pull request, the ledger reports its age
+every week, to the owner only. For one that is not published yet, the Coordinator names
+it and its age in every report to the owner, from the manifests.
 
 ### 4.6 Fix and check
 
@@ -342,7 +357,11 @@ Nothing is pushed or posted by any of them.
 - Every safety check the changed code can reach is listed, and its tests are run on the head.
 - If the file has an iPhone twin, the same input is run there, or the item holds.
 - A checker recomputes each expected value from its source without reading the Fixer's
-  arithmetic, and names its own model. A same-model review is said so in the PR.
+  arithmetic, and names its own model. A same-model review is said so in the PR: the
+  Fixer writes the sentence when its task says the Reviewer shares its model, and a
+  Repair adds it when a checker's report asks. Nobody edits the body after the checks.
+- A touched dimension of the audit skill that gets worse goes to the owner before the PR
+  publishes.
 
 **Step-order fixes** add a guard map where a model exists: each guard is removed in the
 model and what breaks is recorded. A guard nothing breaks without is a question
@@ -364,7 +383,11 @@ other checker made, and low-harm fixes took 43.7% of checker runs against a bar 
 for lightening them.
 
 **Repair.** A block sends the item to a fresh Repair agent with one merged remedy per
-sentence. A repair narrows or deletes. It adds no claim without a test row. Any new
+sentence. Before publishing, four things start a Repair and nothing else does: a blocking
+result from one of the three checks; a FAIL from the text gate or the presync gate on the
+checked head; a failure of the merged-tree test; a publisher refusal that names the fix's
+own text or tree. A gate that could not run is not a FAIL of the fix, and it is never a
+pass either. A repair narrows or deletes. It adds no claim without a test row. Any new
 commit re-runs all three checks together. A round that blocks on as many findings as the
 last one stops with `STALLED.md` for the owner.
 
@@ -380,11 +403,13 @@ The publisher refuses unless: no stop file is present, and neither of the two sw
 files of the earlier pipeline (no file waives a check); the worktree is clean and on the
 checked head; the newest result of each of the three checks clears that exact head; the
 head merges with fresh `main`; the secret scan passes and fails closed when its binary is
-missing; and the text gates pass (story ids, size, stated counts, house prose, claims
+missing (the binary lives under `$ROOT/tools/gitleaks/`:
+[first-run.md](first-run.md#the-publishers-secret-scanner)); and the text gates pass (story ids, size, stated counts, house prose, claims
 file, and no line starting `VERDICT:` or harm class in the title, the body or the commit
 messages). Facts that go stale are generated at publish time, not typed. The gates are
-themselves tested: 46 blocking checks each have a seeded input that trips them and a clean
-one that does not, and deleting any of them makes a test fail. Eleven refusals of the
+themselves tested: each blocking check in [the gate register](../gates/GATES.md) has a
+seeded input that trips it and a clean one that does not, and deleting any of them makes a
+test fail. Eleven refusals of the
 publisher have no seeded test yet ([gate register](../gates/GATES.md)).
 
 Then it pushes the branch to the fork, opens the PR, reads it back (author, base, head,
@@ -402,23 +427,38 @@ edit**: text is written, read back, and posted as a separate step.
 | Merged | He merged it |
 | Held | Merged, and 30 days later not reverted, not fixed forward, its tests still on `main` |
 
-**Follow-up.** The ledger keeps one row per item to closure:
+**Follow-up.** The ledger keeps one row per issue or pull request on the maintainer's
+repo, to closure, and is rebuilt on every refresh. What the loop itself records about a
+published item goes in the item folder and in `outcomes.jsonl`:
 
-- **Send-backs.** Only the maintainer's or the owner's feedback starts a repair on a
-  published PR. The ask is logged, repaired through the three checks, and answered once.
-  At most three such rounds, then the owner decides. If each round finds a new kind of
-  problem, stop: the design needs a rethink.
+- **Send-backs.** On a published PR two things start a repair, and nothing else does: the
+  maintainer's or the owner's ask; or a red result of the maintainer's CI on our own
+  pushed head that the Coordinator triaged as a real failure of the change. A review by
+  the maintainer's agent counts as his ask only when he asked for that review or the
+  owner says so. A flaky or unrelated red is a re-run request, not a repair. The ask is
+  logged, repaired through the three checks, and answered once. At most three such
+  rounds, then the owner decides. If each round finds a new kind of problem, stop: the
+  design needs a rethink.
 - **Outcomes.** Merged, closed, superseded, with his words verbatim and their class:
-  fixed, rejected, intended, did not matter. A closed PR is read in full.
-- **Held.** Thirty days after a merge, a script checks the fix and its tests are still on
-  `main`. A test that is gone gets an explanation or becomes a lead.
+  `fixed`, `rejected`, `intended` or `did-not-matter`. A closed PR is read in full.
+- **Held.** Thirty days after a merge, a script checks the fix's test files are still on
+  `main`. A test that is gone gets an explanation or becomes a lead. Whether the fix was
+  reverted or fixed forward is read from the history by hand.
 - **The loop's own miss.** A merged loop change that is reverted or needs a fix forward
   goes first in the next run, and its case joins the test set.
-- **Repair pushes are by hand.** No script in this kit pushes to an open PR. A repaired
-  head stops at Ready, and the Coordinator pushes it on the owner's go after checking rule 14.
+- **A repaired head on a published PR has one ending, all of it by hand.** No script in
+  this kit does any of it. The repaired head stops at Ready. On the owner's go the
+  Coordinator checks rule 14 by hand, pushes the fast-forward by hand and reads the PR
+  back. It watches the maintainer's CI on the new head (`gh pr checks <n> --watch`: the
+  publisher's `--ci` step does not serve a repair). Only on green it answers the ask
+  once and sends one line to the maintainer's agent naming the PR and the new head, each
+  read back after posting.
 - **The sweep.** At the end of a run a fresh agent lists every other open PR and issue of
   the owner's on the maintainer's repo and what each needs
-  ([agents/sweep.md](../agents/sweep.md)). It proposes and changes nothing.
+  ([agents/sweep.md](../agents/sweep.md)). It proposes and changes nothing, and nothing
+  about it is sent to the maintainer's side.
+- **Leads.** What a role noticed and did not prove is collected by the Coordinator in
+  `sweep/LEADS.md` before the sweep, private ones as a count.
 - **The clock on open high-harm items** is reported weekly to the owner, who decides what
   to raise with the maintainer. The loop does not nudge him.
 
@@ -428,6 +468,8 @@ edit**: text is written, read back, and posted as a separate step.
 
 - **Counts, by method and by harm class:** proved items, routes, send-backs, time from
   first sighting to Published, and how often a check found what the Fixer's gates missed.
+- **What was dropped.** Each run the Coach re-checks three dropped or parked items, picked
+  at random, without the Decider's reasoning. A dropped item that turns out real is a miss.
 - **Why rounds blocked,** counted from the verdict files themselves. For each of the
   maintainer's asks: did a check raise it before publication and rate it optional? That
   is a severity miss, not a detection miss.
@@ -485,20 +527,29 @@ paths only inside `$ROOT`, `$SCRATCH` or the system temp folder). Each file has 
 ```
 $STATE_DIR/
   session.json, owner-talk.jsonl     # 4.1: who started what, in their words
-  ledger/PROBLEMS.jsonl              # 4.5, 4.7: one row per item, to closure
-  memory/
+  answers.jsonl                      # the owner's and the maintainer's answers, through session.py answer
+  outcomes.jsonl                     # 4.7: one line per outcome, with the maintainer's words and their class
+  config-changes.md                  # prompt, model, tool and kit changes a person made
+  publish/                           # the publisher's own ledger and outbox.txt (PUBLISH_LEDGER_DIR)
+  coach/                             # 4.8: feedback items for the roles
+  memory/                            # created by the Coordinator when missing
     known.json                       # everything raised or fixed, anchored by symbol and test name
     known-fine.json                  # looked wrong, is fine; each entry bound to a code hash, lapses on change
     bug-classes.md                   # the fixed label list and counts
     trials.md                        # every rule on trial, its bar, its result
   runs/<run>/
     MANIFEST.json                    # options, start and end state, what is left
+    prompts/<id>.md                  # one prompt file per role start
+    dispatch.json, logs/             # written by the launcher: one entry and one log per role start
+    RUN-LOG.md, instruments.md       # the Coordinator's counts and hand checks; can-fail results
     github/                          # reads the Coordinator saved for roles, which run signed out
     AC-CLAIMS.md                     # story ids claimed by this run's fixers
-    decider/decisions.json           # 4.4, 4.5: one record per item, with its route
-    sweep/                           # 4.7: the end-of-run sweep
+    decider/decisions.json           # 4.4, 4.5: one record per item, with its route; a park's reason and trigger
+    merge-checks/                    # 4.6: logs of the merged-tree test runs
+    PUBLISHED.jsonl, END-REPAIRS.md  # 4.7: what this run published; the maintainer's asks
+    sweep/                           # 4.7: the end-of-run sweep: SCAN.md, LEADS.md, inbox.md
     map/                             # 4.2: areas, shapes, harm reach, twins, safe list, coverage
-    hunt/<method>/<area>/            # 4.3: orient note, candidates, run status
+    hunt/<method>-<area>/            # 4.3: one folder per Hunter: orient note, candidates, run status
     items/<id>/                      # 4.4 to 4.7: the item's one folder
       SOURCE.md                      #   the finding, its proof, its harm line (private)
       witness/                       #   sealed witness, control, logs, hashes
@@ -509,7 +560,18 @@ $STATE_DIR/
       stop files                     #   NOT-REPRODUCED, DECISION-NEEDED, PREREQ, HOLD, SECURITY-ROUTE, STALLED,
                                      #   NO-TRIGGER, DUPLICATE, ALREADY-RULED, PUSH-REFUSED (the publisher refuses on all ten)
     coach/                           # 4.8: the Coach's report
+
+the folder the LEDGER_STATE setting names (unset: $ROOT/local-audits/problem-ledger)
+  PROBLEMS.jsonl                     # 4.7: one row per issue or pull request on the maintainer's repo,
+                                     #   rebuilt on every refresh. No row for an item that is not published
+  outcomes.jsonl                     # merged, closed and reopened events the refresh logged
 ```
+
+The ledger is not under `$STATE_DIR`. Before an item is published, its record is its
+`SOURCE.md` (with the `Harm:` lines) and its entry in `decider/decisions.json`. A Hunter's
+folder is named `<method>-<area>`, lower case with hyphens, because that is the `--id` the
+launcher is given and the folder it moves the output to. The full list of what the
+Coordinator writes is in [its prompt](../agents/coordinator.md#outputs).
 
 An item keeps one id and one folder from first sighting to closure. Known-fine entries
 expire when their code changes, so one Hunter cannot hide a bug from later runs.

@@ -9,9 +9,11 @@ judge code. The [Fixer](../agents/fixer.md) applies it. The
 Status: a working draft, derived from bug classes in the roadmap repo's own public
 history and from checkable requirements in outside frameworks. It is offered to the
 maintainer; it is not his adopted policy. Where it conflicts with the live
-`CLAUDE.md`, `docs/loops/` or `.github/workflows/` in the roadmap repo, **the repo
-wins**. Read those files at the current `upstream/main` before each fix; they change
-often.
+`CLAUDE.md`, `docs/loops/` or `.github/workflows/` in the roadmap repo on a convention,
+**the repo wins**. Read those files at the current `upstream/main` before each fix; they
+change often. That does not widen what a role may do: what a role prompt forbids stays
+forbidden, and where a repo file asks for something a role may not do, the role skips it
+and says so.
 
 Related: [process.md](process.md), [repo-guide.md](repo-guide.md),
 [quality-gates.md](quality-gates.md).

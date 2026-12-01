@@ -45,7 +45,7 @@ Rules for every item:
 - At most 3 fixers at once. Two items that change the same file are not worked side by side: the second starts once the first is ready, and both publish together so Brad can merge them as one group.
 - An item in a file Brad is changing in an open PR waits for that PR (**waits** below).
 - I never merge. Merging is Brad's decision.
-- Security-flavoured items get no public PR, except Gmail (your call: public).
+- Security-flavoured items get no public PR, except one the owner chose to make public.
 
 ## 2. Fix PRs, in order
 
@@ -54,20 +54,20 @@ Rules for every item:
 | 1 | After "Delete all my data", the height boxes still show the old height, re-typing it saves nothing, and the sex question stays hidden until a reload | Clear the feet/inches boxes when the record's height goes empty | `HeightField.tsx:32`, `HealthTool.tsx` erase | Checked 4/4 runs (3 desktop, 1 phone) | Medium | **waits** for Brad's open #2146 (touches `HealthTool.tsx`, `useErase.ts`). Shares `HeightField.tsx` with #10 |
 | 2 | A future date typed into the blood-test grid's new column is saved, then graded as the latest value | Refuse a future day, like every other date box | `DraftDateCell.tsx:58`, `useMatrixDraft.ts:181` | Verified (browser replay) | Medium | Shares files with #8, #9 |
 | 3 | A weight, waist or blood pressure still in its box when the tab closes is lost | Save the focused vitals box on leave, as the PSA row already does | `HealthTool.tsx:312-320` | Verified (test fails 2/2, controls pass) | Medium | **waits** for #2146 (same file). Ships with #1 |
-| 4 | One Gmail inbox gets two reminder-limit keys (gmail.com and googlemail.com) | Fold googlemail.com into gmail.com in the key only | `reminder-v2.server.ts:112-117` | Verified | Low | Public, as you chose. Updates one pinned test expectation |
-| 5 | The feedback form's spam trap is never sent, so the server check cannot fire | Send the hidden field's real value | `FeedbackForm.tsx:131-134`, `server-api.ts:60` | Verified | Low | Shares `FeedbackForm.tsx` with #11. Brad's open #2099 also changes `server-api.ts`: **waits** if it touches the same lines |
+| 4 | A lead about how one limit key is built, moved out of the public kit | Moved out | Moved out | Verified | Low | Public, as the owner chose. Updates one pinned test expectation |
+| 5 | A lead about a check on one form, moved out of the public kit | Moved out | Moved out | Verified | Low | An open PR of Brad's also changes one of its files: **waits** if it touches the same lines |
 | 6 | Searching the article library for "constructor" returns about 11 unrelated articles | Own-key check | `search-knowledge.ts:127` | Verified | Low | Same mistake as #7, #13, #14 |
 | 7 | A tool called "toString" opens the record, then fails with an internal error | Own-key check | `mcp-tools.ts:357` | Verified | Low | |
 | 8 | The grid date button has a hidden second Tab stop | Hide the inner date input from Tab, as the upload list already does | `DraftDateCell.tsx` | Verified (browser) | Low | Ships with #2 |
 | 9 | A stored draft with an impossible day fails every save | Drop a bad day when the draft is restored | `useMatrixDraft.ts:51` | Verified (browser) | Low | Ships with #2 |
 | 10 | The height boxes stay stale after another device sets the height back to the value typed here | Same field logic as #1 | `HeightField.tsx:16-18` | Checked (test fails) | Low | Ships with #1 |
-| 11 | The feedback form's result is not read aloud, and focus drops on success | Status region and focus | `FeedbackForm.tsx` | Verified | Low | Ships with #5 |
+| 11 | The feedback form's result is not read aloud, and focus drops on success | Status region and focus | `FeedbackForm.tsx` | Verified | Low | |
 | 12 | Chat sync between tabs stops after a cancelled leave or Back | Listen on pagehide/pageshow | `chat-sync.ts:36-41` | Verified (unit) | Low | Needs a real-browser check incl. Safari's engine |
 | 13 | A lab test named "constructor" breaks the history window | Own-key check | `lab-rows.ts:47-50` | Checked (probe) | Low | Found by today's search |
 | 14 | A lab value with the unit "constructor" is saved as an unreadable value | Own-key check | `lab-catalog.ts:521` | Checked (probe) | Low | **Your call:** shared code the iPhone app also runs |
 | 15 | The document viewer is not a proper dialog (focus stays behind it) | Dialog role and focus, like the upload window | `DocumentLightbox.tsx` | Read | Low | Brad's agent asked for this on Nov 3 |
 | 16 | An open evidence tile is a button that wraps links | Move the button role off the wrapper | `PlanCards.tsx:31,50-51,66` | Read | Low | Brad's agent asked for this on Nov 3 |
-| 17 | A `javascript:` link in a guide comes out live on the page | Refuse non-web links when building guides | `scripts/build-guide-html.mjs` | Checked | Low | Brad's own build script |
+| 17 | A lead about escaping in a build script, moved out of the public kit | Moved out | Moved out | Checked | Low | Brad's own build script |
 | 18 | Brad's chatbot test harness passes having run nothing on a bad `--concurrency` | Reject a non-number | `tools/test-chatbot-matching-setup.ts:90` | Verified | Low | Brad edited a comment in this file today |
 | 19 | Brad's guide publisher keeps backslashes in a quoted title | Unescape quoted titles | `scripts/publish-guides.mjs:88-96` | Verified | Low | |
 | 20 | Six of Brad's tools exit 0 silently through a symlinked path | Reuse the existing US-32 AC56 fix | 6 tools | Verified (4 of 6 run) | Low | One PR: one cause, one shared change |

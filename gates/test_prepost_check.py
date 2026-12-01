@@ -2,9 +2,12 @@
 """Tests for every FAIL check in prepost_check.py (2026-12-01). One seeded case (that FAIL line, exit 1) and one clean
 case (no such FAIL) per check. Local temp git repos only: a bare repo stands in for upstream, a second bare repo for
 Brad's GitHub repo (reached through a git url.insteadOf rewrite), and a fake `gh` on PATH prints canned JSON.
+The --github-dir tests (GithubDir) run with no gh on PATH at all and with every GitHub URL rewritten to a folder that
+does not exist, so a pass there cannot come from a live read. Every seeded and clean case also checks that the output
+has exactly one summary line and that its FAIL count is the number of FAIL lines.
 Run: /opt/homebrew/bin/python3 -m unittest test_prepost_check -v
 PREPOST_CHECK=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
-import json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
+import difflib, json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # An allowed root for gates.safe_path, whatever TMPDIR is: $SCRATCH if set, else a fresh temp folder that
@@ -121,7 +124,32 @@ class Fix:
         env = dict(os.environ, GIT_COMMITTER_DATE=when, GIT_AUTHOR_DATE=when)
         git(b, 'commit', '-q', '-am', 'brad', env=env); git(b, 'push', '-q', 'origin', f'{name}:{name}')
 
-    def run(self, title=TITLE, body=BODY, claims='x\n', extra=()):
+    def saved(self, prs=None, diffs=None, branches=None, bdiffs=None):
+        """a --github-dir folder: open-prs.json, pr-diffs/<n>.diff, branches.json and the branch diffs it names.
+        None for prs or branches leaves that file out."""
+        d = f'{self.t}/github'
+        shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+        if prs is not None:
+            write(f'{d}/open-prs.json', json.dumps(prs))
+        for n, text in (diffs or {}).items():
+            write(f'{d}/pr-diffs/{n}.diff', text)
+        if branches is not None:
+            write(f'{d}/branches.json', json.dumps(branches))
+        for rel, text in (bdiffs or {}).items():
+            write(f'{d}/{rel}', text)
+        return d
+
+    def no_gh(self):
+        """a PATH folder that holds git and date and no gh."""
+        d = f'{self.t}/nogh'
+        if not os.path.exists(d):
+            os.makedirs(d)
+            for tool in ('git', 'date'):
+                os.symlink(shutil.which(tool), f'{d}/{tool}')
+        assert shutil.which('gh', path=d) is None
+        return d
+
+    def run(self, title=TITLE, body=BODY, claims='x\n', extra=(), gh=True, brad=True):
         write(f'{self.folder}/pr-title.txt', title); write(f'{self.folder}/pr-body.md', body)
         cp = f'{self.folder}/claims.md'
         if claims is None:
@@ -132,9 +160,14 @@ class Fix:
         env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], GIT_CONFIG_COUNT='2',
                    GIT_CONFIG_KEY_0=f'url.file://{self.brad}.insteadOf', GIT_CONFIG_VALUE_0=BRAD_URL,
                    GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
+        if not gh:      # no gh anywhere on PATH
+            env['PATH'] = self.no_gh()
+        if not brad:    # Brad's repo cannot be reached either: every GitHub URL goes to a folder that does not exist
+            env['GIT_CONFIG_KEY_0'] = 'url.file:///nonexistent/brad/.insteadOf'
         p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', self.wt, '--title-file', f'{self.folder}/pr-title.txt',
                     '--body-file', f'{self.folder}/pr-body.md', *extra], capture_output=True, text=True, env=env,
                    timeout=60)
+        self.stdout = p.stdout
         return p.returncode, p.stdout + p.stderr
 
 
@@ -142,10 +175,23 @@ def fails(out):
     return [l for l in out.splitlines() if l.startswith('FAIL: ')]
 
 
+def story_diff(old, new, context=100000):
+    """what `git diff -U<context> -- docs/user-stories.md` prints for a story file going from old to new."""
+    return ('diff --git a/docs/user-stories.md b/docs/user-stories.md\n' + ''.join(difflib.unified_diff(
+        old.splitlines(True), new.splitlines(True), 'a/docs/user-stories.md', 'b/docs/user-stories.md', n=context)))
+
+
 class Base(unittest.TestCase):
+    def summary(self, out):
+        """exactly one summary line, and its FAIL count is the number of FAIL lines."""
+        s = [l for l in out.splitlines() if l.startswith('prepost_check: ')]
+        self.assertEqual(len(s), 1, out)
+        self.assertTrue(s[0].startswith(f'prepost_check: {len(fails(out))} FAIL, '), out)
+
     def seeded(self, rc_out, needle):
         """exactly the seeded check fails (every FAIL line contains needle) and the run exits 1."""
         rc, out = rc_out
+        self.summary(out)
         f = fails(out)
         self.assertTrue(f, out)
         self.assertTrue(all(needle in l for l in f), out)
@@ -154,6 +200,7 @@ class Base(unittest.TestCase):
     def clean(self, rc_out, needle=None):
         """no FAIL at all and exit 0 (so in particular not the check under test)."""
         rc, out = rc_out
+        self.summary(out)
         self.assertEqual(fails(out), [], out)
         self.assertEqual(rc, 0, out)
 
@@ -421,6 +468,176 @@ class PostedText(Base):
         body = BODY.replace('x\n', 'An H2 heading and HTTP/2 over h2. Harm: none seen. No harm to a person; first-class '
                                     'support. Harm: H4 and Harm: H22 are not classes. The charm class stays.\n')
         self.clean(Fix(msg='fix H2 heading; harmless\n\nNet prod-LOC: 0').run(title=TITLE + ' under the H2 heading', body=body))
+
+
+THEIRS = STORY0.replace('- AC1: one\n', '- AC1: one\n- AC2: theirs\n')   # another writer adds US-01 AC2
+STORY_PR = [{'number': 5, 'title': 't', 'headRefName': 'b', 'headRefOid': '1' * 40, 'body': '', 'author': {'login': 'x'},
+             'files': [{'path': 'docs/user-stories.md', 'additions': 1, 'deletions': 0}]}]
+NOW = int(time.time())
+
+
+def branch(name='claude/brad-a', diff='branches/a.diff', days_old=0):
+    return {'name': name, 'sha': '2' * 40, 'committed': NOW - days_old * 86400, 'story_diff': diff}
+
+
+class GithubDir(Base):
+    """--github-dir: the GitHub reads come from saved files. No gh on PATH and no reachable GitHub URL in any run."""
+    def go(self, f, d, extra=()):
+        return f.run(extra=('--github-dir', d, *extra), gh=False, brad=False)
+
+    def test_open_pr_clash_from_saved_reads_fails(self):
+        f = Fix()
+        d = f.saved(prs=STORY_PR, diffs={5: story_diff(STORY0, THEIRS, 3)}, branches=[])
+        self.seeded(self.go(f, d), 'open PR #5 also adds a line with AC2 in a US-01 story diff')
+
+    def test_brad_branch_clash_from_saved_reads_fails(self):
+        f = Fix()
+        d = f.saved(prs=[], branches=[branch()], bdiffs={'branches/a.diff': story_diff(STORY0, THEIRS)})
+        self.seeded(self.go(f, d), "Brad's branch brad/claude/brad-a (saved at 222222222) adds US-01 AC2")
+        f.brad_branch('claude/brad-a', THEIRS)          # the same read as git itself prints it
+        real = git(f'{f.t}/bradwork', 'diff', '-U100000', 'origin/main...claude/brad-a', '--', 'docs/user-stories.md')
+        d = f.saved(prs=[], branches=[branch()], bdiffs={'branches/a.diff': real + '\n'})
+        self.seeded(self.go(f, d), "Brad's branch brad/claude/brad-a (saved at 222222222) adds US-01 AC2")
+
+    def test_clean_saved_reads_pass_and_nothing_live_is_read(self):
+        f = Fix()
+        # live sources that would refuse this fix, were they read: a gh that reports a clashing PR, a clashing branch
+        f.gh([{'number': 9, 'files': [{'path': 'docs/user-stories.md'}]}], {9: '+- AC2: theirs\n US-01\n'})
+        f.brad_branch('claude/live', THEIRS)
+        other = STORY0 + '- AC2: under US-02\n'
+        prs = [dict(STORY_PR[0], number=5), dict(STORY_PR[0], number=6),
+               dict(STORY_PR[0], number=7, files=[{'path': 'app/x.ts'}])]
+        d = f.saved(prs=prs,
+                    diffs={5: story_diff(STORY0, STORY0 + '- AC3: like US-01 AC2 but later\n', 3),   # a reference
+                           6: story_diff(STORY0, THEIRS, 3)},                                        # this PR (--pr 6)
+                    branches=[branch('claude/other', 'branches/other.diff'),                         # other story
+                              branch('claude/old', 'branches/old.diff', days_old=10),                # older than 7 days
+                              branch('claude/code-only', None)],                                     # story untouched
+                    bdiffs={'branches/other.diff': story_diff(STORY0, other),
+                            'branches/old.diff': story_diff(STORY0, THEIRS)})
+        rc, out = self.go(f, d, extra=('--pr', '6'))
+        self.clean((rc, out)); self.assertNotIn('min old', out)
+        self.assertEqual(f.stdout.strip().splitlines()[-1][:22], 'prepost_check: 0 FAIL,')
+        self.seeded(f.run(), 'adds')                    # control: the same fix without the flag reads both live clashes
+
+    def test_missing_saved_file_fails_and_names_it(self):
+        f = Fix()
+        self.seeded(self.go(f, f.saved(prs=None, branches=[])), f'saved GitHub read {f.t}/github/open-prs.json is missing')
+        self.seeded(self.go(f, f.saved(prs=[], branches=None)), f'saved GitHub read {f.t}/github/branches.json is missing')
+        rc, out = self.go(f, f'{f.t}/no-such-folder')
+        self.seeded((rc, out), 'is missing or unreadable'); self.assertEqual(len(fails(out)), 2, out)
+        d = f.saved(prs=STORY_PR, branches=[])          # the PR touches the story and its diff was not saved
+        self.seeded(self.go(f, d), f'saved GitHub read {f.t}/github/pr-diffs/5.diff is missing')
+        d = f.saved(prs=[], branches=[branch(diff='../outside.diff')])
+        write(f'{f.t}/outside.diff', story_diff(STORY0, THEIRS))
+        self.seeded(self.go(f, d), f'saved GitHub read {f.t}/github/../outside.diff is missing or unreadable (GateError')
+
+    def test_unparsable_json_fails_and_names_it(self):
+        f = Fix()
+        for text in ('{"number": 5', '{"number": 5, "files": []}', '[{"number": "5", "files": []}]',
+                     '[{"number": 5, "files": [{"filename": "docs/user-stories.md"}]}]', 'null'):
+            with self.subTest(text=text):
+                d = f.saved(branches=[]); write(f'{d}/open-prs.json', text)
+                self.seeded(self.go(f, d), f'saved GitHub read {d}/open-prs.json is not a JSON list')
+        for bad in ([dict(branch(), committed='today')], [dict(branch(), sha='HEAD')], [dict(branch(), name='-x')],
+                    [{k: v for k, v in branch().items() if k != 'story_diff'}], {'branches': []}):
+            with self.subTest(bad=bad):
+                d = f.saved(prs=[], branches=bad, bdiffs={'branches/a.diff': story_diff(STORY0, THEIRS)})
+                self.seeded(self.go(f, d), f'saved GitHub read {d}/branches.json is not a JSON list')
+
+    def test_corrupt_pr_diff_fails_and_names_it(self):
+        f = Fix()
+        for text in ('', 'Not Found\n', '+- AC2: theirs\n US-01\n', story_diff(STORY0, THEIRS, 3).replace('user-stories', 'other')):
+            with self.subTest(text=text[:20]):
+                d = f.saved(prs=STORY_PR, diffs={5: text}, branches=[])
+                self.seeded(self.go(f, d), f'saved GitHub read {d}/pr-diffs/5.diff is not a diff that changes docs/user-stories.md')
+        d = f.saved(prs=STORY_PR, diffs={5: ''}, branches=[])
+        with open(f'{d}/pr-diffs/5.diff', 'wb') as fh:
+            fh.write(b'diff --git \xff\xfe\x00')
+        self.seeded(self.go(f, d), f'saved GitHub read {d}/pr-diffs/5.diff is missing or unreadable (UnicodeDecodeError')
+
+    def test_corrupt_branch_diff_fails_and_names_it(self):
+        f = Fix()
+        d = f.saved(prs=[], branches=[branch()], bdiffs={'branches/a.diff': 'fatal: bad revision\n'})
+        self.seeded(self.go(f, d), f'saved GitHub read {d}/branches/a.diff is not a diff that changes docs/user-stories.md')
+        two = story_diff(STORY0, THEIRS) + 'diff --git a/app/x.ts b/app/x.ts\n--- a/app/x.ts\n+++ b/app/x.ts\n'
+        for text in (story_diff(STORY0, THEIRS, 0),     # -U0: the heading above the added line is not in the diff
+                     story_diff(STORY0 * 3, STORY0 * 2 + THEIRS, 1),   # a hunk that starts below line 1
+                     two):                                              # a second file in the diff
+            with self.subTest(text=text[-40:]):
+                d = f.saved(prs=[], branches=[branch()], bdiffs={'branches/a.diff': text})
+                self.seeded(self.go(f, d), f'saved GitHub read {d}/branches/a.diff is not one hunk of docs/user-stories.md')
+
+    def test_stale_saved_reads_warn_with_their_age(self):
+        f = Fix()
+        d = f.saved(prs=[], branches=[])
+        old = time.time() - 300 * 60
+        os.utime(f'{d}/open-prs.json', (old, old))
+        rc, out = self.go(f, d)
+        self.clean((rc, out))
+        self.assertRegex(out, r'WARN: the saved GitHub reads are 30[01] min old \(\S+/open-prs\.json; limit 240 min\)')
+        rc, out = self.go(f, d, extra=('--github-max-age-min', '600'))
+        self.clean((rc, out)); self.assertNotIn('min old', out)
+        rc, out = self.go(f, d, extra=('--github-max-age-min', '5'))
+        self.clean((rc, out)); self.assertIn('limit 5 min', out)
+
+
+class NoGithub(Base):
+    """Without --github-dir a gh that cannot be used is a FAIL with the summary line, never a traceback and no summary."""
+    def unread(self, f, rc_out, call='gh pr list'):
+        self.seeded(rc_out, f'GitHub reads could not run ({call}')
+        self.assertNotIn('Traceback', rc_out[1])
+        self.assertEqual(f.stdout.strip().splitlines()[-1][:22], 'prepost_check: 1 FAIL,')
+
+    def test_gh_absent_fails_with_summary(self):
+        f = Fix()
+        self.unread(f, f.run(gh=False))
+
+    def test_gh_signed_out_fails_with_summary(self):
+        f = Fix()
+        write(f'{f.t}/bin/gh', '#!/bin/sh\necho "To get started with GitHub CLI, please run:  gh auth login" >&2\nexit 4\n')
+        rc, out = f.run()
+        self.unread(f, (rc, out)); self.assertIn('exit 4: To get started', out)
+
+    def test_gh_pr_list_not_json_fails(self):
+        f = Fix()
+        for text in ('<html>rate limited</html>', '{"number": 1}', '[{"number": 1}]'):
+            with self.subTest(text=text):
+                write(f'{f.t}/gh/list.json', text)
+                self.unread(f, f.run())
+
+    def test_gh_pr_diff_failing_fails(self):
+        f = Fix()
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}])   # no diff for #5: the fake gh exits nonzero
+        self.unread(f, f.run(), call='gh pr diff 5')
+
+
+class AlwaysSummary(Base):
+    """A run that cannot finish still ends its stdout with the summary line and counts a FAIL."""
+    def stopped(self, f, rc_out, needle, rc=1):
+        code, out = rc_out
+        self.summary(out)
+        self.assertEqual(code, rc, out)
+        self.assertEqual([needle in l for l in fails(out)], [True], out)
+        self.assertEqual(f.stdout.strip().splitlines()[-1][:22], 'prepost_check: 1 FAIL,')
+
+    def test_failed_git_command_ends_with_summary(self):
+        f = Fix()
+        self.stopped(f, f.run(extra=('--base', 'upstream/no-such-branch')), 'prepost_check could not run to the end')
+
+    def test_bad_arguments_end_with_summary(self):
+        f = Fix()
+        self.stopped(f, f.run(extra=('--worktree', '/etc')), 'could not run to the end, so this is not a pass: path')
+        self.stopped(f, f.run(extra=('--github-dir', '/etc')), 'could not run to the end, so this is not a pass: path')
+        self.stopped(f, f.run(extra=('--github-max-age-min', '0')), 'bad arguments: --github-max-age-min must be', rc=2)
+        self.stopped(f, f.run(extra=('--github-dir', '')), 'bad arguments: --github-dir needs a folder', rc=2)
+        self.stopped(f, f.run(extra=('--no-such-flag',)), 'bad arguments: unrecognized arguments', rc=2)
+
+    def test_unhandled_error_ends_with_summary(self):
+        f = Fix()
+        rc, out = f.run(extra=('--title-file', f'{f.t}/no-title.txt'))
+        self.stopped(f, (rc, out), 'stopped on an error it does not handle (FileNotFoundError')
+        self.assertIn('Traceback', out)
 
 
 if __name__ == '__main__':

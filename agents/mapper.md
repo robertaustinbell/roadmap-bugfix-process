@@ -59,12 +59,12 @@ built, and no script counts churn or past bugs either. You do all of it by hand,
 | The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from. Every file you read, you read at `$PIN` |
 | The maintainer's refactor ledger | `docs/untangle/` in his repo, at `$PIN` | CSV files under `leads/` and `state-leads/` |
 | His open PRs, with their files | `gh pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,author,files` | You run signed out: read `$RUN/github/open-prs.json`, saved by the Coordinator, and copy it to `$RUN/map/inputs/open-prs.json` |
-| The files of each PR a ledger row cites | `gh pr view <n> -R DrBradStanfield/roadmap --json state,files,mergedAt` | You run signed out: read `$RUN/github/pr/<n>.json`, saved by the Coordinator, and write what you used to `$RUN/map/inputs/pr-files.json`. A PR with no saved file is named in your final reply |
+| The files of each PR a ledger row cites | `gh pr view <n> -R DrBradStanfield/roadmap --json state,files,mergedAt` | You run signed out: read `$RUN/github/pr/<n>.json`. The Coordinator saved one for every number in the `pr` column of the ledger files before it started you. Write what you used to `$RUN/map/inputs/pr-files.json`. A PR with no saved file is a list you could not read whole: name it in `NOTES.md` and your final reply, and see "A list you could not fetch whole" below |
 | The harm rubric | [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md) | The classes you use for harm reach |
 | What the loop already raised or fixed | `$STATE_DIR/memory/known.json` | For past bugs per area |
-| Earlier runs | `$STATE_DIR/runs/*/hunt/<method>/<area>/run.json` (each Hunter's run record, [hunter.md](hunter.md#the-output)), and each run's decision log (`decider/decisions.json`) and `items/` | For coverage. Read the run records, not an old `coverage.json` |
+| Earlier runs | `$STATE_DIR/runs/*/hunt/<method>-<area>/run.json` (each Hunter's run record, [hunter.md](hunter.md#the-output)), and each run's decision log (`decider/decisions.json`) and `items/` | For coverage. Read the run records, not an old `coverage.json` |
 | Map errors Hunters reported | `map_errors` in those `run.json` files, and `## Map errors` in each `orient.md` | Where a Hunter's reading of the code contradicted an earlier map. Read the code at `$PIN` and decide for yourself |
-| Coach feedback | `python3 $KIT/scripts/coach/items.py open mapper` | Advice only. It never overrides this page. Reply to each item before you finish (`items.py reply`). If the script refuses the role name, put your replies in your final reply and say so |
+| Coach feedback | `python3 $KIT/scripts/coach/items.py open mapper` | Advice only. It never overrides this page. Reply to each item before you finish (`items.py reply`) |
 
 Read a file at the pin with `git -C $ROOT/repo show $PIN:<path>`, or cut one read-only worktree:
 
@@ -137,8 +137,9 @@ order and save each intermediate list.
    Why: the files a finished row's PRs changed are the files the maintainer has said he is done with.
 6. **Block each candidate that fails any of three checks,** and record every reason that applies:
    - **An open PR touches it.** The file's path is in the file list of any open PR on the maintainer's repo, by
-     any author. Reason: `open PR #<n>`. If the open-PR list comes back with exactly as many PRs as the limit you
-     asked for, it may be cut short: raise the limit and fetch again.
+     any author. Reason: `open PR #<n>`. If the saved open-PR list holds exactly 200 PRs, the limit the
+     Coordinator asked for, it may be cut short. You cannot fetch: ask the Coordinator for a longer list in
+     `NOTES.md` and your final reply, and stop there, as for any list you could not read whole.
    - **An unfinished ledger row names it.** Take the file's stem, the base name up to its first dot. If the stem
      is longer than three characters and appears in the `title` or `evidence` text of any unfinished row, in any
      group, the file is blocked. Reason: `unfinished row <ids>`.
@@ -162,8 +163,9 @@ order and save each intermediate list.
 - **An area is a set of files that serve one outcome for a person or one job for the maintainer.** Start from the
   ledger groups, because the maintainer drew them. Split a group when its files feed different outcomes (see
   [Harm reach](#harm-reach)), and say why in the area's `note`.
-- **An area's name is short, lowercase and joined by hyphens** (`sleep-import`), because it becomes a folder name
-  under `hunt/`, part of a worktree name and part of every candidate id. Where the plan names an area ("the sleep
+- **An area's name is short, lowercase and joined by hyphens** (`sleep-import`), with no dot and no underscore,
+  because it becomes part of a folder name under `hunt/` (`hunt/<method>-<area>/`), part of the Hunter's
+  launcher id, part of a worktree name and part of every candidate id. Where the plan names an area ("the sleep
   import code"), keep the plan's words in `plan_name`, and say in `NOTES.md` which files you took them to mean.
   Do not put anything about a weakness in a name.
 - **A plan area with no safe file still gets an entry,** with `files` empty, its blocked files listed by path and
@@ -283,8 +285,10 @@ Coverage has three states for each area and method. They are the only three.
   Why: a model run that passes says nothing about scenarios its bounds could not reach, and the one model run so
   far carried an invariant that was true by construction.
 - **Only a full run counts as a look.** A run is full when `run_status` in its `run.json` is `ok` or
-  `empty_valid`. Any other value (`out_of_budget`, `truncated`, `error`, `timeout`, `empty_invalid`), a missing
-  `run.json`, or one that does not parse means the run looked at nothing: the row keeps the state it had. Do not
+  `empty_valid`. Any other value (`out_of_budget`, `truncated`, `error`), a missing `run.json`, or one that
+  does not parse means the run looked at nothing: the row keeps the state it had. The Coordinator's two
+  statuses, `timeout` and `empty_invalid`, are in that run's `MANIFEST.json` and not in `run.json`: a Hunter
+  it stopped left `error` or a missing file behind, which reads the same way. Do not
   infer a look from the folder existing or from an empty candidate list.
 - **A look needs proof: the files read, N of M, and the checks that ran.** Take N from the entries of `files`
   marked `full`, never from a total the run states. If the record does not name the files it read, the state is

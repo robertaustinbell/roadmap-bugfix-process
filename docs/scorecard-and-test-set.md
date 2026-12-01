@@ -62,10 +62,10 @@ python3 scripts/data/pr_outcomes.py --author <your-github-login> --maintainer Dr
   PR, ask: was evidence missing, or was known evidence misjudged? Only the second is a Decider miss.
 - **Correct for selection.** The maintainer sees only what was routed to him, so outcomes say
   nothing about what was dropped. A blind re-check corrects for that: 3 dropped or parked items
-  picked at random, re-checked by a fresh agent with no Decider reasoning. A dropped item that
-  turns out real is a miss. The Coach reports the miss rate. It does not run the re-check. This
-  step comes from v0.3.1 and is still right. The v0.9 Coordinator prompt does not carry it yet,
-  so it runs only when the owner asks for it.
+  picked at random, re-checked with no Decider reasoning. A dropped item that turns out real is
+  a miss. In v0.9 the Coach runs the re-check itself, every run, and reports the miss count
+  ([agents/coach.md](../agents/coach.md#the-counts)). The Decider writes each drop so it can be
+  re-checked that way. This step comes from v0.3.1 and is still right.
 
 ## Test set
 

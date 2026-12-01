@@ -306,7 +306,8 @@ A needed gate that could not run is neither: the Fixer stops with `HOLD.md`
 Reviewer checks that `gates.md` names the head under review.
 
 The record of what happened to each fix after it was published is the problem ledger
-(`ledger/ledger.py`), one row per item. The v0.3.1 per-PR quality ledger, one row per
+(`ledger/ledger.py`), one row per issue or pull request on the maintainer's repo, rebuilt on
+every refresh. The v0.3.1 per-PR quality ledger, one row per
 gate run, is not kept in v0.9.
 
 PR body: one short line for all gates. Example:

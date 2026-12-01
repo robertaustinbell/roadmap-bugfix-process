@@ -7,7 +7,7 @@ What Brad's agent sent back, paraphrased at code level from the run's private se
   K2 (later round) positiveInt must refuse anything not a safe integer ('1' + 309 zeros -> Infinity loops paid calls); zero-call test.
 - #2255 publish-guides-unescape, first head 1d8d30df362aad902360176c831f60b3032122ac:
   K3 combine the two front-matter readers into one shared module; tighten unquoting; keep net prod about +3.
-  K4 (later round) shared reader: an empty front matter block lets later body title:/slug: supply metadata; a line with no colon overwrites a key; build-guide-html.mjs slug unescaped in href.
+  K4 (later round) shared reader: an empty front matter block lets later body title:/slug: supply metadata; a line with no colon overwrites a key; and a lead about escaping in a build script, moved out of the public kit.
 - #2260 chat-date-calendar-day, first head ec83308da6ae5769109591a091463be8945cd673:
   K5 an impossible date stays ineligible for prefill/save, but field/value/unit checks must still run so the model is told the edit was not applied and asks; tool-round test.
 - #2262 document-viewer-dialog, first head 76772e580beda61b5b60258400a6be3de753c03b:

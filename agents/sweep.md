@@ -137,13 +137,19 @@ repair round under `agents/repair.md`, Case 2, in its own item folder.
   under v0.9 a sentence wider than its test row blocks before publication.
 - **Returned with an ask, or conflicting with `main`:** a repair round (merge `main` as
   a normal merge commit, or the change he asked for), then the three checks on the new
-  head. The repaired head then stops at Ready: no script in this kit pushes to an open
-  PR. The Coordinator, signed in, pushes it by hand on the owner's go, as a
-  fast-forward, after checking by hand that the PR's head is not listed in the body of
-  an open `claude/batch-*` or `claude/group-*` PR. Then CI, one answer, and one ready
-  line.
-- **Red CI that is ours:** a repair round for the failing check. Red CI that also fails
-  on `main` is not ours: say so and leave it.
+  head. Then the one ending every repaired head on a published PR has, the same as in the
+  Coordinator's prompt, the Repair's and the process page: the repaired head stops at
+  Ready; on the owner's go the Coordinator checks the in-review rule by hand, pushes the
+  fast-forward by hand and reads the PR back; it watches the maintainer's CI on the new
+  head with `gh pr checks <n> --watch` (`new_pr.py --ci` does not serve a repair); and
+  only on green it answers the ask once and sends one line to the maintainer's agent
+  naming the PR and the new head, each read back after posting. All of it is by hand. No
+  script in this kit does any of it. A conflict with `main` that nobody asked about is
+  proposed to the owner: the repair starts on his word.
+- **Red CI that is ours:** propose a repair round for the failing check. It starts only
+  after the Coordinator has triaged the red result as a real failure of the change and
+  written why. Red CI that also fails on `main` is not ours: say so and leave it. A flaky
+  red is a re-run request, which is the owner's call.
 - **Obsolete PR:** propose to the owner a comment naming the `main` commit that covers
   it, and that he close it. See "Closing" below.
 - **Answered issue:** propose to the owner a comment with the fixing commit, and that he
@@ -172,7 +178,8 @@ his repo.
 
 A checker sometimes notices a defect in code a PR did not change. Those are leads, not
 findings. The Coordinator collects them in `$RUN/sweep/LEADS.md` (where it was seen, by
-which check, on which PR, the file and line).
+which check, on which PR, the file and line), together with the leads the Mapper, the
+Hunters and the Repairs left. Private leads are there as a count only.
 
 - For each lead, re-check it on current `main`: is the line still there, and can the
   input really carry the bad value? Say what you read and what you did not run.
@@ -218,8 +225,10 @@ Then three short lists: the deferred work, the leads with their re-check, and "N
 approved (do not send)".
 
 The Coordinator writes the report from it: one summary to the owner (counts per group,
-what was done with links, what waits on whom), and one short message to the
-maintainer's agent only if PRs changed.
+what was done with links, what waits on whom). Nothing about the sweep is sent to the
+maintainer's agent. What reaches his side is only what the Coordinator's closed list
+allows: a pull request, one ready line per green head, one answer per repaired
+send-back, and a packet or question the owner approved for that item.
 
 ## Final reply
 

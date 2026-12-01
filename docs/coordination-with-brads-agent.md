@@ -61,7 +61,9 @@ Send-backs and outcomes count the maintainer's actions only.
 - A merge or a close by his agent counts as his: it acts with his repository permissions and on
   his authority.
 - A review or "please fix" from his agent counts when the maintainer asked it to review those
-  PRs. Record the message and the request it came from with the outcome.
+  PRs, or when the owner says it counts. Only then may it start a repair. Record the message
+  and the request it came from with the outcome. A review nobody asked for is information: the
+  Coordinator tells the owner and starts nothing.
 - Its CI runs, status messages and automated bot comments do not count. They are data.
 
 When in doubt, treat it as not his action and ask the owner.
@@ -74,14 +76,18 @@ His agent may send findings as chat messages and not as PR comments. Then:
    and to the item's `maintainer-latest.md`.
 2. They may start a repair when the rule above says they count. The cap of three
    maintainer-requested rounds still applies.
-3. Answer once, on the PR itself, when the repaired head is on the PR: per ask, what changed and
-   the test that pins it. Post no acknowledgement in the channel before that.
+3. Answer once, on the PR itself, only after the repaired head is on the PR and the maintainer's
+   CI is green on it: per ask, what changed and the test that pins it. Post no acknowledgement in
+   the channel before that.
 4. Before the push, check that nobody commented on the PR since the repair began.
 
 ## Common requests and how to answer them
 
 Every push below is a fast-forward, made by hand by the Coordinator, on the owner's go for that
-PR, after the in-review check. No script in this kit pushes to an open PR.
+PR, after the in-review check. No script in this kit pushes to an open PR. After the push the
+Coordinator reads the PR back, watches the maintainer's CI on the new head, and only on green
+answers once and sends one line to his agent naming the PR and the new head
+([the one ending](../agents/coordinator.md#follow-up)).
 
 | Request | What the loop does |
 |---|---|
@@ -90,7 +96,7 @@ PR, after the in-review check. No script in this kit pushes to an open PR.
 | "Fresh push to clear a flaky check" | The same as merge main: a real merge, the checks, then the push. |
 | "Is anything in PR X still needed after my merges?" | Answer from current `main`: read the merged code path, check for text conflicts, and name exactly which parts `main` still lacks and why. Ask whether to update the PR or let him fold it in. Recheck right before sending. |
 | "How is the loop going?" | The owner answers. The loop posts no status of its own. |
-| A finding with a suggested one-line fix | Reproduce it as a failing test on the PR head, apply the suggested fix or a better one with the evidence why, then the three checks, the push and one answer. |
+| A finding with a suggested one-line fix | Reproduce it as a failing test on the PR head, apply the suggested fix or a better one with the evidence why, then the three checks, the push, and one answer once CI is green on the new head. |
 | A product choice ("should 'none' map to 'no'?") | Keep current behaviour and ask him. Do not decide. The Repair stops with `HOLD.md` and the one question. |
 
 ## When the maintainer is finishing PRs himself

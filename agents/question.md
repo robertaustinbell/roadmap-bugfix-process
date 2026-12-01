@@ -48,7 +48,8 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
   Why: a harm label in public reads as a clinical claim, and severity is the maintainer's to set.
 - Describe a security or privacy weakness in any draft. If the item touches sign-in,
   sessions, tokens or keys, or shows one person's data reaching anyone else, stop and
-  write `SECURITY-ROUTE.md` in `$ITEM`. That goes by the private route.
+  write `SECURITY-ROUTE.md` in `$ITEM`. You are the role that found it, so the stop file
+  is yours to write. That goes by the private route.
 - Put real health data or any personal data in a draft. Values are synthetic only.
 
 ## Inputs and setup
@@ -59,7 +60,7 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
 | The sealed witness | `$ITEM/witness/` | The test that fails on `main`, its control and logs |
 | The repo clone | `$ROOT/repo` | Read only. `upstream` is the maintainer's repo |
 | The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from |
-| The existing issue, if any | Its number and text, copied into your folder by the Coordinator | With the neighbouring issues it cites |
+| The existing issue, if any | `$ITEM/existing-issue.md`, written by the Coordinator before it started you: the issue's number and text | With the neighbouring issues it cites. If the item has an issue and the file is missing, say so in `NOTES.md` and your final reply and stop |
 | Saved GitHub reads | `$RUN/github/` | `issues.json` (the owner's open issues), `searches/<name>.json` (issue and PR searches the Coordinator ran on request), `open-prs.json` (every open PR: number, title, headRefName, headRefOid, body), `pr-diffs/<n>.diff`, `branches.json` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open question` | Advice only. Reply to each item before you finish with `items.py reply` |
 
@@ -160,11 +161,14 @@ Work in `$ITEM/issue/`. Each step ends with what done looks like.
    - a recommendation;
    - the test in a `<details>` block with a one-line run command;
    - the sentence "Values are synthetic." and, if it is true, "Not a security or privacy issue.";
-   - the last line, exactly:
+   - the last line, exactly, with the owner's first name from your task:
+     `Filed by $AGENT_NAME, <the owner's first name>'s AI agent, from a code audit at <the owner's first name>'s request.`
+     With today's owner it reads
      `Filed by $AGENT_NAME, Austin's AI agent, from a code audit at Austin's request.`
 
-   Write plain short sentences, with no em dashes and none of the banned words in
-   `gates/prepost_check.py` (house prose). No personal data. No harm class.
+   Write plain short sentences, with no em dashes and not the phrase that the house prose
+   check of `gates/prepost_check.py` refuses. No script reads an issue draft, so all of
+   house prose is yours to keep here. No personal data. No harm class.
    Why: the maintainer decides from the options, so each needs what it does and what it
    costs; a permalink to a branch goes stale the day `main` moves.
    *Done when* every section above is present and the last line matches exactly.
@@ -177,7 +181,9 @@ Work in `$ITEM/issue/`. Each step ends with what done looks like.
 5. **Mark it.** Create the empty file `READY`.
    *Done when* `READY` exists and nothing in the folder was written after it.
 
-The Coordinator verifies the draft and files it. You do not.
+The Coordinator re-runs the test in the draft, checks the citations, runs its words
+check on `title.txt` and `body.md`, and reports the draft to the owner. With the owner's
+word for that item it files the issue by hand. You do not.
 
 ## Output B: a decision packet
 

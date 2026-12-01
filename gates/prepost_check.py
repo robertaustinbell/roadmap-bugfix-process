@@ -7,35 +7,72 @@ claude/* branches, PR bodies calling a changed file untouched, AC examples with 
 oversized diffs, and retyped string lists that already exist elsewhere.
 
 Usage: prepost_check.py --worktree W --title-file T --body-file B [--base upstream/main] [--pr N]
-Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL.
+                        [--github-dir DIR [--github-max-age-min 240]]
+--github-dir DIR: read the open PRs and the maintainer's recent branches from files the Coordinator saved (shapes in
+GATES.md) and start no gh process and no git read of GitHub. A role that runs signed out of GitHub uses this.
+Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL. Every way out prints the summary line
+"prepost_check: N FAIL, ..." last on stdout: a log without that line means the gate could not run, never a pass.
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, json, os, re, subprocess, sys, time, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+
+out = []
+files, add, ac_ids_story, ac_in_title = [], 0, [], []   # the summary line prints these, also when the run stops early
+def res(level, msg): out.append((level, msg))
+
+def report():
+    """Print every result, then the summary line; 1 when a FAIL was recorded. Every way out of this script ends here."""
+    for l, m in out: print(f'{l}: {m}')
+    n = sum(l == 'FAIL' for l, _ in out)
+    print(f'prepost_check: {n} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
+    sys.stdout.flush()
+    return 1 if n else 0
+
+def stop(msg, code=1):
+    """A stop this script chooses (bad argument, failed git command): a FAIL line, the summary line, nonzero exit."""
+    res('FAIL', f'prepost_check could not run to the end, so this is not a pass: {msg}')
+    report()
+    sys.exit(code)
+
+def _crash(kind, err, tb):
+    """An error nothing handles: the traceback, then a FAIL line and the summary line (the exit status is already 1)."""
+    traceback.print_exception(kind, err, tb)
+    res('FAIL', f'prepost_check stopped on an error it does not handle ({kind.__name__}: {err}), so this is not a pass')
+    report()
+sys.excepthook = _crash
 
 def sh(args, cwd=None, check=True):
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
     if check and p.returncode:
-        raise SystemExit(f'command failed: {args}: {p.stderr.strip()[:300]}')
+        stop(f'command failed: {args}: {p.stderr.strip()[:300]}')
     return p.stdout
 
-ap = argparse.ArgumentParser()
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        stop(f'bad arguments: {message}', 2)
+
+ap = _Parser()
 ap.add_argument('--worktree', required=True)
 ap.add_argument('--title-file', required=True)
 ap.add_argument('--body-file', required=True)
 ap.add_argument('--base', default='upstream/main')
 ap.add_argument('--pr', type=int, default=0, help='this PR number, if it already exists')
 ap.add_argument('--repo', default='DrBradStanfield/roadmap')
+ap.add_argument('--github-dir', help='folder of saved GitHub reads (open-prs.json, pr-diffs/, branches.json); no gh call is made')
+ap.add_argument('--github-max-age-min', type=int, default=240, help='WARN when a saved read is older than this many minutes')
 a = ap.parse_args()
+if a.github_dir == '': ap.error('--github-dir needs a folder')
+if a.github_max_age_min < 1: ap.error('--github-max-age-min must be 1 or more')
 try:
     W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
     BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.checked(a.repo, G.REPO_RE, 'repo')
+    GH_DIR = G.safe_path(a.github_dir) if a.github_dir is not None else None
 except G.GateError as e:
-    raise SystemExit(f'prepost_check: {e}')
+    stop(str(e))
 title = open(title_file).read().strip()
 body = open(body_file).read()
-out = []
-def res(level, msg): out.append((level, msg))
 
 # --- coordination guards (2026-11-13): a pause file or a HOLD.md beside the PR text blocks posting
 import os as _os
@@ -146,35 +183,154 @@ _head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY 
 _base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
 for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
     res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
-prs = json.loads(sh(['gh', 'pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']))
-for p in prs:
-    if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
-    d = sh(['gh', 'pr', 'diff', str(p['number']), '-R', REPO], check=False)
+# GitHub reads. Live (the publisher, signed in): gh for the open PRs, git for the maintainer's claude/* branches. With
+# --github-dir: the files the Coordinator saved, and no gh process and no git read of GitHub. Either way a read that
+# cannot be made is a FAIL, because a check that did not run must not look like a check that passed.
+_SAVED_HELP = 'ask the Coordinator to save it again (shapes: GATES.md, "Saved GitHub reads")'
+_read_at = {}   # saved file -> its modification time, for the age WARN
+
+def github_unread(what, why):
+    res('FAIL', f'GitHub reads could not run ({what}: {why}), so the check that the AC id is free in the open PRs did '
+                'not run. Run signed in to gh, or pass --github-dir with the reads the Coordinator saved')
+
+def gh_read(args):
+    """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails."""
+    what = 'gh ' + ' '.join(args[:3])
+    try:
+        p = subprocess.run(['gh'] + args, capture_output=True, text=True)
+    except OSError as e:
+        return github_unread(what, f'gh did not start: {e}')
+    if p.returncode:
+        return github_unread(what, f'exit {p.returncode}: {p.stderr.strip()[:200]}')
+    return p.stdout
+
+def saved_text(rel):
+    """The text of one saved read inside --github-dir; None after a FAIL that names the file."""
+    path = os.path.join(GH_DIR, rel)
+    try:
+        real = G.safe_path(path, [GH_DIR])   # a path named in branches.json must stay inside the folder
+        with open(real, encoding='utf-8') as f:
+            text = f.read()
+        _read_at[path] = os.path.getmtime(real)
+    except (G.GateError, OSError, UnicodeDecodeError) as e:
+        res('FAIL', f'saved GitHub read {path} is missing or unreadable ({type(e).__name__}: {str(e)[:120]}); {_SAVED_HELP}')
+        return None
+    return text
+
+def as_json(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+def prs_shape(v):
+    """True for a list of objects that each have an integer "number" and "files": a list of objects with a "path"."""
+    return isinstance(v, list) and all(
+        isinstance(p, dict) and type(p.get('number')) is int and isinstance(p.get('files'), list)
+        and all(isinstance(x, dict) and isinstance(x.get('path'), str) for x in p['files']) for p in v)
+
+def branches_shape(v):
+    """True for a list of objects with "name" (branch), "sha" (its tip), "committed" (the tip's commit time, Unix
+    seconds) and "story_diff" (null when the branch leaves the story file alone, else a path inside the folder)."""
+    return isinstance(v, list) and all(
+        isinstance(b, dict) and isinstance(b.get('name'), str) and bool(G.REF_RE.fullmatch(b['name']))
+        and isinstance(b.get('sha'), str) and bool(G.SHA_RE.fullmatch(b['sha'])) and type(b.get('committed')) is int
+        and 'story_diff' in b and (b['story_diff'] is None or (isinstance(b['story_diff'], str) and bool(b['story_diff'])))
+        for b in v)
+
+def saved_json(rel, shape, want):
+    """A saved JSON read that passes shape(); None after a FAIL that names the file."""
+    text = saved_text(rel)
+    if text is None: return None
+    v = as_json(text)
+    if not shape(v):
+        res('FAIL', f'saved GitHub read {os.path.join(GH_DIR, rel)} is not {want}; {_SAVED_HELP}')
+        return None
+    return v
+
+def saved_story_diff(rel):
+    """A saved diff that changes the story file; None after a FAIL that names the file."""
+    d = saved_text(rel)
+    if d is None: return None
+    if not any(l.startswith('diff --git ') and l.endswith(' b/' + STORY) for l in d.split('\n')):
+        res('FAIL', f'saved GitHub read {os.path.join(GH_DIR, rel)} is not a diff that changes {STORY} '
+                    f'(no "diff --git" line for it); {_SAVED_HELP}')
+        return None
+    return d
+
+def whole_file(rel, d):
+    """(the story file's lines on the branch as far as the diff shows them, [(0-based line number, added line)]) from a
+    saved branch diff; None after a FAIL. The story a line belongs to is the heading above it, so the diff must be one
+    file and one hunk that starts at line 1 (git diff -U100000)."""
+    lines = d.split('\n')
+    at = [i for i, l in enumerate(lines) if l.startswith('@@')]
+    start = lines[at[0]].split(' ')[2:3] if at else []
+    if len(at) != 1 or sum(l.startswith('diff --git ') for l in lines) != 1 or not start or start[0].split(',')[0] not in ('+1', '+0'):
+        res('FAIL', f'saved GitHub read {os.path.join(GH_DIR, rel)} is not one hunk of {STORY} starting at line 1, so the '
+                    f'story above each added line cannot be told; save it with "git diff -U100000"; {_SAVED_HELP}')
+        return None
+    btext, added = [], []
+    for l in lines[at[0] + 1:]:
+        if l[:1] == '+': added.append((len(btext), l[1:]))
+        if l[:1] in ('+', ' '): btext.append(l[1:])
+    return btext, added
+
+def pr_clash(number, d):
     for ac in ac_ids_story:
         if us and re.search(rf'^\+\s*[-*]?\s*\**AC{ac}\b', d, re.M) and re.search(rf'\bUS-{us}\b', d):  # label at line start only (2026-11-27: '+... US-16 AC2a' inside another AC is a reference, not a claim)
-            res('FAIL', f'open PR #{p["number"]} also adds a line with AC{ac} in a US-{us} story diff')
-refs = sh(['git', 'ls-remote', 'https://github.com/DrBradStanfield/roadmap.git', 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
-br = [r.split('\t')[1] for r in refs if '\t' in r]
-if br:
-    sh(['git', 'fetch', '-q', 'https://github.com/DrBradStanfield/roadmap.git'] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
-    for b in br:
-        name = 'brad/' + b[len('refs/heads/'):]
-        age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
-        if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
-        d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
-        if not d.strip(): continue
-        btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
-        heads = [(i, m.group(1)) for i, l in enumerate(btext) for m in [re.match(r'^#+ .*?\bUS-(\d+)\b', l)] if m]
-        def story_at(i):  # the US id whose section holds 0-based line i of the branch's story file
-            prev = [u for j, u in heads if j <= i]
-            return prev[-1] if prev else None
-        for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
-            start = int(hunk.group(1)) - 1
-            added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]
-            for k, line in enumerate(added):
-                for ac in ac_ids_story:
-                    if us and re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(start + k) == us:
-                        res('FAIL', f"Brad's branch {name} adds US-{us} AC{ac} in the story; it will take the id first")
+            res('FAIL', f'open PR #{number} also adds a line with AC{ac} in a US-{us} story diff')
+
+def branch_clash(name, btext, added):
+    """btext: the branch's story file as lines; added: (0-based line number in it, text) for each line the branch adds."""
+    heads = [(i, m.group(1)) for i, l in enumerate(btext) for m in [re.match(r'^#+ .*?\bUS-(\d+)\b', l)] if m]
+    def story_at(i):  # the US id whose section holds 0-based line i of the branch's story file
+        prev = [u for j, u in heads if j <= i]
+        return prev[-1] if prev else None
+    for i, line in added:
+        for ac in ac_ids_story:
+            if us and re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(i) == us:
+                res('FAIL', f"Brad's branch {name} adds US-{us} AC{ac} in the story; it will take the id first")
+
+_LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']
+if GH_DIR:
+    prs = saved_json('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
+else:
+    _raw = gh_read(_LIST)
+    prs = as_json(_raw) if _raw is not None else None
+    if _raw is not None and not prs_shape(prs):
+        prs = github_unread('gh pr list', 'its output is not the JSON list of number and files that was asked for')
+for p in prs or []:
+    if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
+    d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(p['number']), '-R', REPO])
+    if d is not None: pr_clash(p['number'], d)
+if GH_DIR:
+    for b in saved_json('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
+        if b['committed'] < time.time() - 7 * 86400 or b['story_diff'] is None: continue
+        d = saved_story_diff(b['story_diff'])
+        parts = whole_file(b['story_diff'], d) if d is not None else None
+        if parts: branch_clash(f'brad/{b["name"]} (saved at {b["sha"][:9]})', *parts)
+    if _read_at:
+        _oldest = min(_read_at, key=_read_at.get)
+        _age = int((time.time() - _read_at[_oldest]) / 60)
+        if _age > a.github_max_age_min:
+            res('WARN', f'the saved GitHub reads are {_age} min old ({_oldest}; limit {a.github_max_age_min} min): an AC id may '
+                        'have been taken since. Ask the Coordinator for fresh reads if that matters for this fix')
+else:
+    refs = sh(['git', 'ls-remote', 'https://github.com/DrBradStanfield/roadmap.git', 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
+    br = [r.split('\t')[1] for r in refs if '\t' in r]
+    if br:
+        sh(['git', 'fetch', '-q', 'https://github.com/DrBradStanfield/roadmap.git'] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
+        for b in br:
+            name = 'brad/' + b[len('refs/heads/'):]
+            age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
+            if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
+            d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
+            if not d.strip(): continue
+            btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
+            for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
+                start = int(hunk.group(1)) - 1
+                added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]
+                branch_clash(name, btext, [(start + k, line) for k, line in enumerate(added)])
 
 # 3. body calls a changed file untouched
 for m in re.finditer(r'`([\w./-]+\.\w+)`((?:(?!\.\s)[^\n]){0,80}?)\b(untouched|unchanged|not touched|not changed|no change)', body, re.I):
@@ -355,7 +511,4 @@ for _what, _text in _posted:
     for _hit in G.harm_class_hits(_text):
         res('FAIL', f'{_what} names the private harm class ({_hit!r}); it is the loop\'s own estimate and is never posted')
 
-fails = [m for l, m in out if l == 'FAIL']
-for l, m in out: print(f'{l}: {m}')
-print(f'prepost_check: {len(fails)} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
-sys.exit(1 if fails else 0)
+sys.exit(report())

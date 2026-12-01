@@ -48,7 +48,9 @@ The changes went into the v0.3.1 pages at the time. Where each one lives in v0.9
   ([process.md, section 5](process.md#5-running-parts-of-the-loop)).
 - **Write a repo profile first** when the loop runs on a repo the prompts were not written for.
   This rule is from the trial and is still right. For the roadmap repo the profile is
-  [repo-guide.md](repo-guide.md).
+  [repo-guide.md](repo-guide.md). The step is in
+  [first-run.md](first-run.md#a-repo-the-kit-was-not-written-for), and the Coordinator's start
+  checks point at it.
 - **The Open Code Review pipeline** lost its dependency on the GNU `timeout` command and gained
   a rule for a usage-limit stop. Its page is `docs/v0.3.1/open-code-review-pipeline.md`.
 

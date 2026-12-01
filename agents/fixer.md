@@ -400,11 +400,11 @@ Run all of these on your head and save the output.
   rerun only the failing file. Trial (keep if no time-limit failures come from load overnight;
   [trial list](../evidence/lessons/TRIALS.md), row 12). Never mention a local full suite in the PR body.
   Why: a full suite on a shared machine starves the other roles, and the checkers have the same ban.
-- **`tools/loop-push.test.ts` is not a local gate on a machine whose system git config sets `credential.helper`
-  or `init.defaultbranch`.** On such a machine it fails on every tree, the pin included (41 of 63 where this was
-  measured), and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that off. Leave it out of every
-  local run and say so in one line. Do not look into it again. If the change touches `tools/loop-push*`, say CI
-  is the only check for that file.
+- **`tools/loop-push.test.ts` is not a local gate where the machine's system git config sets `credential.helper`
+  or `init.defaultbranch`.** There it fails on every tree, the pin included, and neither `GIT_CONFIG_GLOBAL` nor
+  `GIT_CONFIG_NOSYSTEM` switches that off. Check once that it fails at `$PIN` too. Then leave it out of every local run and say so in one line.
+  If the change touches `tools/loop-push*`, say CI is the only check for that file.
+  Why: the cause is the machine's own git config, not the change.
 - **Run the test files again after the final commit** and save that as the newest `green*.log`.
   Why: the publisher only prints test counts from a log newer than the head commit.
 
@@ -462,9 +462,9 @@ Why: in 4 of the 6 PRs Brad's agent sent back, the bug sat at the edge of what t
 Why: the 2026-11-29 sweep of 83 settled files wrote down 689 unwritten rules and found 64 reachable breaks. Eight
 were left after the wrapper files were retired and five checkers tested the rest, and five went to GitHub. Those
 were bugs the skill-based audits had not found, so naming the rule finds things. A whole sweep is too dear for
-every fix (about 1 rule in 100 became a finding), so this is the per-fix part only. Trial (no bar set yet; the
-Coach proposes one. It has not yet run on a batch, and [the trial list](../evidence/lessons/TRIALS.md) has no
-row for it).
+every fix (about 1 rule in 100 became a finding), so this is the per-fix part only. This rule is not on trial:
+it has no bar, and [the trial list](../evidence/lessons/TRIALS.md) has no row for it. It is asked like any
+other rule until the Coach proposes a bar and the owner approves one.
 
 - **Name the broken rule.** `NOTES.md` `## Broken rule`: one sentence saying the rule the code relied on and never
   checked ("the day string is a real calendar day", "a value typed after Enter is newer than the save in
@@ -501,9 +501,9 @@ approved. [The trial list](../evidence/lessons/TRIALS.md) predates them.)
   `pr-title.txt` and `pr-body.md` are written or changed: the script lists the title and body lines only when
   those files exist, and writing them is not a commit. A WARN
   about an ignored test file is fixed before READY (the repo's `.gitignore` ignores `*backup*`).
-  The script reads `STATE.json` (worktree, base, head), `pr-title.txt` and `pr-body.md` from `<folder>`. Because
-  `STATE.json` in `$ITEM` is written last, keep a draft `STATE.json` beside copies of the title and body in
-  `$SCRATCH/<your slug>/draft/` and pass that folder.
+  `<folder>` is `$ITEM`. `STATE.json` is written last, so until it exists give the two values it would hold:
+  `python3 -I $KIT/gates/surfaces.py $ITEM --worktree <worktree> --base $PIN --out $ITEM/surfaces.md`. The
+  script reads `pr-title.txt` and `pr-body.md` from `$ITEM` once they are there.
 - **Claims first, then the body.** Write `claims.md` before `pr-body.md`: one row per claim as input -> result ->
   the test (file and name) or labelled probe that fails if it is false, plus the forms checked. Then write the
   body from the rows.
@@ -563,12 +563,12 @@ approved. [The trial list](../evidence/lessons/TRIALS.md) predates them.)
 
 ### Properties and probes
 
-fast-check is not a repo dependency. Import the shared install (in the owner's setup
-`$ROOT/tools/fast-check/node_modules/fast-check`, outside the pruned scratch). If it is not there, say so in
+fast-check is not a repo dependency. Import a shared install from outside the repo (in the owner's setup
+`$ROOT/tools/fast-check/node_modules/fast-check`). If it is not there, say so in
 `NOTES.md`: that is a tool that was not available. Properties stay in scratch.
 
-- **A property for the broken rule.** Trial (no bar set yet; the Coach proposes one, as for
-  [The broken rule](#the-broken-rule)). Where the
+- **A property for the broken rule.** Not on trial: it has no bar yet, as for
+  [The broken rule](#the-broken-rule). Where the
   rule is about values (parse, format, range, order, round trip, idempotence), write it as a fast-check property
   in scratch. Run it on base and on head and log command, seed and result in `probes.log`: base must give a
   counterexample, head must pass. Commit the smallest base counterexample as its own test row. If head gives a
@@ -612,17 +612,23 @@ turned every open PR red on 2026-12-01.
 - `pr-body.md` has, in this order: the violated AC; one synthetic case; the change; net prod-LOC (the `netloc.py`
   number); How to reproduce; How it was tested; Behaviour change; Needs your decision; Further testing needed;
   `## Not tested`; Limits; the gate line; the line `<!-- generated-facts -->`; and the last line exactly
-  `Prepared by $AGENT_NAME, Austin's AI agent.` The publisher refuses a body without the `Prepared by $AGENT_NAME`
-  attribution line.
+  `Prepared by $AGENT_NAME, <the owner's first name>'s AI agent.` Your task gives the owner's name. With today's
+  owner it reads `Prepared by $AGENT_NAME, Austin's AI agent.` The publisher refuses a body without the
+  `Prepared by $AGENT_NAME` attribution line.
 - "How it was tested" lists input -> result pairs a test pins. Everything else (real browser, screen reader,
   iPhone, live service, other paths you traced but did not test) goes under `## Not tested`.
+- **A same-model review is said in the body.** If your task says the Reviewer will run on the same model as
+  you, "How it was tested" ends with the sentence "The review ran on the same model as the fix." It needs no
+  `claims.md` row.
+  Why: process section 4.6 asks for it, and the body must not change after the checks have read it.
 - Every factual sentence needs a test or a labelled probe.
 - **Generated facts.** Do not write overlap with open PRs, open-PR counts, commits behind main, the changed-file
   list or suite totals by hand. Put the line `<!-- generated-facts -->` where they belong and `new_pr.py` fills it
   at posting time (`gates/pr_facts.py`). `prepost_check.py` FAILs a hand-written count. Merge instructions naming
   a PR by number ("merge after #1898, keep both lines") are fine, and that is how you state merge order.
-- **House prose.** Plain short sentences, no em dashes, and none of the banned words in `gates/prepost_check.py`
-  (its house prose check). Synthetic values only. Nothing from `SOURCE.md`'s harm line.
+- **House prose.** Plain short sentences, no em dashes, and not the phrase that the house prose check of
+  `gates/prepost_check.py` refuses. That check looks for one character, one phrase and the sign-off line. The
+  rest is yours to keep. Synthetic values only. Nothing from `SOURCE.md`'s harm line.
 - For the rules every body keeps (short, no local paths, nothing about a security weakness), see
   [the description page](../docs/pr-description-template.md#rules-for-the-whole-body).
 
@@ -660,7 +666,8 @@ turned every open PR red on 2026-12-01.
   Why: a stand-in mock only proves the code builds the string it was told to. PostgREST may parse it differently,
   and on a delete path that hits live rows.
 - **Shared health logic.** Report in your final reply whether `git diff --stat <PIN>` touches
-  `packages/health-core`. The Coordinator then runs the iPhone simulator check.
+  `packages/health-core`. The iPhone simulator check is then due. No script in this kit runs it: the
+  Coordinator tells the owner and holds the item until it has run.
 
 ### Notes you leave
 
@@ -679,13 +686,25 @@ turned every open PR red on 2026-12-01.
 ### Final checks
 
 - Run `python3 -I $KIT/gates/prepost_check.py --worktree <worktree> --title-file $ITEM/pr-title.txt
-  --body-file $ITEM/pr-body.md` and save the output as `prepost-check.log`. Zero FAIL, and
-  `NOTES.md` answers every WARN.
-- Run `presync_check.py`
-  (`python3 -I $KIT/gates/presync_check.py --worktree <worktree> --state <draft STATE.json>`, adding `--pr N` when
-  the fix stacks on a PR) before stopping. The draft is the one in `$SCRATCH/<your slug>/draft/`, brought up to
-  the final head; copy it to `$ITEM/STATE.json` only when this check passes. It fetches, checks HEAD against STATE and the live PR head, runs
-  merge-tree against fresh main, and runs the repo-wide scanner tests.
+  --body-file $ITEM/pr-body.md --github-dir $RUN/github` and save the output as `prepost-check.log`.
+  `--github-dir` makes the script read the open PRs, their diffs and the maintainer's recent branches from the
+  Coordinator's saved reads, because you run signed out and `gh` reads nothing for you. A finished run ends
+  with a line that starts `prepost_check:` and gives the FAIL and WARN counts. Zero FAIL means that line is
+  there and says `0 FAIL`, and `NOTES.md` answers every WARN.
+- **A run that could not check is could-not-run, never zero FAIL.** That is a log with no `prepost_check:`
+  line, and it is a FAIL line that says a saved GitHub read is missing, unreadable or of the wrong shape, or
+  that the script could not run to the end. Nothing was checked there, and it is not a defect of the fix. Say
+  exactly which file or read was missing in `NOTES.md` and your final reply, write `HOLD.md` (a needed gate
+  could not run), and do not hand over. A WARN that the saved reads are old is answered in `NOTES.md` with a
+  request for fresh ones.
+  Why: a log with no FAIL line because nothing ran reads as a pass.
+- Run `presync_check.py` before stopping:
+  `python3 -I $KIT/gates/presync_check.py --worktree <worktree> --head <the final head>`. It fetches, checks
+  that the worktree is clean and on that head, runs merge-tree against fresh main, and runs the repo-wide
+  scanner tests. Write `$ITEM/STATE.json` only when its last line starts `presync_check:` and says `0 FAIL`.
+  Never add `--pr N`: with it the script asks GitHub for the live PR head, and signed out it dies there before
+  the other checks. When the fix stacks on a PR, compare your base with that PR's `headRefOid` in
+  `$RUN/github/open-prs.json` by hand and say so in `NOTES.md`. The Coordinator runs the script signed in.
 
 ### Handing over
 
@@ -695,7 +714,7 @@ turned every open PR red on 2026-12-01.
      "changed_files": ["..."], "model": "<the model you are running as>"}
 
 - `STATE.json` names your model: `"model": "<the model you are running as>"`. Why: a checker on the same model
-  as the Fixer must say so in the PR.
+  as the Fixer reports `SAME-MODEL REVIEW`, and the body must then say so.
 - Write `STATE.json` only when no stop file is in `$ITEM` and every needed gate has run on this head.
 - The publisher takes the folder once `STATE.json` exists, the latest `review*.md` starts `VERDICT: APPROVE` and
   `HEAD: <sha>` matching it, and a separate adversary's `adversary.md` starts `ADVERSARY: CLEAR` and
@@ -768,7 +787,7 @@ Everything you write goes in `$ITEM`. These are all the files, and what each mus
 | `claims.md` | One row per clause of every surface, and "Not covered" lines. Sections: `## Universal claims`, `## Docs touched`, `## Readers` for a shared rule, `## Expected values` for high harm |
 | `pr-title.txt` | One line, AC id first |
 | `pr-body.md` | The body, as in [The PR title and body](#the-pr-title-and-body) |
-| `prepost-check.log` | Output of `prepost_check.py`: zero FAIL |
+| `prepost-check.log` | Output of `prepost_check.py --github-dir $RUN/github`: its last line starts `prepost_check:` and says `0 FAIL` |
 | `PAPERCUTS.md` | One line per tool or doc that misbehaved. Only if any |
 | `SKILL-SUGGESTIONS.md` | Suggested changes to a prompt or the kit. Only if any |
 | `NOT-REPRODUCED.md`, `DECISION-NEEDED.md`, `HOLD.md`, `PREREQ.md`, `SECURITY-ROUTE.md` | A stop file, in `$ITEM`. At most one, and never together with `STATE.json` |

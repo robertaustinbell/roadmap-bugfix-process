@@ -11,9 +11,9 @@ owner (Austin) decides to publish: in the code, in the tests, and in every claim
 makes, measured against the maintainer's review contract.
 
 The publisher script reads the first two lines of your report and refuses to publish
-unless they approve the exact head. (Two old switches in the publisher can skip that
-refusal. Nobody writes them in v0.9: checker-common.md, "What you may not do".) The
-Repair agent reads your findings. The Coordinator reads your final reply.
+unless they approve the exact head. No file can waive that: the publisher also refuses
+a folder that holds either of the two old switch files (checker-common.md, "What you may
+not do"). The Repair agent reads your findings. The Coordinator reads your final reply.
 
 How you differ from the Adversary: the Adversary attacks the fix and owns the full clause
 table. You check that the work is whole and honest: every caller fixed, nothing on base
@@ -136,8 +136,9 @@ Done when: the id check and each merge-tree result are in the report.
 
 - Every factual claim in pr-body.md is true against the code.
 - Synthetic data only. No secret-shaped strings.
-- House prose: plain short sentences, no em dashes, none of the banned words in
-  `$KIT/gates/prepost_check.py` (house prose).
+- House prose: plain short sentences, no em dashes, and not the phrase that the house
+  prose check of `$KIT/gates/prepost_check.py` refuses. That check looks for one
+  character, one phrase and the sign-off line. Plain short sentences are yours to judge.
 
 For each [wording] finding on the AC or body, quote the clause, name the row that falls
 short, and give one replacement that claims only what the rows show. The Adversary owns
@@ -156,7 +157,9 @@ matches netloc.py: read the `INFO: netloc.py` line in prepost-check.log, or run
 `python3 -I $KIT/gates/netloc.py --worktree <wt>` (`<wt>` is the Fixer's worktree; the
 script only reads it). Do not recount by hand, and never use
 `git diff --numstat` for it: that counts comments and tests. A FAIL on net prod-LOC in
-prepost-check.log is a [defect] like any other prepost_check FAIL.
+prepost-check.log is a [defect] like any other prepost_check FAIL. If that log's last
+line does not start `prepost_check:`, the run died and holds no result: use your own run
+of check 8.
 
 Why: one fix per PR is a rule that never changes, and the maintainer's CLAUDE.md asks
 every change to state its net prod-LOC. Four PRs were sent back over that number.
@@ -170,26 +173,44 @@ you, run it in incremental mode, read-only, on `<base>...<head>`, and record the
 direction for each dimension: better, same or worse. The gate: no confirmed
 Medium-or-worse problem introduced by the diff. If the skill is not available, say so.
 
-Why: in the 2026-11-26 hunt this skill had 5 findings, 2 of them found by nothing else,
-so it sees things the other checks do not.
+A touched dimension that gets worse goes to the owner before the PR publishes. Write it
+as its own line in the report, `AUDIT WORSE: <dimension>: <one line of evidence>`, and
+repeat that line in your final reply. It is a note for the Coordinator, who takes it to
+the owner before any go. It does not change your verdict by itself.
 
-Done when: the per-dimension directions are in the report, or one line says the skill was
-not available.
+Why: in the 2026-11-26 hunt this skill had 5 findings, 2 of them found by nothing else,
+so it sees things the other checks do not. The owner rule is from
+[the code standard](../docs/code-standard.md#4-per-pr-gates), and no script reads the
+directions, so the line in your reply is how it reaches the owner.
+
+Done when: the per-dimension directions are in the report, each worse one has its
+`AUDIT WORSE:` line, or one line says the skill was not available.
 
 ### 8. The mechanical gate
 
 Run, printing to your terminal and not over the Fixer's log:
 
 ```
-python3 -I $KIT/gates/prepost_check.py --worktree <wt> --title-file $ITEM/pr-title.txt --body-file $ITEM/pr-body.md
+python3 -I $KIT/gates/prepost_check.py --worktree <wt> --title-file $ITEM/pr-title.txt --body-file $ITEM/pr-body.md --github-dir $RUN/github
 ```
 
-Any FAIL is CHANGES. Check that NOTES.md answers every WARN.
+`--github-dir` makes the script read the open PRs, their diffs and the maintainer's
+recent branches from the Coordinator's saved reads, because you run signed out. Add
+`--pr N` when the item is a repair on a published PR, or the gate fails on the fix's own
+PR.
+
+Any FAIL is CHANGES. Check that NOTES.md answers every WARN. The run counts only when its
+last line starts `prepost_check:`. A run that died before that line is could-not-run,
+never zero FAIL. So is a FAIL line that says a saved GitHub read is missing, unreadable
+or of the wrong shape: that is not a finding against the fix. Write either as "could not
+run" with what was missing, in your report and your final reply, and do not approve on
+it.
 
 Why: the publisher runs the same script and refuses on a FAIL, so a FAIL you let through
-only moves the refusal later.
+only moves the refusal later. A log with no FAIL line because nothing ran reads as a pass.
 
-Done when: the FAIL and WARN counts are in your report.
+Done when: the FAIL and WARN counts from the summary line are in your report, or "could
+not run" with the reason.
 
 ### 9. The claims file
 
@@ -278,7 +299,8 @@ came back clean.
 
 - no [defect];
 - no finding a rule marks BLOCKING;
-- no FAIL from `prepost_check.py`;
+- no FAIL from `prepost_check.py`, on a run that printed its `prepost_check:` summary
+  line (a run that could not finish is not a pass);
 - no clause of the AC, or of any other shipped surface (title, commit subject, test
   title, test comment, code comment, story line, body), that is wider than its test row.
 
@@ -297,5 +319,5 @@ This file stays in `$ITEM`. It is never posted, quoted in a PR or sent to anyone
 ## Final reply
 
 To the Coordinator: the verdict, the head, and the findings one line each. Add
-`SAME-MODEL REVIEW` if it applies, and your one-line view of the harm class for a
-high-harm fix.
+`SAME-MODEL REVIEW` if it applies, each `AUDIT WORSE:` line, the words "security route"
+if you marked a finding so, and your one-line view of the harm class for a high-harm fix.

@@ -8,7 +8,7 @@ FIX:20	merged	agents/fixer.md#reference-docs	The two skills live outside the kit
 FIX:23	kept	agents/fixer.md#what-you-may-not-do	
 FIX:26	merged	agents/fixer.md#the-steps	The private template path is gone; its steps 1-11 are merged into this page from TEMPLATE.
 FIX:27	merged	agents/fixer.md#the-steps	Joined with TEMPLATE:27.
-FIX:28	merged	agents/fixer.md#earlier-decisions-and-duplicates	The stop-file outcomes are in the Stop files table. Its HOLD.md for a security weakness is replaced by SECURITY-ROUTE.md (FIX:92), which no script reads yet: Stop files says so and names the Coordinator's hand check. The two GitHub searches are now saved reads under $RUN/github/, because roles run signed out.
+FIX:28	merged	agents/fixer.md#earlier-decisions-and-duplicates	The stop-file outcomes are in the Stop files table. Its HOLD.md for a security weakness is replaced by SECURITY-ROUTE.md (FIX:92), which the publisher refuses on (publisher/new_pr.py STOP_FILES): Stop files says so and names the Coordinator's second look. The two GitHub searches are now saved reads under $RUN/github/, because roles run signed out.
 FIX:35	merged	agents/fixer.md#the-acceptance-criterion-and-its-id	Joined with TEMPLATE:28. The batch folder is now the run folder. drop: <batch>/AC-CLAIMS.md
 FIX:38	merged	agents/fixer.md#gates	RED is under The test; GREEN and the gate logs under Gates.
 FIX:40	kept	agents/fixer.md#gates	The crapper skill is named as the tools the code standard names.

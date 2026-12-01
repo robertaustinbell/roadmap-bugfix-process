@@ -34,7 +34,8 @@ files, so a run can start or stop at any stage. The full text is [docs/process.m
 6. **Fix and check.** A Fixer makes the smallest fix. Three fresh checkers each clear the exact
    head, or a Repair runs and all three check again.
 7. **Publish and follow up.** On the owner's go, a script that runs no model opens the pull request.
-   The ledger follows each item to closure and checks that a merged fix held for 30 days.
+   The ledger follows each issue and pull request to closure and checks that a merged fix's tests are still
+   on `main` after 30 days.
 8. **Learn.** The Coach counts what happened and proposes changes. The owner approves them.
 
 ## Hard nevers
@@ -84,8 +85,9 @@ Then read [docs/process.md](docs/process.md), and the prompt of each role you wi
 ([agents/README.md](agents/README.md)).
 
 If the maintainer's agent takes the loop over, "the owner" in these pages is whoever starts and
-stops it. Nothing here needs the first owner's accounts, apart from two values that are fixed in
-the scripts today (first-run.md, section 3).
+stops it. Nothing here needs the first owner's accounts. Two scripts fall back to the first owner's
+login and folder when `GH_FORK_OWNER` and `ROOT` are not exported, so export them (first-run.md,
+section 3).
 
 ## What is enforced, and what is only asked
 

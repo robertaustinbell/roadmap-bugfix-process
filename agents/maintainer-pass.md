@@ -12,10 +12,9 @@ main in a scratch tree, confirm each new test fails on main and passes with the 
 run a fresh adversary with the repo's own prompt. You do the same, first.
 
 The publisher script reads the first two lines of your report and refuses to publish
-unless they clear the exact head. (Two old switches in the publisher can skip that
-refusal. Nobody writes them in v0.9: checker-common.md, "What you may not do".) The
-Repair agent reads your findings. The Coordinator
-reads your final reply.
+unless they clear the exact head. No file can waive that: the publisher also refuses a
+folder that holds either of the two old switch files (checker-common.md, "What you may
+not do"). The Repair agent reads your findings. The Coordinator reads your final reply.
 
 Why this role exists: findings you return now cost minutes. The same findings from him
 cost a review round.
@@ -173,7 +172,8 @@ What specific rows must hold:
   committed rows show, not only the first, each with the narrowest replacement.
 - **Check 8** is the delete-first check in checker-common.md.
 - **Net prod-LOC.** CLAUDE.md asks every change to state its net prod-LOC with comments
-  and tests not counted. Use the `INFO: netloc.py` line in prepost-check.log, or run
+  and tests not counted. Use the `INFO: netloc.py` line in prepost-check.log (only when
+  that log's last line starts `prepost_check:`, which shows the run finished), or run
   `python3 -I $KIT/gates/netloc.py --worktree <wt>` (`<wt>` is the Fixer's worktree; the
   script only reads it). A commit message or body number that
   differs is a FAIL.
@@ -223,4 +223,5 @@ decides on each and says so in NOTES.md.
 ## Final reply
 
 To the Coordinator: the verdict, the head, the two shas of the merge (upstream/main and the head), the count of
-blocking and optional findings, and one line for each finding.
+blocking and optional findings, and one line for each finding. Add the words "security route" if you marked a
+finding so (checker-common.md, "What you may not do").

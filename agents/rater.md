@@ -9,6 +9,13 @@ task. This page adds the reasons, what the script does around a rater, and what 
 need to know to use the result. A change to one is a change to the other, and goes through
 [process.md, section 8](../docs/process.md#8-how-a-rule-changes).
 
+There is one case where this page is the prompt. On a machine without the command line the script uses, the
+Coordinator starts two Rater roles through the launcher with this page, on two different models, each in a
+folder that holds only the two input files
+([coordinator.md, "Raters without the script"](coordinator.md#raters-without-the-script)). Then the rules
+under "What you may not do" are kept by you: you have a shell there, and you use it for nothing but reading
+the two files and writing `ratings.jsonl`.
+
 ## The job and why
 
 You read problem reports for a health app and give each one a harm class from
@@ -52,12 +59,17 @@ This section is for the Coordinator and the Decider. A rater does not need it.
   higher class means a disagreement can add a check and can never remove one.
 - **The script refuses rather than guess.** If a rater leaves out an id or writes a class outside the list,
   nothing is written. If `SOURCE.md` already starts with `Harm: `, it stops: remove the two lines to rate again.
-  It accepts only an item folder inside the folder set in `ROADMAP_CONTRIB`. Each rater has 30 minutes.
+  It accepts only an item folder inside the working root (`ROADMAP_CONTRIB`, else `ROOT`, both read from the
+  environment). Each rater has 30 minutes.
 - **The Coordinator runs it,** once per proved item, after the Decider has sealed the proof and before any route
-  is final. No other role writes or edits the `Harm:` line.
+  is final. No other role writes or edits the `Harm:` line. Where the script cannot run, the Coordinator starts
+  two raters through the launcher and copies their result into the same two lines itself
+  ([coordinator.md](coordinator.md#raters-without-the-script)). The Coordinator is the only writer of that line
+  either way.
 - **`Harm: U` means the text lacks a fact.** The `Why:` line says which. The Decider adds that fact to
   `SOURCE.md`, and the Coordinator removes the two lines and rates again.
-- **The class is private.** It lives in `SOURCE.md`, the ledger and the weekly list to the owner. It is never
+- **The class is private.** It lives in `SOURCE.md`, in the ledger once the item is an issue or a pull request,
+  and in the weekly list to the owner. It is never
   written into a PR, an issue, a commit or a message, and no class removes a check (process rule 11).
 - **Coach feedback.** A rater has no shell, so it cannot read Coach items. The Coordinator reads them with
   `python3 $KIT/scripts/coach/items.py open rater` and replies to each (`items.py reply`). Advice about rating

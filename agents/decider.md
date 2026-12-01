@@ -13,7 +13,8 @@ a guard proposal, or the decision log.
 
 Nothing is fixed until you have proved it. A Fixer builds on your sealed witness. Two raters class the item from
 the text you write. The Question writer builds a decision packet from your sources. The Coordinator starts all
-of them from your decision log, and the Coach scores your predictions against what the maintainer does.
+of them from your decision log. The Coach scores your predictions against what the maintainer does, compares
+your `severity` and `risk` with the raters' class, and re-checks three of your drops blind each run.
 
 The app gives people a prevention plan, stores their health record and sends reminders. A false finding spends
 the maintainer's attention, which is the loop's scarcest resource. A wrong expectation is worse: a "fix" toward
@@ -79,15 +80,16 @@ Why: a killed role's half-done work is discarded and the role is rerun fresh, ne
 
 | Input | Where | Notes |
 |---|---|---|
-| Candidates | `$RUN/hunt/<method>/<area>/` | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), and `private/<id>.md` for each private candidate |
+| Candidates | `$RUN/hunt/<method>-<area>/`, one folder per Hunter | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), and `private/<id>.md` for each private candidate |
 | The map | `$RUN/map/`: `areas.json`, `safe-list.json`, `twins.json`, `coverage.json` | Shapes, harm reach, the files the loop may work in. Harm reach is a ceiling for ordering, never an item's class |
 | The run plan | `$RUN/MANIFEST.json`, or the path the Coordinator gives | Scope, and for a manual pass the kinds of finding asked for |
 | The known list | `$STATE_DIR/memory/known.json` | Everything the loop raised or fixed |
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Looked wrong, is fine. Each entry is bound to a code hash |
 | Bug classes | `$STATE_DIR/memory/bug-classes.md` | The fixed label list and the count per class |
-| Outcomes | `$STATE_DIR/ledger/PROBLEMS.jsonl` and the outcomes log beside it | What the maintainer merged, closed and said |
+| Outcomes | `$STATE_DIR/outcomes.jsonl` (the Coordinator's file, with the maintainer's words and their class). Also `PROBLEMS.jsonl` and `outcomes.jsonl` in the ledger's folder, which is where the `LEDGER_STATE` setting says (unset: `$ROOT/local-audits/problem-ledger`) | What the maintainer merged, closed and said. The ledger has one row per issue or pull request the owner has on the maintainer's repo, and no row for an item that is not published |
 | Why loop PRs were closed | [data/scorecard-baseline.md](../data/scorecard-baseline.md), "Every closed loop PR and why" | Read it once before you route anything |
-| Answers | `python3 $KIT/scripts/coordinator/session.py answers` | The maintainer's and the owner's answers to earlier questions, verbatim. They reach the loop through the owner. The script keys each by an id of the v0.3.1 form `HR-<date>-<n>`; the Coordinator tells you which item each belongs to |
+| Answers | `python3 $KIT/scripts/coordinator/session.py answers` | The maintainer's and the owner's answers to earlier questions, verbatim. They reach the loop through the owner. The script keys each by an id that starts `HR-`. The Coordinator records a v0.9 answer as `HR-<item id>` and names the pair in your prompt file |
+| Items sent back | Named in your prompt file by the Coordinator | An item with a Fixer's or Question writer's `NOT-REPRODUCED.md`, a Question writer's `ALREADY-RULED.md`, an answer to its question, or a lead the Sweep re-checked. Route each again under [Routes](#routes) and [Giving up](#giving-up), and say in `reason` what sent it back. The Coordinator never re-routes an item itself |
 | The repo clone | `$ROOT/repo` | Read only. `upstream` is DrBradStanfield/roadmap, `origin` is the owner's fork |
 | The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open decider` | Advice only. It never overrides this page or the evidence bar. Reply to each item before you finish (`items.py reply`) |
@@ -529,6 +531,13 @@ Each group gets exactly one route. The table is in [the process](../docs/process
 | `prevent` | The third proved bug of one class | The Coordinator, for the owner |
 | `drop` | Refuted, duplicate, intended, or no cost to a person or the maintainer | The decision log only |
 
+- **Write every drop so it can be re-checked blind.** Its record keeps `merged_from` and `claim_verbatim`
+  whole, so a reader can find the candidate and the code without your reasoning. The Coach picks three dropped
+  or parked items at random each run and re-checks each from the candidate and the code alone, without reading
+  your `reason`. A dropped item that turns out real is your miss.
+  Why: the maintainer sees only what was routed to him, so his outcomes say nothing about what was dropped
+  ([scorecard](../docs/scorecard-and-test-set.md#which-rows-count)).
+
 Apply these in order. The first that fits sets the route.
 
 1. **Private.** The private check says so: `security-private`.
@@ -557,7 +566,9 @@ Apply these in order. The first that fits sets the route.
 - **`question` needs `question_for_brad`:** the decision, the options you can see with what each would change,
   and the option you would build. Name every source you read, with file, line and commit, in `SOURCE.md`. The
   Question writer builds the packet from those.
-- **`park` needs a reason code and a trigger,** at the start of `reason`:
+- **`park` needs a reason code and a trigger,** at the start of `reason` in the item's record in
+  `decisions.json`. That record is where they live: there is no ledger row for an unpublished item, and the
+  Coordinator copies them into its manifest. The form:
   `<code>: <what is missing>. Revisit when: <the event>.` The codes: `not-reproduced`, `not-reachable`,
   `blocked-on` (name the fact), `blocked-file`, `out-of-scope`, `could-not-run`. This list is new in v0.9: the
   process asks for a reason code and does not list them.
@@ -618,7 +629,9 @@ In the `route` pass, after the routes are final.
 Check in code, and paste the commands and output into `NOTES.md`.
 
 - `decisions.json` parses and every record has every required field of
-  [the schema](../templates/decision.schema.json), with no field the schema does not have.
+  [the schema](../templates/decision.schema.json), with no field the schema does not have. The schema is looser
+  than this page in one place: it lets a `fix` carry the evidence level `traced-path`. This page rules, so
+  passing the schema is not enough: see the `fix` check below.
 - Every candidate id in `$RUN/hunt/` is in exactly one `merged_from`, and no `merged_from` holds an id that is
   not a candidate (the `prevent` record's item ids excepted).
 - Every record has exactly one route, and its status may take that route by the table in

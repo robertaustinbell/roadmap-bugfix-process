@@ -177,8 +177,9 @@ run is in your report.
 
 ### 8. Check the broken rule
 
-Trial (no bar set yet; the Coach proposes one. It has not yet run on a batch, and
-[the trial list](../evidence/lessons/TRIALS.md) has no row for it).
+Not on trial: this check has no bar, and
+[the trial list](../evidence/lessons/TRIALS.md) has no row for it. It is asked like any
+other check until the Coach proposes a bar and the owner approves one.
 
 Read NOTES.md `## Broken rule` and `## Other reliers`. Rerun the Fixer's search and do
 one of your own in the touched files and their callers.
@@ -257,14 +258,15 @@ their results, the mutants and what each did, and one line for each check that c
 clean.
 
 What happens next: the publisher refuses unless the latest adversary file says
-`ADVERSARY: CLEAR` on the head in STATE.json with no `BLOCKING open` line. (Two old
-switches in the publisher can skip that refusal. Nobody writes them in v0.9:
-checker-common.md, "What you may not do".) Blocking
+`ADVERSARY: CLEAR` on the head in STATE.json with no `BLOCKING open` line. No file can
+waive that: the publisher also refuses a folder that holds either of the two old switch
+files (checker-common.md, "What you may not do"). Blocking
 findings go back to the Fixer or a Repair agent. Any new commit is a new head and needs a
 new adversary pass. Residuals that stay must be written into the AC and the PR body.
 
 ## Final reply
 
 To the Coordinator, in a few lines: the verdict, the head, the blocking count, the
-residual count, and one line for each finding. Add `SAME-MODEL REVIEW` if it applies, and
-your one-line view of the harm class for a high-harm fix.
+residual count, and one line for each finding. Add `SAME-MODEL REVIEW` if it applies, the
+words "security route" if you marked a finding so, and your one-line view of the harm
+class for a high-harm fix.
