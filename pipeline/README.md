@@ -168,6 +168,24 @@ already cited in the briefs, so the set can over-credit rules written from those
 Scores: [SCORE-stage1.md](sendback-set/runs/2026-11-29/SCORE-stage1.md),
 [SCORE-ablation.md](sendback-set/runs/2026-11-29/SCORE-ablation.md).
 
+## Harm class, ledger and high-harm steps (2026-12-01)
+
+A review against medical-device practice ([lessons/MEDGRADE-2026-12-01.md](lessons/MEDGRADE-2026-12-01.md))
+added a risk side to the pipeline. It is a benchmark and claims no conformity.
+
+- Every finding gets a harm class, H0 to H3, at intake ([ledger/HARM-RUBRIC.md](ledger/HARM-RUBRIC.md); two
+  fresh raters; a split takes the higher class). The class orders the queue and adds steps for the two top
+  classes. It never removes a check and never goes into a pull request, an issue or a message.
+- [ledger/ledger.py](ledger/ledger.py) keeps one row per issue and pull request, logs merged, closed and
+  reopened events, prints a weekly change list of the open top-class rows, lists test files that left main
+  after a fix merged, and counts escape notes by component and class. Its state folder stays private.
+- Fixes in the two top classes run the "High-harm fixes" steps in the FIX, REVIEW and ADVERSARY briefs (TRIAL).
+- [gates/GATES.md](gates/GATES.md) lists every script that can refuse a publish with its test file. A new
+  FAIL check ships with a seeded failing input.
+
+Not copied: decision packets for open clinical questions and the per-item harm classes. Those are
+private until the owner decides what reaches the maintainer.
+
 ## What is in this folder
 
 | Path | What it is |
@@ -176,6 +194,7 @@ Scores: [SCORE-stage1.md](sendback-set/runs/2026-11-29/SCORE-stage1.md),
 | [gates/](gates/) | Publish gates: `gates.py` (shared gates, CI wait and triage, secret masking), `prepost_check.py`, `presync_check.py`, `pr_facts.py`, `netloc.py`, `papercuts.py`, `surfaces.py`, `timeshift/`, `secret_check.mjs`, and their tests |
 | [publisher/new_pr.py](publisher/new_pr.py) | Publishes one prepared fix as a new PR, then waits for CI |
 | [sendback-set/](sendback-set/README.md) | The standing send-back regression set: manifest, answer key, packets, the two arms, and run 1 (2026-11-29) |
+| [ledger/](ledger/) | The harm rubric, the rater prompt, `ledger.py` (problem ledger, outcomes, weekly list, held check, trend) with its tests, and the weekly report script |
 | [lessons/](lessons/) | The 2026-11-28/29 lessons review: failures, rubric, report, trials; the [2026-12-01 look-back](lessons/LOOKBACK-2026-12-01.md) on the bug-property batch |
 
 ## Settings
@@ -207,7 +226,15 @@ python3 -I pipeline/gates/test_gates.py
 python3 -I pipeline/gates/test_pr_facts.py
 python3 -I pipeline/gates/test_surfaces.py
 python3 -I pipeline/sendback-set/held_out.py
+python3 -I pipeline/gates/test_prepost_check.py
+python3 -I pipeline/gates/test_presync_check.py
+python3 -I pipeline/ledger/test_ledger.py
 ```
+
+`test_prepost_check.py` (46 tests, 2 of them expected failures that pin a known defect) and
+`test_presync_check.py` (19 tests) build small temporary git repositories and use a fake `gh`, so they need
+`git` and `node` but no network. `python3 pipeline/gates/run_mutants.py` deletes each FAIL check in a copy and
+confirms its seeded test fails. `test_ledger.py` runs 15 tests of the ledger's pure parts.
 
 `test_pr_facts.py` passes (8 tests) and `test_surfaces.py` passes (12 tests). `test_gates.py` runs 53 tests. Without a roadmap clone at
 `$ROOT/repo`, the 4 secret-check tests are skipped. One test,

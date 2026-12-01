@@ -97,3 +97,18 @@ Why: those three PRs took 22 review passes and 5 repair commits. No repair chang
 ## Added 2026-12-01 (look-back on the bug-property batch, [LOOKBACK-2026-12-01.md](../lessons/LOOKBACK-2026-12-01.md); Austin approved)
 Why: the 10 PRs of that batch took 54 checker runs for a minimum of 30. 15 of 20 blocks were a sentence wider than the code; 8 of those sat in a PR title, commit subject, test title or test comment that round 1 never read, and both #512 over-claims were in the first commit. The checkers proved each one false by generating the class the sentence names. These rules move that to the fixer. TRIAL on the next 10 fixes: keep if blocking wording findings fall from 1.5 to under 0.5 per PR and checker runs from 5.4 to under 4.
 - **Logs present and fresh.** surfaces.md, probes.log `## Claim properties`, mutants.log `## Clause mutants` and timeshift.log exist and are newer than the head commit; rerun surfaces.py and timeshift.py yourself if not. A gap is [test].
+
+## Added 2026-12-01 later (medical-grade review; Austin approved)
+SOURCE.md in the fix folder now starts with `Harm: H0|H1|H2|H3` (the loop's estimate, never a clinical judgment; keep
+it out of anything that ships). TRIAL on the next 5 fixes classed H2 or H3.
+
+### High-harm fixes (SOURCE.md says Harm: H2 or H3)
+These add to your checks above; they replace none.
+- Recompute every row of claims.md `## Expected values` from the source it names, without reading the fixer's
+  arithmetic first. A row whose source does not say that value is BLOCKING [test]. A missing section is BLOCKING.
+- Run the tests named under edges.md `## Risk controls` yourself on the head. A safety check the diff reaches that the
+  list leaves out is BLOCKING [defect].
+- Your report's first lines add `MODEL: <your model>` and `FIXER-MODEL: <model from STATE.json, or unknown>`. If they
+  are the same model, add the line `SAME-MODEL REVIEW` so the parent can say so in the PR body.
+- Say in one line whether the harm class looks wrong to you (too low or too high) and why. That is a note for the
+  parent, never a block.
