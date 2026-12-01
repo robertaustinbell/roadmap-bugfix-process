@@ -410,10 +410,10 @@ You keep the standing table of [process 4.3](../docs/process.md#43-hunt), from t
 - **Adoption needs a difference.** Adopt only if the new arm beats the old on at least one item where the two
   give opposite verdicts on the same code, with no false blocking finding on a control. Each arm is one run, so a
   single partial difference is noise. A tie is `no_signal`, not a pass. The baseline is run, not remembered.
-- **A cited item is taught, not held out.** `held_out.py` lists which items are cited by PR number. It reads the
-  older briefs under `pipeline/briefs/` unless `BRIEFS` points elsewhere, and only files named `*-BRIEF.md`. For
-  the v0.9 prompts do the same check by hand: search `$KIT/agents/*.md` for each item's `#<number>`. Then read
-  for the case itself, because a prompt can describe a case without its number, and that item is taught too.
+- **A cited item is taught, not held out.** `held_out.py` lists which items are cited by PR number. Run it as
+  `python3 -I evidence/sendback-set/held_out.py --prompts`: it reads the v0.9 prompts (`$KIT/agents/*.md` and
+  `$KIT/agents/methods/*.md`). With `BRIEFS` set and no `--prompts` it reads the `*-BRIEF.md` files of that folder
+  instead. Then read for the case itself, because a prompt can describe a case without its number, and that item is taught too.
   Report results on taught and held-out items side by side. A gain on taught items that does not show on
   held-out ones is overfitting.
 - **Sealed answers.** The expected answer for a held-out case, and the description of a planted bug, never go in

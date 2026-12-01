@@ -2,7 +2,7 @@
 
 Open Code Review (Alibaba's `ocr` CLI, Homebrew formula `open-code-review`) is one of the four finders in the bug-fix loop. This page explains how it scans the repo, how its comments are triaged, and how confirmed findings become PRs, issues or private reports.
 
-Read [process-v0.3.1.md](process-v0.3.1.md) first for the whole loop and [roles.md](roles.md) for who does what. Where this page and the loop rules disagree, the loop rules win.
+Read [process.md](process.md) first for the whole loop and [roles.md](roles.md) for who does what. Where this page and the loop rules disagree, the loop rules win.
 
 ## In one paragraph
 
@@ -12,7 +12,7 @@ The repo is split into about 14 parts of 33 to 67 files each. When the Coordinat
 
 OCR overclaims. Across the parts triaged so far, about 47% of comments were not bugs, and roughly 1 comment in 30 became a PR. Most real findings were latent or not worth the maintainer's time. Its own "high" severity label was often wrong (in one part, none of the scanner's "high" labels held up). So nothing OCR says is acted on until triage has read the cited code on current `main` and decided.
 
-The [Decider](../agents/decider.md) confirmation bar applies: a failing test or reproduction at a pinned commit, or a path traced through real callers with evidence. A finding confirmed only by a traced path needs a second independent agent to agree.
+The [Decider](../../agents/decider.md) confirmation bar applies: a failing test or reproduction at a pinned commit, or a path traced through real callers with evidence. A finding confirmed only by a traced path needs a second independent agent to agree.
 
 ## Folder layout
 
@@ -38,7 +38,7 @@ Scans run in a separate detached git worktree of the repo (`ROADMAP_WORKTREE`), 
 
 ## State and stages
 
-`pipeline/state.json` holds one entry per part. Edit it only with [`scripts/ocr/st.py`](../scripts/ocr/st.py), which takes the same lock as the mechanics tick.
+`pipeline/state.json` holds one entry per part. Edit it only with [`scripts/ocr/st.py`](../../scripts/ocr/st.py), which takes the same lock as the mechanics tick.
 
 | Stage | Meaning | Who moves it on |
 |---|---|---|
@@ -60,7 +60,7 @@ The agent always works on the first part that is not `done`. Scans pick the firs
 
 ## Scanning (mechanics job, no AI)
 
-Each tick of [`scripts/ocr/mech.py`](../scripts/ocr/mech.py), every 15 minutes:
+Each tick of [`scripts/ocr/mech.py`](../../scripts/ocr/mech.py), every 15 minutes:
 
 1. Keeps the publish driver running.
 2. Sends any notices the agent queued (`st.py notify`).
@@ -98,7 +98,7 @@ Judge a scan model by triage outcome, never by comment count: per part, the shar
 
 ## Triage (agent job)
 
-The agent job follows [agents/ocr-pipeline-agent.md](../agents/ocr-pipeline-agent.md). For a `scanned` part:
+The agent job follows [agents/v0.3.1/ocr-pipeline-agent.md](../../agents/v0.3.1/ocr-pipeline-agent.md). For a `scanned` part:
 
 1. Give every comment an `id` (1-based) and split them into at most 4 groups of related files, about 60 comments each (up to about 90 for a very large part). Write `triage-NN/<group>-comments.json` with `id, path, start_line, end_line, category, severity, content, existing_code`.
 2. One triage worker per group, at most 4 at once. Each worker, for every comment:
@@ -113,7 +113,7 @@ The agent job follows [agents/ocr-pipeline-agent.md](../agents/ocr-pipeline-agen
 
 | Route | When | What happens |
 |---|---|---|
-| `fix` | a real user path is affected and a failing test is possible | [Bug fixer](../agents/bug-fixer.md) prepares one PR per finding |
+| `fix` | a real user path is affected and a failing test is possible | [Bug fixer](../../agents/v0.3.1/bug-fixer.md) prepares one PR per finding |
 | `issue` | a clinical rule or wording, or a product decision only the maintainer can make | issue draft with options, reviewed, then posted |
 | `security-private` | any auth, signature, data-exposure, secret or injection weakness | private report only; never a public PR or issue |
 | `covered` | an existing PR, issue, earlier fix or deleted file already deals with it | recorded, nothing else |
@@ -132,9 +132,9 @@ Fixes follow the same rules as every other finder:
 
 - Re-confirm with a failing test on fresh `upstream/main` before fixing. Not reproduced means `NOT-REPRODUCED.md`, not a PR.
 - One finding per PR, smallest change, story-cited, branch prefix `fix/ocr*` so outcomes can be measured per finder.
-- Pass the [quality gates](quality-gates.md): type checks, related tests, mutants on changed lines killed or explained, code standard.
+- Pass the [quality gates](../quality-gates.md): type checks, related tests, mutants on changed lines killed or explained, code standard.
 - The fix folder holds `STATE.json` (`worktree`, `branch`, `head`), `pr-title.txt`, `pr-body.md`, logs and `fix.patch`. `STATE.json` and `READY-FOR-REVIEW` are written last.
-- An agent that did not write the fix reviews it ([independent-review.md](independent-review.md)) and writes the next `review-<k>.json` ([schema](../templates/review-verdict.schema.json)): `verdict`, the full `head`, the checks, and a `text_sha256` digest of the title and body it reviewed. These are local files only.
+- An agent that did not write the fix reviews it ([independent-review.md](independent-review.md)) and writes the next `review-<k>.json` ([schema](../../templates/review-verdict.schema.json)): `verdict`, the full `head`, the checks, and a `text_sha256` digest of the title and body it reviewed. These are local files only.
 - `CHANGES` goes to a repair worker; after round 1, only the new diff is re-reviewed. Wording-only changes to the PR body can be applied directly with a new APPROVE on the same head. After 3 rounds without approval the folder gets `HOLD.md` and a human is told.
 - The [publish driver](publishing.md) runs the full suite and opens the PR once the latest review approves the current head. The pipeline never pushes, comments or merges by itself.
 
@@ -150,7 +150,7 @@ Never write local finding ids as `#N` in a draft: GitHub links them to unrelated
 
 Never public: no PR, no issue, no public comment, no detail in PR bodies. One reviewer verifies each item (synthetic witness, real reachability, severity, duplicate check against earlier private reports). Confirmed, non-duplicate items go to the maintainer privately, through one channel per item: GitHub's private vulnerability reporting, or the private channel the maintainer has agreed for his own agent. Record where each went in `ocrNN-security/NOTIFIED`. Items that turn out to be a documented trade-off go to the maintainer as a question.
 
-A data-exposure gap (a health value that could reach a log or error report) counts as security. A filter gap with no code path into the sink is defence in depth, not a leak. The general rules are in [security-findings.md](security-findings.md).
+A data-exposure gap (a health value that could reach a log or error report) counts as security. A filter gap with no code path into the sink is defence in depth, not a leak. The general rules are in [security-findings.md](../security-findings.md).
 
 ## Part reports
 
@@ -172,4 +172,4 @@ A part with zero fixes is a normal result. Sample a few parked reasons before re
 - **Start the agent stage now** instead of waiting for its next tick: run the agent job once by hand (see [scheduling.md](scheduling.md)).
 - Change the process by editing the agent instructions, not by running steps by hand alongside the jobs.
 
-Scripts: [scripts/ocr/README.md](../scripts/ocr/README.md). Status questions: [status-reporting.md](status-reporting.md).
+Scripts: [scripts/ocr/README.md](../../scripts/ocr/README.md). Status questions: [status-reporting.md](status-reporting.md).

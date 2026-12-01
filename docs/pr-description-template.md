@@ -1,96 +1,82 @@
 # PR description
 
-Every loop PR uses one description shape, written to save the maintainer's time.
-The fill-in template is [templates/pr-body.md](../templates/pr-body.md). This page
-explains each section.
+> Read in v0.9 by the Fixer and the Repair role, for the rules every PR body keeps. The source for the body's sections is the Fixer prompt.
 
-Three sections are required: **Testing**, **Risk** and **How to revert**. The
-publisher refuses a body unless each appears exactly once as a `##` heading
-outside comments and code blocks, with text under it, and no `<placeholder>`
-from the template is left in the prose. The reviewer reviews the text as well as
-the code: the review records a digest of the body, and editing it afterwards
-needs a new review.
+Every loop PR uses one description shape, written to save the maintainer's time.
+
+**The Fixer prompt is the source:**
+[agents/fixer.md, "The PR title and body"](../agents/fixer.md#the-pr-title-and-body). This page
+repeats its section list and says what each part holds. If the two differ, the Fixer prompt
+rules and this page is the one to fix.
+
+The v0.3.1 body was different. It required three headings, Testing, Risk and How to revert. The
+v0.3.1 publisher (`scripts/publish/driver.py`) still checks for them, and its fill-in file is
+`templates/pr-body.md`. The v0.9 body has none of the three, and the v0.9 publisher
+(`publisher/new_pr.py`) does not ask for them.
+
+## The title
+
+`pr-title.txt` is one line with the AC id first, for example `US-52 AC12c: ...`.
+
+## The body, in this order
+
+`pr-body.md` has these parts, in this order:
+
+1. **The violated AC.**
+2. **One synthetic case.**
+3. **The change.**
+4. **Net prod-LOC.** The number `gates/netloc.py` prints. Never a hand count.
+5. **How to reproduce.**
+6. **How it was tested.** Input and result pairs that a test pins. Nothing else goes here.
+7. **Behaviour change.**
+8. **Needs your decision.**
+9. **Further testing needed.**
+10. **`## Not tested`.** Everything the tests do not reach: a real browser, a screen reader, the
+    iPhone, a live service, other paths that were traced and not tested.
+11. **Limits.**
+12. **The gate line.** One short line for all gates.
+13. **The line `<!-- generated-facts -->`.** The publisher fills it at posting time.
+14. **The last line, exactly:** `Prepared by $AGENT_NAME, Austin's AI agent.`
+
+The publisher refuses a body without the `Prepared by $AGENT_NAME` attribution line.
+
+A gate line looks like this:
+
+> Gates at `a1b2c3d`: tsc clean (3 configs, no new errors); incremental review: no new Medium+;
+> CRAP `applyEdit` 14 to 9, new `isStale` 3; 12/12 changed-line mutants killed.
 
 ## Rules for the whole body
 
-- One fix per PR. The title says what was wrong, in user terms.
-- Short. Put long logs in the fix folder, not the body. One line for all gates.
-- Every number matches a receipt at the current head. When the head moves, every
-  SHA and count in the body is updated in the same step.
-- Never "full suite not yet run" beside a finished run.
-- No `VERDICT:` string anywhere in the body, comments or quoted text (see
-  [independent-review.md](independent-review.md#where-the-verdict-lives-and-where-it-must-not)).
-- Synthetic examples only. No real health data, no personal data, no local paths,
-  no tokens, no account identifiers.
-- Nothing about a security vulnerability. Those are reported privately per
-  `SECURITY.md`.
-- The PR says it was prepared by an automated loop and that a human (Austin) runs
-  the loop.
+- **One fix per PR.**
+- **Short.** Long logs stay in the item folder.
+- **Every factual sentence needs a test or a labelled probe.**
+- **Generated facts are never typed.** Overlap with open PRs, open-PR counts, commits behind
+  `main`, the changed-file list and suite totals come from `gates/pr_facts.py`, which fills the
+  `<!-- generated-facts -->` line. `gates/prepost_check.py` fails a hand-written count. A merge
+  instruction that names a PR by number ("merge after #1898, keep both lines") is fine.
+- **Every other number matches a log at the current head.** When the head moves, every SHA and
+  count in the body is updated in the same step.
+- **No claim of a local full suite.** CI on the pushed head is the full-suite check, and the
+  publisher refuses a body that mentions a local one.
+- **Size.** Over 250 added lines outside the story fails. From 151 to 250 the body needs the line
+  `Size: <count> added lines outside the story, over the 150 aim, because <why it is not split>`.
+- **No line starting `VERDICT:`** in the title, the body or a commit message. The maintainer's
+  auto-ship workflow reacts to one, and the publish gate refuses it.
+- **Nothing from the harm line.** The harm class is the loop's private estimate. It never goes
+  into a title, a body, a commit or the story.
+- **Synthetic examples only.** No real health data, no personal data, no local paths, no tokens,
+  no account identifiers.
+- **Nothing about a security weakness.** Those go by the private route
+  ([security-findings.md](security-findings.md)).
+- **House prose.** Plain short sentences, no em dashes, and none of the words the house prose
+  check in `gates/prepost_check.py` refuses.
 
-## Summary
+If the change needs an owner or maintainer decision (clinical, schema, merge, security policy,
+product behaviour), it is not a loop PR. It goes to the maintainer as a question first.
 
-Two to four sentences: what the user saw, why it happened, what changed. Link the
-user story acceptance criterion it restores (for example `US-12 AC17`).
+## Repairs
 
-## Testing
-
-In this order:
-
-1. **Failing test first.** The regression test's name and file, and that it failed
-   on the unchanged code at `<base>` with the assertion it failed on.
-2. **Passes after the fix** at `<head>`.
-3. **Controls.** The neighbouring behaviours kept as passing controls.
-4. **Gates.** One line: tsc, incremental review, CRAP, changed-line mutants. Name
-   any equivalent mutant with its reason.
-5. **Full suite** at `<head>`: passed / skipped / failed. If a known
-   load-sensitive file was accepted by a solo rerun, say which file and that it
-   passed alone at the same head.
-6. **Live check**, if any, with its evidence level from
-   [validation-and-sandbox.md](validation-and-sandbox.md#3-live-validation).
-7. **Not tested.** Surfaces the evidence does not reach (real browser close,
-   Safari, the phone, the deployed service).
-
-## Risk
-
-`low`, `medium` or `high`. Set by **what the change touches**, never by the
-author's confidence. Use the highest row that applies.
-
-| Risk | The change touches |
-|---|---|
-| `high` | Clinical values, ranges, units or advice; health-record merge, sync or erase; schema or stored data shape; privacy, consent or data leaving the device; authentication or authorisation; CI workflows, release or deploy gates; dependency or lockfile changes |
-| `medium` | Shared library code with several callers; persistence of non-clinical data; error handling or retry on a network path; anything the user sees as text about their data |
-| `low` | One UI component with no data effect; tests only; comments or docs |
-
-Add one line saying why. Higher risk gets deeper confirmation before the PR
-opens: a traced-path-only finding is not enough for `high`; it needs a failing
-test or a second independent check ([evidence-bar.md](evidence-bar.md)).
-
-If the change needs an owner decision (clinical, schema, merge/FHIR, security
-policy, product behaviour), it is not a loop PR. It goes to the maintainer as a
-question first.
-
-## How to revert
-
-The exact command and what reverting brings back. Usually:
-
-```sh
-git revert <merge-commit>
-```
-
-Also say:
-
-- whether a data migration, stored-format change or config change means a revert
-  is not enough on its own;
-- whether any other PR depends on this one.
-
-## Needs your decision / Further testing needed
-
-Only when there is something. Suspected findings from the incremental review that
-were not confirmed, choices the fix did not make, touched quality dimensions that
-got worse and the concrete cost.
-
-## Round N (repairs only)
-
-For each repair round, add a `## Round N` section near the top with current
-numbers. Keep earlier rounds below as history. Per maintainer comment: what
-changed and the test that pins it.
+A repair updates `pr-title.txt` and `pr-body.md` in place, so the body always describes the
+current head. The answer to the maintainer is a separate draft, `comment.md`: per ask, what
+changed and the test that pins it ([agents/repair.md](../agents/repair.md)). The v0.3.1 body
+kept one `## Round N` section per repair round. The v0.9 body does not.

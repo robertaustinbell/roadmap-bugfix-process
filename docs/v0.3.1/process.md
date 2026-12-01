@@ -10,23 +10,23 @@ Related documents:
 
 - [Roles and authority](roles.md)
 - [Evidence bar](evidence-bar.md) (what counts as a confirmed bug)
-- [Code standard](code-standard.md) (what every fix must pass)
+- [Code standard](../code-standard.md) (what every fix must pass)
 - [Human review and escalation](human-review-and-escalation.md)
-- [Coordination with Brad's agent](coordination-with-brads-agent.md)
-- Agent templates: [Coordinator](../agents/coordinator.md),
-  [Decider](../agents/decider.md), [Bug fixer](../agents/bug-fixer.md),
-  [Coach](../agents/coach.md), finders:
-  [Trail of Bits](../agents/finders/trail-of-bits.md),
-  [FMSM](../agents/finders/fmsm.md),
-  [tech-debt-audit](../agents/finders/tech-debt-audit.md),
-  [Open Code Review](../agents/finders/open-code-review.md),
-  [Independent reviewer](../agents/independent-reviewer.md),
-  [Repair](../agents/repair.md)
-- Depth on single steps: [quality gates](quality-gates.md),
+- [Coordination with Brad's agent](../coordination-with-brads-agent.md)
+- Agent templates: [Coordinator](../../agents/coordinator.md),
+  [Decider](../../agents/decider.md), [Bug fixer](../../agents/v0.3.1/bug-fixer.md),
+  [Coach](../../agents/coach.md), finders:
+  [Trail of Bits](../../agents/finders/trail-of-bits.md),
+  [FMSM](../../agents/finders/fmsm.md),
+  [tech-debt-audit](../../agents/finders/tech-debt-audit.md),
+  [Open Code Review](../../agents/finders/open-code-review.md),
+  [Independent reviewer](../../agents/v0.3.1/independent-reviewer.md),
+  [Repair](../../agents/repair.md)
+- Depth on single steps: [quality gates](../quality-gates.md),
   [independent review](independent-review.md), [repair rounds](repair-rounds.md),
-  [publishing](publishing.md), [PR description](pr-description-template.md),
-  [Scorecard and test set](scorecard-and-test-set.md),
-  [security findings](security-findings.md)
+  [publishing](publishing.md), [PR description](../pr-description-template.md),
+  [Scorecard and test set](../scorecard-and-test-set.md),
+  [security findings](../security-findings.md)
 
 Where a dedicated document covers a step in more depth, that document governs the
 detail; this page governs the overall flow and the hard rules.
@@ -40,7 +40,7 @@ The loop:
 
 - finds candidate bugs with four independent finders;
 - confirms each candidate before any code is written;
-- fixes each confirmed bug in its own PR that passes the [code standard](code-standard.md);
+- fixes each confirmed bug in its own PR that passes the [code standard](../code-standard.md);
 - learns from what the maintainer merges, closes and says.
 
 The loop never merges, never deploys and never decides product, clinical, schema or
@@ -88,7 +88,7 @@ security-policy questions. Those go to a human (see
    numbered feedback items; each role reads its items next run and replies.
 ```
 
-The Coach is started by [`scripts/coach/watch.py`](../scripts/coach/watch.py), not by a
+The Coach is started by [`scripts/coach/watch.py`](../../scripts/coach/watch.py), not by a
 person and not on a timetable. Every launcher registers the agents it starts; a publish or
 a maintainer action and every exchange with the owner count too. The Coordinator itself is
 registered from its first step, so the Coach sees the owner talk and the start gate as well. See [roles.md](roles.md#how-coach-feedback-reaches-a-role)
@@ -112,7 +112,7 @@ Whenever the owner asks for something during a session, the Coordinator records 
 request and delegates it: the next round plan pins it, and if no round is open and the start
 gate is open, a round opens for it now.
 
-[`scripts/coordinator/session.py`](../scripts/coordinator/session.py) holds the session (mode,
+[`scripts/coordinator/session.py`](../../scripts/coordinator/session.py) holds the session (mode,
 scope, the owner's words verbatim, requests) and refuses to open a round without one. A
 scheduler can keep an automated session going and follow up on open PRs after a stop, but it
 can never start one. Every rule below (the start gate, confirm before fixing, one fix per PR,
@@ -148,7 +148,7 @@ The Coordinator (only with an active session, [section 3.0](#30-starting-the-loo
 
 1. Fetches `upstream/main` and records the full commit SHA as the round's **pin**.
 2. Creates `$STATE_DIR/rounds/<round>/ROUND.json` (schema in
-   [coordinator.md](../agents/coordinator.md)).
+   [coordinator.md](../../agents/coordinator.md)).
 3. Builds the **known list**: open and closed loop PRs, the human review list,
    Declined items, private reports already sent (by ID only), and maintainer issues.
    Finders and the Decider use it to avoid re-reporting.
@@ -172,10 +172,10 @@ the maintainer, writes code or touches GitHub.
 
 | Finder | Looks for | Template |
 |---|---|---|
-| Trail of Bits skills | security sharp edges, unit errors, insecure defaults, workflow risks, spec gaps | [trail-of-bits.md](../agents/finders/trail-of-bits.md) |
-| FMSM (fuck-my-shit-mountain) | user-visible behaviour bugs, data integrity, fallbacks, test authenticity | [fmsm.md](../agents/finders/fmsm.md) |
-| tech-debt-audit | broken tooling and guards, dead code, stale docs, consistency rot | [tech-debt-audit.md](../agents/finders/tech-debt-audit.md) |
-| Open Code Review | line-level comments on the next unscanned part of the repo | [open-code-review.md](../agents/finders/open-code-review.md) |
+| Trail of Bits skills | security sharp edges, unit errors, insecure defaults, workflow risks, spec gaps | [trail-of-bits.md](../../agents/finders/trail-of-bits.md) |
+| FMSM (fuck-my-shit-mountain) | user-visible behaviour bugs, data integrity, fallbacks, test authenticity | [fmsm.md](../../agents/finders/fmsm.md) |
+| tech-debt-audit | broken tooling and guards, dead code, stale docs, consistency rot | [tech-debt-audit.md](../../agents/finders/tech-debt-audit.md) |
+| Open Code Review | line-level comments on the next unscanned part of the repo | [open-code-review.md](../../agents/finders/open-code-review.md) |
 
 Open Code Review scans the parts the round plan gives it, in plan order, until the
 scanner's model usage or the round's token budget runs out. A part it stopped in
@@ -202,14 +202,14 @@ and lets a round report `done` when it was not. So:
   before any test ran, or no test output: record `could_not_run`. It is not RED evidence for the
   Decider and does not use up a repair round.
 - **Every gate reports `pass`, `fail` or `could_not_run`**
-  ([quality-gates.md](quality-gates.md#rules-that-apply-to-every-gate)). `could_not_run` blocks like
+  ([quality-gates.md](../quality-gates.md#rules-that-apply-to-every-gate)). `could_not_run` blocks like
   `fail` but is counted on its own, so a broken tool is not read as broken code.
 - **A round with any non-clean finder run closes as `partial`**, naming what failed, never as
   `done` or `nothing_found`.
 
 ### 3.4 Decide
 
-The [Decider](../agents/decider.md):
+The [Decider](../../agents/decider.md):
 
 1. Merges all findings, removes duplicates (same mechanism, not same wording) and
    drops anything on the known list unless it adds new evidence.
@@ -224,7 +224,7 @@ The [Decider](../agents/decider.md):
 
 | Route | When | Goes to |
 |---|---|---|
-| `fix` | Confirmed, one right fix, no product/policy/clinical/schema choice | [Bug fixer](../agents/bug-fixer.md) |
+| `fix` | Confirmed, one right fix, no product/policy/clinical/schema choice | [Bug fixer](../../agents/v0.3.1/bug-fixer.md) |
 | `question` | Real, but the right fix depends on a decision Brad has not made | A question to Brad, not a PR ([human review](human-review-and-escalation.md#questions-to-brad)) |
 | `human-review` | Suspected (below the bar), or any policy, behaviour, clinical, schema, merge/FHIR or security-policy change | Human review list |
 | `security-private` | Security weakness | Private report only ([human review](human-review-and-escalation.md#security-findings)) |
@@ -236,12 +236,12 @@ The Decider always confirms before any fix starts. There are no exceptions for
 
 ### 3.5 Fix
 
-For each `fix` route the [Bug fixer](../agents/bug-fixer.md):
+For each `fix` route the [Bug fixer](../../agents/v0.3.1/bug-fixer.md):
 
 1. Re-confirms the bug on current `upstream/main` (it may have moved since the pin).
 2. Places the Decider's frozen failing test and sees it fail on unfixed code.
 3. Makes the smallest change that fixes every listed site of the pattern.
-4. Passes the per-PR gates in the [code standard](code-standard.md#4-per-pr-gates):
+4. Passes the per-PR gates in the [code standard](../code-standard.md#4-per-pr-gates):
    strict `tsc`, CRAP, mutation ratchet, FMSM incremental review, full suite.
 5. Gets an independent review (an agent that did not write the fix).
 6. Opens one PR with the required body (Testing, Risk, How to revert).
@@ -280,7 +280,7 @@ no pings, no nudges, no follow-up PRs stacked on an unreviewed branch.
 ### 3.7 Outcomes and feedback
 
 The Coordinator records each PR's outcome in `$STATE_DIR/outcomes.jsonl` (schema in
-[coordinator.md](../agents/coordinator.md#outputs)), including every Brad comment
+[coordinator.md](../../agents/coordinator.md#outputs)), including every Brad comment
 verbatim and its class:
 
 - `fixed`: the loop changed the code because of it;
@@ -388,13 +388,13 @@ finding round after round means the loop is acting as a crutch, not a fix.
 
 ## 7. Common finding schema
 
-Every finder writes this shape ([candidate.schema.json](../templates/candidate.schema.json)). Extra
+Every finder writes this shape ([candidate.schema.json](../../templates/candidate.schema.json)). Extra
 fields are allowed; these are required.
 
 Two stages, two files. Finders write **candidates** (claims) in this shape. The Decider turns each
 merged candidate group into a **decision record** in
-[decision.schema.json](../templates/decision.schema.json) (the shape in
-[decider.md](../agents/decider.md#outputs)), which adds `status`, `route`, the evidence, the
+[decision.schema.json](../../templates/decision.schema.json) (the shape in
+[decider.md](../../agents/decider.md#outputs)), which adds `status`, `route`, the evidence, the
 verbatim claim and the Decider's prediction. A finder never writes `status` or `route`, and no
 stage writes a later stage's result (a fixer cannot mark its own fix reviewed).
 
@@ -503,7 +503,7 @@ These hold for every role, every round, with no exception.
 
 The loop is defined by its files and rules, not by any one runtime.
 
-- Each agent template in [`agents/`](../agents/) is a self-contained prompt. Paste it
+- Each agent template in [`agents/`](../../agents/) is a self-contained prompt. Paste it
   as the system or task prompt and fill the placeholders.
 - Hand-offs happen through files in `$STATE_DIR`. An agent that is killed can be
   restarted and resumes from its files.

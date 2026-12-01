@@ -1,7 +1,9 @@
 # Code standard
 
-The standard every loop fix must meet, and the rules the finders and Decider use to
-judge code. The [Bug fixer](../agents/bug-fixer.md) applies it; the
+> Read in v0.9 by the Fixer (sections 3 to 5), and by the Hunter and the Coach for the bug classes in section 3. Where it differs from a role prompt or from [process.md](process.md), those rule.
+
+The standard every loop fix must meet, and the rules the Hunters and the Decider use to
+judge code. The [Fixer](../agents/fixer.md) applies it. The
 [Coach](../agents/coach.md) reports on how well fixes meet it.
 
 Status: a working draft, derived from bug classes in the roadmap repo's own public
@@ -11,8 +13,8 @@ maintainer; it is not his adopted policy. Where it conflicts with the live
 wins**. Read those files at the current `upstream/main` before each fix; they change
 often.
 
-Related: [process-v0.3.1.md](process-v0.3.1.md), [evidence-bar.md](evidence-bar.md),
-[human-review-and-escalation.md](human-review-and-escalation.md).
+Related: [process.md](process.md), [repo-guide.md](repo-guide.md),
+[quality-gates.md](quality-gates.md).
 
 ## 1. Requirements
 
@@ -170,8 +172,9 @@ tier. The exact path list is a human-owned file.
 ## 4. Per-PR gates
 
 Every loop PR passes all of these at its **final head** before it is published. If
-the head moves, the gates run again. The step-by-step procedure and receipt format
-are in [quality-gates.md](quality-gates.md); the PR body template is in
+the head moves, the gates run again. Who runs each is in the role prompts
+([the Fixer's gates](../agents/fixer.md#gates), and the three checkers). How to run the
+CRAP and mutation tools is in [quality-gates.md](quality-gates.md). The PR body is in
 [pr-description-template.md](pr-description-template.md).
 
 1. **Strict `tsc`** on the three projects the repo's CI checks (at the time of
@@ -181,8 +184,9 @@ are in [quality-gates.md](quality-gates.md); the PR body template is in
 2. **CRAP** (`crapper`, pinned) on scratch copies of base and head, with the same
    test scope on both (every test file importing a changed production file, plus the
    PR's new tests). State the scope next to every number. Thresholds per GATE-2.
-   Do not refactor legacy hot spots inside a fix PR; if the fix cannot meet the
-   gate without one, stop and put it on the human review list.
+   Do not refactor legacy hot spots inside a fix PR. If the fix cannot meet the
+   gate without one, the Fixer stops with `DECISION-NEEDED.md`. It becomes a question
+   for the owner, or the item is parked with that reason.
 3. **Mutation ratchet** (`mutator`, pinned; and Brad's own Stryker config where it
    covers the file) on each changed production file, using every importing test file.
    Count mutants on lines the diff adds or changes. Each must be killed, or named in
@@ -190,31 +194,40 @@ are in [quality-gates.md](quality-gates.md); the PR body template is in
    construct, hand-mutate each changed clause on its own. Extend Brad's existing
    Stryker setup; do not add a second mutation tool upstream.
 4. **FMSM incremental review** (`fuck-my-shit-mountain`, `incremental` mode) on
-   `<base>...<head>`, read-only, by an agent that did not write the fix. No PR ships
+   `<base>...<head>`, read-only, by the Reviewer, who did not write the fix
+   ([its step](../agents/reviewer.md#7-the-audit-skill-gate)). A Reviewer without the
+   skill says so in its report. No PR ships
    with a confirmed Medium-or-worse problem the diff introduces or worsens. Record
    per-dimension direction (better / same / worse) for each touched dimension. A
-   touched dimension that gets worse holds the PR for human review.
-5. **Full test suite** at the exact head, with `TZ=UTC` and CI's Node version,
-   compared with an untouched baseline at the same base (compare failing sets, not
-   against zero). Run suites one at a time. A lone failure in an untouched file is
-   rerun alone on both head and base before it is called load or flake; report it
-   honestly, never as green.
+   touched dimension that gets worse goes to the owner before the PR publishes.
+5. **The full test suite runs in CI, on the pushed head.** Locally the Fixer runs the
+   new test, every test file that imports a changed module, and every test file that
+   names a changed file, with `TZ=UTC` and CI's Node version. There is no local
+   whole-suite run by default, and a PR body never claims one. The opt-in case is in
+   [repo-guide.md](repo-guide.md#an-opt-in-local-full-suite). Why: CI runs the whole
+   suite in a few minutes, and a local run on a shared machine starves the other roles.
 6. **Secret scan** with the version CI pins, on the head, before push. Fix a false
    hit by renaming the identifier, never by allowlisting.
-7. **Independent review** approves the current head (see
-   [bug-fixer.md](../agents/bug-fixer.md#independent-review)).
+7. **Three checks, each by a fresh agent, each on the exact head:** the Adversary, the
+   Reviewer and the Maintainer's-reviewer pass
+   ([process.md, section 4.6](process.md#46-fix-and-check)). The publisher refuses
+   unless the newest result of each clears that head.
 
 Duplication (`dryer`) is not part of the per-PR gates yet.
 
 ## 5. Repo conventions the fix must follow
 
-Read these live in the roadmap repo; summarised here so a fixer knows to look.
+Read these live in the roadmap repo. They are summarised here so a Fixer knows to look.
+The full working rules are in [repo-guide.md](repo-guide.md#lanes).
 
 - **Lane A (bug fix):** name the violated user-story acceptance criterion (add one
   with the next free number or a letter suffix if missing), failing test citing the
-  story ID, smallest production change, regenerate the stories HTML, `test:all`.
+  story ID, smallest production change, then the targeted tests and the type checks.
+  Edit `docs/user-stories.md` only. Never regenerate or commit
+  `docs/user-stories.html`: it is untracked and the repo's Pages build makes it. CI
+  runs the whole suite on the pushed head.
 - **Lane B (feature, schema, merge, clinical text):** needs Brad's agreement before
-  code. The loop routes these to `question` or `human-review`, never `fix`.
+  code. The loop routes these to `question`, never `fix`.
 - **Clinical sources stay in sync** (algorithm doc, evidence file, roadmap text) or
   the PR says why not.
 - **Deletion-first:** state net production lines of code and what was deleted, in the
@@ -226,25 +239,13 @@ Read these live in the roadmap repo; summarised here so a fixer knows to look.
 
 ## 6. Pull request body
 
-Every loop PR body has these sections, in this order:
+The section list of a loop PR body is in the Fixer prompt, which is the source:
+[The PR title and body](../agents/fixer.md#the-pr-title-and-body).
+[pr-description-template.md](pr-description-template.md) repeats that list and says what
+each section holds. The v0.3.1 body had Testing, Risk and How to revert sections. The
+v0.9 body does not.
 
-1. **What goes wrong** (one synthetic case: expected vs actual, who sees it).
-2. **Violated acceptance criterion** (story ID and AC).
-3. **The change** (what and why; net production LOC; what was deleted).
-4. **How to reproduce** (one command that fails on unfixed `main` and passes after).
-5. **Testing**: the failing test or reproduction first, then the gates passed (tsc,
-   CRAP before→after, changed-line mutants killed/total, FMSM incremental result,
-   full suite passed/skipped/failed vs baseline at the same base). Anything not run
-   says "did not run" and why.
-6. **Risk**: low / medium / high, set by what the change touches (see
-   [evidence-bar.md](evidence-bar.md#severity-and-risk)), with one line of reason.
-7. **How to revert**: the exact revert (for example `git revert <sha>`) and anything
-   it does not undo (data written in the meantime, a migration).
-8. **Behaviour change** (if any, including removed accidental behaviour).
-9. **Needs your decision** (numbered, options, "as submitted" marked), when any.
-10. **Further testing needed** (live provider, built bundle, iPhone), when any.
-11. A closing line saying the PR was prepared by an automated loop at the operator's
-    request, and the base SHA.
-
-The body must never contain the token `VERDICT:` and never describe a security
-weakness. Every number in it comes from a run log at the published head.
+The body must never contain the token `VERDICT:`, never describe a security
+weakness, never name the harm class and never claim a local full suite. Every number in
+it comes from a run log at the published head, or from the block the publisher generates
+at posting time.

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:roadmap-bugfix-process:decision",
   "title": "Decision record",
-  "description": "One entry of decider/decisions.json in the run folder: the Decider's ruling on one merged candidate group. Shape matches agents/decider.md; statuses match docs/evidence-bar.md; routes match the route table of docs/process.md section 4.5. tests/test_kit_contracts.py keeps the three in step.",
+  "description": "One entry of decider/decisions.json in the run folder: the Decider's ruling on one merged candidate group. Shape matches agents/decider.md; statuses match docs/v0.3.1/evidence-bar.md; routes match the route table of docs/process.md section 4.5. tests/test_kit_contracts.py keeps the three in step.",
   "type": "object",
   "additionalProperties": false,
   "required": [

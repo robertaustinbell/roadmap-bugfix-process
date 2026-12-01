@@ -1,6 +1,6 @@
 # Schedules
 
-Examples for running the OCR pipeline's two jobs. What the jobs do and how they are gated: [docs/scheduling.md](../docs/scheduling.md).
+Examples for running the OCR pipeline's two jobs. What the jobs do and how they are gated: [docs/v0.3.1/scheduling.md](../docs/v0.3.1/scheduling.md).
 
 | File | For |
 |---|---|
@@ -50,6 +50,6 @@ launchd does not run a job while the Mac sleeps; it runs a missed interval once 
 
 ## What not to do
 
-- Do not add a schedule that opens rounds or retries scans on a timer. Rounds follow the restart rule in [docs/process-v0.3.1.md](../docs/process-v0.3.1.md).
+- Do not add a schedule that opens rounds or retries scans on a timer. Rounds follow the restart rule in [docs/v0.3.1/process.md](../docs/v0.3.1/process.md).
 - Do not run two publish drivers. The mechanics job keeps exactly one running.
 - Do not put a merge step anywhere. The loop never merges.

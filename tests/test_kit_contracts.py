@@ -62,7 +62,7 @@ class DecisionContract(unittest.TestCase):
         self.assertTrue(set(self.s['required']) <= set(keys))
 
     def test_statuses_match_evidence_bar(self):
-        statuses = table_column(text('docs/evidence-bar.md'), '## Reachability and status labels')
+        statuses = table_column(text('docs/v0.3.1/evidence-bar.md'), '## Reachability and status labels')
         self.assertEqual(sorted(statuses), sorted(self.s['properties']['status']['enum']))
 
     def test_routes_match_process(self):
@@ -81,7 +81,7 @@ class DecisionContract(unittest.TestCase):
         self.assertIn('"expectation_source": "maintainer-written | loop-inferred"', block)
 
     def test_status_routes_in_evidence_bar_are_known_routes(self):
-        md = text('docs/evidence-bar.md')
+        md = text('docs/v0.3.1/evidence-bar.md')
         routes = set(table_column(md, '## Reachability and status labels', col=2))
         self.assertTrue(routes <= set(self.s['properties']['route']['enum']), routes)
 
@@ -89,7 +89,7 @@ class DecisionContract(unittest.TestCase):
 class ReviewContract(unittest.TestCase):
     def test_reviewer_example_fields_exist(self):
         s = schema('review-verdict.schema.json')
-        keys = top_keys(first_json_block(text('agents/independent-reviewer.md'), '## Outputs'))
+        keys = top_keys(first_json_block(text('agents/v0.3.1/independent-reviewer.md'), '## Outputs'))
         self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
         self.assertTrue(set(s['required']) | {'text_sha256'} <= set(keys))
 
@@ -97,12 +97,12 @@ class ReviewContract(unittest.TestCase):
 class CandidateContract(unittest.TestCase):
     def test_process_example_fields_exist(self):
         s = schema('candidate.schema.json')
-        keys = top_keys(first_json_block(text('docs/process-v0.3.1.md'), '## 7. Common finding schema'))
+        keys = top_keys(first_json_block(text('docs/v0.3.1/process.md'), '## 7. Common finding schema'))
         self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
 
     def test_run_status_matches_process(self):
         s = schema('candidate.schema.json')
-        md = text('docs/process-v0.3.1.md')
+        md = text('docs/v0.3.1/process.md')
         sec = md[md.index('#### Partial is never clean'):md.index('### 3.4 Decide')]
         line = [ln for ln in sec.split('\n') if 'Every finder run records a status' in ln][0]
         i = sec.index(line)
@@ -115,9 +115,9 @@ class CandidateContract(unittest.TestCase):
 class CoachFeedbackContract(unittest.TestCase):
     TEMPLATES = {
         'coordinator': 'agents/coordinator.md', 'decider': 'agents/decider.md',
-        'bug-fixer': 'agents/bug-fixer.md', 'repair': 'agents/repair.md',
-        'independent-reviewer': 'agents/independent-reviewer.md',
-        'ocr-pipeline-agent': 'agents/ocr-pipeline-agent.md',
+        'bug-fixer': 'agents/v0.3.1/bug-fixer.md', 'repair': 'agents/repair.md',
+        'independent-reviewer': 'agents/v0.3.1/independent-reviewer.md',
+        'ocr-pipeline-agent': 'agents/v0.3.1/ocr-pipeline-agent.md',
         'fmsm': 'agents/finders/fmsm.md', 'tech-debt-audit': 'agents/finders/tech-debt-audit.md',
         'trail-of-bits': 'agents/finders/trail-of-bits.md',
         'open-code-review': 'agents/finders/open-code-review.md',
@@ -137,7 +137,7 @@ class CoachFeedbackContract(unittest.TestCase):
                 self.assertIn(f'items.py open {role}', text(path))
 
     def test_roles_md_lists_the_same_role_names(self):
-        md = text('docs/roles.md')
+        md = text('docs/v0.3.1/roles.md')
         sec = md[md.index('#### How Coach feedback reaches a role'):md.index('## Authority matrix')]
         names = re.findall(r'`([a-z-]+)`', sec.split('Role names for `items.py`:')[1])
         self.assertEqual(sorted(names), sorted(self.TEMPLATES))
@@ -207,7 +207,7 @@ class SkillIsPortable(unittest.TestCase):
             'no approved kit': ok.replace('  kit_ref: "v1.2.3"\n', '  other: "x"\n'),
             'kit_ref is a branch': ok.replace('v1.2.3', 'main'),
             'kit_ref is a short sha': ok.replace('v1.2.3', 'abc1234'),
-            'link out of the folder': ok.replace('Body', 'See [x](../../docs/process-v0.3.1.md)'),
+            'link out of the folder': ok.replace('Body', 'See [x](../../docs/v0.3.1/process.md)'),
             'leading blank line': '\n' + ok,
             'empty body': '---\nname: demo-skill\ndescription: Short.\n---\n',
             'missing script': ok.replace('Body', 'Run scripts/nope.py'),
@@ -366,7 +366,7 @@ class CheckKit(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def test_em_dash(self):
-        self.edit('docs/roles.md', lambda s: s + '\nA \u2014 B\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nA \u2014 B\n')
         self.assertCaught('em dash')
 
     def test_phone_number_and_finding_does_not_echo_it(self):
@@ -375,7 +375,7 @@ class CheckKit(unittest.TestCase):
         self.assertNotIn('555', out)
 
     def test_local_path(self):
-        self.edit('docs/process-v0.3.1.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
+        self.edit('docs/v0.3.1/process.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
         self.assertCaught('local path')
 
     def test_private_runtime_name_in_file_name(self):
@@ -384,15 +384,15 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('file name matches "private agent name"')
 
     def test_broken_link(self):
-        self.edit('docs/roles.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
         self.assertCaught('broken link')
 
     def test_missing_anchor(self):
-        self.edit('docs/roles.md', lambda s: s + '\nSee [x](process-v0.3.1.md#no-such-heading).\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#no-such-heading).\n')
         self.assertCaught('no heading #no-such-heading')
 
     def test_rule_moved_into_comment(self):
-        self.edit('docs/publishing.md', lambda s: s.replace('- **The loop never merges.**', '<!-- - **The loop never merges.** -->'))
+        self.edit('docs/v0.3.1/publishing.md', lambda s: s.replace('- **The loop never merges.**', '<!-- - **The loop never merges.** -->'))
         self.assertCaught('rule "The loop never merges"')
 
     def test_rule_moved_to_another_section(self):
@@ -420,7 +420,7 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('symlink')
 
     def test_transport_artifact(self):
-        self.edit('docs/roles.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
         self.assertCaught('transport artifact')
 
     def test_orphan_agent_template(self):

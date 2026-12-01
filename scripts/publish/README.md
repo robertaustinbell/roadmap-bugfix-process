@@ -2,7 +2,7 @@
 
 Sanitized from a working implementation; review before running. `driver.py` needs Python 3, `git`, an authenticated `gh`, `node` with the repo's dependencies installed in each fix worktree, and `gitleaks`. Its tests are in [`tests/`](../../tests/).
 
-What it does and why: [docs/publishing.md](../../docs/publishing.md).
+What it does and why: [docs/v0.3.1/publishing.md](../../docs/v0.3.1/publishing.md).
 
 **It never merges.** It refuses to post any title, body or comment containing `VERDICT:`, because the maintainer's auto-ship workflow reads that token in bot comments as an approval. Our bot comments never count as approval.
 

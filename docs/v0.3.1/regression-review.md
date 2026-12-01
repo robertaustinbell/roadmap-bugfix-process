@@ -5,7 +5,7 @@ then into a fix the test proves. This is the method the Decider uses to confirm 
 bug and the Bug fixer uses to write RED before GREEN.
 
 Related: [evidence-bar.md](evidence-bar.md) (what counts as confirmed),
-[quality-gates.md](quality-gates.md) (what the fix must pass),
+[quality-gates.md](../quality-gates.md) (what the fix must pass),
 [validation-and-sandbox.md](validation-and-sandbox.md) (where to run it).
 
 All inputs are synthetic. No real patient or health data in tests, fixtures,

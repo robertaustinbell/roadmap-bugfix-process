@@ -5,8 +5,9 @@ Usage: python3 -I held_out.py [--prompts]
 Prompts read, first that applies:
   1. --prompts: the v0.9 prompts, agents/*.md and agents/methods/*.md in the kit, whatever else is there.
   2. $BRIEFS, when set: every *-BRIEF.md in that folder (a set folder that does not exist is an error).
-  3. An old briefs folder, when one is there (pipeline/briefs in the kit, or the private run layout).
-  4. No briefs folder: the v0.9 prompts, as in 1.
+  3. An old briefs folder, when one is there (the private run layout; the kit's own pipeline/briefs folder left
+     the tree when the v0.9 prompts replaced it).
+  4. No briefs folder, which is the case in the kit: the v0.9 prompts, as in 1.
 Prints one line per test-set item (taught in which prompts, or held out), then one line per prompt (which items it
 cites). A citation is the PR number as '#1234'; a prompt that teaches an item's lesson without its number is not seen.
 """

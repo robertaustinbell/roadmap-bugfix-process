@@ -63,14 +63,14 @@ RULES = [
     ('README.md', 'Hard nevers', 'Never merge'),
     ('README.md', 'Hard nevers', 'One fix per PR'),
     ('README.md', 'Hard nevers', 'never contain a `VERDICT:` line'),
-    ('docs/publishing.md', 'Hard rules', 'The loop never merges'),
-    ('docs/publishing.md', 'Hard rules', 'Any approval is void after a new commit'),
-    ('docs/process-v0.3.1.md', 'Partial is never clean', 'never a clean scan'),
-    ('docs/evidence-bar.md', 'Independent evidence', 'counts once'),
+    ('docs/v0.3.1/publishing.md', 'Hard rules', 'The loop never merges'),
+    ('docs/v0.3.1/publishing.md', 'Hard rules', 'Any approval is void after a new commit'),
+    ('docs/v0.3.1/process.md', 'Partial is never clean', 'never a clean scan'),
+    ('docs/v0.3.1/evidence-bar.md', 'Independent evidence', 'counts once'),
     ('docs/scorecard-and-test-set.md', 'Sealed answers and held-out cases', 'never in this repo'),
     ('docs/scorecard-and-test-set.md', 'What counts as evidence', 'Failures count the same as passes'),
-    ('docs/roles.md', 'Enforced by tools, not by prompts', 'cannot merge'),
-    ('docs/independent-review.md', 'Where the verdict lives (and where it must not)', 'Never post a `VERDICT:` line on GitHub'),
+    ('docs/v0.3.1/roles.md', 'Enforced by tools, not by prompts', 'cannot merge'),
+    ('docs/v0.3.1/independent-review.md', 'Where the verdict lives (and where it must not)', 'Never post a `VERDICT:` line on GitHub'),
 ]
 
 TEXT_EXT = {'.example', '.tsv', '.md', '.py', '.json', '.txt', '.csv', '.css', '.tsx', '.ts', '.js', '.mjs', '.yml', '.yaml', '.toml', ''}

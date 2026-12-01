@@ -1,8 +1,8 @@
 # Evidence bar
 
-What the [Decider](../agents/decider.md) needs before a candidate counts as a
+What the [Decider](../../agents/decider.md) needs before a candidate counts as a
 **Confirmed** bug. Nothing gets a fix until it is Confirmed. See also
-[process-v0.3.1.md](process-v0.3.1.md#34-decide) and [human review](human-review-and-escalation.md).
+[process.md](process.md#34-decide) and [human review](human-review-and-escalation.md).
 
 ## Principles
 

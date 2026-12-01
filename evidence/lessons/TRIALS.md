@@ -1,6 +1,6 @@
 # Trials (started 2026-11-29; Austin approved)
 
-Written before any trial result. A trial is kept only if it meets its end condition; otherwise it is cut or changed. The brief text is in the "Added 2026-11-29" section of each brief in [../briefs/](../../pipeline/briefs/).
+Written before any trial result. A trial is kept only if it meets its end condition; otherwise it is cut or changed. The brief text is in the "Added 2026-11-29" section of each brief. The briefs left the tree when the v0.9 role prompts replaced them. They are in git history (`pipeline/briefs/` at the commit `scripts/rule_trace.py` names as `SOURCE_REF`).
 
 ## Stage 1: blind backtest (now)
 Each agent gets the first published head of a PR Brad sent back and applies only the new trial rules, then writes its findings before anyone opens the key. The heads are #2253 02d9f288, #2260 ec83308d, #2255 1d8d30df and #2262 76772e58, and the key is lazyskills-review/BACKTEST-KEY.md (K1-K9; the same items are in [../sendback-set/KEY.md](../sendback-set/KEY.md)). Each agent also gets one control: a PR Brad merged first time (#2258 b4686a5d, #2238 fe1930a9, #2247 189fed6a). The controls measure noise.

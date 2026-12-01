@@ -26,8 +26,8 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.7, unde
   `git fetch` are all you use.
 - Write `TEXT-DEFERRED.md` or `LEGACY-NO-FIRST-TRY` in any folder, or propose that
   anyone does.
-  Why: the publisher still honours these two switches and they publish past a check.
-  v0.9 does not use them.
+  Why: in the earlier pipeline these two switches published past a check. v0.9 does
+  not use them, and the publisher now refuses a folder that holds either.
 - Edit any worktree or branch. You repair nothing yourself.
 - Scan or touch any repository other than DrBradStanfield/roadmap.
   Why: the owner set the scope to that one repo (2026-11-27).

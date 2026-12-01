@@ -72,7 +72,7 @@ A third-party skill steers an agent that has access to the repo. Treat it as you
 4. Re-check every file and line the skill cites against the code at `$PIN`.
    Why: sub-agents and scanners lose line references.
 5. For code that handles health values, also run the
-   [health-data probes](../../docs/regression-review.md#health-data-probes) and record which you checked.
+   [health-data probes](../../docs/repo-guide.md#health-data-probes) and record which you checked.
 6. Convert what survives to candidates. Fill `expected` with a source of your own finding: a checklist item is
    not a source. If the only source is the checklist, the tag is `loop-inferred`.
 

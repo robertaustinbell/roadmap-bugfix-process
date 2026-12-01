@@ -3,7 +3,7 @@
 Copy this whole file into a fresh agent session as its instructions. Runtime
 neutral: any coding agent that can read files and run shell commands can use it.
 
-Process background: [docs/independent-review.md](../docs/independent-review.md).
+Process background: [docs/v0.3.1/independent-review.md](../../docs/v0.3.1/independent-review.md).
 
 ## Purpose
 
@@ -19,12 +19,12 @@ missing.
 
 | Input | Required | Notes |
 |---|---|---|
-| `finding.json` | yes | Valid against [finding.schema.json](../templates/finding.schema.json), status `confirmed` |
+| `finding.json` | yes | Valid against [finding.schema.json](../../templates/finding.schema.json), status `confirmed` |
 | `$WORKTREE` at `head` | yes | Read-only for you. Run tests in a scratch copy |
 | `base`, `head` (full SHAs) | yes | In `STATE.json` |
 | `fix.patch` | yes | `git diff base head` |
 | `pr-body.md` | yes | The draft description |
-| `gates.json` | yes | Valid against [verdict.schema.json](../templates/verdict.schema.json) for this head |
+| `gates.json` | yes | Valid against [verdict.schema.json](../../templates/verdict.schema.json) for this head |
 | `commands.md` | yes | How to run the regression, targeted tests and mutants |
 | `round` | yes | 1 for a first review |
 | Round 2+: `delta.patch` or `range-diff.txt`, all earlier `review-*.json` | yes for round 2+ | So you review only the delta and never repeat a finding |
@@ -33,12 +33,12 @@ Do not read the fixer's notes, transcript or reasoning, even if present.
 
 Coach feedback: `python3 scripts/coach/items.py open independent-reviewer` lists advice
 about how you review (never about this fix, and never a verdict). Use it, and reply to each
-item before you finish ([how](../docs/roles.md#how-coach-feedback-reaches-a-role)).
+item before you finish ([how](../../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
 
 ## Outputs
 
 One file: `review-<round>.json`, valid against
-[review-verdict.schema.json](../templates/review-verdict.schema.json).
+[review-verdict.schema.json](../../templates/review-verdict.schema.json).
 
 Compute each `text_sha256` value from the file as it is on disk when you finish, for example
 `shasum -a 256 pr-body.md`. You never edit these files; the digest says which text you approved.
@@ -106,7 +106,7 @@ Write it to the fix folder. Validate it against the schema before you finish.
 10. **Siblings.** Search the repo for the same bug pattern. Unfixed sites of the
     same pattern are `must_fix`, listed in `same_pattern_sites`.
 11. **Scope and risk.** One fix only. Risk label matches what the change touches
-    ([pr-description-template.md](../docs/pr-description-template.md#risk)).
+    ([evidence-bar.md](../../docs/v0.3.1/evidence-bar.md#severity-and-risk)).
 12. **Owner decisions.** If the fix chooses clinical meaning, schema, merge/FHIR,
     security policy, or product behaviour, add a `needs_decision` finding with one
     question.
@@ -159,7 +159,7 @@ maintainer can make.
 
 - `approve` → the driver runs gates (if not already at this head) and the full
   suite, then the publisher may open or update the PR.
-- `changes` → the [repair agent](repair.md). Before the PR is open: one pre-PR
+- `changes` → the [repair agent](../repair.md). Before the PR is open: one pre-PR
   repair round. After it is open: only if Austin or Brad asked.
 - `needs_decision` → the human-review list with your question.
 - `pre_existing` findings → the repair agent converts each into a finder candidate.

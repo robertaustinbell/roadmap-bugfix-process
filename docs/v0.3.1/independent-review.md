@@ -4,8 +4,8 @@ Every fix gets exactly one independent, fresh reviewer before its PR opens. The
 reviewer did not write the fix, did not see it being written, and has no memory of
 earlier rounds except what is handed to it in files.
 
-Agent template: [agents/independent-reviewer.md](../agents/independent-reviewer.md).
-Output schema: [templates/review-verdict.schema.json](../templates/review-verdict.schema.json).
+Agent template: [agents/v0.3.1/independent-reviewer.md](../../agents/v0.3.1/independent-reviewer.md).
+Output schema: [templates/review-verdict.schema.json](../../templates/review-verdict.schema.json).
 After review, repairs follow [repair-rounds.md](repair-rounds.md).
 
 ## Why one fresh reviewer
@@ -29,10 +29,10 @@ so this is a check on blind spots, not proof of independence in a strong sense.
 
 | Input | Why |
 |---|---|
-| The confirmed finding packet ([finding.schema.json](../templates/finding.schema.json)) | The contract the fix must meet |
+| The confirmed finding packet ([finding.schema.json](../../templates/finding.schema.json)) | The contract the fix must meet |
 | Base commit, head commit, and the patch | What to review |
 | The PR body draft | Claims to check against the code |
-| Gate receipts ([verdict.schema.json](../templates/verdict.schema.json)) | Claimed numbers to check for plausibility |
+| Gate receipts ([verdict.schema.json](../../templates/verdict.schema.json)) | Claimed numbers to check for plausibility |
 | Run commands for targeted tests and mutants | So the reviewer can execute, not only read |
 | For round 2 and later: the previous review, the delta patch, the list of findings already raised | So the reviewer reviews only the delta and never repeats a finding |
 
@@ -64,7 +64,7 @@ host injected it.
 4. **Are the numbers plausible?** Check the fixer's test counts, mutant counts and
    CRAP numbers against the receipts. Reviewers have caught misreported counts.
 5. **Did the fix touch protected tests?** See
-   [quality-gates.md, gate 0](quality-gates.md#gate-0-protected-tests).
+   [quality-gates.md, gate 0](../quality-gates.md#gate-0-protected-tests).
 6. **Did the fix stay in scope?** One fix per PR. Anything unrelated is a must-fix
    (remove it) or a note.
 7. **Are there sibling sites?** Search for the same bug pattern elsewhere. If the
@@ -72,7 +72,7 @@ host injected it.
    same-pattern sites in this PR. Different bug classes become new candidates for
    the finders, not part of this PR.
 8. **Is the risk label right?** Risk is set by what the change touches (see
-   [pr-description-template.md](pr-description-template.md#risk)), never by the
+   [evidence-bar.md](evidence-bar.md#severity-and-risk)), never by the
    author's confidence.
 9. **Does the fix make an owner decision?** Clinical meaning, schema, merge/FHIR,
    security policy, or "what the product should do" choices are not the fixer's to
@@ -129,7 +129,7 @@ After round 1, the reviewer reviews only the new changes:
 ## Where the verdict lives (and where it must not)
 
 - The verdict is a **local file** in the fix folder, validated against
-  [review-verdict.schema.json](../templates/review-verdict.schema.json). The driver
+  [review-verdict.schema.json](../../templates/review-verdict.schema.json). The driver
   reads it from there.
 - **The review covers the text too.** Record `text_sha256`: the sha256 of the exact
   `pr-title.txt` and `pr-body.md` (for repairs: `comment.md`, and `body.md` / `title.txt`

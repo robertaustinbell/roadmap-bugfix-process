@@ -4,7 +4,7 @@ For someone picking this kit up cold: the maintainer's agent, or anyone's. It ta
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
 > **Draft on a branch.** This page serves the v0.9 loop in [process.md](process.md), which no run has used from
-> end to end. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
+> end to end. The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 
 Who does what: a person (the owner) starts the loop in their own words. An agent (the Coordinator) follows
@@ -119,7 +119,7 @@ Notes:
   `python3 scripts/loop.py adopt --by <owner> --label "<where they came from>" <numbers>`.
 - The test run can leave `docs/.DS_Store` staged on macOS: `git reset -q -- docs/.DS_Store` and remove the file.
 - `gates/test_gates.py` has one test that is known to fail in this copy
-  ([why](../pipeline/README.md#running-the-gate-tests)). The gate tests are not part of the kit's CI.
+  ([why](../gates/GATES.md#known-defects)). The gate tests are not part of the kit's CI.
 
 Stop on any other failure and give the owner the whole list at once.
 
@@ -236,10 +236,10 @@ The steps, in order:
    sentence or test row, and starts a fresh [Repair](../agents/repair.md). Any new commit re-runs all three
    checks together. A round that blocks on as many findings as the last one stops with `STALLED.md` for the
    owner.
-9. **The publisher's dry run, and stop.** First the two hand checks, because the publisher does not make them
-   yet: no `PREREQ.md`, `SECURITY-ROUTE.md` or `STALLED.md` in the item folder, and no `VERDICT:` line or harm
-   class in the title, the body or the commit messages
-   ([the exact commands](../agents/coordinator.md#publishing)). Then:
+9. **The publisher's dry run, and stop.** The publisher refuses a folder that holds a stop file, and it refuses
+   a line starting `VERDICT:` or the harm-class patterns in the title, the body or the commit messages. The
+   Coordinator still takes a second look at both first, because the script sees a stop file only under its exact
+   name and a class only in its plain forms ([the exact commands](../agents/coordinator.md#publishing)). Then:
 
    ```sh
    python3 -I publisher/new_pr.py "$ROOT/state/runs/<run id>/items/<id>" --gates-20261104
@@ -280,8 +280,9 @@ looked at.
 
 Publishing, the ready line, send-backs, outcomes, the weekly high-harm list and the 30-day held check. They are in
 [process.md, section 4.7](process.md#47-publish-and-follow-up) and in the Coordinator prompt. No script in this
-kit pushes a repair to an open pull request, and the publisher does not yet refuse on three of the stop files or
-on a `VERDICT:` line. Read [enforced.md](enforced.md) before the first run with publishing on.
+kit pushes a repair to an open pull request, nothing ties `--go` to the owner's recorded word, and the check for
+a `VERDICT:` line or a harm class does not read the diff's own text. Read [enforced.md](enforced.md) before the
+first run with publishing on.
 
 ## 9. What to read next
 

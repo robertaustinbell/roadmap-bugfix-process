@@ -97,9 +97,11 @@ Read these before you start. Where one differs from this page, this page wins.
 - In the roadmap repo, at `$PIN`: `CLAUDE.md`, `docs/user-stories.md`, the algorithm doc
   (`health_roadmap_algorithm.md`), `docs/review-format.md`, `SECURITY.md`, and the refactor ledger under
   `docs/untangle/`.
-- [docs/evidence-bar.md](../docs/evidence-bar.md): the evidence levels, what counts as independent, and the
-  statuses. It is a v0.3.1 page. Its levels and statuses stand. Where it sends an item to a human review list,
-  this page's routes apply.
+- The evidence bar is on this page: the evidence levels and what counts as independent are under
+  [The witness and the control](#the-witness-and-the-control), the statuses under
+  [Reach and status](#reach-and-status), and the risk table under [The record](#the-record). They came from the
+  v0.3.1 evidence bar and still stand. That page sent an item below the bar to a human review list. v0.9 has no
+  such list: this page's routes apply.
 - [docs/repo-triage-notes.md](../docs/repo-triage-notes.md): areas of this repo that look buggy and are not,
   areas where the real impact is wider than it looks, and how to write a failing test in this repo.
 - [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md): what the raters apply. You read it so you know what
@@ -351,7 +353,7 @@ No fix without a witness. There is no exception for an obvious bug (process rule
   the app never uses: that shows a latent weakness.
 - **Run it yourself.** If a test you did not write appears in your worktree, run it and read every assertion
   before you use it, and name where it came from in `COMMANDS.md`.
-- **Evidence levels** ([the bar](../docs/evidence-bar.md#the-three-levels)): `failing-test`; `reproduction` (for
+- **Evidence levels:** `failing-test`; `reproduction` (for
   a build, a workflow or a browser-only path: exact commands, environment, synthetic inputs, observed output and
   a control run); `traced-path` (code that cannot be run: every step through real callers with `file:line`, every
   guard and why it does not stop it, and a second, independent agent that agrees); `none`.
@@ -437,10 +439,18 @@ Written before any fix exists. The prediction is never edited afterwards.
 - **`prediction`:** the test and assertion you expect to fail, and the maintainer outcome you expect (`merge`,
   `change` or `close`), with one line of why. It is scored against what happens.
 - **`severity` and `risk`** are your own read, from the v0.3.1 bar. Severity comes from reachable impact,
-  likelihood and existing safeguards, not from a Hunter's label. Risk comes from what a fix would touch
-  ([table](../docs/evidence-bar.md#severity-and-risk)). Both stay in the decision log. They are not the harm
-  class, they do not order work in v0.9, and like the class they are never posted. Learn compares them with the
-  raters' class.
+  likelihood and existing safeguards, not from a Hunter's label. Risk comes from what a fix would touch, never
+  from who wrote it. Use the highest row that applies:
+
+  | Risk | The fix would touch |
+  |---|---|
+  | `high` | Clinical logic or text; privacy, egress, consent or erase; identity and sign-in; CI workflows and release; the record schema; merge and sync of stored records |
+  | `medium` | The shared core outside clinical code; server routes; persistence; state across tabs or devices |
+  | `low` | Display-only code, tooling, docs, test-only changes |
+
+  Why: an author's confidence says nothing about what a wrong fix would cost. Both stay in the decision log.
+  They are not the harm class, they do not order work in v0.9, and like the class they are never posted. Learn
+  compares them with the raters' class.
 - **`bug_class`:** the closest label in `bug-classes.md`, or `new: <name>`.
 
 ### The seal

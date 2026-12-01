@@ -1,8 +1,8 @@
 # Human review and escalation
 
-Where the [bug-fix loop](process-v0.3.1.md) stops and hands over to a person, and how.
+Where the [bug-fix loop](process.md) stops and hands over to a person, and how.
 See also [roles.md](roles.md), [evidence-bar.md](evidence-bar.md) and
-[coordination-with-brads-agent.md](coordination-with-brads-agent.md).
+[coordination-with-brads-agent.md](../coordination-with-brads-agent.md).
 
 ## The human review list
 
@@ -98,7 +98,7 @@ data, and (if he chose a change) route a `fix` in the next round.
 ## Security findings
 
 Security weaknesses are reported **privately**, never as a public PR, issue,
-comment, or PR-body mention. See also [security-findings.md](security-findings.md). A public write-up is a working recipe for an attacker.
+comment, or PR-body mention. See also [security-findings.md](../security-findings.md). A public write-up is a working recipe for an attacker.
 
 1. Send it to **Brad's agent** through the private agent-to-agent channel Brad named
    for security reports. A shared or group chat is not that channel. If no such private

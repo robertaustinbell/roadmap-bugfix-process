@@ -33,7 +33,7 @@ What run-role enforces, and what it does not:
   run folder's copy when there is one, else $STATE_DIR/memory/known.json.
 - It cannot stop a role that runs as your user from opening files by absolute path (for
   example ~/.config/gh) or asking the macOS keychain directly. Only a separate user account or
-  a container stops that. The roles.md table says the same.
+  a container stops that. The docs/v0.3.1/roles.md table says the same.
 - Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
   role got (never values) and what was disabled.
 """

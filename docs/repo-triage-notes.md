@@ -1,7 +1,9 @@
 # Repo-specific triage notes (DrBradStanfield/roadmap)
 
-Lessons learned while checking finder comments against the real code. Read these before
-triaging. Each one has flipped verdicts in past rounds. Add to this file when a new one appears.
+> Read in v0.9 by the Decider, the Hunter and the Fixer, before they judge or test code in an area listed here.
+
+Lessons learned while checking candidates against the real code. Read these before
+judging one. Each one has flipped verdicts in past rounds. Add to this file when a new one appears.
 Facts below were true as of early November 2026; recheck against current `main` if in doubt.
 
 ## Reading the code
@@ -47,7 +49,7 @@ Facts below were true as of early November 2026; recheck against current `main` 
   real culprit is usually the overlay still inside the transformed `.health-tool`.
 - **Guide HTML** (`build-guide-html.mjs`) lands in Brad's Shopify theme, which draws every `ol`
   inside `.rmguide` as a shaded bordered box (`ul` stays plain). A renderer change that adds lists
-  changes how single numbered steps look: human review list.
+  changes how single numbered steps look. Route it as a `question`, not a `fix`.
 - **Knowledge tooling** (`tools/knowledge-*`, `search-knowledge*`, chatbot harness):
   `search-knowledge.ts`'s tokenizer also serves the hosted MCP `search_knowledge`, so ranker claims
   are on the real path. But a stemming or tokenizer change is tuning under US-41 AC5: measure it

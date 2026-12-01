@@ -1,6 +1,6 @@
 # Roadmap fix pipeline: the 2026-11-26 run plan
 
-> Historical record. This is the plan Austin approved for the first pipeline run, lightly edited for the public kit: local paths, chat ids and private notes are removed. The current rules are in the briefs next to it; see [../README.md](../README.md).
+> Historical record. This is the plan Austin approved for the first pipeline run, lightly edited for the public kit: local paths, chat ids and private notes are removed. It is kept as a record of how the fixes pipeline was planned. The rules now live in the role prompts ([agents/](../../agents/README.md)); how the pipeline ran is in [PIPELINE-HISTORY.md](PIPELINE-HISTORY.md).
 
 Prepared by the operator agent (Austin's AI agent), 2026-11-26. Status at the time: **approved and running (~17:35 EST).** Decisions: 1 queue OK; 2 #14 included; 3 #1 and #3 prepared now, PR bodies note #2146; 4 start update sent to Brad's agent. Base moved to `738284d4c`.
 
@@ -154,7 +154,7 @@ Parent rules for the step between a blocked round and its repair:
 4. **Size:** a body between 151 and 250 added lines outside the story needs its `Size:` line before `new_pr.py` will pass prepost.
 
 ## Added 2026-12-01 later (medical-grade review; Austin approved)
-Evidence and bars: [MEDGRADE-2026-12-01.md](../../evidence/lessons/MEDGRADE-2026-12-01.md). Parent rules:
+Evidence and bars: [MEDGRADE-2026-12-01.md](MEDGRADE-2026-12-01.md). Parent rules:
 1. **Harm class at intake.** Before a finding gets a slug folder, run
    `python3 ledger/ledger.py rate-source <slug folder>`. It puts `Harm:` and `Why:` at the top of
    SOURCE.md (two raters; a split takes the higher class; `U` goes to the operator agent to resolve before the slug starts). Order the

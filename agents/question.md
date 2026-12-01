@@ -36,8 +36,8 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
   for that item.
 - Write `TEXT-DEFERRED.md` or `LEGACY-NO-FIRST-TRY` in any folder, or any checker's
   report.
-  Why: the publisher still honours these two switches and they publish past a check.
-  v0.9 does not use them.
+  Why: in the earlier pipeline these two switches published past a check. v0.9 does
+  not use them, and the publisher now refuses a folder that holds either.
 - Answer the question yourself. A clinical expectation (a threshold, an interval, a
   dose, an age, the wording of a warning) is never the loop's own. Your recommendation
   names the option you would build; the clinical call stays with the maintainer and the
@@ -118,8 +118,10 @@ Each of these ends your work on the item. Write it in `$ITEM` (not in `issue/` o
 | `NOT-REPRODUCED.md` | The posted test passes on current `main` and nothing is left |
 | `SECURITY-ROUTE.md` | The item touches sign-in, sessions, tokens or keys, or one person's data reaching another |
 
-No script reads any of the four in a question item's folder. The Coordinator reads your
-final reply and the folder, so the file and the reply must agree.
+The publisher refuses a folder that holds any of the four. That matters only if the
+publisher is ever run on the folder. No script posts a question or a packet, and no
+script reads these files for that. The Coordinator reads your final reply and the
+folder, so the file and the reply must agree.
 
 ## Output A: a new issue draft
 

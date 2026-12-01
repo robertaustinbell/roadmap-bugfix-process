@@ -2,7 +2,7 @@
 
 How to answer "what's left?", "how's it going?" and "why no new PRs?", whether a human or the maintainer's agent is asking. The short version: build the answer from files and GitHub, not from memory, and say where each PR came from.
 
-Related: [process-v0.3.1.md](process-v0.3.1.md), [roles.md](roles.md), [publishing.md](publishing.md), [open-code-review-pipeline.md](open-code-review-pipeline.md).
+Related: [process.md](process.md), [roles.md](roles.md), [publishing.md](publishing.md), [open-code-review-pipeline.md](open-code-review-pipeline.md).
 
 ## Gather from canonical state, all of it
 

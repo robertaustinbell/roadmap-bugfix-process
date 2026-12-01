@@ -403,8 +403,8 @@ ready lines for pull requests already pushed under a logged go.
   shows a role with GitHub write access, stop.
 - **You never write a role's files.** Not `STATE.json`, not `READY-FOR-ADVERSARY`, not a verdict file, not
   `claims.md`, not the PR text. The files you write are listed under [Outputs](#outputs).
-  Two publisher switches from the earlier pipeline are still in `new_pr.py`: `TEXT-DEFERRED.md` and
-  `LEGACY-NO-FIRST-TRY`. Each lets a folder publish past a check. v0.9 does not use them: never write either.
+  The earlier pipeline had two switch files, `TEXT-DEFERRED.md` and `LEGACY-NO-FIRST-TRY`, that let a folder
+  publish past a check. `new_pr.py` now refuses a folder that holds either. Never write either.
   Why: [process.md](../docs/process.md#47-publish-and-follow-up) says the newest result of each of the three
   checks clears the exact head, with no exception.
 
@@ -637,15 +637,18 @@ logged decision. An item has at most one.
 
 All of these live in `$ITEM`. A Question writer may also leave `NOT-REPRODUCED.md` or `SECURITY-ROUTE.md` there.
 
-**Before every publisher run, check for three of them by hand.** The publisher refuses on `HOLD.md`,
-`NOT-REPRODUCED.md`, `DECISION-NEEDED.md` and `PUSH-REFUSED.md`. It does not yet refuse on `PREREQ.md`,
-`SECURITY-ROUTE.md` or `STALLED.md` ([enforced.md](../docs/enforced.md)). So run, and expect no output:
+**The publisher is the wall. You take a second look before every publisher run.** `publisher/new_pr.py` refuses
+a folder that holds any of the ten stop files: `HOLD.md`, `NOT-REPRODUCED.md`, `DECISION-NEEDED.md`,
+`PUSH-REFUSED.md`, `PREREQ.md`, `SECURITY-ROUTE.md`, `STALLED.md`, `NO-TRIGGER.md`, `DUPLICATE.md` and
+`ALREADY-RULED.md`. It also refuses the two old switch files, `TEXT-DEFERRED.md` and `LEGACY-NO-FIRST-TRY`
+([enforced.md](../docs/enforced.md)). The second look costs one command, so run it, and expect no output:
 
-    ls $ITEM/PREREQ.md $ITEM/SECURITY-ROUTE.md $ITEM/STALLED.md $ITEM/NO-TRIGGER.md $ITEM/DUPLICATE.md $ITEM/ALREADY-RULED.md $ITEM/TEXT-DEFERRED.md $ITEM/LEGACY-NO-FIRST-TRY 2>/dev/null
+    ls $ITEM/HOLD.md $ITEM/NOT-REPRODUCED.md $ITEM/DECISION-NEEDED.md $ITEM/PUSH-REFUSED.md $ITEM/PREREQ.md $ITEM/SECURITY-ROUTE.md $ITEM/STALLED.md $ITEM/NO-TRIGGER.md $ITEM/DUPLICATE.md $ITEM/ALREADY-RULED.md $ITEM/TEXT-DEFERRED.md $ITEM/LEGACY-NO-FIRST-TRY 2>/dev/null
 
-Any file listed: do not run the publisher on that folder.
-Why: a folder with one of these usually has no clear checks, so the check gate stops it in practice. That is luck
-of ordering, not a wall.
+Any file listed: do not run the publisher on that folder. Read the folder listing too, for a stop file under
+another name.
+Why: the script sees a stop file only under its exact name and only inside `$ITEM`. A file named another way, or
+left outside the folder, is not seen.
 
 "Held" is also a publish state (merged, and still on `main` 30 days later). It has nothing to do with `HOLD.md`.
 Write "on hold" for the stop file and "Held" for the state.
@@ -656,8 +659,12 @@ One item at a time, in queue order, groups together. Run from a shell with `ROOT
 `PUBLISH_LEDGER_DIR` set.
 
 1. **The owner's go for this run is on file.** Find it in `$STATE_DIR/owner-talk.jsonl`. No line, no publish.
-2. **The stop-file check by hand** (above).
-3. **The words check by hand.** The gate for this is not built, so you do it before every publisher run:
+2. **The second look at the stop files** (above). The publisher refuses on them by itself.
+3. **The words check: the script is the wall, and you take a second look.** `gates/prepost_check.py` check 13,
+   which the publisher runs on every publish, refuses a line that starts with `VERDICT:`, and the patterns
+   `Harm: H0` to `Harm: H3` and "harm class", in the title, the body and the commit messages. It does not see a
+   class written another way (a bare `H2`, "high harm") or the token away from a line start. It does not read
+   the diff. So before every publisher run:
 
    ```
    WORDS='(^|[^A-Za-z])[Hh]arm( class)?[[:space:]]*:|[Hh]arm class|(^|[^A-Za-z0-9])H[0-3]([^A-Za-z0-9]|$)'
@@ -672,7 +679,8 @@ One item at a time, in queue order, groups together. Run from a shell with `ROOT
    class", or H0 to H3 used as a class. A hit that is plainly something else (an HTML heading tag) is noted in
    `RUN-LOG.md` and passes. A refusal goes to a Repair as a wording finding; you do not edit the text.
    Why: the maintainer's auto-ship workflow reacts to a `VERDICT:` line (process rule 8), and the class is the
-   loop's private estimate (rule 11). `new_pr.py` checks neither today.
+   loop's private estimate (rule 11). The script refuses the plain forms. Your look is for the forms it cannot
+   see.
 4. **Dry run.** `python3 -I $KIT/publisher/new_pr.py $ITEM --gates-20261104`. It runs every gate and prints the
    plan. `REFUSED: <reason>` ends the attempt: read the reason, and send what it names back through a Repair.
    Never clear a refusal by editing a file the publisher reads. If the dry run wrote `$ITEM/pr-body.final.md` (the

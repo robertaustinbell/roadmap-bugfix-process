@@ -4,7 +4,7 @@ A repair is a new commit on a fix that a reviewer or maintainer asked to change.
 Repairs must converge. This page says who can start one, how many there can be,
 and what each round reviews.
 
-Agent template: [agents/repair.md](../agents/repair.md).
+Agent template: [agents/repair.md](../../agents/repair.md).
 Review rules: [independent-review.md](independent-review.md).
 
 ## The rules in one table
@@ -57,7 +57,7 @@ part of preparing the fix, not a reply to a maintainer.
 ### 2. Classify every maintainer comment
 
 Each comment from Brad gets exactly one outcome. This is the data the
-[Decider](../agents/decider.md) learns from.
+[Decider](../../agents/decider.md) learns from.
 
 | Outcome | Meaning | Action |
 |---|---|---|
@@ -98,7 +98,7 @@ per mutant in the PR comment.
 
 ### 6. Gates, review, full suite
 
-1. Rerun the [quality gates](quality-gates.md) at the new head.
+1. Rerun the [quality gates](../quality-gates.md) at the new head.
 2. Send the delta to a fresh reviewer (see [Delta review](#delta-review)).
 3. Run the full suite at the reviewed head
    ([validation-and-sandbox.md](validation-and-sandbox.md#full-suite)).
@@ -147,7 +147,7 @@ A problem the reviewer or the maintainer finds in code this PR did not change:
 1. Label it `pre_existing`.
 2. Do not fix it in this PR.
 3. Write it as a new candidate for the finders, using
-   [finding.schema.json](../templates/finding.schema.json) with
+   [finding.schema.json](../../templates/finding.schema.json) with
    `"origin": "pre_existing_from_review"`.
 4. It then goes through the normal Decider confirmation like any other finding.
 

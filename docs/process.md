@@ -1,9 +1,10 @@
 # The bug-fix loop, v0.9
 
-> **Draft on a branch.** Nothing runs from this page until the owner tags a release. The
-> pinned release is still v0.3.1 ([its process page](process-v0.3.1.md)). What ran from
-> 2026-11-26 is the fixes pipeline ([pipeline/](../pipeline/README.md)). This page joins
-> the two with the v0.8 design ([design/v0.8](design/v0.8/PROCESS-v0.8.md)) into one loop.
+> **This is the v0.9 draft.** The pinned release is still the v0.3.1 tag, and its pages are
+> kept under [docs/v0.3.1/](v0.3.1/README.md). Nothing runs from v0.9 until the owner tags
+> it. What ran from 2026-11-26 is the fixes pipeline
+> ([its record](../evidence/lessons/PIPELINE-HISTORY.md)). This page joins the two with the
+> v0.8 design ([design/v0.8](design/v0.8/PROCESS-v0.8.md)) into one loop.
 
 This is the whole process on one page. It is written for two readers: an agent picking
 the loop up cold (Brad's agent, or anyone's), and the owner running it today. Each role
@@ -375,18 +376,21 @@ copy and their tests run on the merged tree. A clean merge is not enough.
 **Who:** the publisher script, on the owner's go. It runs no model and holds the only
 push access.
 
-The publisher refuses unless: no stop file is present; the worktree is clean and on the
+The publisher refuses unless: no stop file is present, and neither of the two switch
+files of the earlier pipeline (no file waives a check); the worktree is clean and on the
 checked head; the newest result of each of the three checks clears that exact head; the
 head merges with fresh `main`; the secret scan passes and fails closed when its binary is
 missing; and the text gates pass (story ids, size, stated counts, house prose, claims
-file). Facts that go stale are generated at publish time, not typed. The gates are
-themselves tested: every blocking check has a seeded input that trips it and a clean one
-that does not, and deleting any check makes a test fail
-([gate register](../gates/GATES.md)).
+file, and no line starting `VERDICT:` or harm class in the title, the body or the commit
+messages). Facts that go stale are generated at publish time, not typed. The gates are
+themselves tested: 46 blocking checks each have a seeded input that trips them and a clean
+one that does not, and deleting any of them makes a test fail. Eleven refusals of the
+publisher have no seeded test yet ([gate register](../gates/GATES.md)).
 
 Then it pushes the branch to the fork, opens the PR, reads it back (author, base, head,
 title and body must match), waits for the maintainer's CI on the exact pushed commit, and
-only then sends one short ready line to his agent. **Posting never runs chained after an
+only then writes one short ready line to an outbox. Sending that line to his agent is a
+separate step the Coordinator takes. **Posting never runs chained after an
 edit**: text is written, read back, and posted as a separate step.
 
 **Publish states are named,** and every report says which state each fix is in:
@@ -502,7 +506,8 @@ $STATE_DIR/
       claims.md, edges.md, surfaces.md, mutants.log, probes.log, timeshift.log
       adversary*.md, review*.md, brad-adversary*.md, REPAIR-*.md   #   the three checks (file names the publisher reads)
       pr-title.txt, pr-body.md       #   what will be posted
-      stop files                     #   NOT-REPRODUCED, DECISION-NEEDED, PREREQ, HOLD, SECURITY-ROUTE, STALLED
+      stop files                     #   NOT-REPRODUCED, DECISION-NEEDED, PREREQ, HOLD, SECURITY-ROUTE, STALLED,
+                                     #   NO-TRIGGER, DUPLICATE, ALREADY-RULED, PUSH-REFUSED (the publisher refuses on all ten)
     coach/                           # 4.8: the Coach's report
 ```
 

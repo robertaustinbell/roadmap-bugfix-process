@@ -108,4 +108,4 @@ TEMPLATE:129	kept	agents/fixer.md#what-you-are-given	Steps 2-4 of the old proced
 TEMPLATE:132	merged	agents/fixer.md#notes-you-leave	The folder is now $ITEM. drop: fixes/<slug>/STATUS.md
 TEMPLATE:135	merged	agents/fixer.md#the-item-folder	fix.patch and receipt.json are named as replaced by the local commit and STATE.json (FIX:43, FIX:53); the title is in pr-title.txt (FIX:44).
 TEMPLATE:143	kept	agents/fixer.md#handing-over	The dated batch folder is now $ITEM. drop: fixes-<date>/<slug>/
-TEMPLATE:157	kept	agents/fixer.md#stop-files	HOLD.md for a security weakness became SECURITY-ROUTE.md (FIX:92). A script refuses on HOLD.md and none reads SECURITY-ROUTE.md yet, so Stop files says which files a script refuses and that the Coordinator checks the others by hand before every publisher run.
+TEMPLATE:157	kept	agents/fixer.md#stop-files	HOLD.md for a security weakness became SECURITY-ROUTE.md (FIX:92). The publisher refuses on both since v0.9, so Stop files says a script refuses on each file and that the Coordinator also looks before every publisher run.

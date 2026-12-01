@@ -146,7 +146,7 @@ Every new feature starts as an issue, never a PR
   - For any guard, parser, classifier or scrubber, write one sentence that states the condition the code
     checks. Probe its examples and your own at the head, in both directions. Use that sentence word for
     word in the AC, the change section, Limits and Needs your decision. More on these shapes:
-    [regression-review.md](regression-review.md).
+    [Probes worth knowing](#probes-worth-knowing).
 - **Synthetic examples only** in public diffs, issues and comments: no personal values, no identifying
   draw dates, no record ids.
   - Probes run against invented values in the clone (the `tools/mcp-server.ts` stdio path, the CLI
@@ -197,7 +197,7 @@ changed file.
   pulled `main`. Prefix `ALLOW_BROAD_TESTS=<reason>` only for a stated flake hunt.
 - A local full suite is opt-in, for shared record, sync or storage changes:
   `npm run test:all -- --reporter=json --outputFile=<absolute evidence path>`. How to run and read one:
-  [validation-and-sandbox.md](validation-and-sandbox.md#full-suite). Never claim one in a PR body.
+  [An opt-in local full suite](#an-opt-in-local-full-suite). Never claim one in a PR body.
 
 **Type-check all three projects, new tests included.** Why: a passing server check does not cover
 health-core, and a Vite build strips types without checking them. Files that none of the three covers:
@@ -266,13 +266,89 @@ bounds), first grep the whole test tree, `ios/engine/` included, for the old lit
   and the record refuses. Update literal expectations. Report a fixture that depended on the bug as a
   decision for the owner or the maintainer. Do not quietly rewrite its intent.
 
-**Probes worth knowing** (identity derived from a name, confirmation sequences, provider-shaped
-fixtures, unit-aware comparisons, sync witnesses): [regression-review.md](regression-review.md).
-
 **The per-PR quality gates** (CRAP 10 or less on new or changed functions, changed-line mutants killed or
 explained, an incremental review with no confirmed Medium-or-worse problem introduced) are in
 [code-standard.md, section 4](code-standard.md#4-per-pr-gates) and
 [quality-gates.md](quality-gates.md). Old debt never blocks a fix, and nothing is backfilled.
+
+### An opt-in local full suite
+
+Only for the opt-in case above. CI on the pushed head is the full-suite check.
+
+- **One suite at a time, on the exact head.** Why: one suite saturates a laptop, and parallel suites
+  time out the timing-sensitive tests.
+- **Match CI:** `TZ=UTC`, CI's Node major, the locked dependencies installed in that worktree.
+- **Own the process.** Start vitest in its own process group with the JSON reporter and a time cap, and
+  kill the whole group on a timeout. Why: a hung suite at 0% CPU stalls everything behind it.
+- **Do not edit the worktree while its suite runs.** That run is void even if it passes.
+- **Count from the JSON assertion results,** and rename a superseded result file so stale evidence is
+  not read as current.
+- **Reading a failure.** A failure in a file the diff touches is real. So is one that reproduces when
+  the file runs alone. Rerun only the failing files first. A file that passes alone, is byte-identical
+  to `main`, and fails with different unrelated files on each loaded run is host load: rerun it alone
+  on the same head and accept it only if every test passed. The same untouched file failing on two
+  different heads is a flake on `main`: tell the owner.
+
+### Probes worth knowing
+
+Shapes that have shown a real bug here, and how to probe each. They apply to a witness, to a Fixer's
+edge tests and to a checker's attack.
+
+- **Provider-shaped fixtures.** Build a provider fixture from the provider's documented wire shape,
+  not from the fields the app reads. Read the exported enums and the full response shape first. Give
+  each outcome category a distinct non-zero count. Why: a mock copied from the bug makes the old tests
+  pass, a guessed status or unit spelling fails for its own reasons, and equal totals hide swapped
+  fields.
+- **The real path, end to end.** Trace a synthetic input through the real dispatcher, the write, and a
+  fresh read by the real consumer. Replace only the outer boundary: the network provider, the model,
+  the telemetry transport. Why: a success response can leave the value unchanged, or stored where the
+  consumer never reads it.
+- **Shared functions.** When many callers share one function, fix and test at that function. Then list
+  the callers that bypass it and say whether each is covered.
+- **Races on purpose.** Force one interleaving with a barrier or a deferred promise. For two tabs or
+  two devices, open both sessions before the failure and release events in the order the finding
+  describes. For a last-slot quota race, hold two calls behind a barrier and count accepted provider
+  operations, not returned messages. Why: simultaneous promises rarely expose a race by luck.
+- **Unit-aware comparisons.** Compare quantities, not spellings: the same number in different units,
+  and equal quantities written differently. Use the existing conversion path as the control. Never add
+  a second factor table, and never change a clinical factor to make a test pass. Test the raw text
+  before it is cleaned: negative signs, exponents, inequality symbols, pasted multi-cell text, decimal
+  commas.
+- **Dates.** Freeze the clock. Run date tests in `TZ=UTC` and in one local zone. Check that an unknown
+  date precision is not turned into a confirmed day.
+- **Failure, retry and doubt.** Separate "definitely not written" from "may have been written". A lost
+  success response after the provider stored the bytes is a possible write, and a blind refund or
+  retry can duplicate accepted work. Keep the original error class through wrappers. Exercise a stall
+  before the headers and a stall during the body. Why: wrapping a sign-in refusal as a generic error
+  can switch off reconnect, and a settled `fetch` promise is not a finished download.
+- **`array.forEach(async ...)` does not wait.** Test that the caller sees every result and every
+  failure.
+- **Privacy and telemetry.** Inspect the final event that would leave the process, built with the real
+  tags and run through the real scrub hook. Use invented names as the sensitive text and assert they
+  are gone, in breadcrumbs, extra fields and contexts too. Never send a witness to a live telemetry
+  service. Do not call a gap a leak until a current call site sends that data.
+- **Trust-boundary guards.** Call the exported guard with synthetic inputs, and pin the intended
+  rejections and the allowed public controls in the same test. A wrong answer from a pure function is
+  a guard gap. It is not proof of live exploitation. Anything that could be a security weakness goes
+  by the private route ([security-findings.md](security-findings.md)): no public issue, PR text or
+  test name.
+
+### Health-data probes
+
+Bug shapes that recur in health records. A Hunter checks its files for each one. The Decider writes a
+synthetic witness for each it confirms.
+
+| Probe | What goes wrong |
+|---|---|
+| `x \|\| default` on a value that can be `0` or `""` | A real zero (0 mmHg change, 0 drinks, an empty note) is replaced by the default. Use `??` or an explicit check |
+| Dedupe keys | Two real readings taken in the same minute merge into one because the key is (metric, minute) |
+| Date filters on strings | `"2026-11-03T23:30-05:00" < "2026-11-04"` compares text, not instants. Readings near midnight move day across time zones |
+| Fraction against percent | SpO2 `0.98` from one source and `98` from another, graded on one scale |
+| Paired values | Systolic and diastolic stored or synced apart, so one half updates and the pair no longer matches a reading |
+| Overlapping sources | The same reading imported from the phone and from a device is counted twice in averages and trends |
+| Empty from a permission-gated read | A read that returns no rows because permission was not granted is shown as "no data" instead of "not allowed" |
+| Label against value at the boundary | The badge, colour or text says "normal" while the value sits on or past the threshold. Test at each threshold and one step either side |
+| Same unit, different quantity | Two values in mg/dL measured by different methods (calculated and direct LDL) are charted or compared as one series |
 
 ## The maintainer's batch merge process
 
@@ -359,11 +435,14 @@ exact contracts, or the publisher refuses its file.
 The `VERDICT:` line lives in the local review file only. It never goes into anything posted
 ([rule 8](process.md#3-rules-that-never-change)).
 
-**A repair to a published PR** goes in this order once the newest adversary file is CLEAR and the newest
-review approves the same head: a dry run of every gate; a fast-forward push with a read-back; a wait for
-CI, which posts the reply and the body only when CI is green; then the ready line to his agent, read
-back, and marked as sent so it is not sent twice. The driver and its refusals:
-[publishing.md](publishing.md). The repair method: [repair-rounds.md](repair-rounds.md).
+**A repair to a published PR** stops at Ready once all three checks clear the same new head. No script
+in this kit pushes it ([enforced.md](enforced.md)). The Coordinator pushes it by hand, on the owner's go
+for that PR, in this order: `gates/prepost_check.py` and `gates/presync_check.py` on the repaired head;
+the in-review check and the other checks in
+[the Coordinator prompt](../agents/coordinator.md#follow-up); a fast-forward push with a read-back; a
+wait for CI; the reply and the body only when CI is green; then the ready line to his agent, read back,
+and marked as sent so it is not sent twice. The repair method:
+[agents/repair.md](../agents/repair.md#case-2-a-repair-on-a-published-pr).
 
 **Role markers.** The Fixer stops at `READY-FOR-ADVERSARY`. Only a CLEAR adversary on the same head lets a
 reviewer start.
@@ -379,10 +458,8 @@ repair the PR or hold it for that.
 
 **When his process changes.** Grep every brief, driver, this kit and every prompt for the old rule
 (`full suite`, `test:all`, `user-stories.html`) and update them in one pass before the next fix starts.
-Why: a stale brief makes workers follow the old gate. A change to this kit needs the owner's OK. Two kit
-pages still carry older Lane A wording ("regenerate the stories HTML", "`test:all`" in
-[code-standard.md, section 5](code-standard.md#5-repo-conventions-the-fix-must-follow), and the
-full-suite gate in section 4). The rules above are the current ones.
+Why: a stale brief makes workers follow the old gate. A change to this kit needs the owner's OK. The
+pages under `docs/v0.3.1/` keep the older wording on purpose: they describe the v0.3.1 release.
 
 ## What the maintainer wants to receive
 

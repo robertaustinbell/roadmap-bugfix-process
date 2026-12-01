@@ -1,13 +1,13 @@
 # Publishing
 
-Every finder's fixes reach GitHub through one deterministic publish driver ([`scripts/publish/driver.py`](../scripts/publish/driver.py)). It has no AI in it. It runs the full test suite on approved fixes, one at a time, and opens or updates PRs. It never merges.
+Every finder's fixes reach GitHub through one deterministic publish driver ([`scripts/publish/driver.py`](../../scripts/publish/driver.py)). It has no AI in it. It runs the full test suite on approved fixes, one at a time, and opens or updates PRs. It never merges.
 
-This page covers what the driver needs, what it checks, and how to deal with its refusals. The loop rules in [process-v0.3.1.md](process-v0.3.1.md) decide what may be published at all; the gates a fix must pass before review are in [quality-gates.md](quality-gates.md) and [independent-review.md](independent-review.md).
+This page covers what the driver needs, what it checks, and how to deal with its refusals. The loop rules in [process.md](process.md) decide what may be published at all; the gates a fix must pass before review are in [quality-gates.md](../quality-gates.md) and [independent-review.md](independent-review.md).
 
 ## Hard rules
 
 - **The loop never merges.** Merging, merge queues, staged rollout and auto-merge are the maintainer's decisions. The driver has no merge command.
-- **Our approvals are local files.** A review is a local `review-<k>.json` ([schema](../templates/review-verdict.schema.json)). It is never posted to GitHub. The maintainer's auto-ship workflow treats a bot comment with a `VERDICT: APPROVE <sha>` line as an approval, so a stray `VERDICT:` in a PR body or comment could trigger a merge. The driver refuses any body, title or comment that contains `VERDICT:`, including disguised forms (`VERDICT :`, a full-width colon, a zero-width space inside the word).
+- **Our approvals are local files.** A review is a local `review-<k>.json` ([schema](../../templates/review-verdict.schema.json)). It is never posted to GitHub. The maintainer's auto-ship workflow treats a bot comment with a `VERDICT: APPROVE <sha>` line as an approval, so a stray `VERDICT:` in a PR body or comment could trigger a merge. The driver refuses any body, title or comment that contains `VERDICT:`, including disguised forms (`VERDICT :`, a full-width colon, a zero-width space inside the word).
 - **Our bot comments never count as approval,** and neither do CI results. Only the maintainer approves.
 - **Any approval is void after a new commit, or after the text changes.** The driver publishes only when the latest review's `head` equals the folder's current head (all 40 characters) and its `text_sha256` matches the exact bytes of every title, body and comment it will post. Editing `pr-body.md` after review means a new review.
 - **The approval itself is checked, not just its verdict word.** Duplicate keys, unknown fields, a short head, a `not_checked` on any of the five required checks, a blocking finding or anything in `still_open` all mean "not approved". `python -O` cannot remove a gate: the driver has no `assert` statements, and a test proves it.
@@ -20,7 +20,7 @@ This page covers what the driver needs, what it checks, and how to deal with its
 | File | Written by | Content |
 |---|---|---|
 | `STATE.json` | fixer (last) | `{"worktree": path, "branch": "fix/ocr...", "head": sha}` |
-| `review-<k>.json` | independent reviewer | [review-verdict.schema.json](../templates/review-verdict.schema.json): `verdict`, full `head`, the checks, findings, and `text_sha256` of `pr-title.txt` and `pr-body.md` |
+| `review-<k>.json` | independent reviewer | [review-verdict.schema.json](../../templates/review-verdict.schema.json): `verdict`, full `head`, the checks, findings, and `text_sha256` of `pr-title.txt` and `pr-body.md` |
 | `pr-title.txt`, `pr-body.md` | fixer | title under 200 characters; body with Testing, Risk, How to revert |
 | `WAIT-FOR` | optional | PR numbers that must be MERGED first (open is not enough) |
 | Any stop file: `HOLD.md`, `HELD-FOR-HUMAN.md`, `DECISION-NEEDED.md`, `NOT-REPRODUCED.md`, `PARKED.md`, `PUSH-REFUSED.md` | anyone | the driver skips the folder ([list](human-review-and-escalation.md)) |
@@ -93,4 +93,4 @@ A gate that no test notices when it is removed is either untested or ceremony. R
 
 What these tests do not prove: that GitHub behaves like the fake `gh` used in them, that the maintainer's auto-ship workflow matches only the forms checked here, or that a review's `yes` checks are true. They prove the driver refuses the cases listed.
 
-Configuration and examples: [scripts/publish/README.md](../scripts/publish/README.md).
+Configuration and examples: [scripts/publish/README.md](../../scripts/publish/README.md).

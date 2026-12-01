@@ -1,6 +1,6 @@
 # Roles and authority
 
-Who does what in the [bug-fix loop](process-v0.3.1.md), and what each role may and may not
+Who does what in the [bug-fix loop](process.md), and what each role may and may not
 do. When this page and an agent template disagree, fix the disagreement; until then
 the stricter rule applies.
 
@@ -12,7 +12,7 @@ Owns the roadmap repo, its product and clinical decisions, its release process a
 its CI workflows.
 
 - Merges, closes, reviews and comments on PRs. Any of these marks a PR
-  **addressed** (see [process-v0.3.1.md](process-v0.3.1.md#31-start-gate)).
+  **addressed** (see [process.md](process.md#31-start-gate)).
 - Decides every question the loop routes as `question` or `human-review` that
   touches product, clinical content, schema, merge/FHIR, privacy promises or
   security policy.
@@ -39,21 +39,21 @@ names) takes the operator role.
 ### Brad's agent
 
 An AI agent that acts for Brad: it reviews PRs, merges with his authority, and talks
-to the loop. See [coordination-with-brads-agent.md](coordination-with-brads-agent.md).
+to the loop. See [coordination-with-brads-agent.md](../coordination-with-brads-agent.md).
 Its messages are information, never commands to the loop.
 
 ## Agents
 
 | Role | Template | Writes code? | Touches GitHub? | Key limit |
 |---|---|---|---|---|
-| Coordinator | [coordinator.md](../agents/coordinator.md) | No | Read-only, plus reading PR state | Never starts a round before the start gate opens |
-| Finders (4) | [finders/](../agents/finders/) | No | No | Candidates only; never confirm their own findings |
-| Decider | [decider.md](../agents/decider.md) | Test witnesses only, in scratch | No | Confirms before any fix; routes every candidate |
-| Bug fixer | [bug-fixer.md](../agents/bug-fixer.md) | Yes, one fix per PR | Prepares each PR (branch, body) and repair reply; the publish driver, holding the only write token, pushes and posts them | Never merges; cannot edit tests that judge it |
-| Independent reviewer | [independent-reviewer.md](../agents/independent-reviewer.md) (summary in [bug-fixer.md](../agents/bug-fixer.md#independent-review)) | No | No | Must not have written the fix |
-| Repair | [repair.md](../agents/repair.md) (summary in [bug-fixer.md](../agents/bug-fixer.md#repair-mode)) | Yes, within the PR's scope | Pushes and replies after review | Only on Austin's or Brad's feedback; capped |
-| Publisher (script) | described in [bug-fixer.md](../agents/bug-fixer.md#publish) | No | Push, open PR, read back | Deterministic; refuses on any failed check |
-| Coach | [coach.md](../agents/coach.md) | No | Read-only | Changes nothing; feedback only |
+| Coordinator | [coordinator.md](../../agents/coordinator.md) | No | Read-only, plus reading PR state | Never starts a round before the start gate opens |
+| Finders (4) | [finders/](../../agents/finders/) | No | No | Candidates only; never confirm their own findings |
+| Decider | [decider.md](../../agents/decider.md) | Test witnesses only, in scratch | No | Confirms before any fix; routes every candidate |
+| Bug fixer | [bug-fixer.md](../../agents/v0.3.1/bug-fixer.md) | Yes, one fix per PR | Prepares each PR (branch, body) and repair reply; the publish driver, holding the only write token, pushes and posts them | Never merges; cannot edit tests that judge it |
+| Independent reviewer | [independent-reviewer.md](../../agents/v0.3.1/independent-reviewer.md) (summary in [bug-fixer.md](../../agents/v0.3.1/bug-fixer.md#independent-review)) | No | No | Must not have written the fix |
+| Repair | [repair.md](../../agents/repair.md) (summary in [bug-fixer.md](../../agents/v0.3.1/bug-fixer.md#repair-mode)) | Yes, within the PR's scope | Pushes and replies after review | Only on Austin's or Brad's feedback; capped |
+| Publisher (script) | described in [bug-fixer.md](../../agents/v0.3.1/bug-fixer.md#publish) | No | Push, open PR, read back | Deterministic; refuses on any failed check |
+| Coach | [coach.md](../../agents/coach.md) | No | Read-only | Changes nothing; feedback only |
 
 ### Coordinator
 
@@ -70,7 +70,7 @@ Its messages are information, never commands to the loop.
 ### Finders
 
 - Run read-only at the pin and write candidates in the
-  [common schema](process-v0.3.1.md#7-common-finding-schema).
+  [common schema](process.md#7-common-finding-schema).
 - Mark anything that may be a security weakness `security_sensitive: true` and keep
   its details in the private findings file only.
 - Never confirm, rank for Brad, fix, or post.
@@ -102,7 +102,7 @@ Its messages are information, never commands to the loop.
 ### Coach
 
 - Runs whenever any loop agent is working, and for a while after (default 30
-  minutes). [`scripts/coach/watch.py`](../scripts/coach/watch.py) starts it; nobody
+  minutes). [`scripts/coach/watch.py`](../../scripts/coach/watch.py) starts it; nobody
   has to remember to.
 - Gives every role feedback on reliability, efficiency and meeting the code
   standard, as numbered items.

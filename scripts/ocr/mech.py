@@ -13,7 +13,7 @@ What one tick does:
   round_open=false and leaves the stopped part `queued`; that part resumes from its saved OCR session
   next round. There is no timed retry.
 
-Agent stages (scanned / reviewing) belong to the agent job (agents/ocr-pipeline-agent.md).
+Agent stages (scanned / reviewing) belong to the agent job (agents/v0.3.1/ocr-pipeline-agent.md).
 
 Subcommands:
   mech.py                 one tick (what the scheduler runs)

@@ -32,8 +32,8 @@ which apply to both.
   anywhere. Why: no role writes a later stage's result, and the maintainer's repo has an
   auto-ship workflow that reacts to a `VERDICT:` line.
 - Write `TEXT-DEFERRED.md` or `LEGACY-NO-FIRST-TRY` in any folder.
-  Why: the publisher still honours these two switches and they publish past a check.
-  v0.9 does not use them.
+  Why: in the earlier pipeline these two switches published past a check. v0.9 does
+  not use them, and the publisher now refuses a folder that holds either.
 - Rewrite, squash, rebase or force a commit a checker has read or that is published.
 - Edit, delete, skip or loosen a test that existed at the base, or the item's sealed
   witness. Add tests only. If the repair seems to need a weaker test, stop with `HOLD.md`.
@@ -540,9 +540,10 @@ In `$ITEM`, in this order:
 | `READY-FOR-ADVERSARY` | Empty. Touched after STATE.json |
 | or a stop file, in `$ITEM` | `STALLED.md`, `HOLD.md`, `NO-TRIGGER.md`, `PREREQ.md`, `DECISION-NEEDED.md` or `SECURITY-ROUTE.md`, with no marker and with STATE.json `head` left as it was |
 
-A script refuses to publish on `HOLD.md` and `DECISION-NEEDED.md` today. No script reads
-`STALLED.md`, `NO-TRIGGER.md`, `PREREQ.md` or `SECURITY-ROUTE.md`: the Coordinator checks
-for those by hand before every publisher run, until the publisher learns them. So name
+A script (`publisher/new_pr.py`) refuses to publish a folder that holds any of these six
+stop files, when the file is in `$ITEM` under its exact name. The Coordinator also looks
+before every publisher run. That script only opens new PRs. No script in this kit pushes
+a repair to an open PR, so in Case 2 the Coordinator's reading is the check. So name
 your stop file in the first line of your final reply.
 
 ## Final reply

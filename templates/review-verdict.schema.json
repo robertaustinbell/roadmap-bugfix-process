@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:roadmap-bugfix-process:review-verdict",
   "title": "Review verdict",
-  "description": "Output of one independent fresh reviewer for one fix at one head. Stored as a local file, never posted to GitHub. Any new commit voids an approve. See docs/independent-review.md.",
+  "description": "Output of one independent fresh reviewer for one fix at one head. Stored as a local file, never posted to GitHub. Any new commit voids an approve. See docs/v0.3.1/independent-review.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [

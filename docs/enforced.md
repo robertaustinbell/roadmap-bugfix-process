@@ -96,7 +96,7 @@ history before it may block.
 |---|---|---|---|
 | The Coach changes nothing | Asked | Coach prompt | It runs with the same file access as other roles |
 | The Coach is not the Coordinator's agent | Asked | Setting | |
-| A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | It sees a citation by PR number only. Without `--prompts` it still reads the old briefs folder while that folder exists |
+| A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | It sees a citation by PR number only. The old briefs folder has left the tree, so without `--prompts` it reads the v0.9 prompts too, unless `BRIEFS` names a folder of older briefs |
 | Required rules stay in their pages, outside comments and code blocks | Script | `scripts/check_kit.py` | |
 | No private path, name, phone number, address or house-style breach in the kit | Script | `scripts/check_kit.py` | Pattern checks. A person still reads each public change |
 | Removing any publish gate of the v0.3.1 publisher fails a test | Script | `scripts/mutation_check.py` | |

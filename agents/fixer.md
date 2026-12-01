@@ -33,7 +33,8 @@ Every rule below came from a real send-back or a counted lesson. The `Why:` line
   checkers' verdicts (`VERDICT: APPROVE`, `ADVERSARY: CLEAR`, `BRAD-ADVERSARY: CLEAR|BLOCKING`, each with
   `HEAD: <sha>`).
 - **Never write the two publisher switches,** `TEXT-DEFERRED.md` and `LEGACY-NO-FIRST-TRY`, in any folder.
-  Why: the publisher still honours them and they publish past a check. v0.9 does not use them.
+  Why: in the earlier pipeline they published past a check. v0.9 does not use them, and the publisher now
+  refuses a folder that holds either.
 - **The harm class stays in your folder.** `SOURCE.md` starts with `Harm: H0|H1|H2|H3`. It is the loop's own
   estimate from [the harm rubric](../ledger/HARM-RUBRIC.md), made by two raters, never a clinical judgment. Do not
   write it into the PR title, the body, a commit or the story.
@@ -211,12 +212,11 @@ losing progress. Each step names the rules section that governs it. Read that se
 A stop file ends your work on the item. Write it in `$ITEM`, update `STATUS.md`, and give the final reply, which
 names the file. Any reason not to publish must exist before `STATE.json` does, and a stop file never sits beside
 a `STATE.json`.
-Why: the publisher picks a folder up once `STATE.json` and clear verdicts exist. Today a script
-(`publisher/new_pr.py`) refuses on three of the files below, `HOLD.md`, `NOT-REPRODUCED.md` and
-`DECISION-NEEDED.md`, and only if the file is there. No script reads `PREREQ.md` or `SECURITY-ROUTE.md` yet (nor
-the Repair role's `STALLED.md`): for those three the Coordinator checks by hand before every publisher run, until
-the publisher learns them. So for those the only walls are that you wrote no `STATE.json` and that your final
-reply named the file.
+Why: the publisher picks a folder up once `STATE.json` and clear verdicts exist. A script
+(`publisher/new_pr.py`) refuses a folder that holds any of the five files below, or the Repair role's
+`STALLED.md`. It refuses only if the file is there, in `$ITEM`, under its exact name. The Coordinator also looks
+before every publisher run. Keep the other two walls as well: you wrote no `STATE.json`, and your final reply
+named the file.
 
 | File | When | It holds |
 |---|---|---|
