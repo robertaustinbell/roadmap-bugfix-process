@@ -228,11 +228,12 @@ python3 -I pipeline/gates/test_surfaces.py
 python3 -I pipeline/sendback-set/held_out.py
 python3 -I pipeline/gates/test_prepost_check.py
 python3 -I pipeline/gates/test_presync_check.py
+python3 -I pipeline/gates/test_story_labels.py
 python3 -I pipeline/ledger/test_ledger.py
 ```
 
-`test_prepost_check.py` (46 tests, 2 of them expected failures that pin a known defect) and
-`test_presync_check.py` (19 tests) build small temporary git repositories and use a fake `gh`, so they need
+`test_prepost_check.py` (48 tests), `test_presync_check.py` (19 tests) and `test_story_labels.py` (25 tests,
+6 of them expected failures for story-file shapes that do not occur today) build small temporary git repositories and use a fake `gh`, so they need
 `git` and `node` but no network. `python3 pipeline/gates/run_mutants.py` deletes each FAIL check in a copy and
 confirms its seeded test fails. `test_ledger.py` runs 15 tests of the ledger's pure parts.
 

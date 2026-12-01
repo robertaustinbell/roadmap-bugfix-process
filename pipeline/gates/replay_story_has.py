@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Replay the 'AC already exists on main' check of prepost_check.py over merged history (2026-12-01).
+
+For each first-parent commit on upstream/main that adds an AC label line to docs/user-stories.md, take the
+story on its first parent as "main", the commit's story diff as the fix's diff, and the first US id in the
+commit subject as the title's story. Every one of these commits was merged by the maintainer, so a FAIL here
+is a refusal of a change he accepted. Prints counts for the old and the new check and lists each new FAIL.
+
+Usage: replay_story_has.py <repo clone> [max commits, default 250]
+"""
+import os
+import re
+import subprocess
+import sys
+
+STORY = "docs/user-stories.md"
+HERE = __file__.rsplit("/", 1)[0]
+
+
+def load_new():
+    """taken_labels exactly as it stands in prepost_check.py beside this file."""
+    src = open(f"{HERE}/prepost_check.py").read()
+    start = src.index("_STORY_HEAD = re.compile(")
+    end = src.index("main_story = sh(['git', 'show'")
+    scope = {"re": re}
+    exec(src[start:end], scope)  # noqa: S102  (our own file, read from a fixed path)
+    return scope["taken_labels"]
+
+
+def old_story_has(ref_text, us, ac):
+    m = re.search(rf"^#+ .*\bUS-{us}\b.*$(.*?)(?=^#+ .*\bUS-\d+\b|\Z)", ref_text, re.M | re.S)
+    block = m.group(1) if m else ref_text
+    return re.search(rf"^\s*[-*]?\s*\**AC{ac}\b", block, re.M) is not None
+
+
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def repo_dir(arg):
+    """The clone as an absolute, existing directory that holds a .git entry; anything else stops the run."""
+    path = os.path.realpath(arg)
+    if not os.path.isdir(path) or not os.path.exists(os.path.join(path, ".git")):
+        sys.exit("not a git clone: " + path)
+    return path
+
+
+def git(repo, *args):
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout
+
+
+def labels(lines):
+    return set(re.findall(r"\bAC(\d+[a-z]?)\b", " ".join(l.split(":")[0] for l in lines)))
+
+
+def main():
+    repo = repo_dir(sys.argv[1])
+    limit = int(sys.argv[2]) if len(sys.argv) > 2 else 250
+    taken = load_new()
+    commits = git(repo, "log", "--first-parent", "--format=%H%x09%s", "upstream/main", "--", STORY).splitlines()
+    seen = old_fail = new_fail = no_us = 0
+    for row in commits:
+        if seen >= limit:
+            break
+        sha, subject = row.split("\t", 1)
+        if not _SHA.fullmatch(sha):
+            continue
+        diff = git(repo, "diff", "-U0", f"{sha}^1", sha, "--", STORY).splitlines()
+        added = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++") and re.search(r"\bAC\d+[a-z]?\b", l)]
+        ids = sorted(labels(added))
+        if not ids:
+            continue
+        us = re.findall(r"\bUS-(\d+)\b", subject)
+        if not us:
+            no_us += 1
+            continue
+        seen += 1
+        parent_story = git(repo, "show", f"{sha}^1:{STORY}")
+        head_story = git(repo, "show", f"{sha}:{STORY}")
+        old_hits = [ac for ac in ids if old_story_has(parent_story, us[0], ac)]
+        new_hits = [f"US-{u} AC{a}" for u, a in taken("\n".join(diff), head_story, parent_story, parent_story)]
+        old_fail += bool(old_hits)
+        new_fail += bool(new_hits)
+        if new_hits:
+            print(f"NEW FAIL {sha[:10]} {', '.join(new_hits)} | {subject[:80]}")
+    print(f"\ncommits replayed: {seen} (skipped {no_us} with no US id in the subject)")
+    print(f"old check refuses: {old_fail}   new check refuses: {new_fail}")
+
+
+if __name__ == "__main__":
+    main()
