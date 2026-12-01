@@ -307,16 +307,21 @@ def held(ref="upstream/main"):
 
 # ---------------------------------------------------------------- trend
 
-ESCAPE = re.compile(r"^## Escape\s*\n(.*?)(?=^## |\Z)", re.S | re.M)
+def escape_lines(notes):
+    """The lines under the `## Escape` heading, up to the next `## ` heading."""
+    lines, inside = [], False
+    for line in notes.splitlines():
+        if line.startswith("## "):
+            inside = line.strip() == "## Escape"
+        elif inside:
+            lines.append(line)
+    return lines
 
 
 def parse_escape(notes):
     """The three lines of a NOTES.md `## Escape` section, or None."""
-    block = ESCAPE.search(notes)
-    if not block:
-        return None
     fields = {}
-    for line in block.group(1).splitlines():
+    for line in escape_lines(notes):
         match = re.match(r"\W*(Born|Missed by|Class)\W*:\s*(.+)", line.strip(), re.I)
         if match:
             fields[match.group(1).lower().replace(" ", "_")] = match.group(2).strip()
