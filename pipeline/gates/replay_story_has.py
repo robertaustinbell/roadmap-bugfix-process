@@ -45,7 +45,7 @@ def repo_dir(arg):
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True).stdout
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout
 
 
 def labels(lines):
