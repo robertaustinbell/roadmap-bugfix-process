@@ -7,7 +7,7 @@ input and a clean input in that gate's test file, and this table is updated in t
 | Script | Role | What it refuses | Test file | Seeded FAIL inputs | Mutants (check deleted, seeded test must fail) | False refusals on history | Last checked |
 |---|---|---|---|---|---|---|---|
 | `gates.py` | gate (called by `new_pr.py`) | stale base, unclean merge, secret-shaped text, unsafe paths and refs | `test_gates.py` (57 tests) | yes | not recorded here | measured before each change; number not recorded here | 2026-11-28 |
-| `prepost_check.py` | gate | 24 FAIL checks: hold and pause files, AC ids, "untouched" claims, size, prose rules, generated block, claims file, universal claims, net prod-LOC | `test_prepost_check.py` (46 tests) | 23 of 24 (the unset AGENT_NAME refusal has no seeded test) | 23 killed, 0 survived (`run_mutants.py`) | not measured | 2026-12-01 |
+| `prepost_check.py` | gate | 24 FAIL checks: hold and pause files, AC ids, "untouched" claims, size, prose rules, generated block, claims file, universal claims, net prod-LOC | `test_prepost_check.py` (48 tests) and `test_story_labels.py` (25 tests, 6 expected failures) | 23 of 24 (the unset AGENT_NAME refusal has no seeded test) | 23 killed, 0 survived (`run_mutants.py`) | not measured | 2026-12-01 |
 | `presync_check.py` | gate | 10 FAIL checks: worktree state, expected head, live PR head, merge with main, import boundary, scanner tests | `test_presync_check.py` (19 tests) | 10 of 10 | 10 killed, 0 survived (`run_mutants.py`) | not measured | 2026-12-01 |
 | `netloc.py` | used by prepost check 12 | a stated net prod-LOC that differs from the count | `test_netloc.py` (17 tests) | yes | not recorded | calibrated on four of Brad's own numbers | 2026-11-30 |
 | `pr_facts.py` | used by `new_pr.py` | hand-written facts the generated block should state | `test_pr_facts.py` (8 tests) | yes | not recorded | not measured | 2026-11-30 |
@@ -17,12 +17,16 @@ input and a clean input in that gate's test file, and this table is updated in t
 
 ## Known defects
 
-- **`prepost_check.py`, `story_has` (the "AC already exists on main" FAIL) cannot fire for a story that exists.**
-  The heading pattern is compiled with `re.S`, so `.*$` runs to the end of the file and the story block it captures
-  is always empty. Checked 2026-12-01 on `upstream/main` e82838060: US-02 AC4, US-07 AC1 and US-17 AC15 all come
-  back "not on main". For a story that does not exist it searches the whole file, so a brand-new story adding AC1 is
-  refused. Pinned by two expected-failure tests (`test_ac_on_main_in_same_story_fails`, `test_new_story_ac1_passes`).
-  Not fixed yet: a change to a blocking check needs the break-test on history commits first.
+- None open in the blocking checks.
+- Fixed 2026-12-01: the "AC already exists on main" FAIL in `prepost_check.py` could not fire for a story that
+  exists, and refused any new story. It now reads the story by lines, takes the story from the heading above each
+  added line, treats the same (story, id) on a removed line as an edit, and skips annotation lines ("AC39 note",
+  "AC5 RETIRED", "AC41 tests:") and indented test lists. Checked before going live: replay over 1,161 story commits
+  and 783 merges as the gate sees them (`replay_story_has.py` and a fresh agent's own replay): 0 wrong refusals, 0
+  missed clashes; every refusal is a real duplicate id. 0 of 34 open PRs fail it.
+- Shapes the check does not handle, none of which occur in the real story file today (`test_story_labels.py`, six
+  expected failures): a heading naming two stories, an indented heading, numbered, checkbox or `+` lists, an
+  upper-case id suffix, a label in a table, a label inside a code block.
 
 ## Not covered
 

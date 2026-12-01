@@ -79,16 +79,73 @@ for f in files:
                     res('WARN', f'{f} adds a line naming AC{ac}, not the title AC (check it is a reference, not a stale id): {l[1:80].strip()}')
 
 # 2. AC id free on main, open PRs, recent claude/* branches
+_STORY_HEAD = re.compile(r'(#+)\s*US-(\d+)\b')
+_ANY_HEAD = re.compile(r'(#+)\s')
+# A criterion is defined by a line indented at most 3 spaces that starts with its label, unless a plain word follows
+# the label ("- AC12c (2026-11-30, ...): ..." and "- AC2: ..." define; "AC39 note", "AC5 RETIRED" and "AC41 tests:"
+# annotate). A per-criterion test list indented 4 or more adds no id either. On main 2026-12-01: 1,382 defining
+# lines, 10 annotations, 3 indented test-list lines.
+_DEFINES = re.compile(r' {0,3}[-*]?\s*\**AC(\d+[a-z]?)\b(?!\**\s+[A-Za-z])')
+
+def story_of_lines(text):
+    """{line number: story id or None}. A story runs from its heading to the next heading of the same or a higher
+    level, so a later "## Epic" or "## Coverage" section belongs to no story."""
+    out, current, level = {}, None, 0
+    for n, line in enumerate(text.splitlines(), 1):
+        m = _STORY_HEAD.match(line)
+        if m:
+            current, level = m.group(2), len(m.group(1))
+        else:
+            h = _ANY_HEAD.match(line)
+            if h and current is not None and len(h.group(1)) <= level:
+                current = None
+        out[n] = current
+    return out
+
+def story_block(ref_text, us):
+    """Every line under a heading for story US-<us> (main has carried two blocks with one id). None when the story
+    is not there. Line scan, not one regex: with re.S a heading's '.*$' ran to the end of the file, so the old check
+    could not fire for a story that exists and fired for any new story (2026-12-01)."""
+    owner = story_of_lines(ref_text)
+    found = any(o is not None and int(o) == int(us) for o in owner.values())
+    if not found: return None
+    return [l for n, l in enumerate(ref_text.splitlines(), 1)
+            if owner[n] is not None and int(owner[n]) == int(us) and not _STORY_HEAD.match(l)]
+
 def story_has(ref_text, us, ac):
-    # find the story block for US-<us> and look for AC<ac> as a criterion label
-    m = re.search(rf'^#+ .*\bUS-{us}\b.*$(.*?)(?=^#+ .*\bUS-\d+\b|\Z)', ref_text, re.M | re.S)
-    block = m.group(1) if m else ref_text
-    return re.search(rf'^\s*[-*]?\s*\**AC{ac}\b', block, re.M) is not None
+    """True when story US-<us> on the ref already defines AC<ac>."""
+    block = story_block(ref_text, us)
+    return bool(block) and any(m and m.group(1) == ac for m in map(_DEFINES.match, block))
+
+def new_labels(story_diff, head_story, base_story):
+    """(us, ac) for every criterion this diff newly defines. The story is the heading above the line, not the title's.
+    The same (story, id) on a removed line is an edit of that criterion, so it is not new."""
+    us_new, us_old = story_of_lines(head_story), story_of_lines(base_story)
+    removed, added, old_n, new_n = set(), [], 0, 0
+    for l in story_diff.splitlines():
+        h = re.match(r'@@ -(\d+)(?:,\d+)? \+(\d+)', l)
+        if h:
+            old_n, new_n = int(h.group(1)), int(h.group(2)); continue
+        if l.startswith('+') and not l.startswith('+++'):
+            m = _DEFINES.match(l[1:])
+            if m: added.append((us_new.get(new_n), m.group(1)))
+            new_n += 1
+        elif l.startswith('-') and not l.startswith('---'):
+            m = _DEFINES.match(l[1:])
+            if m: removed.add((us_old.get(old_n), m.group(1)))
+            old_n += 1
+    return sorted({(us, ac) for us, ac in added if us and (us, ac) not in removed})
+
+def taken_labels(story_diff, head_story, base_story, main_story):
+    """New criterion ids that the story already defines on main."""
+    return [(us, ac) for us, ac in new_labels(story_diff, head_story, base_story) if story_has(main_story, us, ac)]
+
 main_story = sh(['git', 'show', f'{BASE}:{STORY}'], cwd=W)
 us = us_in_title[0] if us_in_title else None
-for ac in ac_ids_story:
-    if us and story_has(main_story, us, ac):
-        res('FAIL', f'US-{us} AC{ac} already exists on {BASE}; pick the next free id or a letter suffix')
+_head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''
+_base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
+for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
+    res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
 prs = json.loads(sh(['gh', 'pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']))
 for p in prs:
     if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue

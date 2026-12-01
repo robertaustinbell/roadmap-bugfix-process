@@ -196,29 +196,35 @@ class AcIds(Base):
         self.clean(f.run())
 
     def test_ac_on_main_fails(self):
-        # The path on which the check fires today: the title's story has no heading on main, so story_has() searches
-        # the whole main story file, and AC2 is there (under US-02). See the two expected failures below.
-        main = '# Stories\n### US-02 \u00b7 Two\n- AC1: x\n- AC2: y\n'
-        f = Fix(main_story=main, story=main + '### US-01 \u00b7 One\n- AC2: two\n')
+        # main moved: the story now has AC2 and this branch, cut before that, adds its own AC2
+        f = Fix(main_story=STORY1, story=STORY1.replace('- AC2: two\n', '- AC2: two\n- AC2: again\n'))
         self.seeded(f.run(), 'US-01 AC2 already exists on upstream/main')
+
+    def test_amending_an_existing_ac_passes(self):
+        # the same id on a removed line and an added line is an edit of that criterion, not a new id
+        f = Fix(main_story=STORY1, story=STORY1.replace('- AC2: two\n', '- AC2: two, and one more clause\n'))
+        self.clean(f.run())
+
+    def test_same_number_in_another_story_passes(self):
+        main = '# Stories\n### US-02 \u00b7 Two\n- AC1: x\n- AC2: y\n### US-01 \u00b7 One\n- AC1: one\n'
+        f = Fix(main_story=main, story=main + '- AC2: two\n')
+        self.clean(f.run())
 
     def test_free_ac_passes(self):
         main = '# Stories\n### US-02 \u00b7 Two\n- AC1: x\n'
         self.clean(Fix(main_story=main, story=main + '### US-01 \u00b7 One\n- AC2: two\n').run())
 
-    @unittest.expectedFailure
-    def test_ac_on_main_in_same_story_fails(self):
-        # DEFECT (prepost_check.py:84): with re.S the heading's '.*$' runs to the end of the file, so the US-01 block
-        # is always empty and an AC2 already under US-01 on main is not caught.
-        f = Fix(main_story=STORY1, story=STORY1.replace('- AC2: two\n', '- AC2: two\n- AC2: again\n'))
-        self.seeded(f.run(), 'US-01 AC2 already exists on upstream/main')
-
-    @unittest.expectedFailure
     def test_new_story_ac1_passes(self):
-        # DEFECT (same line): a new story US-03 adding AC1 is refused because AC1 exists under another story on main.
+        # a new story US-03 adding AC1, while AC1 exists under other stories on main
         f = Fix(story=STORY0 + '### US-03 \u00b7 Three\n- AC1: new\n',
                 files={'app/x.test.ts': "it('US-03 AC1', () => {});\n"})
         self.clean(f.run(title='US-03 AC1: new'))
+
+    def test_longer_id_is_not_the_shorter_one(self):
+        # AC1 on main does not take AC1a, and AC12 does not take AC1
+        main = '# Stories\n### US-01 \u00b7 One\n- AC1: one\n- AC12: twelve\n'
+        f = Fix(main_story=main, story=main + '- AC1a: suffix\n', files={'app/x.test.ts': "it('US-01 AC1a', () => {});\n"})
+        self.clean(f.run(title='US-01 AC1a: suffix'))
 
     def test_open_pr_claims_ac_fails(self):
         f = Fix()
