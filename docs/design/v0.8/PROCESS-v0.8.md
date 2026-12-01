@@ -1,7 +1,7 @@
 # Bug-fix loop for DrBradStanfield/roadmap: process, v0.8
 
 > **Design draft, not running.** The kit in this repository runs v0.3.1
-> ([process spec](../../process.md)). This file is the public copy of the v0.8 design of
+> ([process spec](../../process-v0.3.1.md)). This file is the public copy of the v0.8 design of
 > 2026-11-10. A few sentences were made generic before publishing (section 11, Appendix
 > A3, and the review packet), under the loop's own private-route rule (step 4b), and chat
 > channels are named generically, as elsewhere in this kit.

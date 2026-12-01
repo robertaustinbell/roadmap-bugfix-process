@@ -12,7 +12,7 @@ The same skill, in `incremental` mode, is also a per-PR gate run for the
 [code standard](../../docs/code-standard.md#4-per-pr-gates). This template is the
 finder use.
 
-Spec: [process.md](../../docs/process.md#33-find). Hands off to the
+Spec: [process-v0.3.1.md](../../docs/process-v0.3.1.md#33-find). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -43,7 +43,7 @@ problems, privacy gaps, and tests that pass without proving anything.
 - `$OUT/report.md`: the skill's report (format per its `references/report-format.md`),
   linted with its `scripts/report_lint.py`.
 - `$OUT/findings.json` in the
-  [common finding schema](../../docs/process.md#7-common-finding-schema), converted
+  [common finding schema](../../docs/process-v0.3.1.md#7-common-finding-schema), converted
   from the issue cards: `trigger`, `trace`, `expected`, `actual` and `smallest_test`
   come from the card's trigger, evidence, impact and regression-verification fields.
 - `$OUT/private/` for any `security_sensitive` candidate.

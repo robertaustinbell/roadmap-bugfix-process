@@ -11,7 +11,7 @@ maintainer; it is not his adopted policy. Where it conflicts with the live
 wins**. Read those files at the current `upstream/main` before each fix; they change
 often.
 
-Related: [process.md](process.md), [evidence-bar.md](evidence-bar.md),
+Related: [process-v0.3.1.md](process-v0.3.1.md), [evidence-bar.md](evidence-bar.md),
 [human-review-and-escalation.md](human-review-and-escalation.md).
 
 ## 1. Requirements

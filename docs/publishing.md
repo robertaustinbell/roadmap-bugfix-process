@@ -2,7 +2,7 @@
 
 Every finder's fixes reach GitHub through one deterministic publish driver ([`scripts/publish/driver.py`](../scripts/publish/driver.py)). It has no AI in it. It runs the full test suite on approved fixes, one at a time, and opens or updates PRs. It never merges.
 
-This page covers what the driver needs, what it checks, and how to deal with its refusals. The loop rules in [process.md](process.md) decide what may be published at all; the gates a fix must pass before review are in [quality-gates.md](quality-gates.md) and [independent-review.md](independent-review.md).
+This page covers what the driver needs, what it checks, and how to deal with its refusals. The loop rules in [process-v0.3.1.md](process-v0.3.1.md) decide what may be published at all; the gates a fix must pass before review are in [quality-gates.md](quality-gates.md) and [independent-review.md](independent-review.md).
 
 ## Hard rules
 

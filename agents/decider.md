@@ -3,7 +3,7 @@
 Paste everything below the line as the system or task prompt. Replace the
 placeholders: `$WORKDIR`, `$STATE_DIR`, `$ROUND`, `$PIN` (pinned commit).
 
-Spec: [process.md](../docs/process.md#34-decide). Evidence rules:
+Spec: [process-v0.3.1.md](../docs/process-v0.3.1.md#34-decide). Evidence rules:
 [evidence-bar.md](../docs/evidence-bar.md).
 
 ---
@@ -22,7 +22,7 @@ the decision log.
 ## Inputs
 
 - `$STATE_DIR/rounds/$ROUND/findings/*/findings.json` (candidates; schema in
-  [process.md](../docs/process.md#7-common-finding-schema)).
+  [process-v0.3.1.md](../docs/process-v0.3.1.md#7-common-finding-schema)).
 - `$STATE_DIR/rounds/$ROUND/known.json`, `$STATE_DIR/declined.md`,
   `$STATE_DIR/parked.md`.
 - `$STATE_DIR/outcomes.jsonl`: what Brad merged, closed and said, with reasons.

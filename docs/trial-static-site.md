@@ -32,14 +32,14 @@ is breadth; the Decider's confirm step is what makes it usable.
 
 ## What changed in the kit because of it
 
-- [process.md section 3.5](process.md#35-fix): a **round integration check** (merge all of
+- [process-v0.3.1.md section 3.5](process-v0.3.1.md#35-fix): a **round integration check** (merge all of
   the round's branches and run the suite before PRs open) and a **sequencing** rule for
   structural clean-ups.
-- [process.md section 7](process.md#7-common-finding-schema): finder output and Decider
+- [process-v0.3.1.md section 7](process-v0.3.1.md#7-common-finding-schema): finder output and Decider
   output are now two named schemas,
   [candidate.schema.json](../templates/candidate.schema.json) and
   [finding.schema.json](../templates/finding.schema.json). They used to read as one.
-- [process.md section 10](process.md#10-implementation-notes): **expect agents to die
+- [process-v0.3.1.md section 10](process-v0.3.1.md#10-implementation-notes): **expect agents to die
   mid-task**, commit early, resume from worktrees; and write a **repo profile** before
   running the loop on a repo the templates were not written for.
 - [Bug fixer](../agents/bug-fixer.md) and [Coordinator](../agents/coordinator.md): commit

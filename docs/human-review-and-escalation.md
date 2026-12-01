@@ -1,6 +1,6 @@
 # Human review and escalation
 
-Where the [bug-fix loop](process.md) stops and hands over to a person, and how.
+Where the [bug-fix loop](process-v0.3.1.md) stops and hands over to a person, and how.
 See also [roles.md](roles.md), [evidence-bar.md](evidence-bar.md) and
 [coordination-with-brads-agent.md](coordination-with-brads-agent.md).
 

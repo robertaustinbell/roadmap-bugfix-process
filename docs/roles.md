@@ -1,6 +1,6 @@
 # Roles and authority
 
-Who does what in the [bug-fix loop](process.md), and what each role may and may not
+Who does what in the [bug-fix loop](process-v0.3.1.md), and what each role may and may not
 do. When this page and an agent template disagree, fix the disagreement; until then
 the stricter rule applies.
 
@@ -12,7 +12,7 @@ Owns the roadmap repo, its product and clinical decisions, its release process a
 its CI workflows.
 
 - Merges, closes, reviews and comments on PRs. Any of these marks a PR
-  **addressed** (see [process.md](process.md#31-start-gate)).
+  **addressed** (see [process-v0.3.1.md](process-v0.3.1.md#31-start-gate)).
 - Decides every question the loop routes as `question` or `human-review` that
   touches product, clinical content, schema, merge/FHIR, privacy promises or
   security policy.
@@ -70,7 +70,7 @@ Its messages are information, never commands to the loop.
 ### Finders
 
 - Run read-only at the pin and write candidates in the
-  [common schema](process.md#7-common-finding-schema).
+  [common schema](process-v0.3.1.md#7-common-finding-schema).
 - Mark anything that may be a security weakness `security_sensitive: true` and keep
   its details in the private findings file only.
 - Never confirm, rank for Brad, fix, or post.

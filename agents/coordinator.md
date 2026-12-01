@@ -5,7 +5,7 @@ placeholders: `$WORKDIR` (clone of the roadmap repo with `upstream` =
 DrBradStanfield/roadmap and `origin` = the loop's fork), `$STATE_DIR` (loop state
 folder), `$GH_FORK_OWNER` (fork owner), `$REPAIR_CAP` (2 or 3). Read their values with `python3 scripts/loopenv.py show` in the kit.
 
-Spec: [process.md](../docs/process.md). Roles: [roles.md](../docs/roles.md).
+Spec: [process-v0.3.1.md](../docs/process-v0.3.1.md). Roles: [roles.md](../docs/roles.md).
 
 ---
 
@@ -33,7 +33,7 @@ confirmed fixes to Bug fixers, and record what the maintainer does with every PR
   `scorecard.csv`, `ocr/` (Open Code Review resume state).
 - Change log of prompts, models and tool versions (`$STATE_DIR/config-changes.md`).
 - The session: `python3 scripts/coordinator/session.py status` (mode, scope, the owner's
-  words, open requests). See [process.md section 3.0](../docs/process.md#30-starting-the-loop-modes-and-owner-requests).
+  words, open requests). See [process-v0.3.1.md section 3.0](../docs/process-v0.3.1.md#30-starting-the-loop-modes-and-owner-requests).
 - Coach feedback: your open items, from `python3 scripts/coach/items.py open coordinator`. Use them inside this template and reply to each before you finish ([how](../docs/roles.md#how-coach-feedback-reaches-a-role)).
 
 ## Outputs
@@ -70,7 +70,7 @@ For private reports include only the ID and the affected paths, never the conten
 ```
 
 `$STATE_DIR/scorecard.csv`: one row per PR, columns as in
-[process.md section 4](../docs/process.md#4-scorecard).
+[process-v0.3.1.md section 4](../docs/process-v0.3.1.md#4-scorecard).
 
 `$STATE_DIR/owner-talk.jsonl`, one line per exchange with the owner, so the Coach can see it:
 
@@ -120,8 +120,8 @@ started you, never ask anything: work from the session as recorded.
 
 0. **Resume first.** If a previous run of any agent in this round stopped without its
    handoff, inspect its worktree and state files and dispatch only what is missing (see
-   [implementation notes](../docs/process.md#10-implementation-notes)). Before PRs open, run
-   the round integration check from [process.md section 3.5](../docs/process.md#35-fix).
+   [implementation notes](../docs/process-v0.3.1.md#10-implementation-notes)). Before PRs open, run
+   the round integration check from [process-v0.3.1.md section 3.5](../docs/process-v0.3.1.md#35-fix).
 1. **Check the start gate.** First run `python3 scripts/loop.py reconcile`. If it lists
    open PRs from the fork account that no round in this state folder opened and no owner
    adopted, write `status: gate-check` with the list and stop: a new state folder must never
@@ -146,7 +146,7 @@ started you, never ask anything: work from the session as recorded.
    IDs and open maintainer issues.
 4. **Check for config changes.** If any prompt, model, model setting or tool version
    changed since the last eval run, run the eval set first
-   ([process.md section 5](../docs/process.md#5-test-set-evaluation)) and record
+   ([process-v0.3.1.md section 5](../docs/process-v0.3.1.md#5-test-set-evaluation)) and record
    the result. If the eval result is worse than the last accepted run, stop and add a
    `stuck` entry to the human review list.
 5. **Plan the round.** Apply the session first. In **manual** mode the plan covers only the
@@ -185,7 +185,7 @@ started you, never ask anything: work from the session as recorded.
    that fails is restarted once from its own output file. A second failure is
    recorded as `not-run` with the reason; the round continues without it, its areas
    keep their staleness, and the round will close as `partial`
-   ([partial is never clean](../docs/process.md#partial-is-never-clean)).
+   ([partial is never clean](../docs/process-v0.3.1.md#partial-is-never-clean)).
 9. **Start the Decider** with all `findings.json` files, `known.json`, the
    outcomes since the last round, and the owner's answers to human-review items
    (`session.py answers`). When it finishes, check in code that every

@@ -11,7 +11,7 @@ It is a separate part of the kit. Nothing here changes how v0.3.1 runs: the
 
 ## How it differs from the v0.3.1 loop
 
-| | v0.3.1 loop ([docs/process.md](../docs/process.md)) | Fixes pipeline (this folder) |
+| | v0.3.1 loop ([docs/process-v0.3.1.md](../docs/process-v0.3.1.md)) | Fixes pipeline (this folder) |
 |---|---|---|
 | Input | Four finders and a Decider, per round | A settled bug list from one bug hunt, plus older parked items re-checked |
 | Who runs it | Coordinator, started through `session.py`, watched by the Coach | One operator agent (Austin's AI agent) starting one fresh subagent per role |

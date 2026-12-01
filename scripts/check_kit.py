@@ -65,7 +65,7 @@ RULES = [
     ('README.md', 'Hard nevers', 'never contain a `VERDICT:` line'),
     ('docs/publishing.md', 'Hard rules', 'The loop never merges'),
     ('docs/publishing.md', 'Hard rules', 'Any approval is void after a new commit'),
-    ('docs/process.md', 'Partial is never clean', 'never a clean scan'),
+    ('docs/process-v0.3.1.md', 'Partial is never clean', 'never a clean scan'),
     ('docs/evidence-bar.md', 'Independent evidence', 'counts once'),
     ('docs/scorecard-and-test-set.md', 'Sealed answers and held-out cases', 'never in this repo'),
     ('docs/scorecard-and-test-set.md', 'What counts as evidence', 'Failures count the same as passes'),

@@ -2,7 +2,7 @@
 
 Open Code Review (Alibaba's `ocr` CLI, Homebrew formula `open-code-review`) is one of the four finders in the bug-fix loop. This page explains how it scans the repo, how its comments are triaged, and how confirmed findings become PRs, issues or private reports.
 
-Read [process.md](process.md) first for the whole loop and [roles.md](roles.md) for who does what. Where this page and the loop rules disagree, the loop rules win.
+Read [process-v0.3.1.md](process-v0.3.1.md) first for the whole loop and [roles.md](roles.md) for who does what. Where this page and the loop rules disagree, the loop rules win.
 
 ## In one paragraph
 

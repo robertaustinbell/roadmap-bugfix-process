@@ -1,6 +1,6 @@
 # Scheduling
 
-The loop never starts on a timetable. The owner starts it by starting the Coordinator and agreeing a mode and scope ([process.md section 3.0](process.md#30-starting-the-loop-modes-and-owner-requests)). After that, scheduled jobs keep it going. The Open Code Review pipeline runs as two scheduled jobs; everything else in the loop is started by the Coordinator (see [roles.md](roles.md)).
+The loop never starts on a timetable. The owner starts it by starting the Coordinator and agreeing a mode and scope ([process-v0.3.1.md section 3.0](process-v0.3.1.md#30-starting-the-loop-modes-and-owner-requests)). After that, scheduled jobs keep it going. The Open Code Review pipeline runs as two scheduled jobs; everything else in the loop is started by the Coordinator (see [roles.md](roles.md)).
 
 | Job | Every | AI? | Does |
 |---|---|---|---|

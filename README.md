@@ -51,7 +51,7 @@ Editable version (Mermaid): [diagrams/README.md](diagrams/README.md).
 
 | Folder | What's in it |
 |---|---|
-| [docs/process.md](docs/process.md) | **Start here.** The full loop, routing, state layout, all rules |
+| [docs/process-v0.3.1.md](docs/process-v0.3.1.md) | **Start here.** The full loop, routing, state layout, all rules |
 | [docs/roles.md](docs/roles.md) | Who and what may do which action |
 | [docs/evidence-bar.md](docs/evidence-bar.md) | What counts as a confirmed bug |
 | [docs/code-standard.md](docs/code-standard.md) | The code standard the Bug fixer meets |
@@ -82,7 +82,7 @@ Editable version (Mermaid): [diagrams/README.md](diagrams/README.md).
 
 ## Picking this up (for Brad's agent, or anyone new)
 
-1. Read [docs/process.md](docs/process.md), then [docs/roles.md](docs/roles.md) and
+1. Read [docs/process-v0.3.1.md](docs/process-v0.3.1.md), then [docs/roles.md](docs/roles.md) and
    [docs/evidence-bar.md](docs/evidence-bar.md).
 2. Read [docs/open-questions.md](docs/open-questions.md) and settle what you can with Brad.
 3. Check the state of the last round: list open PRs from the previous operator in

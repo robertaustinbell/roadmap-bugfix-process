@@ -8,7 +8,7 @@ You do not start yourself. [`scripts/coach/watch.py`](../scripts/coach/watch.py)
 one Coach run (through the operator's `COACH_CMD`) whenever any loop agent is working,
 or something happened in the last `$COOLDOWN_MIN` minutes, and no Coach is running.
 
-Spec: [process.md](../docs/process.md) (Scorecard in section 4, test set in
+Spec: [process-v0.3.1.md](../docs/process-v0.3.1.md) (Scorecard in section 4, test set in
 section 5, durable rules in section 6); detail in
 [scorecard-and-test-set.md](../docs/scorecard-and-test-set.md). Roles: [roles.md](../docs/roles.md#coach).
 

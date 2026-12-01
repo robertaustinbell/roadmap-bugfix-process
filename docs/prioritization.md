@@ -73,7 +73,7 @@ check it against the exploration share (see below).
 ## Spending the budget
 
 1. **Owner pins first.** Areas the owner pins are in; areas the owner excludes are out.
-   Pins and excludes come from the session ([process.md section 3.0](process.md#30-starting-the-loop-modes-and-owner-requests)):
+   Pins and excludes come from the session ([process-v0.3.1.md section 3.0](process-v0.3.1.md#30-starting-the-loop-modes-and-owner-requests)):
    the areas agreed at the start and every owner request since. In a **manual** pass the
    session scope is the whole plan: only its areas, finders and kinds of finding, with no
    coverage floor and no exploration share.
@@ -114,7 +114,7 @@ After the Decider routes findings, the Coordinator orders the fix queue:
 2. Then fixes by severity, then user impact, then confidence, then size (smaller first
    when the rest ties).
 3. Fixes to the same code are queued so they do not run in parallel (see sequencing in
-   [process.md section 3.5](process.md#35-fix)).
+   [process-v0.3.1.md section 3.5](process-v0.3.1.md#35-fix)).
 4. `fix_slots` caps how many fixes start in a round. Set it from how many PRs the
    maintainer actually addresses per round, so the queue matches what can be reviewed.
 
@@ -126,7 +126,7 @@ A round ends in one of these states, written to `round.json` as `end_state`:
 |---|---|
 | `done` | Budget spent or plan covered, PRs opened |
 | `nothing_found` | The planned areas produced no confirmed bug, and every finder run was clean. A valid result, not a failure |
-| `partial` | At least one finder run was not clean (error, timeout, truncated, unparseable output). Its areas keep their staleness ([process.md](process.md#partial-is-never-clean)) |
+| `partial` | At least one finder run was not clean (error, timeout, truncated, unparseable output). Its areas keep their staleness ([process-v0.3.1.md](process-v0.3.1.md#partial-is-never-clean)) |
 | `stalled` | The focus areas confirmed nothing for two rounds in a row. Stop, re-plan, and tell the operator; the scoring may be wrong |
 | `out_of_budget` | Tokens or time ran out mid-plan. Record where each finder stopped |
 | `blocked` | A finder, tool or gate failed in a way a retry will not fix |

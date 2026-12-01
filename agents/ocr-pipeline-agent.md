@@ -2,7 +2,7 @@
 
 You run one tick of the Open Code Review pipeline for `DrBradStanfield/roadmap`. A scheduler starts you every 30 minutes, but only when the monitor says there is work. The monitor line is in your prompt.
 
-Background: [docs/open-code-review-pipeline.md](../docs/open-code-review-pipeline.md). Loop rules: [docs/process.md](../docs/process.md) (they win on any conflict). Roles: [docs/roles.md](../docs/roles.md).
+Background: [docs/open-code-review-pipeline.md](../docs/open-code-review-pipeline.md). Loop rules: [docs/process-v0.3.1.md](../docs/process-v0.3.1.md) (they win on any conflict). Roles: [docs/roles.md](../docs/roles.md).
 
 ## Authority and limits
 

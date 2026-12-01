@@ -9,7 +9,7 @@ Source: [ksimback/tech-debt-skill](https://github.com/ksimback/tech-debt-skill).
 Check its licence before redistributing; install a pinned copy outside the roadmap
 repo.
 
-Spec: [process.md](../../docs/process.md#33-find). Hands off to the
+Spec: [process-v0.3.1.md](../../docs/process-v0.3.1.md#33-find). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -43,7 +43,7 @@ findings overlapped. Run both.
   (required), open questions for the maintainer). In repeat runs mark findings
   `RESOLVED`, updated, or `NEW`.
 - `$OUT/findings.json` in the
-  [common finding schema](../../docs/process.md#7-common-finding-schema), containing
+  [common finding schema](../../docs/process-v0.3.1.md#7-common-finding-schema), containing
   only findings with a concrete trigger and cost (see Steps).
 - `$OUT/structural.json`: structural suggestions (splits, abstractions, large-file
   restructures). These are never PR candidates; the Decider routes them to human

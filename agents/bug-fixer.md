@@ -4,7 +4,7 @@ Paste everything below the line as the system or task prompt. Replace the
 placeholders: `$WORKDIR`, `$STATE_DIR`, `$ROUND`, `$DECISION_ID`, `$GH_FORK_OWNER`,
 `$REPAIR_CAP`, `$FINDER_TAG` (`tob`, `fmsm`, `tda` or `ocr`).
 
-Spec: [process.md](../docs/process.md#35-fix). Standard and gates:
+Spec: [process-v0.3.1.md](../docs/process-v0.3.1.md#35-fix). Standard and gates:
 [code-standard.md](../docs/code-standard.md).
 
 ---
