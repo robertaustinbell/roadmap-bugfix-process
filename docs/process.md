@@ -92,7 +92,7 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    owner      script     one agent   Decider,    two raters,       │     fixer, three       script holds the
    says go    + agent    per method  then script then rules        │     fresh checkers     only push access
                                                                    ├─> question (decision packet)
-                                                                   ├─> private security route
+                                                                   ├─> private security route (`security-private`)
                                                                    ├─> park, with a reason
                                                                    └─> prevent (one guard for a class seen three times)
                               8 Learn reads every stage and proposes changes; the owner approves them
@@ -273,7 +273,7 @@ The default when unsure is private.
 |---|---|---|
 | `fix` | A maintainer-written expectation is broken, and there is one right fix | Stage 6 |
 | `question` | The intent is unclear, the expectation is loop-inferred, or it needs a product, clinical, schema or policy call | A decision packet (below) |
-| `private` | The private check says so | [security-findings.md](security-findings.md), never a public PR, issue or comment |
+| `security-private` | The private check says so | [security-findings.md](security-findings.md), never a public PR, issue or comment |
 | `park` | Not reachable today, or blocked on a named fact | Parked with a reason code and a trigger to revisit |
 | `prevent` | The third proved bug of one class | One guard proposed to the maintainer: a lint rule or a test, preferring one structural fix behind several bugs |
 | `drop` | Refuted, duplicate, intended, or no cost to a person or the maintainer | Decision log only |
