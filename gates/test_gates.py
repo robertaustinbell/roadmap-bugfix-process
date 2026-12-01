@@ -337,6 +337,31 @@ class Shards(unittest.TestCase):
         only_expr = self.EXPR_DIM.replace('        shard: [1, 2, 3, 4, 5, 6]\n', '')
         self.assertIsNone(G.parse_ci_jobs(only_expr))  # no literal dimension: nothing to count shards by
 
+    # 2026-12-01: main's ci.yml gained `flake-watch`, a job that needs `test` and is skipped on pull requests.
+    # The reader used to want the aggregate to need every other job, found none, and the caller fell back to
+    # the 2026-11-04 job list (`unit (1)`), which never appears: every green head read as still pending.
+    LATE = EXPR_DIM + ('  flake-watch:\n    needs: [test]\n    continue-on-error: true\n'
+                       "    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-latest\n")
+
+    def test_a_job_after_the_aggregate_is_not_required_and_does_not_hide_it(self):
+        self.assertEqual(G.parse_ci_jobs(self.LATE), (self.EXPR_JOBS, 'test'))
+        two_late = self.LATE + '  notify:\n    needs: flake-watch\n    runs-on: ubuntu-latest\n'
+        self.assertEqual(G.parse_ci_jobs(two_late), (self.EXPR_JOBS, 'test'))
+
+    def test_a_late_job_skipped_on_a_pull_request_leaves_the_head_green(self):
+        names = self.EXPR_JOBS and G.parse_ci_jobs(self.LATE)[0]
+        utc = ['checks'] + [f'unit ({k}, UTC)' for k in range(1, 7)] + ['test']
+        crs = crs_suite(utc + ['flake-watch']); crs[-1]['conclusion'] = 'skipped'
+        self.assertEqual(G.classify_ci(crs, [ci_wr()], [], required_jobs=names)[0], 'green')
+        crs[-1]['conclusion'] = 'failure'   # a late job that fails still turns the head red
+        self.assertEqual(G.classify_ci(crs, [ci_wr()], [], required_jobs=names)[0], 'red')
+
+    def test_no_aggregate_when_no_job_gathers_the_others(self):
+        side = self.EXPR_DIM.replace('    needs: [checks, unit]\n', '    needs: [checks]\n')
+        self.assertIsNone(G.parse_ci_jobs(side)[1])            # `test` no longer needs `unit`
+        first_only = 'jobs:\n  a:\n    runs-on: x\n  b:\n    needs: a\n    runs-on: x\n'
+        self.assertEqual(G.parse_ci_jobs(first_only), (['a', 'b'], 'b'))   # a job with no needs is never it
+
     def test_wildcard_jobs_green_on_utc_only_and_on_two_zones(self):
         utc = ['checks'] + [f'unit ({k}, UTC)' for k in range(1, 7)] + ['test']
         self.assertEqual(G.classify_ci(crs_suite(utc), [ci_wr()], [], required_jobs=self.EXPR_JOBS)[0], 'green')

@@ -411,12 +411,32 @@ def parse_ci_jobs(text):
                 if len(literal) != 1 or not literal[0]:
                     return None
                 j['matrix'] = [', '.join(v if d is not None else '*' for d in dims) for v in literal[0]]
+    keys = {j['key'] for j in jobs}
+
+    def after(key):
+        """Keys of the jobs that need `key`, directly or through another job (they run after it)."""
+        found, grew = set(), True
+        while grew:
+            grew = False
+            for j in jobs:
+                if j['key'] not in found and j['key'] != key and (key in j['needs'] or found & set(j['needs'])):
+                    found.add(j['key'])
+                    grew = True
+        return found
+
+    # The aggregate needs every job except itself and the jobs that run after it (2026-12-01: ci.yml gained a
+    # `flake-watch` job that needs `test`; the old rule "needs every other job" then found no aggregate and the
+    # caller fell back to a job list from 2026-11-04 whose names no longer exist). Jobs after the aggregate are
+    # not required: on a pull request they are skipped, and a skipped required job reads as incomplete.
+    # A failed late job still turns the head red: classify_ci reads every check run for failures, required or not.
+    agg = [j for j in jobs if len(jobs) > 1 and j['needs'] and set(j['needs']) >= keys - {j['key']} - after(j['key'])]
+    late = after(agg[-1]['key']) if agg else set()
     names = []
     for j in jobs:
+        if j['key'] in late:
+            continue
         base = j['name'] or j['key']
         names += [f'{base} ({v})' for v in j['matrix']] if j['matrix'] else [base]
-    keys = {j['key'] for j in jobs}
-    agg = [j for j in jobs if len(jobs) > 1 and set(j['needs']) >= keys - {j['key']}]
     return names, ((agg[-1]['name'] or agg[-1]['key']) if agg else None)
 
 

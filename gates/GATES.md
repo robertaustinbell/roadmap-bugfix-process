@@ -84,6 +84,12 @@ Only `--help` exits without it.
 
 ## Known defects
 
+- Fixed 2026-12-01: `gates.parse_ci_jobs` wanted the aggregate job to need every other job. The maintainer's
+  `ci.yml` gained a job that runs after `test`, so no aggregate was found and `ci_required_jobs` fell back to a
+  fixed job list whose names no longer exist: every green head read as pending. The aggregate is now the job that
+  needs every job except those that run after it, and jobs after it are not required (a failed one still turns
+  the head red). Replay on the operator's machine: 29 versions of `ci.yml` (26 unchanged, 3 newly read) and 40
+  recent pull-request heads that GitHub shows green (old reader: 40 pending; new reader: 40 green).
 - None open in the blocking checks.
 - Open, live reads only (not changed 2026-12-01): `prepost_check.py` without `--github-dir` reads the maintainer's
   `claude/*` branches with `git ls-remote` and `git fetch`, and a failure of either skips the branch check with no
