@@ -50,11 +50,11 @@ ALLOW = [
     ('scripts/publish/driver.py', 'transport artifact', 'the pattern the driver refuses'),
     ('scripts/check_kit.py', None, 'this file defines the patterns'),
     ('LICENSE', 'e-mail address', 'licence text'),
-    ('pipeline/gates/prepost_check.py', 'banned phrase', 'the pattern the house-prose gate refuses'),
-    ('pipeline/gates/fixtures/ci-log-gitleaks-failure.txt', 'local path', 'GitHub Actions runner paths (/home/runner) in a public CI log'),
-    ('pipeline/gates/fixtures/ci-log-unit-failure.txt', 'local path', 'GitHub Actions runner paths (/home/runner) in a public CI log'),
-    ('pipeline/gates/fixtures/ci-log-unit-failure.txt', 'em dash', 'an upstream test name, kept byte for byte so the log parser test is real'),
-    ('pipeline/gates/test_gates.py', 'local path', 'a GitHub Actions runner path (/home/runner) in a CI log sample'),
+    ('gates/prepost_check.py', 'banned phrase', 'the pattern the house-prose gate refuses'),
+    ('gates/fixtures/ci-log-gitleaks-failure.txt', 'local path', 'GitHub Actions runner paths (/home/runner) in a public CI log'),
+    ('gates/fixtures/ci-log-unit-failure.txt', 'local path', 'GitHub Actions runner paths (/home/runner) in a public CI log'),
+    ('gates/fixtures/ci-log-unit-failure.txt', 'em dash', 'an upstream test name, kept byte for byte so the log parser test is real'),
+    ('gates/test_gates.py', 'local path', 'a GitHub Actions runner path (/home/runner) in a CI log sample'),
 ]
 
 # (file, heading text, phrase). The phrase must sit under that heading (any level), outside

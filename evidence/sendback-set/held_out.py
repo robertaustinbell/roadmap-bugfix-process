@@ -3,7 +3,7 @@
 import json, os
 S = os.path.dirname(os.path.abspath(__file__))
 # Briefs folder: BRIEFS if set, else the kit layout (pipeline/briefs), else the private run layout.
-B = os.environ.get('BRIEFS') or next((p for p in (os.path.join(S, '..', 'briefs'), os.path.join(S, '..', 'fixes-20261126-pipeline'))
+B = os.environ.get('BRIEFS') or next((p for p in (os.path.join(S, '..', '..', 'pipeline', 'briefs'), os.path.join(S, '..', 'briefs'), os.path.join(S, '..', 'fixes-20261126-pipeline'))
                                      if os.path.isdir(p)), os.path.join(S, '..', 'briefs'))
 def cites(text, n):
     """True when text has '#<n>' not followed by a letter, digit or '_' (the old r'#n\b'), without a regex."""

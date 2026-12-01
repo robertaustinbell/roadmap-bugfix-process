@@ -20,7 +20,7 @@ lists. The in-review push guard is not needed for a new branch. Exit: 0 ok; 1 re
 import datetime, glob, json, os, re, sys
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 CS = os.path.join(ROOT, 'code-standard')
-# Gates folder: GATES_DIR if set, else the kit layout (pipeline/gates beside this folder), else the private run layout.
+# Gates folder: GATES_DIR if set, else the kit layout (gates beside this folder), else the private run layout.
 _KIT_GATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gates')
 GATES_DIR = os.environ.get('GATES_DIR') or (_KIT_GATES if os.path.exists(os.path.join(_KIT_GATES, 'gates.py'))
                                             else os.path.join(CS, 'publish-gates'))
