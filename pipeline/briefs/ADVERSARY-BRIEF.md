@@ -95,3 +95,18 @@ Why: the 10 PRs of that batch took 54 checker runs for a minimum of 30. 15 of 20
 - **Check the claim properties.** For each `[U]` line, probes.log `## Claim properties` must show a generator run or the line must be a closed list. Rerun one generator yourself over a class the fixer did not try. An unchecked universal is [test] if the AC states it, [wording] otherwise.
 - **Your replacement text gets a claim property too.** Before you put replacement text in a finding, run one generator over the class your sentence names, and say which run. Why: one block in the batch came from a checker's own replacement comment that was still wider than the code.
 - **Clause mutants and clock-shift.** mutants.log `## Clause mutants` has a row for every behaviour row of the clause table, and timeshift.log is newer than the head commit. A missing row or log is [test].
+
+## Added 2026-12-01 later (medical-grade review; Austin approved)
+SOURCE.md in the fix folder now starts with `Harm: H0|H1|H2|H3` (the loop's estimate, never a clinical judgment; keep
+it out of anything that ships). TRIAL on the next 5 fixes classed H2 or H3.
+
+### High-harm fixes (SOURCE.md says Harm: H2 or H3)
+These add to your checks above; they replace none.
+- Recompute every row of claims.md `## Expected values` from the source it names, without reading the fixer's
+  arithmetic first. A row whose source does not say that value is BLOCKING [test]. A missing section is BLOCKING.
+- Run the tests named under edges.md `## Risk controls` yourself on the head. A safety check the diff reaches that the
+  list leaves out is BLOCKING [defect].
+- Your report's first lines add `MODEL: <your model>` and `FIXER-MODEL: <model from STATE.json, or unknown>`. If they
+  are the same model, add the line `SAME-MODEL REVIEW` so the parent can say so in the PR body.
+- Say in one line whether the harm class looks wrong to you (too low or too high) and why. That is a note for the
+  parent, never a block.

@@ -146,3 +146,36 @@ Why: the 10 PRs of that batch took 54 checker runs for a minimum of 30. 15 of 20
 - **TRIAL: claim properties.** Every line surfaces.py marks `[U]` (any, every, never, cannot, only, no, each...) is either rewritten as a closed list or checked by a generator over the class the sentence names: all Unicode punctuation for "any punctuation", random spans for "any span", every joining word, every street word. Log it in probes.log under `## Claim properties`: the sentence, the generator, the number of cases, and the counterexample or "none". A counterexample means narrow the sentence or name the exception before READY. fast-check: `$ROOT/tools/fast-check/node_modules/fast-check` (outside the pruned scratch; the old `$SCRATCH/b2-fc` is gone).
 - **Clause mutants come from the clause table.** The wrong-fix mutants above are no longer a free choice: mutants.log `## Clause mutants` has one row for each claims.md row that states behaviour, controls included: the line that implements the clause, the mutant (drop an anchor, accept only the listed characters, drop the exemption), and the test row that fails on it. A clause with no killing row gets a row or loses the clause. Why: the three test blocks in the batch were clauses no fixer mutated (the `^` anchor, listed characters only, an unpinned control).
 - **TRIAL: clock-shift.** Run `python3 -I pipeline/gates/timeshift/timeshift.py --worktree <worktree> --edges <new and changed test files>` and save the output as timeshift.log. A dated failure (a test that fails on a later day or at a year or month end) is fixed before READY: freeze the clock (`vi.setSystemTime`) or build dates from the clock. Why: a control row in the batch failed from 10:00 UTC every 31 December, and a main test that read the real clock turned every open PR red on 2026-12-01.
+
+## Added 2026-12-01 later (medical-grade review, [MEDGRADE-2026-12-01.md](../lessons/MEDGRADE-2026-12-01.md); Austin approved)
+Why: the live briefs had no harm scale, so a fix to a tool flag and a fix to what a person is told about a screening
+got the same steps. The parent now puts a harm class at the top of SOURCE.md (`Harm: H0|H1|H2|H3`, the loop's estimate
+from [HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md), two raters, never a clinical judgment). The class stays in your
+folder: do not write it into the PR title, body, commit or story. TRIAL on the next 5 fixes classed H2 or H3: kept if the
+steps below give at least 1 finding the three checks did not raise, at no more than 20 added minutes per fix.
+- **STATE.json names your model:** add `"model": "<the model you are running as>"`.
+- **Escape note (every fix).** NOTES.md `## Escape` has three lines. `Born:` the commit that introduced the defect
+  (`git log -S` on the faulty line) and whether the code was wrong from its first commit or a later change broke it.
+  `Missed by:` what should have caught it and why it did not (no test; a test that asserted the wrong behaviour; the
+  spec is silent; outside what review read). `Class:` the closest bug class behind [the code standard](../../docs/code-standard.md), or `new: <name>`.
+
+### High-harm fixes (SOURCE.md says Harm: H2 or H3)
+Why: the 20 PRs merged between 2026-11-26 and 2026-12-01 were merged a median of 2.2 hours after opening. How much of
+that time is a person reading is not known to us. So a fix that can change what a person is told about their health
+must not lean on review that comes after ours. These steps add to the steps above; they replace none.
+- **Only the bug's sites.** Change the confirmed sites and nothing else. If the right fix changes anything a person
+  sees beyond correcting the confirmed wrong result, stop and write DECISION-NEEDED.md.
+- **Show the person's result.** One test asserts what the person would see or be sent (the plan card, the reminder,
+  the saved value read back), not only an internal value. Name it in claims.md.
+- **Say where each expected value comes from.** For every expected clinical value in a new or changed test (threshold,
+  interval, unit factor, age, dose, the wording of a warning), claims.md `## Expected values` has a row: the value, and
+  the story AC, `health_roadmap_algorithm.md` line or guideline it comes from. A value you can only source from the
+  code under test has no source: stop and write DECISION-NEEDED.md.
+- **Controls stay intact.** List in edges.md `## Risk controls` every safety check the changed code can reach or feed:
+  the under-18 gate, crisis handling, safety headings, erase, consent, the scrubbers, the one-door helpers for units and
+  dates. For each, name its test file, run it on your head and paste the counts. If you cannot find a control's test,
+  say so; that is a lead.
+- **Both engines.** If the changed file is shared with the iPhone app or has an iPhone twin, name the twin in edges.md
+  and say whether the same input gives the same result there: run it, or write HOLD.md if it cannot run.
+- **Three files.** A clinical content change follows CLAUDE.md's three-file sync rule; list the three files in
+  claims.md `## Docs touched`.
