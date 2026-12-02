@@ -1,6 +1,6 @@
 # Method: unwritten rules, the whole sweep
 
-Read with [hunter.md](../hunter.md). Standing: **member, only on a trigger**.
+Read with [hunter.md](../hunter.md). Standing: **member, only on a trigger, or on an area never swept**.
 
 ## What it checks the code against
 
@@ -21,14 +21,12 @@ The sweep runs only when one of these holds, and your task says which:
 - two fixes in one batch name the same broken rule.
 
 Why: about 1 rule in 100 became a finding, so the sweep is too dear to run every pass. If your task names no
-trigger, stop and say so in your final reply.
+trigger and does not name the trial below, stop and say so in your final reply.
 
-### A first sweep
+### A sweep with no trigger, on an area never swept
 
-This card has no test for "new" that the owner has decided. On a state folder with no sweep on record, every
-file set is new by the one reading a Coordinator can check there, so the first trigger holds nothing back. A
-test is proposed and not decided ([open question 15](../../docs/open-questions.md#running-a-run)). Until the
-owner decides, on a first run:
+Trial (keep if the sweeps started this way give at least 1 proved bug of their own per 2 area sweeps; if they do not, the method is back to trigger-only): the sweep may run on any area of the plan that was never swept, with no trigger.
+Austin decided 2026-12-02.
 
 - **Never swept** means: no `run.json` of this method, in this state folder, with the status `ok` or
   `empty_valid`, covers the area's files. The Coordinator checks that fact and writes it in your task.
@@ -47,15 +45,17 @@ What makes a file set "new" for the first trigger is still not decided
 not arise: name the trial, not "the file set is new".
 
 Why: in the first run on the roadmap repository both sweeps were started on "the file set is new", read as
-"never swept in this state folder", and the Coordinator logged that the trigger gated nothing.
+"never swept in this state folder", and the Coordinator logged that the trigger gated nothing. Those two
+sweeps wrote 72 rules in 23 minutes of Hunter time and gave 4 candidates: 3 proved, each found by no other
+method.
 
 ## What your task names
 
 Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs:
 
 - **The trigger:** which of the three above fired, and the fact that shows it (the file set's first commit,
-  the count of commits since the last sweep's pin, or the two fixes), or `first sweep`
-  ([A first sweep](#a-first-sweep)).
+  the count of commits since the last sweep's pin, or the two fixes), or `none: never swept (trial)`
+  ([A sweep with no trigger](#a-sweep-with-no-trigger-on-an-area-never-swept)).
   Why: in the 2026-12-01 dry run on a static site the first unwritten-rules Hunter stopped after one minute
   because its task named no trigger, and no page told the Coordinator to name one.
 - **The test runner and a property-testing library for this repository's language,** from the profile's

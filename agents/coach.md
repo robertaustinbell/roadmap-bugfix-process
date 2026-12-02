@@ -453,6 +453,13 @@ log.
 - **Report a rule's cost with its catches:** added minutes per fix from the roles' own timing, and added checker
   runs.
 - **A trial rule in a prompt with no bar** is a finding. Name the rule and propose a bar.
+- **Count the unwritten-rules sweeps that ran with no trigger, across runs.** The card lets that sweep run on
+  a plan area never swept, on trial
+  ([the card](methods/unwritten-rules.md#a-sweep-with-no-trigger-on-an-area-never-swept); Austin decided
+  2026-12-02). For each Hunter run whose `bounds` name the trigger `none: never swept (trial)` and whose
+  status is `ok` or `empty_valid`: one area sweep. For each candidate of such a run that the Decider proved
+  and no other method found in that run: one proved bug of its own. Report both counts from the second such
+  sweep on. Under 1 per 2 sweeps, say that the bar is missed and that the method goes back to trigger-only.
 - **Count the released items in every report, across runs.** The private rule releases an item whose cited
   lines are all outside the map's `Boundary` range for its file
   ([decider.md](decider.md#the-private-check); Austin approved 2026-12-02). The bar: of the first 10 released

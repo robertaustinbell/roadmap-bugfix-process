@@ -182,7 +182,7 @@ An old map is never reused: open PRs and the maintainer's refactor ledger move d
 
   | Shape | What it looks like | Hunt it with |
   |---|---|---|
-  | Value | Parses, formats, converts, ranges, rounds | Checklist audits; a property per fix; the unwritten-rules sweep on a trigger |
+  | Value | Parses, formats, converts, ranges, rounds | Checklist audits; a property per fix; the unwritten-rules sweep on a trigger, or on an area never swept |
   | Step-order | Locks, leases, day stamps, retries, debounced saves, page-leave handlers | Break-it (chaos and timing); step-order model (trial) |
   | Twin | Has a copy that must agree (web and iPhone engine, two storage backends, `.mjs` and TS) | Siblings of a fixed bug; twin against twin (trial) |
   | Dated | Reads the clock or builds dates | Clock-shift |
@@ -243,7 +243,7 @@ tools ([what each card needs](../agents/methods/README.md#what-each-card-needs-b
 | Break-it personas | The running app, used several ways (chaos and timing, odd input, small device, keyboard only, newcomer) | Member | 6 of the 15 findings of the 2026-11-26 hunt on 83 settled files, 5 of them found by nothing else, the only Medium among them |
 | Checklist audit skills (FMSM; a vulnerability-scan skill) | Their own checklists | Member | Same hunt: 5 findings each, 2 each found by nothing else |
 | Siblings of a fixed bug | A bug already fixed | Member | One fix led to the same own-key mistake in three more places; a second and third reader of one file format |
-| Unwritten rules, whole sweep | A rule the code relies on and never checks | Member, only on a trigger (below) | One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed. None had been found by the audit skills |
+| Unwritten rules, whole sweep | A rule the code relies on and never checks | Member, only on a trigger, or on an area never swept (below) | One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed. None had been found by the audit skills |
 | Clock-shift | The same tests on a later date | Member (script, weekly) | Two lab tests that fail from 2027-01-01. Built after a dated test turned every open PR red |
 | Structure | "Should these pieces change together?" | Member, in finished areas | One audit: 9 bugs along the way, 7 fixed and merged |
 | Test strength | Mutants the tests should kill | Member for test gaps, not bugs | Same hunt: 664 mutation sites in 18 files, 52 real test gaps, no survivor that showed wrong code |
@@ -261,7 +261,10 @@ health data. It stays if it yields one proved bug or one guard map that changes 
 
 **The unwritten-rules sweep reruns only on a trigger:** a file set is new, has changed a
 lot since its pin, or two fixes in one batch name the same broken rule. About 1 rule in
-100 became a finding, so it is too dear to run every pass.
+100 became a finding, so it is too dear to run every pass. On a plan area that was never
+swept it may run with no trigger, as a trial (Austin decided 2026-12-02). The bar: at least
+one proved bug of its own per two such sweeps. Below that, it is back to trigger-only
+([the card](../agents/methods/unwritten-rules.md#a-sweep-with-no-trigger-on-an-area-never-swept)).
 
 Each Hunter:
 

@@ -19,7 +19,7 @@ unknown until the method has been run there, and the profile's field 11 says whi
 | Break-it personas | [break-it.md](break-it.md) | The running app, used several ways (chaos and timing, odd input, small device, keyboard only, newcomer) | Member | 6 of the 15 findings of the 2026-11-26 hunt on 83 settled files, 5 of them found by nothing else, the only Medium among them |
 | Checklist audit skills (FMSM; a vulnerability-scan skill) | [checklist-audit.md](checklist-audit.md) | Their own checklists | Member | Same hunt: 5 findings each, 2 each found by nothing else |
 | Siblings of a fixed bug | [siblings.md](siblings.md) | A bug already fixed | Member | One fix led to the same own-key mistake in three more places; a second and third reader of one file format |
-| Unwritten rules, whole sweep | [unwritten-rules.md](unwritten-rules.md) | A rule the code relies on and never checks | Member, only on a trigger (below) | One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed. None had been found by the audit skills |
+| Unwritten rules, whole sweep | [unwritten-rules.md](unwritten-rules.md) | A rule the code relies on and never checks | Member, only on a trigger, or on an area never swept (below) | One sweep of 83 files: 689 rules, 64 reachable breaks, 8 left after checking against current `main`, 5 filed. None had been found by the audit skills |
 | Clock-shift | [clock-shift.md](clock-shift.md) | The same tests on a later date | Member (script, weekly) | Two lab tests that fail from 2027-01-01. Built after a dated test turned every open PR red |
 | Structure | [structure.md](structure.md) | "Should these pieces change together?" | Member, in finished areas | One audit: 9 bugs along the way, 7 fixed and merged |
 | Test strength | [test-strength.md](test-strength.md) | Mutants the tests should kill | Member for test gaps, not bugs | Same hunt: 664 mutation sites in 18 files, 52 real test gaps, no survivor that showed wrong code |
@@ -29,7 +29,9 @@ unknown until the method has been run there, and the profile's field 11 says whi
 | Step-order model | [step-order-model.md](step-order-model.md) | Every order the steps can happen in | Trial | One run on the daily cron lock: no bug, and a map of what each guard protects |
 
 **The unwritten-rules sweep reruns only on a trigger:** a file set is new, has changed a lot since its pin, or
-two fixes in one batch name the same broken rule.
+two fixes in one batch name the same broken rule. On a plan area never swept it may run with no trigger. That
+part is on trial, and its bar is on [the card](unwritten-rules.md#a-sweep-with-no-trigger-on-an-area-never-swept):
+1 proved bug of its own per 2 such sweeps, otherwise back to trigger-only (Austin decided 2026-12-02).
 
 ## Which shape each method fits
 
