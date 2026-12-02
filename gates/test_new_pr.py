@@ -12,7 +12,7 @@ import hashlib, json, os, subprocess as sp, sys, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gates as G  # noqa: E402
-import test_prepost_check as TP  # noqa: E402  (sets SCRATCH and AGENT_NAME; Fix, write, git, TITLE, BODY)
+import test_prepost_check as TP  # noqa: E402  (sets SCRATCH; Fix, write, git, TITLE, BODY)
 from test_presync_check import FAKE_VITEST  # noqa: E402
 
 SCRIPT = os.environ.get('NEW_PR', os.path.join(HERE, '..', 'publisher', 'new_pr.py'))
@@ -97,7 +97,8 @@ class Folder(TP.Fix):
                    PUBLISH_LEDGER_DIR=f'{self.t}/ledger', AGENT_NAME='Agent Example', GIT_CONFIG_COUNT='2',
                    GIT_CONFIG_KEY_0=f'url.file://{self.brad}.insteadOf', GIT_CONFIG_VALUE_0=TP.BRAD_URL,
                    GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
-        env.pop('GH_FORK_OWNER', None)
+        for k in ('GH_FORK_OWNER', 'ROADMAP_LOCAL_SUITE'):
+            env.pop(k, None)
         env.update(env_extra)
         p = sp.run([sys.executable, '-I', SCRIPT, self.folder, '--gates-20261104', *args], capture_output=True, text=True,
                    env=env, timeout=180)
@@ -270,6 +271,75 @@ class PostedText(Base):
 
     def test_agent_name_unset_is_refused(self):
         self.refused(Folder().publish(AGENT_NAME=''), 'pr-body.md needs the "Prepared by $AGENT_NAME" line')
+
+
+class SixMore(Base):
+    """Six refusals that had no seeded test until 2026-12-01. Each test seeds one fault in a folder that is otherwise
+    clean, and ends or starts with the same folder passing once the fault is gone (the quiet control)."""
+    def only(self, rc_out, needle):
+        """refused for the seeded reason and for nothing else."""
+        self.refused(rc_out, needle)
+        self.assertIn('new_pr: 1 REFUSED, ', rc_out[1])
+
+    def test_local_suite_that_fails_or_is_stale_is_refused(self):
+        f = Folder(); F = f.folder
+        ok = {'name': f'{f.wt}/app/x.test.ts', 'status': 'passed'}
+        red = {'name': f'{f.wt}/app/y.test.ts', 'status': 'failed'}
+        # without the opt-in file a stale, red suite is not read at all
+        TP.write(f'{F}/suite-head.txt', f.other + '\n'); TP.write(f'{F}/suite.json', json.dumps({'testResults': [ok, red]}))
+        self.passed(f.publish())
+        TP.write(f'{F}/LOCAL-SUITE', 'opted in\n')
+        self.only(f.publish(), 'LOCAL-SUITE: suite not at head')                  # run on another commit
+        TP.write(f'{F}/suite-head.txt', f.head + '\n')
+        self.only(f.publish(), "LOCAL-SUITE failures: ['app/y.test.ts']")         # run on this head, one file red
+        TP.write(f'{F}/suite.json', json.dumps({'testResults': [ok]}))
+        self.passed(f.publish())                                                 # run on this head, green
+
+    def test_wait_for_push_holds_until_every_named_pr_was_pushed(self):
+        f = Folder()
+        TP.write(f'{f.folder}/WAIT-FOR-PUSH', '11 12\n')
+        self.only(f.publish(), "waiting for round pushes of ['11', '12']")
+        TP.write(f'{f.t}/code-standard/round-20261031/pushed.jsonl', json.dumps({'pr': 11}) + '\n')
+        self.only(f.publish(), "waiting for round pushes of ['12'] (body wording depends on them)")
+        TP.write(f'{f.t}/code-standard/round-20261104/pushed.jsonl', '\n' + json.dumps({'pr': 12}) + '\n')
+        self.passed(f.publish())
+
+    def test_story_checks_run_from_the_publisher(self):
+        # the generated page of the story file is committed by the fix: gates.story_checks refuses it (gate 9)
+        f = Folder(files={'docs/user-stories.html': '<html></html>\n'})
+        self.only(f.publish(), 'docs/user-stories.html is in the diff')
+        self.passed(Folder(files={'docs/another-page.html': '<html></html>\n'}).publish())
+
+    def test_generated_facts_that_cannot_be_built_are_refused(self):
+        f = Folder()
+        self.passed(f.publish())
+        self.assertIn(TP.PF.START, read(f'{f.folder}/pr-body.final.md'))
+        os.remove(f'{f.folder}/pr-body.final.md')
+        # the read of the open PRs that pr_facts makes fails; the one prepost_check makes (other fields) still works
+        gh = read(f'{f.t}/bin/gh').replace("if a[:2] == ['pr', 'list']:", "if 'number,title,headRefOid,files' in a:\n"
+                                           "    sys.stderr.write('HTTP 502'); sys.exit(1)\nelif a[:2] == ['pr', 'list']:")
+        self.assertIn('HTTP 502', gh); TP.write(f'{f.t}/bin/gh', gh)
+        self.only(f.publish(), 'generated facts: gh pr list failed: HTTP 502')
+        self.assertFalse(os.path.exists(f'{f.folder}/pr-body.final.md'))
+
+    def test_body_that_mentions_the_full_suite_is_refused(self):
+        f = Folder()
+        for text in ('The full suite passes locally.', 'Full-suite run: green.', 'Ran `npm run test:all`.'):
+            with self.subTest(text):
+                TP.write(f'{f.folder}/pr-body.md', TP.BODY.replace('x\n', text + '\n'))
+                self.only(f.publish(), 'pr-body.md still mentions the local full suite')
+        TP.write(f'{f.folder}/pr-body.md', TP.BODY.replace('x\n', 'The suite of new tests is full of dated cases.\n'))
+        self.passed(f.publish())
+
+    def test_branch_already_on_origin_at_another_commit_is_refused(self):
+        f = Folder()
+        TP.git(f.wt, 'push', '-q', 'origin', f'{f.other}:refs/heads/fix/x')        # origin: a local bare repository
+        self.only(f.publish(), f'origin already has fix/x at {f.other[:12]}')
+        self.assertEqual(f.pushed(), f'refs/heads/fix/x {f.other}', 'a dry run pushes nothing')
+        TP.git(f.wt, 'push', '-q', '-f', 'origin', f'{f.head}:refs/heads/fix/x')   # the same branch at this head
+        self.passed(f.publish())
+        TP.git(f.wt, 'push', '-q', 'origin', f'{f.other}:refs/heads/fix/y')        # another branch at another commit
+        self.passed(f.publish())
 
 
 class Go(Base):
