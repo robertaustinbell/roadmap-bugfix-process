@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 STORY = "docs/user-stories.md"
-HERE = __file__.rsplit("/", 1)[0]
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def load_new():
@@ -37,8 +37,14 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def repo_dir(arg):
-    """The clone as an absolute, existing directory that holds a .git entry; anything else stops the run."""
-    path = os.path.realpath(arg)
+    """The clone as a real path inside an allowed folder (gates.safe_path) that holds a .git entry; anything else
+    stops the run. It becomes git's working folder (cwd), never an argument."""
+    sys.path.insert(0, HERE)   # callers run python3 -I
+    import gates as G
+    try:
+        path = G.safe_path(arg)
+    except G.GateError as e:
+        sys.exit(f"replay_story_has: {e}")
     if not os.path.isdir(path) or not os.path.exists(os.path.join(path, ".git")):
         sys.exit("not a git clone: " + path)
     return path

@@ -87,7 +87,9 @@ if a.github_max_age_min < 1: ap.error('--github-max-age-min must be 1 or more')
 try:
     G.check_settings()
     W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
-    BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.REPO_RE.fullmatch(G.checked(a.repo, G.REPO_RE, 'repo')).group(0)   # the text the pattern matched
+    # BASE and REPO are the text the pattern matched (a plain name, never an option), not the argument passed through
+    BASE = G.REF_RE.fullmatch(G.checked(a.base, G.REF_RE, 'ref')).group(0)
+    REPO = G.REPO_RE.fullmatch(G.checked(a.repo, G.REPO_RE, 'repo')).group(0)
     GH_DIR = G.safe_path(a.github_dir) if a.github_dir is not None else None
 except G.GateError as e:
     stop(str(e))

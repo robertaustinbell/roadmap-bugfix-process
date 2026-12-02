@@ -30,9 +30,10 @@ LIMIT = 200   # how many open PRs one read asks for
 def _base(base=None):
     """The base ref as a plain name (never an option, never a range), from the argument or the BASE_REF setting."""
     b = base or BASE_REF
-    if not _REF_RE.fullmatch(b) or '..' in b:
+    m = _REF_RE.fullmatch(b)
+    if not m or '..' in b:
         raise RuntimeError(f'not a valid base ref: {b!r}')
-    return b
+    return m.group(0)   # the text the pattern matched
 
 
 def _git(wt, *a, check=True):
@@ -56,9 +57,10 @@ def code_files(rows):
 
 
 def open_prs():
-    if not _REPO_RE.fullmatch(UP):
+    repo = _REPO_RE.fullmatch(UP)
+    if not repo:
         raise RuntimeError(f'setting UPSTREAM_REPO={UP!r} is not a repository name (owner/name)')
-    out = sp.run(['gh', 'pr', 'list', '-R', UP, '--state', 'open', '--limit', str(LIMIT),
+    out = sp.run(['gh', 'pr', 'list', '-R', repo.group(0), '--state', 'open', '--limit', str(LIMIT),
                   '--json', 'number,title,headRefOid,files'], capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError('gh pr list failed: ' + out.stderr.strip()[:300])

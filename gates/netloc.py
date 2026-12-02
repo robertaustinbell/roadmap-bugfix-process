@@ -38,9 +38,10 @@ REV_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}(?:[~^][0-9]{0,3}){0,4}')
 
 def _rev(value):
     """A git revision an agent may pass (a sha, a ref, HEAD~1, sha^): never an option, never a range."""
-    if not isinstance(value, str) or not REV_RE.fullmatch(value) or '..' in value:
+    m = REV_RE.fullmatch(value) if isinstance(value, str) else None
+    if m is None or '..' in value:
         raise ValueError(f'not a valid revision: {value!r}')
-    return value
+    return m.group(0)   # the text the pattern matched
 
 
 GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',

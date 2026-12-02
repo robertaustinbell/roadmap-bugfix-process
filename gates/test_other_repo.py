@@ -462,6 +462,9 @@ class Shared(unittest.TestCase):
         self.assertEqual(G.fetch_plan('origin/release/2', no_fetch=False), ('fetch', 'origin', 'release/2'))
         self.assertEqual(G.fetch_plan('upstream/main', no_fetch=True)[0], 'na')
         self.assertEqual(G.fetch_plan('a' * 40, no_fetch=False)[0], 'error')
+        for plan in (G.fetch_plan('upstream/main', no_fetch=True), G.fetch_plan('a' * 40, no_fetch=False)):
+            self.assertEqual((len(plan), plan[2]), (3, ''))   # every plan has three values; a reason fills the second
+            self.assertIn('NO_FETCH=1', plan[1])
         self.assertEqual(G.base_branch('upstream/main'), 'main')
 
     def test_kit_shape_rules_catch_token_shapes_and_leave_words_alone(self):

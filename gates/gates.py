@@ -28,10 +28,11 @@ _GLOB_RE = re.compile(r'[A-Za-z0-9._*][A-Za-z0-9._/*-]{0,254}')      # a scanner
 
 def _setting(name, default, rx):
     v = os.environ.get(name) or default
-    if not rx.fullmatch(v) or '..' in v or v.startswith('/'):
+    m = rx.fullmatch(v)
+    if not m or '..' in v or v.startswith('/'):
         SETTING_ERRORS.append(f'setting {name}={v!r} is not a plain {"repository name (owner/name)" if name == "UPSTREAM_REPO" else "name"}')
         return default
-    return v
+    return m.group(0)   # the text the pattern matched, not the environment's own string
 
 
 DEFAULT_SCANNER_TESTS = 'tests/*.test.ts,scripts/file-size-ratchet.test.ts,scripts/glossary-words-ratchet.test.ts,scripts/glossary-words.test.ts'
@@ -94,15 +95,16 @@ def base_branch(base_ref=None):
 
 
 def fetch_plan(base_ref=None, no_fetch=None):
-    """What to do about fetching the base before it is read: ('na', why) under NO_FETCH=1, ('fetch', remote, branch)
-    for a base of the form <remote>/<branch>, ('error', why) for a base that names no remote while NO_FETCH is unset
-    (a local ref or a sha cannot be fetched, and using it unfetched without being told to would hide a stale base)."""
+    """What to do about fetching the base before it is read, always three values: ('na', why, '') under NO_FETCH=1,
+    ('fetch', remote, branch) for a base of the form <remote>/<branch>, ('error', why, '') for a base that names no
+    remote while NO_FETCH is unset (a local ref or a sha cannot be fetched, and using it unfetched without being told
+    to would hide a stale base)."""
     b = base_ref or BASE_REF
     if NO_FETCH if no_fetch is None else no_fetch:
-        return ('na', f'fetch not run (NO_FETCH=1): the base {b} is used as it stands locally')
+        return ('na', f'fetch not run (NO_FETCH=1): the base {b} is used as it stands locally', '')
     if '/' not in b:
         return ('error', f'the base {b!r} is not <remote>/<branch>, so there is nothing to fetch it from; '
-                         'set NO_FETCH=1 to use it as it stands locally')
+                         'set NO_FETCH=1 to use it as it stands locally', '')
     remote, branch = b.split('/', 1)
     return ('fetch', remote, branch)
 
@@ -124,10 +126,12 @@ def safe_path(p, roots=None):
 
 
 def checked(value, rx, what):
-    """value when rx (SHA_RE, REF_RE, REPO_RE) matches all of it and it has no '..'; else GateError."""
-    if not isinstance(value, str) or not rx.fullmatch(value) or '..' in value:
+    """The text rx (SHA_RE, REF_RE, REPO_RE) matched when it matches all of value and value has no '..'; else
+    GateError. What is returned is the match, so what reaches a command is a plain name and never an option."""
+    m = rx.fullmatch(value) if isinstance(value, str) else None
+    if m is None or '..' in value:
         raise GateError(f'not a valid {what}: {value!r}')
-    return value
+    return m.group(0)
 
 
 def run(args, cwd=None, check=True, timeout=None):

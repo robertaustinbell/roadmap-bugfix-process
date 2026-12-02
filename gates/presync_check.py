@@ -89,7 +89,7 @@ try:
     G.check_settings()
     W = G.safe_path(a.worktree)
     STATE = G.safe_path(a.state) if a.state else None
-    REPO = G.checked(a.repo, G.REPO_RE, 'repo')
+    REPO = G.REPO_RE.fullmatch(G.checked(a.repo, G.REPO_RE, 'repo')).group(0)   # the text the pattern matched
     WANT = G.checked(a.head.lower(), G.SHA_RE, 'head') if a.head is not None else None
 except G.GateError as e:
     stop(str(e))
@@ -147,7 +147,7 @@ if mt.returncode:
 
 # ===== Checks written for one setup. Each that does not apply prints an N/A line with the reason.
 if a.pr:
-    live = sh(['gh', 'pr', 'view', str(a.pr), '-R', REPO, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
+    live = sh(['gh', 'pr', 'view', str(int(a.pr)), '-R', REPO, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
     if live == head:
         res('INFO', f'PR #{a.pr} live head already equals HEAD {head[:12]} (nothing to push)')
     elif not G.SHA_RE.fullmatch(live):
