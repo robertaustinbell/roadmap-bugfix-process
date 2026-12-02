@@ -1,9 +1,15 @@
 # Open questions
 
 Questions about the v0.9 loop that wait on the owner's word. Nothing here is decided, except an entry that
-starts "Decided" and gives the owner's approval with its date. Each entry says what was asked, where it came
-from, and what the kit does until there is an answer. An answered question moves to the page it changes,
-through [process.md, section 8](process.md#8-how-a-rule-changes).
+starts "Decided" and gives the owner's approval with its date. An entry that starts "Deferred by the owner"
+is not decided and changes nothing. Each entry says what was asked, where it came from, and what the kit
+does until there is an answer. An answered question moves to the page it changes,
+through [process.md, section 8](process.md#8-how-a-rule-changes). Work the owner has parked, with what
+would pick it up again, is at the end, under [Parked](#parked).
+
+Decided on 2026-12-02, in one batch: questions 2, 10, 13, 14, 17, 18, 21, 22 (the design), 23, 25, 26, 27,
+28, 29, 31, 32, 34 and 35. Deferred: 24. Removed as not a question: 16. Still open: 3 to 9, 11, 12, 15, 19,
+30 and 33, the two points left under question 20, and the recall bar under question 22.
 
 The v0.3.1 loop has its own list: [v0.3.1/open-questions.md](v0.3.1/open-questions.md).
 
@@ -32,11 +38,19 @@ this page. What follows needs a decision.
    called security-relevant by the owner or the maintainer. One miss and the file rule returns for every role
    until he decides again. The Coach counts them, and the publisher refuses a released item's folder until
    the Coordinator deletes `RELEASED-AWAITING-OWNER.md` on his word.
-   Still open under this decision: the standing test set has not been rerun for it (question 14), and no run
-   has used the rule yet.
-2. **Who receives private items where no maintainer's channel exists?** The profile says "held for the
-   owner". Three items of run R20261201-1 wait in their folders, and three items and one `prevent` record of
-   run R20261202-1.
+   Tightened by Austin on 2026-12-02: while the guard runs, a hunt candidate that cites a file with a
+   `Boundary` part anywhere, also outside its cited lines, is not sent to an issue search until the owner's
+   word is logged for it. The guard says nothing about a released item leaves the machine before he reads
+   it, and a search phrase is something leaving the machine. `scripts/save_reads.py` holds such a candidate
+   back by the file rule's own test, and takes `--owner-read <id>` only for an id his logged words name
+   ([process.md, section 4.5](process.md#45-class-and-route), [enforced.md](enforced.md)).
+   Still open under this decision: the standing test set has not been rerun for it (question 14 says when
+   it will be), and no run has used the rule yet.
+2. **Decided. Who receives private items where no maintainer's channel exists?** Three items of run
+   R20261201-1 wait in their folders, and three items and one `prevent` record of run R20261202-1.
+   Austin decided 2026-12-02: private items are held for the owner until the maintainer names a channel.
+   Nothing is sent before that, by GitHub's private vulnerability reporting either
+   ([security-findings.md](security-findings.md#procedure)).
 3. **Is the top of `SECURITY-ROUTE.md` the right home for a private item's class?** `ledger.py rate-source`
    now rates a private item from that file, writes the `Harm:` and `Why:` lines there only, and prints
    neither. The Coach proposed this as a trial (keep if no private item stays at `U` for want of text and no
@@ -69,9 +83,14 @@ fewer than 10 cases.
 
 ### Running a run
 
-10. **Is a Hunter that reports `truncated` restarted?** The pages now say: once, where the plan's budget can
-    hold a second run, on what the first did not reach; otherwise not, and the report says so. The second dry
-    run did not restart two such Hunters, for the time budget.
+10. **Decided. Is a Hunter that reports `truncated` restarted?** The second dry run did not restart two such
+    Hunters, for the time budget, and the third did not restart two more.
+    Austin decided 2026-12-02: a Hunter that is cut short is restarted once, where the budget allows, on what
+    the first run did not reach, and never a second time. The run's budget guidance leaves room for one
+    restart: the plan's Hunt stage is the Hunters' budgets plus the largest of them once more
+    ([coordinator-hunt.md, step 6](../agents/coordinator-hunt.md#steps-5-and-6),
+    [coordinator.md](../agents/coordinator.md#honest-coverage),
+    [first-run.md](first-run.md#what-a-first-run-costs)).
 11. **Does the Coach's seat count against a limit on all agents at once?** The page says it holds one seat
     where the owner limits all agents. In the second dry run that left two seats, and the three checks ran one
     after another.
@@ -79,13 +98,18 @@ fewer than 10 cases.
     script before its block covered every tab. Nothing was posted. The page now says: a read that the role
     reported and blocked itself stops only that method until its block is proved again, and anything that sent
     data stops the run.
-13. **Which kit commit is approved for a dry run?** Both runs used a commit of the `v0.9-one-loop` branch with
-    no tag. The pages ask for an approval by tag or full sha, logged as `kit-approval`.
-14. **Is the standing test set rerun before these changes are adopted?** This change edits the Coordinator
-    pages, the Decider, Hunter, Mapper, Fixer, Repair and Rater prompts and five method cards. Process
-    section 8 says a prompt change reruns the set first. No rerun against the v0.9 prompts exists yet. The
-    change after the first run on the roadmap repository edits the Coordinator pages and the Decider, Hunter,
-    Mapper, Question writer, Coach and Rater prompts again, and one method card.
+13. **Decided. Which kit commit is approved for a dry run?** The three dry runs used a commit of the
+    `v0.9-one-loop` branch with no tag and no logged approval.
+    Austin decided 2026-12-02: until there is a tagged release, a dry run uses the head of the kit's branch,
+    and the Coordinator logs the branch and the full sha. A run that may publish still needs his approval
+    of the commit ([coordinator.md](../agents/coordinator.md), step 2).
+14. **Decided. Is the standing test set rerun before these changes are adopted?** The changes after the dry
+    runs edit the Coordinator pages, the Decider, Hunter, Mapper, Fixer, Repair, Question writer, Coach and
+    Rater prompts and six method cards. Process section 8 says a prompt change reruns the set first. No
+    rerun against the v0.9 prompts exists.
+    Austin decided 2026-12-02: the set is rerun once against the v0.9 prompts, after the batch of changes of
+    2026-12-02 has landed and before the live trial. Not after each batch. It has not been run
+    ([scorecard-and-test-set.md](scorecard-and-test-set.md#test-set)).
 15. **What makes a file set "new" for the unwritten-rules sweep?** The card's first trigger is "the file set
     is new". In the first setup on the roadmap repository the Coordinator read it as "never swept in this
     state folder". On a first run every area is new by that reading, so the trigger holds nothing back. The
@@ -93,24 +117,27 @@ fewer than 10 cases.
     A test is proposed here and not decided. A file set is new when both hold: no `run.json` of this method
     with a full status, in this state folder, covers its files; and the files' first commit on the base ref
     is within N days of the pin. Or when the owner names the area. N is his to set: the card states none.
-    Until answered: on a state folder with no sweep on record the Coordinator starts the card on at most the
-    plan's areas and records the trigger as `first sweep`, apart from "the file set is new"
-    ([the card](../agents/methods/unwritten-rules.md#a-first-sweep)).
-16. **How should a contributor agent's commits be attributed on the roadmap repository?** The maintainer's
-    pages say commits carry his identity only. The first setup there left this unconfirmed.
+    Not decided. It matters less since 2026-12-02: on a plan area never swept, the sweep may run with no
+    trigger, as a trial (question 21), so the first trigger now only has to be read for an area that was
+    swept before. Until answered, such an area is "new" only when the owner names it.
+16. **Removed 2026-12-02: not a question.** How a contributor's commits are attributed on the roadmap
+    repository is a fact of that repository, and nothing about it is asked of the maintainer. It is written,
+    with its evidence, in
+    [repo-profile.md](repo-profile.md#commit-attribution-on-the-roadmap-repository). The number stays so
+    that the questions after it keep theirs.
 
 ### What this change added and the owner has not yet seen
 
-17. **Three settings:** `PUBLISH` (`on` or `off`, default `on`), `METHOD_TOOLS` and `NEEDS_OPENSSL` (unset:
-    checked on the default repository only). Their names and defaults are his to confirm. Preflight still
-    reads settings and not the repo profile.
-18. **The Coordinator prompt is now five pages, and its main page is over 900 lines again.** After the
-    change that followed the first run on the roadmap repository it has 923: the manifest commands, the run
-    log, the saved searches and the watch each added lines, and no rule was dropped to make room. The automated-session rules moved to
-    `agents/coordinator-automated.md`, as asked, together with the rules for a start approved in advance.
-    To bring the main page under 900 lines without dropping a rule, stage 6 moved to
-    `agents/coordinator-fix.md` and stages 2 and 3 to `agents/coordinator-hunt.md`, the same way the publish
-    page was split. Is that the split he wants?
+17. **Decided. Three settings:** `PUBLISH` (`on` or `off`, default `on`), `METHOD_TOOLS` and `NEEDS_OPENSSL`
+    (unset: checked on the default repository only).
+    Austin decided 2026-12-02: the three names are kept, with their defaults. Preflight still reads settings
+    and not the repo profile ([enforced.md](enforced.md), the not-built list).
+18. **Decided. The Coordinator prompt is five pages.** The main page, `agents/coordinator.md`, and four it
+    sends the reader to: `coordinator-automated.md` (the automated-session rules and a start approved in
+    advance), `coordinator-hunt.md` (stages 2 and 3), `coordinator-fix.md` (stage 6) and
+    `coordinator-publish.md`. Each was split off without dropping a rule, to keep the main page short
+    enough to act from.
+    Austin decided 2026-12-02: the prompt stays split into its pages.
 19. **The harm rubric on another repository.** Its classes are health-data classes. On the static site the
     raters and the Mapper used them by analogy, and the profile's field 13 carried the local meaning. Should a
     profile be able to carry its own mapping?
@@ -141,35 +168,48 @@ Three items of that run are on the private route. Nothing of them is on this pag
     - Which status a private item takes when it can only happen in a very narrow window of time (suggestion
       3: the status table sends `latent` to `park`, and a private item is never parked on the Decider's
       reading alone). Until answered: as the Decider's page says.
-21. **Coach proposal 6: may the unwritten-rules sweep run on a plan area never swept, on a bar, without a
-    trigger?** Count: 2 runs, both started on "the file set is new". They wrote 72 rules in 23 minutes of
-    Hunter time and gave 4 candidates: 3 proved, each found by no other method, and 1 already raised by the
-    owner. Proposed bar: at least 1 proved bug of its own per 2 area sweeps, at no more than 30 minutes of
-    Hunter time per area, over the next 6 area sweeps. Below that, back to trigger-only. Removal: 6 area
-    sweeps with fewer than 3 proved bugs of its own. Until answered: the standing is unchanged (member, only
-    on a trigger), and question 15 says what a first run does.
-22. **Coach proposal 8: the first recall run by planted bugs.** Count: none can exist. Every count so far is
-    about what the loop found, and nothing says what it missed. The plan: a fresh agent cuts a snapshot of
-    the repository before 6 to 8 fixes the maintainer merged, spread over harm reach, with each fix's tests
-    left out, in a clone with no later refs and no remote. Two areas carry no plant. The answers go to the
-    owner, outside the kit and every workspace, and to the Coach only after every Hunter's files are
-    written. Hunters run as in any run and are never told. Proposed bar, written before any result: with
-    fewer than 10 plants every rate is too few to act on and changes no standing; a method that finds 0 of 3
-    or more plants of its own shape, in areas it fully ran on, gets a second recall run before any change;
-    if every method finds every plant, or none finds any, the planting is flawed and the run counts for
-    nothing. Cost: at most 3 Hunter runs of 90 minutes. It follows question 8. Nothing starts without the
-    owner's approval.
-23. **Do the five tooling proposals become trial rows?** Coach proposals 1, 2, 3, 4 and 7 were plain tooling
-    gaps and are built as scripts with tests ([enforced.md](enforced.md)). None blocks a run. The bars the
-    Coach proposed are his to approve as rows of `memory/trials.md`: the collected papercuts equal the
-    Coach's count over the next 2 runs; the Coordinator's watch marker is within 5 seconds of
-    `round-opened` in each of the next 3 runs; 0 trial marks lack a row on the next 2 fresh state folders;
-    every question item's issue draft is built over the next 2 runs that route a question; 0 run-log lines
-    are more than 2 minutes from the launcher's time over the next 2 runs.
-24. **Does the Decider run on a second model?** In that run the Coordinator gave the Decider another model
-    than the Hunters', by overriding `ROLE_CMD`. No page asks for it. `loop.py run-role --model` now exists,
-    and the pages name the Reviewer, a rater and a recomputing checker as the roles that get the second
-    model. Should the Decider be one?
+21. **Decided. Coach proposal 6: may the unwritten-rules sweep run on a plan area never swept, on a bar,
+    without a trigger?** Count: 2 runs, both started on "the file set is new". They wrote 72 rules in 23
+    minutes of Hunter time and gave 4 candidates: 3 proved, each found by no other method, and 1 already
+    raised by the owner. The Coach's proposed bar also named a time limit per area (30 minutes of Hunter
+    time), a window (the next 6 area sweeps) and a removal rule.
+    Austin decided 2026-12-02: yes, as a trial. The sweep may run on any area never swept, with no trigger.
+    The bar is one proved bug of its own per two sweeps. Below it, the method is back to trigger-only. The
+    trial mark and its bar are on
+    [the card](../agents/methods/unwritten-rules.md#a-sweep-with-no-trigger-on-an-area-never-swept), and
+    `scripts/trials.py` builds its row. The Coach's time limit, window and removal rule are not part of the
+    decision and are not on the card.
+22. **Decided, for the design. Coach proposal 8: the first recall run by planted bugs.** Count: none can
+    exist. Every count so far is about what the loop found, and nothing says what it missed. The Coach's
+    plan: a snapshot of the repository before 6 to 8 fixes the maintainer merged, spread over harm reach,
+    with each fix's tests left out, two areas with no plant, the answers with the owner, and Hunters that
+    are never told. Cost: at most 3 Hunter runs of 90 minutes.
+    Austin decided 2026-12-02, as the design of the next planted run: plant by rewinding 6 to 8 fixes the
+    maintainer already merged; squash the history so that no plant is visible in a commit; hold the answers
+    outside the workspace
+    ([scorecard-and-test-set.md](scorecard-and-test-set.md#the-design-of-the-next-planted-run)).
+    Still open: the bar the result is scored by (questions 8 and 30). The Coach proposed, before any result:
+    with fewer than 10 plants every rate is too few to act on and changes no standing; a method that finds 0
+    of 3 or more plants of its own shape, in areas it fully ran on, gets a second recall run before any
+    change; if every method finds every plant, or none finds any, the planting is flawed and the run counts
+    for nothing. And the run itself starts only on the owner's approval.
+23. **Decided. Do the five tooling proposals become trial rows?** Coach proposals 1, 2, 3, 4 and 7 were plain
+    tooling gaps and are built as scripts with tests ([enforced.md](enforced.md)). None blocks a run. The
+    bars the Coach proposed: the collected papercuts equal the Coach's count over the next 2 runs; the
+    Coordinator's watch marker is within 5 seconds of `round-opened` in each of the next 3 runs; 0 trial
+    marks lack a row on the next 2 fresh state folders; every question item's issue draft is built over the
+    next 2 runs that route a question; 0 run-log lines are more than 2 minutes from the launcher's time over
+    the next 2 runs.
+    Austin decided 2026-12-02: the Coach's bars are adopted as written. The rows are in
+    [templates/trials-approved.md](../templates/trials-approved.md), and the Coordinator copies them into
+    `memory/trials.md` of each state folder.
+24. **Deferred by the owner. Does the Decider run on a second model?** In that run the Coordinator gave the
+    Decider another model than the Hunters', by overriding `ROLE_CMD`. No page asks for it. `loop.py run-role
+    --model` now exists, and the pages name the Reviewer, a rater and a recomputing checker as the roles that
+    get the second model.
+    Austin deferred this on 2026-12-02. Nothing changes: the Decider stays on the Hunters' model, and no
+    Coordinator gives it another one. It comes back with the parked item on per-role models
+    ([Parked](#parked)).
 
 Added by the same change, for the owner to see:
 
@@ -194,41 +234,54 @@ page or a script was fixed in the same change as this section ([enforced.md](enf
 built). Of that run's 12 questions for the owner, the ones about that run's own items are not carried here.
 What follows needs a decision, and nothing below is decided.
 
-25. **May an item that is held for a device or simulator check still go through the three checks while it
-    waits?** On the roadmap repository a diff that touches `packages/health-core` needs the iPhone simulator
-    check, and no script in this kit runs it. The pages now say how it is recorded: a profile line, the
-    Fixer's `could_not_run` line, and a hold by the Coordinator for that one check. For: the checks find
-    wording and test gaps that do not depend on the simulator, and a held fix that is otherwise clear is
-    cheaper for the owner to release. Against: a new commit after the simulator run voids all three, and
-    checker time goes to a fix that may change.
-    Until answered: the item is held when its Fixer returns, and no check starts on it.
-26. **May the Coordinator lift a `HOLD.md` whose only reason was a tool or a read it has since fixed?** Today
-    a stop file is deleted only on the owner's logged word. In that run a Fixer held an item because two
-    saved lists were missing. The Coordinator saved them, and the hold still needed the owner, who was
-    absent. That cause is fixed in the scripts; the question stands for the next one.
-    Until answered: only the owner's logged word, as before.
-27. **A commit message defect before publication is now cleared without the owner's word.** The Fixer or the
-    Repair replaces the commit by one with the same tree and the corrected message, the old head is
-    recorded, each checker compares the two heads, and all three checks run on the new head
-    ([repair.md](../agents/repair.md#a-commit-message-defect-before-publication)). A published commit is still
-    never rewritten. This loosens "never rewrite a commit a checker has read" for a message only, so it is
-    his to confirm or take back. In that run the old rule held the furthest item for the owner over one
-    trailer line.
-28. **Check 14 of the text gate blocks before its replay.** It refuses an AI tool's trailer in a commit
+25. **Decided. May an item that is held for a device or simulator check still go through the three checks
+    while it waits?** On the roadmap repository a diff that touches `packages/health-core` needs the iPhone
+    simulator check, and no script in this kit runs it. For: the checks find wording and test gaps that do
+    not depend on the simulator, and a held fix that is otherwise clear is cheaper for the owner to release.
+    Against: a new commit after the simulator run voids all three, and checker time goes to a fix that may
+    change.
+    Austin decided 2026-12-02: yes. Such an item may go through the Adversary, the Reviewer and the
+    Maintainer's-reviewer pass while it waits. It still cannot reach Ready or be published until the
+    simulator check is done or the owner's word for that item is logged. The Coordinator records the wait in
+    the manifest when the Fixer returns, writes `HOLD.md` when the three checks are clear, and deletes it
+    only on the owner's logged word
+    ([coordinator-fix.md](../agents/coordinator-fix.md#steps-8-to-13), [process.md, section 4.7](process.md#47-publish-and-follow-up),
+    [enforced.md](enforced.md)).
+26. **Decided. May the Coordinator lift a `HOLD.md` whose only reason was a tool or a read it has since
+    fixed?** In the third dry run a Fixer held an item because two saved lists were missing. The Coordinator
+    saved them, and the hold still needed the owner, who was absent. That cause is fixed in the scripts.
+    Austin decided 2026-12-02: no. The Coordinator may not lift, by itself, a hold it caused and then fixed,
+    such as a missing tool or a missing saved read. Only the owner's logged word lifts a stop file, as before
+    ([coordinator-fix.md](../agents/coordinator-fix.md#stop-files-and-what-you-do-with-each)).
+27. **Decided. A commit message defect before publication is cleared without the owner's word.** The
+    Fixer or the Repair replaces the commit by one with the same tree and the corrected message, the old
+    head is recorded, each checker compares the two heads, and all three checks run on the new head
+    ([repair.md](../agents/repair.md#a-commit-message-defect-before-publication)). This loosens "never
+    rewrite a commit a checker has read" for a message only. In the third dry run the old rule held the
+    furthest item for the owner over one trailer line.
+    Austin decided 2026-12-02: the rule is kept. The Fixer or the Repair may replace an unpublished commit
+    to fix its message without the owner's word. A published commit is never rewritten.
+28. **Decided. Check 14 of the text gate blocked before its replay.** It names an AI tool's trailer in a commit
     message, with a seeded test and a mutant. The gate rule
     ([process.md, section 8](process.md#8-how-a-rule-changes)) asks for an attack on real history before a
-    new check may block, and that replay is not done ([GATES.md](../gates/GATES.md)). Should it warn until
-    then? Its setting, `ALLOW_AI_TRAILER`, and its default (unset: refuse) are his to confirm too. This is
-    question 16 again, from the other side: how a contributor agent's commits are attributed is the
-    maintainer's rule, and the gate only knows "no AI tool's trailer" or "allowed".
-29. **The bars of the Coach's five proposals.** Its file is `coach/TRIALS-PROPOSED.md` in that run's folder.
-    Proposals 1 to 4 are built as scripts or warnings: the trailer check, the no-remote path, the WARN for a
-    missing Fixer file, and the WARN for a role that stops early on most of its budget. The rows for
-    `memory/trials.md`, with the bars as the Coach wrote them, are his to approve: over the next 10 fixes, 0
-    blocks and 0 holds for a forbidden identity line; on the next no-remote dry run, 0 holds or FAILs from a
-    missing saved read, 0 `gh` calls and 1 item through the publisher's dry run; over the next 10 fixes, 0
-    checker notes on a missing Fixer file; over the next 2 runs, every early stop under 80% of budget
-    flagged and restarted once where the plan allows. Every count behind them has fewer than 10 cases.
+    new check may block, and that replay is not done ([GATES.md](../gates/GATES.md)).
+    Austin decided 2026-12-02: it warns, and does not block, until it has been replayed on real history. The
+    setting `AI_TRAILER_CHECK` is `warn` unless it says `block`, and the check has tests for both modes. What
+    flips it to `block`: a replay with 0 false refusals, then the owner's word
+    ([enforced.md](enforced.md), Fix and check table). `ALLOW_AI_TRAILER` keeps its name and its default
+    (unset: the trailer is named). The rule the check nets is not a question: on the roadmap repository a
+    contributor's commit carries no AI tool's trailer ([repo-profile.md](repo-profile.md#commit-attribution-on-the-roadmap-repository)).
+29. **Decided. The bars of the Coach's five proposals.** Its file is `coach/TRIALS-PROPOSED.md` in that run's
+    folder. Proposals 1 to 4 are built as scripts or warnings: the trailer check, the no-remote path, the
+    WARN for a missing Fixer file, and the WARN for a role that stops early on most of its budget. The bars
+    as the Coach wrote them: over the next 10 fixes, 0 blocks and 0 holds for a forbidden identity line; on
+    the next no-remote dry run, 0 holds or FAILs from a missing saved read, 0 `gh` calls and 1 item through
+    the publisher's dry run; over the next 10 fixes, 0 checker notes on a missing Fixer file; over the next
+    2 runs, every early stop under 80% of budget flagged and restarted once where the plan allows. Every
+    count behind them has fewer than 10 cases.
+    Austin decided 2026-12-02: the bars of the four that are scripts are adopted as written. The rows are in
+    [templates/trials-approved.md](../templates/trials-approved.md). Proposal 5, the recall bar, is
+    question 30 and is not decided by this.
 30. **The Coach's recall bar for a planted snapshot** (its proposal 5, written before any answer was released
     to it). Recall is counted per method only over plants in areas that method fully ran on. Under 10 plants
     a rate is "too few to act on" and changes no standing. A method that finds 0 of at least 3 plants of its
@@ -238,35 +291,45 @@ What follows needs a decision, and nothing below is decided.
     questions 8 and 22. The kit now says how a planted copy is built so that its history does not give the
     plants away ([scorecard-and-test-set.md](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)).
     The bar is his to set.
-31. **How many Fixers at once on a relayed approval, and what a cap on Hunters counts.** The pages now say the
-    owner's number of Fixers is a ceiling: the Coordinator may run fewer and never more. Where a relayed
-    approval and its setup name no number, the page says 1. Is that the default he wants? And where a plan
-    caps the Hunters ("at most three"), the page says the plan must state whether that counts starts or
-    areas, and counts starts when it does not. In that run it was read as starts, so two Hunters that
-    stopped early were not restarted.
-32. **A start scope someone else wrote, on a relayed approval.** `session.py start --scope` asks for the scope
-    in the owner's words. The page now says to pass such a scope with its label in front ("proposal by
-    <who>: ..."), logged as a proposal, and only where it narrows his words. Would he rather have a separate
-    `--proposed-scope`, or no start at all on a scope he has not seen?
+31. **Decided. How many Fixers at once on a relayed approval, and what a cap on Hunters counts.** The
+    owner's number of Fixers is a ceiling: the Coordinator may run fewer and never more.
+    Austin decided 2026-12-02: when the owner is away, 1 Fixer at a time, unless his approval names a
+    number ([coordinator-fix.md](../agents/coordinator-fix.md#fixers-side-by-side)). The second half stays
+    as the page has it: a plan that caps the Hunters says whether the cap counts starts or areas, and it
+    counts starts when it does not. Since the same day the plan also leaves room for one restart
+    (question 10).
+32. **Decided. A start scope someone else wrote, on a relayed approval.** `session.py start --scope` asks
+    for the scope in the owner's words.
+    Austin decided 2026-12-02: a scope written by someone else is allowed only if it narrows the owner's
+    words, and it is logged as a proposal, with its label in front (`proposal by <who>: ...`)
+    ([coordinator-automated.md](../agents/coordinator-automated.md#a-start-the-owner-approved-in-advance)).
+    No separate `--proposed-scope` option is asked for. The script still stores the text as given and
+    cannot tell a proposal from his words ([enforced.md](enforced.md)).
 33. **Does a surviving wrong-fix mutant with no killing row block for every checker?** In that run the
     Adversary blocked on one and the Maintainer's-reviewer pass rated the same fact optional, each by its own
     page. One round on one item, so nothing is proposed. The owner may want one rule.
-34. **The raters' models.** `ledger.py rate-source` keeps its own pair (`opus` and `sonnet` today), whatever
-    the run's second model is. Should the pair follow the run's models A and B, through a setting?
-35. **Is the standing test set rerun before this change is adopted?** Question 14 again. This change edits
-    the Coordinator pages, the Fixer, Repair, Hunter, Mapper, Coach, Question writer and Sweep prompts, the
-    checkers' shared page, and two method cards (test-strength and unwritten-rules). The newest rerun under
-    `evidence/sendback-set/runs/` is from 2026-11-29.
+34. **Decided. The raters' models.** `ledger.py rate-source` kept its own pair (`opus` and `sonnet`),
+    whatever the run's second model was. Should the pair follow the run's models A and B, through a setting?
+    Austin decided 2026-12-02: the pair is a setting of its own, `RATER_MODELS`, and its default is the pair
+    the script had (`opus,sonnet`). It does not follow the run's models. The reason: ratings stay comparable
+    across runs only while the pair stays the same, and the owner wants to change the pair as new models
+    come out. A change of pair is logged with the run and noted as breaking comparability with earlier
+    ratings ([process.md, section 4.5](process.md#45-class-and-route), [enforced.md](enforced.md)).
+35. **Decided. Is the standing test set rerun before this change is adopted?** Question 14 again, and the
+    same answer (Austin, 2026-12-02): one rerun against the v0.9 prompts, after the batch of that day has
+    landed and before the live trial. The newest rerun under `evidence/sendback-set/runs/` is from
+    2026-11-29.
 
 Counts from that run that bear on earlier questions, with no new decision asked:
 
 - Question 11 (the Coach's seat): with three agents allowed at once and the Coach holding one seat, the
   three checks of one head ran in two waves, 27 minutes of wall time for one round.
 - Question 13 (which kit commit is approved for a dry run): the run again used a commit of the
-  `v0.9-one-loop` branch with no tag and no logged approval, named by the person who set it up. The
-  Coordinator page now says a dry run goes on at such a commit and logs the question, until he rules.
+  `v0.9-one-loop` branch with no tag and no logged approval, named by the person who set it up. Decided
+  since: a dry run uses the branch head, logged, until there is a tagged release.
 - Question 10 (a Hunter that reports `truncated`): two of three Hunters stopped early with most of their
-  budget left, one naming the budget as its reason after 256 seconds. Neither was restarted.
+  budget left, one naming the budget as its reason after 256 seconds. Neither was restarted. Decided
+  since: once, where the budget allows, and the plan leaves room for it.
 
 ### Reported and not changed
 
@@ -285,3 +348,23 @@ Counts from that run that bear on earlier questions, with no new decision asked:
   planted bugs. The scorecard page now says a planted run keeps its own state folder.
 - The helper outside this kit that lists finished refactor areas has the same 100-file limit that
   `scripts/save_reads.py` now pages past. It is not part of the kit.
+
+## Parked
+
+Work the owner has set aside on purpose. Nothing here is built, and nothing here is a question that waits
+on him. Each entry says what would pick it up again.
+
+### Per-role model independence
+
+Parked by Austin on 2026-12-02. Owner: Austin. Not to be built now.
+
+- **Goal.** Any role can run on any vendor's model, set in one table, so that the best model can be used
+  for each role and changed as new models come out.
+- **Today.** One launcher, for Claude Code ([launchers/README.md](../launchers/README.md)). The model of a
+  role is given per start, with `loop.py run-role --model`. There is no single table of roles and models:
+  the model sits in `ROLE_CMD`, in `COACH_CMD`, in the `--model` of single starts and in `RATER_MODELS`.
+  And nothing measures which model is best at a role.
+- **Trigger to pick it up.** A second vendor's agent is available to test with, or there is a new model the
+  owner wants to try on one role.
+- **First step then.** Rerun one role's pass on the same saved candidates with each model, and score them.
+- **What waits on it.** Question 24, whether the Decider runs on a second model, which the owner deferred.
