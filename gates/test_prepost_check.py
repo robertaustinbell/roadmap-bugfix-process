@@ -3,7 +3,8 @@
 case (no such FAIL) per check. Local temp git repos only: a bare repo stands in for upstream, a second bare repo for
 Brad's GitHub repo (reached through a git url.insteadOf rewrite), and a fake `gh` on PATH prints canned JSON.
 The --github-dir tests (GithubDir) run with no gh on PATH at all and with every GitHub URL rewritten to a folder that
-does not exist, so a pass there cannot come from a live read. Every seeded and clean case also checks that the output
+does not exist, so a pass there cannot come from a live read. Every run is given its own AGENT_NAME, so a name
+exported in the caller's shell changes nothing. Every seeded and clean case also checks that the output
 has exactly one summary line and that its FAIL count is the number of FAIL lines.
 Run: /opt/homebrew/bin/python3 -m unittest test_prepost_check -v
 PREPOST_CHECK=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
@@ -12,7 +13,7 @@ import difflib, json, os, shutil, subprocess as sp, sys, tempfile, time, unittes
 HERE = os.path.dirname(os.path.abspath(__file__))
 # An allowed root for gates.safe_path, whatever TMPDIR is: $SCRATCH if set, else a fresh temp folder that
 # is handed to the gate through the SCRATCH variable.
-os.environ.setdefault('AGENT_NAME', 'Agent Example')
+AGENT = 'Agent Example'   # the sign-off name every run here is given, whatever AGENT_NAME the caller's shell exports
 SCRATCH = os.environ.get('SCRATCH') or tempfile.mkdtemp(prefix='gate-tests-')
 os.makedirs(SCRATCH, exist_ok=True)
 os.environ['SCRATCH'] = SCRATCH
@@ -124,11 +125,15 @@ class Fix:
         env = dict(os.environ, GIT_COMMITTER_DATE=when, GIT_AUTHOR_DATE=when)
         git(b, 'commit', '-q', '-am', 'brad', env=env); git(b, 'push', '-q', 'origin', f'{name}:{name}')
 
-    def saved(self, prs=None, diffs=None, branches=None, bdiffs=None):
+    def saved(self, prs=None, diffs=None, branches=None, bdiffs=None, receipts='0\n'):
         """a --github-dir folder: open-prs.json, pr-diffs/<n>.diff, branches.json and the branch diffs it names.
-        None for prs or branches leaves that file out."""
+        None for prs or branches leaves that file out. receipts: the text of the receipt file (<file>.exit) written
+        beside each of the two lists, as the Coordinator's `echo $? > <file>.exit` does; None writes no receipt."""
         d = f'{self.t}/github'
         shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+        for name, v in (('open-prs.json', prs), ('branches.json', branches)):
+            if v is not None and receipts is not None:
+                write(f'{d}/{name}.exit', receipts)
         if prs is not None:
             write(f'{d}/open-prs.json', json.dumps(prs))
         for n, text in (diffs or {}).items():
@@ -138,6 +143,14 @@ class Fix:
         for rel, text in (bdiffs or {}).items():
             write(f'{d}/{rel}', text)
         return d
+
+    def git_that_fails(self, *starts):
+        """a `git` first on PATH that fails (exit 128, a line on stderr) when its arguments start with one of starts,
+        and is the real git for every other call."""
+        cases = ' | '.join('"' + s + '"*' for s in starts)
+        write(f'{self.t}/bin/git', f'#!/bin/sh\ncase "$*" in {cases}) echo "fatal: seeded failure" >&2; exit 128;; esac\n'
+                                   f'exec "{shutil.which("git")}" "$@"\n')
+        os.chmod(f'{self.t}/bin/git', 0o755)
 
     def no_gh(self):
         """a PATH folder that holds git and date and no gh."""
@@ -157,7 +170,7 @@ class Fix:
                 os.remove(cp)
         else:
             write(cp, claims)
-        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], GIT_CONFIG_COUNT='2',
+        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], AGENT_NAME=AGENT, GIT_CONFIG_COUNT='2',
                    GIT_CONFIG_KEY_0=f'url.file://{self.brad}.insteadOf', GIT_CONFIG_VALUE_0=BRAD_URL,
                    GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
         if not gh:      # no gh anywhere on PATH
@@ -568,6 +581,43 @@ class GithubDir(Base):
                 d = f.saved(prs=[], branches=[branch()], bdiffs={'branches/a.diff': text})
                 self.seeded(self.go(f, d), f'saved GitHub read {d}/branches/a.diff is not one hunk of docs/user-stories.md')
 
+    def test_saved_list_long_enough_to_be_cut_short_fails(self):
+        f = Fix()
+        many = [dict(STORY_PR[0], number=n, files=[{'path': 'app/other.ts'}]) for n in range(1, 201)]
+        d = f.saved(prs=many, branches=[])
+        self.seeded(self.go(f, d), f'{d}/open-prs.json holds 200 open PRs, the number one read asks for (--limit 200)')
+        self.clean(self.go(f, f.saved(prs=many[:199], branches=[])))
+        self.clean(self.go(f, f.saved(prs=many + many[:1], branches=[])))   # 201: more than one read, so it was paged
+
+    def test_empty_saved_list_without_its_receipt_fails_and_is_not_none(self):
+        f = Fix()
+        some = [dict(STORY_PR[0], files=[{'path': 'app/other.ts'}])]
+        quiet = [branch('claude/code-only', None)]
+        d = f.saved(prs=[], branches=quiet, receipts=None)
+        self.seeded(self.go(f, d), f'saved GitHub read {d}/open-prs.json is an empty list with no receipt')
+        d = f.saved(prs=some, branches=[], receipts=None)
+        self.seeded(self.go(f, d), f'saved GitHub read {d}/branches.json is an empty list with no receipt')
+        rc, out = self.go(f, f.saved(prs=[], branches=[], receipts=None))
+        self.seeded((rc, out), 'is an empty list with no receipt'); self.assertEqual(len(fails(out)), 2, out)
+        self.clean(self.go(f, f.saved(prs=[], branches=[])))                       # empty, and each receipt says 0
+        self.clean(self.go(f, f.saved(prs=some, branches=quiet, receipts=None)))   # not empty: no receipt is needed
+
+    def test_receipt_of_a_failed_read_fails_whatever_the_list_holds(self):
+        f = Fix()
+        some = [dict(STORY_PR[0], files=[{'path': 'app/other.ts'}])]
+        for prs in ([], some):
+            for text in ('1\n', '4', 'gh: not signed in\n', ''):
+                with self.subTest(prs=len(prs), text=text):
+                    d = f.saved(prs=prs, branches=[]); write(f'{d}/open-prs.json.exit', text)
+                    self.seeded(self.go(f, d), f'saved GitHub read {d}/open-prs.json has a receipt ({d}/open-prs.json.exit) that says its read failed')
+        d = f.saved(prs=some, branches=[branch('claude/code-only', None)]); write(f'{d}/branches.json.exit', '128\n')
+        self.seeded(self.go(f, d), f'saved GitHub read {d}/branches.json has a receipt')
+        # a clash in a list whose read failed is not reported as a clash: the list is not used
+        d = f.saved(prs=STORY_PR, diffs={5: story_diff(STORY0, THEIRS, 3)}, branches=[]); write(f'{d}/open-prs.json.exit', '1\n')
+        self.seeded(self.go(f, d), 'has a receipt')
+        d = f.saved(prs=some, branches=[]); write(f'{d}/open-prs.json.exit', ' 0 \n')
+        self.clean(self.go(f, d))
+
     def test_stale_saved_reads_warn_with_their_age(self):
         f = Fix()
         d = f.saved(prs=[], branches=[])
@@ -610,6 +660,61 @@ class NoGithub(Base):
         f = Fix()
         f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}])   # no diff for #5: the fake gh exits nonzero
         self.unread(f, f.run(), call='gh pr diff 5')
+
+
+class LiveReadsThatFail(Base):
+    """Without --github-dir a read of GitHub that fails, or that may be cut short, is a FAIL and never "none"."""
+    UNREAD = "the maintainer's claude/* branches could not be read (git "
+    OTHER = STORY0 + '- AC2: under US-02\n'      # a branch that edits the story and takes no id of this fix
+
+    def test_ls_remote_that_fails_is_a_fail_not_no_branches(self):
+        f = Fix(); f.brad_branch('claude/brad-a', THEIRS)     # a clash that a skipped read would hide
+        rc, out = f.run(brad=False)
+        self.seeded((rc, out), self.UNREAD + 'ls-remote: exit ')
+        self.assertEqual(len(fails(out)), 1, out)
+        self.seeded(f.run(), "Brad's branch brad/claude/brad-a adds US-01 AC2")   # control: the read that works
+
+    def test_fetch_that_fails_is_a_fail_not_no_branches(self):
+        f = Fix(); f.brad_branch('claude/brad-b', self.OTHER)
+        self.clean(f.run())                                   # control: the same branch, read
+        f.git_that_fails('fetch -q ' + BRAD_URL)
+        rc, out = f.run()
+        self.seeded((rc, out), self.UNREAD + 'fetch: exit 128: fatal: seeded failure')
+        self.assertEqual(len(fails(out)), 1, out)
+
+    def test_log_or_diff_that_fails_on_a_fetched_branch_is_a_fail(self):
+        f = Fix(); f.brad_branch('claude/brad-b', self.OTHER)
+        for start, what in (('log -1 --format=%ct brad/', 'git log'), ('diff -U0 upstream/main...brad/', 'git diff'),
+                            ('show brad/claude/brad-b:', 'git show')):
+            with self.subTest(what):
+                f.git_that_fails(start)
+                rc, out = f.run()
+                self.seeded((rc, out), f"the maintainer's branch brad/claude/brad-b was fetched and then could not be read ({what}: exit 128")
+                self.assertEqual(len(fails(out)), 1, out)
+        os.remove(f'{f.t}/bin/git')
+        self.clean(f.run())                                   # control: the same branch with the real git
+
+    def test_branch_that_deletes_the_story_file_is_not_a_failed_read(self):
+        f = Fix(); b = f'{f.t}/bradwork'
+        git(f.t, 'clone', '-q', f.brad, b); git(b, 'checkout', '-q', '-b', 'claude/no-story')
+        git(b, 'rm', '-q', 'docs/user-stories.md'); git(b, 'commit', '-q', '-m', 'gone')
+        git(b, 'push', '-q', 'origin', 'claude/no-story')
+        self.clean(f.run())
+
+    def test_live_list_long_enough_to_be_cut_short_fails(self):
+        f = Fix()
+        many = [{'number': n, 'files': [{'path': 'app/other.ts'}]} for n in range(1, 201)]
+        f.gh(many)
+        self.seeded(f.run(), 'gh pr list holds 200 open PRs, the number one read asks for (--limit 200)')
+        f.gh(many[:199])
+        self.clean(f.run())
+
+    def test_live_read_asks_for_200_open_prs(self):
+        f = Fix()
+        write(f'{f.t}/bin/gh', f'#!/bin/sh\necho "$*" >> "{f.t}/gh/calls"\necho "[]"\n'); os.chmod(f'{f.t}/bin/gh', 0o755)
+        self.clean(f.run())
+        with open(f'{f.t}/gh/calls') as fh:
+            self.assertEqual(fh.read().strip(), 'pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,files')
 
 
 class AlwaysSummary(Base):

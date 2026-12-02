@@ -10,6 +10,9 @@ Usage: prepost_check.py --worktree W --title-file T --body-file B [--base upstre
                         [--github-dir DIR [--github-max-age-min 240]]
 --github-dir DIR: read the open PRs and the maintainer's recent branches from files the Coordinator saved (shapes in
 GATES.md) and start no gh process and no git read of GitHub. A role that runs signed out of GitHub uses this.
+A read that failed is a FAIL, never "none": live, a failing gh call or a failing git read of the maintainer's
+branches; saved, a list whose receipt file (<file>.exit) is not 0 or an empty list with no receipt; either way a
+list of exactly as many open PRs as one read asks for (200), since it may be cut short.
 Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL. Every way out prints the summary line
 "prepost_check: N FAIL, M WARN, K N/A; ..." last on stdout: a log without that line means the gate could not run,
 never a pass.
@@ -367,6 +370,29 @@ def github_unread(what, why):
     res('FAIL', f'GitHub reads could not run ({what}: {why}), so the check that the AC id is free in the open PRs did '
                 'not run. Run signed in to gh, or pass --github-dir with the reads the Coordinator saved')
 
+def full_list(n, where):
+    """A list of exactly as many open PRs as one read asks for may be cut short, so it is not read as the whole list."""
+    if n == _LIMIT:
+        res('FAIL', f'{where} holds {n} open PRs, the number one read asks for (--limit {_LIMIT}), so it may be cut short and the '
+                    'check that the AC id is free in the open PRs is not a pass. Read every page '
+                    '(gh api --paginate) and pass the whole list with --github-dir')
+
+def branches_unread(what, p):
+    res('FAIL', f"the maintainer's claude/* branches could not be read ({what}: exit {p.returncode}: {p.stderr.strip()[:200]}), so "
+                'the check that the AC id is free in his recent branches did not run. Run where his repository can be '
+                'reached, or pass --github-dir with the reads the Coordinator saved')
+
+def branch_unread(name, what, p):
+    res('FAIL', f"the maintainer's branch {name} was fetched and then could not be read ({what}: exit {p.returncode}: "
+                f'{p.stderr.strip()[:200]}), so whether it takes the AC id is not known')
+
+def git_read(args, unread, *named):
+    """stdout of one git read of the maintainer's branches; None after the FAIL unread(*named, what, process) records."""
+    p = subprocess.run(['git', *args], cwd=W, capture_output=True, text=True)
+    if p.returncode:
+        return unread(*named, 'git ' + args[0], p)
+    return p.stdout
+
 def gh_read(args):
     """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails. args: fixed words, REPO, an int."""
     what = 'gh ' + ' '.join(args[:3])
@@ -419,6 +445,32 @@ def saved_json(rel, shape, want):
     v = as_json(text)
     if not shape(v):
         res('FAIL', f'saved GitHub read {os.path.join(GH_DIR, rel)} is not {want}; {_SAVED_HELP}')
+        return None
+    return v
+
+def receipt(rel):
+    """What the receipt of one saved read says: the text of <file>.exit, where the Coordinator wrote the exit status of
+    the command that made the file. None when there is no receipt; '?' when it is there and cannot be read."""
+    path = os.path.join(GH_DIR, rel + '.exit')
+    if not os.path.lexists(path): return None
+    try:
+        with open(G.safe_path(path, [GH_DIR]), encoding='utf-8') as f:
+            return f.read().strip() or '?'
+    except (G.GateError, OSError, UnicodeDecodeError):
+        return '?'
+
+def saved_list(rel, shape, want):
+    """A saved JSON list whose read is known to have worked; None after a FAIL that names the file. A list that is
+    not empty and has no receipt is taken as it is. An empty one needs its receipt: an empty file written after a
+    failed command reads the same as "none"."""
+    v, r, path = saved_json(rel, shape, want), receipt(rel), os.path.join(GH_DIR, rel)
+    if r is not None and r != '0':
+        res('FAIL', f'saved GitHub read {path} has a receipt ({path}.exit) that says its read failed (it holds {r[:20]!r}, not 0), '
+                    f'so the list is not used, whatever it holds; {_SAVED_HELP}')
+        return None
+    if v == [] and r is None:
+        res('FAIL', f'saved GitHub read {path} is an empty list with no receipt ({path}.exit holding 0), so "none" cannot be '
+                    f'told from a read that failed; {_SAVED_HELP}')
         return None
     return v
 
@@ -512,20 +564,22 @@ if _story_on:
     _base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
     for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
         res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
-    _LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']
+    _LIMIT = 200   # what one read asks for, here and in the Coordinator's saved read
+    _LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', str(_LIMIT), '--json', 'number,files']
     if GH_DIR:
-        prs = saved_json('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
+        prs = saved_list('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
     else:
         _raw = gh_read(_LIST)
         prs = as_json(_raw) if _raw is not None else None
         if _raw is not None and not prs_shape(prs):
             prs = github_unread('gh pr list', 'its output is not the JSON list of number and files that was asked for')
+    full_list(len(prs or []), os.path.join(GH_DIR, 'open-prs.json') if GH_DIR else 'gh pr list')
     for p in prs or []:
         if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
         d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(int(p['number'])), '-R', REPO])
         if d is not None: pr_clash(p['number'], d)
     if GH_DIR:
-        for b in saved_json('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
+        for b in saved_list('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
             if b['committed'] < time.time() - 7 * 86400 or b['story_diff'] is None: continue
             d = saved_story_diff(b['story_diff'])
             parts = whole_file(b['story_diff'], d) if d is not None else None
@@ -540,17 +594,21 @@ if _story_on:
         res('N/A', "fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, so check 2 "
                    'covers the base and the open PRs only')
     else:
-        refs = sh(['git', 'ls-remote', REPO_URL, 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
-        br = [r.split('\t')[1] for r in refs if '\t' in r]
-        if br:
-            sh(['git', 'fetch', '-q', REPO_URL] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
+        # A read of his branches that fails is a FAIL (2026-12-01; before, each failure skipped the check in silence).
+        refs = git_read(['ls-remote', REPO_URL, 'refs/heads/claude/*'], branches_unread)
+        br = [r.split('\t')[1] for r in (refs or '').split('\n') if '\t' in r]
+        _refspecs = [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br]
+        if br and git_read(['fetch', '-q', REPO_URL] + _refspecs, branches_unread) is not None:
             for b in br:
                 name = 'brad/' + b[len('refs/heads/'):]
-                age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
+                age = (git_read(['log', '-1', '--format=%ct', name], branch_unread, name) or '').strip()
                 if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
-                d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
-                if not d.strip(): continue
-                btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
+                d = git_read(['diff', '-U0', f'{BASE}...{name}', '--', STORY], branch_unread, name)
+                if not d or not d.strip(): continue
+                if not any(l.startswith('+') and not l.startswith('+++') for l in d.split('\n')): continue   # adds no line
+                btext = git_read(['show', f'{name}:{STORY}'], branch_unread, name)
+                if btext is None: continue
+                btext = btext.split('\n')
                 for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
                     start = int(hunk.group(1)) - 1
                     added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]

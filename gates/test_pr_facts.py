@@ -10,7 +10,7 @@ import pr_facts as PF  # noqa: E402
 PREPOST = os.path.join(HERE, 'prepost_check.py')
 SCRATCH = os.environ.get('SCRATCH') or tempfile.gettempdir()   # the agent's scratch folder; any temp dir works
 os.makedirs(SCRATCH, exist_ok=True)
-os.environ.setdefault('AGENT_NAME', 'TestAgent')   # the sign-off name prepost_check looks for
+AGENT = 'TestAgent'   # the sign-off name each prepost_check run here is given, whatever the caller's shell exports
 
 
 def git(cwd, *a):
@@ -99,7 +99,7 @@ def prepost(r, body, claims=None, title='US-01 AC2: two'):
     write(f'{r.folder}/pr-title.txt', title); write(f'{r.folder}/pr-body.md', body)
     if claims is not None:
         write(f'{r.folder}/claims.md', claims)
-    env = dict(os.environ, PATH=f'{r.t}/bin:' + os.environ['PATH'], GIT_CONFIG_COUNT='1',   # no network: GitHub URLs
+    env = dict(os.environ, PATH=f'{r.t}/bin:' + os.environ['PATH'], AGENT_NAME=AGENT, GIT_CONFIG_COUNT='1',   # no network: GitHub URLs
                GIT_CONFIG_KEY_0='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_0='https://github.com/')
     write(f'{r.t}/bin/gh', '#!/bin/sh\necho "[]"\n'); os.chmod(f'{r.t}/bin/gh', 0o755)
     p = sp.run([sys.executable, '-I', PREPOST, '--worktree', r.wt, '--title-file', f'{r.folder}/pr-title.txt',
