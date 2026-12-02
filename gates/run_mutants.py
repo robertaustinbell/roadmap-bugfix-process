@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
-"""Mutation run for test_prepost_check / test_presync_check / test_new_pr / test_other_repo (2026-12-01).
+"""Mutation run for test_prepost_check / test_presync_check / test_new_pr / test_other_repo / test_pr_facts (2026-12-01).
 For each FAIL check: copy the script (with gates.py, pr_facts.py, netloc.py beside it) to a temp folder, delete the
 check by turning its res('FAIL', ...) call into a no-op, and run the seeded test(s) against the copy. Each check is
 listed by a piece of text that sits on exactly one FAIL line of the script (a line number would move with every
 edit). The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, and the raise on the listed line
-becomes the no-op. Killed = the seeded test fails on the mutant. The real scripts are never edited.
+becomes the no-op; a refusal that gates.py raises reaches the publisher through one `R.attempt(...)` call, and then
+that call on the listed line becomes the no-op. pr_facts.py refuses with `raise RuntimeError(...)`.
+Killed = the seeded test fails on the mutant.
+The real scripts are never edited: every mutant is a copy in its own temp folder, so a run that is interrupted
+leaves no mutated file in the kit. Each temp folder is removed when its run ends, also on Ctrl-C, on SIGTERM and on
+an error (try/finally; test_run_mutants.py). Only a kill that cannot be caught (SIGKILL) leaves one `mutant-*` or
+`control-*` folder behind in the temp directory, and nothing reads it again.
 Run: /opt/homebrew/bin/python3 run_mutants.py  (prints a markdown table)"""
-import os, shutil, subprocess as sp, sys, tempfile
+import contextlib, os, shutil, signal, subprocess as sp, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
-P, S, N, O = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo'
+P, S, N, O, F = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo', 'test_pr_facts'
 PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
-ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR'}
+ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR',
+           'pr_facts.py': 'PR_FACTS'}
+# The text that makes a line a refusal, per script, and the no-op that replaces it.
+CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)(')),
+         'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),)}
+RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
     ('prepost_check.py', "'HOLD.md in {_slug_dir}", 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails', f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
     ('prepost_check.py', "'POSTING-PAUSED.md in {_batch_dir}", 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
@@ -49,6 +60,11 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('prepost_check.py', "is not {want}; {_SAVED_HELP}", '--github-dir: open-prs.json or branches.json not the stated JSON shape', [f'{P}.GithubDir.test_unparsable_json_fails_and_names_it']),
     ('prepost_check.py', "is not a diff that changes {STORY} '", '--github-dir: a saved diff that does not change the story file', [f'{P}.GithubDir.test_corrupt_pr_diff_fails_and_names_it', f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
     ('prepost_check.py', "is not one hunk of {STORY} starting at line 1", '--github-dir: a branch diff that is not one hunk from line 1', [f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
+    ('prepost_check.py', "claude/* branches could not be read ({what}", "live: git ls-remote or git fetch of the maintainer's branches fails (2026-12-01)", [f'{P}.LiveReadsThatFail.test_ls_remote_that_fails_is_a_fail_not_no_branches', f'{P}.LiveReadsThatFail.test_fetch_that_fails_is_a_fail_not_no_branches']),
+    ('prepost_check.py', "was fetched and then could not be read ({what}", 'live: git log, git diff or git show fails on a branch that was fetched (2026-12-01)', [f'{P}.LiveReadsThatFail.test_log_or_diff_that_fails_on_a_fetched_branch_is_a_fail']),
+    ('prepost_check.py', "holds {n} open PRs, the number one read asks for", 'a list of exactly 200 open PRs, live or saved: it may be cut short (2026-12-01)', [f'{P}.LiveReadsThatFail.test_live_list_long_enough_to_be_cut_short_fails', f'{P}.GithubDir.test_saved_list_long_enough_to_be_cut_short_fails']),
+    ('prepost_check.py', "is an empty list with no receipt", '--github-dir: an empty saved list with no receipt of its read (2026-12-01)', [f'{P}.GithubDir.test_empty_saved_list_without_its_receipt_fails_and_is_not_none']),
+    ('prepost_check.py', "that says its read failed", '--github-dir: a receipt that says the read failed (2026-12-01)', [f'{P}.GithubDir.test_receipt_of_a_failed_read_fails_whatever_the_list_holds']),
     ('presync_check.py', "'worktree has uncommitted changes to tracked files'", 'uncommitted tracked changes', [f'{S}.Worktree.test_uncommitted_tracked_change_fails', f'{O}.Presync.test_each_general_check_trips_on_its_seeded_fault']),
     ('presync_check.py', "'--head {WANT[:12]} != worktree HEAD", '--head differs from HEAD', [f'{S}.ExpectedHead.test_head_mismatch_fails']),
     ('presync_check.py', "'STATE head {str(st.get(", 'STATE.json head differs from HEAD', [f'{S}.ExpectedHead.test_state_mismatch_fails', f'{S}.ExpectedHead.test_state_missing_head_fails']),
@@ -84,6 +100,14 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError(f'head has no commits above", 'no commit above the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
     ('new_pr.py', "raise GateError(f'conflicts with current", 'a merge conflict with the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
     ('new_pr.py', "is not available under NO_FETCH=1", '--go or --ci under NO_FETCH=1 (2026-12-01)', [f'{O}.Publisher.test_push_and_ci_steps_are_refused_under_no_fetch']),
+    ('new_pr.py', "raise GateError('LOCAL-SUITE: suite not at head')", 'opt-in local suite run on another commit (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
+    ('new_pr.py', "raise GateError(f'LOCAL-SUITE failures:", 'opt-in local suite with a failing file (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
+    ('new_pr.py', "raise GateError(f'waiting for round pushes", 'WAIT-FOR-PUSH names a PR that was not pushed (seeded since 2026-12-01)', [f'{N}.SixMore.test_wait_for_push_holds_until_every_named_pr_was_pushed']),
+    ('new_pr.py', "R.attempt(G.story_checks, wt, head)", 'the story checks of gates.py, as called from the publisher (seeded since 2026-12-01)', [f'{N}.SixMore.test_story_checks_run_from_the_publisher']),
+    ('new_pr.py', "raise GateError(f'generated facts:", 'the generated facts cannot be built (seeded since 2026-12-01)', [f'{N}.SixMore.test_generated_facts_that_cannot_be_built_are_refused']),
+    ('new_pr.py', "R.attempt(G.no_suite_claim, body", 'the body mentions the full suite; the refusal is raised in gates.py (seeded since 2026-12-01)', [f'{N}.SixMore.test_body_that_mentions_the_full_suite_is_refused']),
+    ('new_pr.py', "raise GateError(f'origin already has", 'the branch is already on origin at another commit (seeded since 2026-12-01)', [f'{N}.SixMore.test_branch_already_on_origin_at_another_commit_is_refused']),
+    ('pr_facts.py', "open PRs, the number one read asks for", 'a list of exactly 200 open PRs read for the generated block (2026-12-01)', [f'{F}.OpenPrs.test_full_list_is_reported_and_never_read_as_the_whole_list']),
 ]
 
 
@@ -91,49 +115,68 @@ def source(script):
     return PATHS.get(script, os.path.join(HERE, script))
 
 
-def mutant(script, line):
-    d = tempfile.mkdtemp(prefix='mutant-')
-    for h in HELPERS:
-        shutil.copy(os.path.join(HERE, h), d)
-    src = open(source(script)).read().split('\n')
-    call = 'raise GateError(' if script == 'new_pr.py' else "res('FAIL'"
-    at = [i for i, l in enumerate(src) if line in l and call in l]   # the one FAIL line holding this text
-    assert len(at) == 1, (script, line, at)
-    src[at[0]] = src[at[0]].replace(call, '(lambda *_: None)(' + ("'FAIL'" if call.startswith('res') else ''), 1)   # the check is deleted
-    with open(os.path.join(d, script), 'w') as f:
-        f.write('\n'.join(src))
-    return d, os.path.join(d, script)
+def find(script, line):
+    """(the script's lines, the index of the one refusal line that holds this text, the call on it, its no-op)."""
+    with open(source(script)) as f:
+        src = f.read().split('\n')
+    at = [(i, call, noop) for i, l in enumerate(src) if line in l for call, noop in CALLS.get(script, RES) if call in l]
+    assert len(at) == 1, (script, line, [i + 1 for i, _, _ in at])
+    return (src,) + at[0]
+
+
+@contextlib.contextmanager
+def copy_of(script, line=None):
+    """A temp folder holding a copy of the script with the helpers beside it; with line, the copy has that check
+    deleted. Yields (folder, path of the copy). The folder is removed on the way out, whatever ended the run."""
+    d = tempfile.mkdtemp(prefix='mutant-' if line else 'control-')
+    try:
+        for h in HELPERS:
+            shutil.copy(os.path.join(HERE, h), d)
+        if line is None:
+            shutil.copy(source(script), d)
+        else:
+            src, i, call, noop = find(script, line)
+            src[i] = src[i].replace(call, noop, 1)   # the check is deleted
+            with open(os.path.join(d, script), 'w') as f:
+                f.write('\n'.join(src))
+        yield d, os.path.join(d, script)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def run_tests(script, path, tests):
+    env = {k: v for k, v in os.environ.items() if k not in ENV_VAR.values()}
+    env[ENV_VAR[script]] = path
+    return sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=env, capture_output=True, text=True)
 
 
 def control():
     """every seeded test passes against an unmutated copy, so a kill means the deleted check, not a broken copy."""
-    for script, var in ENV_VAR.items():
-        d = tempfile.mkdtemp(prefix='control-')
-        for h in HELPERS:
-            shutil.copy(os.path.join(HERE, h), d)
-        shutil.copy(source(script), d)
+    for script in ENV_VAR:
         tests = sorted({t for c in CHECKS if c[0] == script for t in c[3]})
-        p = sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=dict(os.environ, **{var: os.path.join(d, script)}),
-                   capture_output=True, text=True)
-        shutil.rmtree(d)
+        with copy_of(script) as (_, path):
+            p = run_tests(script, path, tests)
         assert p.returncode == 0, f'control run of {script} failed:\n{p.stderr[-2000:]}'
         print(f'control: {len(tests)} seeded tests pass on an unmutated copy of {script}', flush=True)
 
 
+def _terminated(signum, _frame):
+    sys.exit(128 + signum)   # SystemExit unwinds through the finally of copy_of, so the temp folder is removed
+
+
 def main():
+    signal.signal(signal.SIGTERM, _terminated)
+    for c in CHECKS:
+        find(c[0], c[1])   # a listed text that is on no refusal line, or on two, stops the run before any test
     control()
     rows, survived = [], 0
     for script, line, what, tests in CHECKS:
-        d, path = mutant(script, line)
-        env = {k: v for k, v in os.environ.items() if k not in ENV_VAR.values()}
-        env[ENV_VAR[script]] = path
-        p = sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=env, capture_output=True, text=True)
+        with copy_of(script, line) as (_, path):
+            p = run_tests(script, path, tests)
         killed = p.returncode != 0
         survived += not killed
-        where = script
-        rows.append(f'| {where} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
+        rows.append(f'| {script} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
                     f'{"killed" if killed else "SURVIVED"} |')
-        shutil.rmtree(d)
         print(rows[-1], flush=True)
     print(f'\n{len(CHECKS) - survived} killed, {survived} survived')
     return 1 if survived else 0
