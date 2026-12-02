@@ -30,6 +30,15 @@ Commands (STATE_DIR must be set):
       No new rounds and no new finders. PRs already open keep their outcome watching and
       repairs, so the maintainer is never left with an unanswered fix request.
   session.py round-opened ROUND the Coordinator records that ROUND opened (refused without a session).
+
+The Coordinator is registered with the Coach watch (scripts/coach/watch.py) by these commands, so no start is
+unwatched: `start` begins `coordinator --id session`; `round-opened ROUND` begins `coordinator --id ROUND` and ends
+the `session` one, so one marker stands for the Coordinator; `stop` ends the `session` one. Each prints a line that
+says whether the watch took it. Ending the run's own marker stays the Coordinator's step at close
+(`watch.py end coordinator --id ROUND`), because the Coach reports in the cooldown that follows. A ROUND that is not
+a plain name (letters, digits, . _ -, at most 64) is refused, since it names the marker file. So `gate` does not pass
+while the Coordinator that started the session or opened a run is still registered: until it ends its watch, or
+ACTIVITY_TTL_MIN minutes after its last begin or renewal.
   session.py pass-done ROUND    the Coordinator records a closed round; a manual session ends.
   session.py prs N              the Coordinator records how many loop PRs still await the
                                 maintainer or a repair. A stopped or finished session keeps a
@@ -146,6 +155,25 @@ def pulse():
     """Owner talk is loop activity: the Coach must see it."""
     if os.path.exists(WATCH):
         sp.run([sys.executable, '-I', WATCH, 'pulse', 'owner'], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+
+
+WATCH_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')    # the names watch.py takes for a marker
+SESSION_MARK = 'session'                                      # the Coordinator's marker before a run is open
+
+
+def coordinator_watch(verb, mid):
+    """Begin or end the Coordinator's marker `mid` in the Coach watch. True when watch.py took it. The id reaches
+    the command only as the text WATCH_ID matched."""
+    m = WATCH_ID.fullmatch(mid or '')
+    if m is None or verb not in ('begin', 'end') or not os.path.exists(WATCH):
+        return False
+    r = sp.run([sys.executable, '-I', WATCH, verb, 'coordinator', '--id', m.group(0)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    return r.returncode == 0
+
+
+def say_watched(ok, mid):
+    print(f'watch: the Coordinator is registered as coordinator--{mid}' if ok else
+          f'watch: could NOT register the Coordinator; run `watch.py begin coordinator --id {mid}` by hand')
 
 
 def scope(a):
@@ -308,6 +336,7 @@ def main(argv):
             save(sd, s)
             pulse()
             print(f'started {a.mode} session')
+            say_watched(coordinator_watch('begin', SESSION_MARK), SESSION_MARK)
         elif a.cmd == 'plan-areas':
             if not active(s):
                 sys.exit('session.py: no active session; the areas of a plan are recorded in one')
@@ -349,14 +378,23 @@ def main(argv):
             s.update(status='stopped', stopped_by=a.by, stopped_at=now_iso(), stop_reason=a.reason)
             save(sd, s)
             pulse()
+            coordinator_watch('end', SESSION_MARK)   # a run that is open keeps its own marker until its close
             print('stopped: no new rounds; open PRs keep outcome watching and repairs')
         elif a.cmd == 'round-opened':
             ok, why = may_open(s)
             if not ok:
                 sys.exit(f'session.py: refused: {why}')
-            s['round_in_progress'] = a.round
+            rm = WATCH_ID.fullmatch(a.round)
+            if rm is None:
+                sys.exit('session.py: refused: the round or run id may hold only letters, digits, . _ - (at most 64)')
+            run_id = rm.group(0)
+            s['round_in_progress'] = run_id
             save(sd, s)
-            print(f'round {a.round} opened')
+            print(f'round {run_id} opened')
+            ok = coordinator_watch('begin', run_id)
+            if ok:
+                coordinator_watch('end', SESSION_MARK)   # one marker stands for the Coordinator: the run's
+            say_watched(ok, run_id)
         elif a.cmd == 'pass-done':
             if not s:
                 sys.exit('session.py: no session')
