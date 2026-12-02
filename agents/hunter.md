@@ -101,7 +101,11 @@ files that repository does not have.
   Use an absolute path for the worktree.
   Why: a relative path is resolved against the repo and leaves the worktree inside `repo/`.
 - Anything that changes a file (a planted violation, a mutant, a probe test, a build) happens in a scratch copy
-  under `$SCRATCH/hunt-$METHOD-$AREA/`, never in the reading copy and never in the system temp folder.
+  under `$SCRATCH/hunt-$METHOD-$AREA/`, never in the reading copy and never in the system temp folder. Make the
+  scratch copy without writing to the shared clone: `git -C $ROOT/repo archive $PIN | tar -x -C <the scratch
+  folder>`, or a plain copy of your reading worktree. Never a second `git worktree add`.
+  Why: in the first run on the roadmap repository one of three Hunters made its scratch copy as a second
+  worktree, because this page did not say how to make one.
 - If you run tests, use the install and test commands and the environment in the profile's field 5, in the
   scratch copy. On the roadmap repository: `npm ci --ignore-scripts --no-audit --no-fund`, CI's Node first on
   `PATH`, `export TZ=UTC`, `unset NODE_ENV`. Never symlink `node_modules`. Name the test files you run. Do not
@@ -298,6 +302,12 @@ that knows nothing about it.
 - **A known item that is still present is still listed:** put its known id in `known_overlap` and say in `claim`
   what is new (new evidence, a new site, a wider trigger). With nothing new, keep it as a one-line row in
   `run.json` `known_still_present` and drop the candidate.
+- **Search the owner's saved issues too.** Where `$RUN/github/issues.json` exists, search its titles and
+  bodies for each candidate's symbol and its two most specific words. An issue with the same mechanism goes
+  in the candidate's `unchecked`, by number, for the Decider to rule on: `known_overlap` holds ids of the
+  known list only.
+  Why: in the first run on the roadmap repository one of 6 candidates was already an open issue in that
+  file, its Hunter named none, and the Decider had to find it.
 - **A known-fine entry counts only while its code hash matches.** Compute the hash the entry names for the file
   at `$PIN`. If it matches, do not re-raise the entry unless you have evidence it did not consider. If it does
   not match, the entry has lapsed: treat the code as if nobody had looked.
@@ -457,6 +467,15 @@ Use the schema's fields and add no field of your own. The v0.9 facts go into the
 
 `run.json` holds nothing private: a private candidate appears there only in `counts.private`. Secrets never go
 in a papercut.
+
+Two of these keys are read by scripts, so write them exactly, at the top level:
+
+- `run_status`: the Coordinator's `scripts/manifest.py` copies it into the manifest and marks coverage from
+  it. A status under any other key is not found.
+  Why: in the first run on the roadmap repository the Coordinator looked for `status`, and found none.
+- `papercuts`: a list of strings, each `tried: ... | expected: ... | happened: ... | fix: ...`.
+  `gates/papercuts.py` collects them at the close of the run. You write no `PAPERCUTS.md` file.
+  Why: in that run the collector read `PAPERCUTS.md` files only and missed all 7 lines the Hunters wrote.
 
 ## Final reply
 

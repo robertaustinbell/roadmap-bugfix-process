@@ -96,7 +96,7 @@ Why: in the 2026-12-01 dry run on a static site this page listed four roadmap fi
 | The run plan | `$RUN/MANIFEST.json`, or the path the Coordinator gives | Scope, and for a manual pass the kinds of finding asked for |
 | The known list | `$STATE_DIR/memory/known.json` | Everything the loop raised or fixed |
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Looked wrong, is fine. Each entry is bound to a code hash |
-| Bug classes | `$STATE_DIR/memory/bug-classes.md` | The fixed label list and the count per class |
+| Bug classes | `$STATE_DIR/memory/bug-classes.md` | The fixed label list and the count per class. You keep the counts ([Loop memory](#loop-memory)) |
 | Outcomes | `$STATE_DIR/outcomes.jsonl` (the Coordinator's file, with the maintainer's words and their class). Also `PROBLEMS.jsonl` and `outcomes.jsonl` in the ledger's folder, which is where the `LEDGER_STATE` setting says (unset: `$ROOT/local-audits/problem-ledger`) | What the maintainer merged, closed and said. The ledger has one row per issue or pull request the owner has on the maintainer's repo, and no row for an item that is not published |
 | Why loop PRs were closed | [data/scorecard-baseline.md](../data/scorecard-baseline.md), "Every closed loop PR and why" | Read it once before you route anything |
 | Answers | `python3 $KIT/scripts/coordinator/session.py answers` | The maintainer's and the owner's answers to earlier questions, verbatim. They reach the loop through the owner. The script keys each by an id that starts `HR-`. The Coordinator records a v0.9 answer as `HR-<item id>` and names the pair in your prompt file |
@@ -195,8 +195,9 @@ Why: roles die mid-task. A killed Decider's half-done work is discarded and a fr
     read of severity and risk. See [The record](#the-record).
 12. **Write `SOURCE.md`, then seal.** See [SOURCE.md and the raters](#sourcemd-and-the-raters) and
     [The seal](#the-seal).
-    *Done when* `shasum -a 256 -c SHA256SUMS` passes in `$ITEM/witness/`, and your rerun in a clean copy behaved
-    as recorded.
+    *Done when* `shasum -a 256 -c SHA256SUMS` passes in `$ITEM/witness/`, your rerun in a clean copy behaved
+    as recorded, and every number and every `file:line` in `SOURCE.md` is read back
+    ([Final checks](#final-checks)).
 13. **Give up honestly** on what did not prove. See [Giving up](#giving-up).
 14. **Give every group a first route and write the decision log.** See [Routes](#routes).
     *Done when* `decisions.json` parses, the coverage check in [Final checks](#final-checks) passes, and
@@ -212,10 +213,14 @@ Why: roles die mid-task. A killed Decider's half-done work is discarded and a fr
    *Done when* each item is private or not, and an item whose axis is `privacy` or `security` is private unless
    `NOTES.md` says why it is not.
 3. **Re-check on the newest `main`.** `git -C $ROOT/repo fetch -q upstream`. If `upstream/main` moved, rerun each
-   sealed witness on it, and check again for a PR or branch of the maintainer's that now covers the item.
+   sealed witness on it, and check again for a branch of the maintainer's that now covers the item:
+   `git -C $ROOT/repo log --oneline --remotes=upstream --not upstream/main --since="7 days ago" -- <the item's files>`.
+   You are signed out, so the saved list of open pull requests cannot be refreshed in this pass: write in
+   `STATUS.md` that it is as old as `$RUN/github/READ-AT.txt` says.
    *Done when* each item is still red on the newest `main`, or its record says what changed.
 4. **Set the final route** of every group. See [Routes](#routes).
-   *Done when* every record has exactly one route and a reason that names the rule that set it.
+   *Done when* every record has exactly one route and a reason that names the rule that set it (a private
+   record: `see the item folder`).
 5. **Update the loop's memory.** See [Loop memory](#loop-memory).
 6. **Write the calibration note, run the final checks, hand over.** See [Final checks](#final-checks).
    *Done when* `STATUS.md` starts `DECIDER: ROUTED`.
@@ -259,9 +264,17 @@ It comes first: before merging, before any shared file, and again before any rou
 - **A failing test for a private item is not public either.** Write it, run it, copy it into the item's
   `witness/`, and remove it from the worktree before the next item.
   Why: the test would disclose the problem.
-- **Its decision record carries no detail.** `title` is `private item`, and `claim_verbatim`, `requirement` and
-  `reason` say only `see the item folder`. `status`, `route`, `evidence_level`, `expectation_source`,
-  `merged_from` and the witness paths are filled as usual.
+- **Its decision record carries no detail.** `title` is `private item`, and `claim_verbatim`, `requirement`,
+  `reason`, `witness.test_file` and `witness.control` say only `see the item folder`: a test file named after
+  the behaviour and the title of a control row both describe the finding. `status`, `route`,
+  `evidence_level`, `expectation_source`, `merged_from` and the other witness fields are filled as usual. The
+  rule that set its route is written in `SECURITY-ROUTE.md`, not in `reason`: for a private record this
+  wins over the final check that every `reason` names its rule.
+  Why: in the first run on the roadmap repository this page left both witness fields and the `reason` of a
+  private record open, and the Decider had to choose.
+- **A `prevent` record over items of which any is private is private too.** Its `reason` says only
+  `see the item folder`, and the guard it proposes is named in a mode-700 item folder of its own.
+  Why: naming one guard for a class of private items describes them.
 - **Ids never describe.** See [Outputs](#outputs).
 - **Do not put a private candidate in a helper's batch,** and do not put its content in the known list.
 - **Never test a private finding against a live service,** and never build a working token or attack string.
@@ -299,10 +312,19 @@ It comes first: before merging, before any shared file, and again before any rou
     `gh pr list -R DrBradStanfield/roadmap --state open --json number,title,headRefName,files`);
   - his recent branches (`$RUN/github/branches.json`, or `git -C $ROOT/repo ls-remote --heads upstream` where
     that works signed out, then the `claude/*` branches pushed in the last 7 days);
-  - open and closed issues (`$RUN/github/searches/`, the saved reads of
-    `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs`, several phrasings; ask the
-    Coordinator for the words you need). An open issue that covers the item is recorded in `SOURCE.md`, with
-    its number. A search that was not made is written as "not searched", never as "none found".
+  - open and closed issues and pull requests, from two saved sources. `$RUN/github/searches/` holds the
+    searches the Coordinator saved before you started: for every public candidate, one per symbol it names
+    and one of its title's words, as `<candidate id>-<n>.json`, open and closed both
+    (`gh search issues <words> --repo DrBradStanfield/roadmap --include-prs`). `INDEX.json` there lists each
+    search with its words, its receipt and its hit count. `$RUN/github/issues.json` holds the owner's open
+    issues with their bodies: search it yourself, by each candidate's symbol and its most specific words.
+    Ask the Coordinator for the words you still need. An open issue that covers the item is recorded in
+    `SOURCE.md`, with its number. Write for each candidate which of the two sources you searched. A source
+    that is missing, or a search whose receipt is not `0`, is written as "not searched", never as "none
+    found". A private candidate has no saved search, by rule: nothing of it is sent to GitHub, so write
+    "not searched: private".
+    Why: in the first run on the roadmap repository no search was saved, this page named `searches/` only,
+    and the one candidate that was already an open issue was found by a keyword pass over `issues.json`.
 - **A candidate in a file the safe list marks `blocked` is not fixed this run.** Prove it if you can, then park
   it with the reason code `blocked-file` and the trigger "the file returns to the safe list". If its area's harm
   reach is H2 or H3, name it in your final reply so the Coordinator can ask the owner.
@@ -381,6 +403,12 @@ No fix without a witness. There is no exception for an obvious bug (process rule
   Why: an invented harness fails for its own reasons, and those failures look like the bug.
 - **Write it in its final form:** beside the code it tests, named after the behaviour, expected values from the
   cited source. The Fixer starts from it.
+- **A loop-inferred expectation still gets a witness, and the record says whose expectation it tests.** The
+  test asserts the reading the candidate claims. `SOURCE.md` and `COMMANDS.md` say that the expected values
+  are the loop's reading and not the maintainer's. Keep that sentence out of the test file: a Question writer
+  may post the file as it stands. Such a witness never supports the route `fix`.
+  Why: in the first run on the roadmap repository both question items had a loop-inferred expectation, this
+  page did not say whether they carry a test, and one sealed test named the loop in its header.
 - **Synthetic data only, and plain fixture strings.** No token-shaped text.
 - **Mocks of the exact function under test prove nothing.** Neither does a test that calls an API in an order
   the app never uses: that shows a latent weakness.
@@ -503,6 +531,7 @@ and each of the three checkers rerun the witness by hand afterwards.
    only the test files from `witness/`, and run the commands exactly as `COMMANDS.md` gives them. Save the log
    as `rerun.json`. Each row must behave as recorded: the same rows fail, on the same assertions, and the same
    control rows pass. Then remove that worktree (`git worktree remove`).
+   Several items may be rerun from one script, as long as each has its own clean worktree and its own install.
    Why: a witness that passes only in the worktree where it was written depends on something left lying there.
 5. **Write the hashes last,** in `$ITEM/witness/`, with `SHA256SUMS` itself left out of the list:
    `find . -type f ! -name SHA256SUMS | sort | xargs shasum -a 256 > SHA256SUMS`. Check with
@@ -659,11 +688,25 @@ In the `route` pass, after the routes are final.
   `{"kind": "fix | question | parked | prevent | private", "id": "<item id>", "title": "...", "paths": [...],
   "symbol": "<function or export>", "test_name": "<the witness test's name>", "mechanism": "..."}`. Anchor by
   symbol and test name, because line numbers move. A private entry has `kind`, `id` and nothing else.
+  A `drop` whose status is `known` because an issue, a pull request or a ledger row outside the loop already
+  covers it gets an entry too, so the next run does not have to find that again:
+  `{"kind": "raised-elsewhere", "id": "<record id>", "ref": "<issue or PR number, or ledger row id>",
+  "paths": [...], "symbol": "...", "mechanism": "..."}`.
+  Why: in the first run on the roadmap repository the one such drop left no entry.
+- **`bug-classes.md`:** you keep its counts, and no other role changes them. For every item of this run that
+  is `confirmed` and not private, add 1 to the count of its `bug_class`. A label written `new: <name>` is not
+  added to the fixed list: write it under a heading `## Proposed labels`, with the item id, for the owner.
+  A private item is not counted here, because a count of few items shows their class: write the one line
+  `private items not counted: <n>`, and count them yourself for [`prevent`](#routes).
+  Why: the Coordinator's page said the Decider keeps these counts and this page gave it no write to the
+  file, so after 5 proved records in the first run on the roadmap repository every count still read 0.
 - **`known-fine.json`:** you accept or decline each Hunter's "looked wrong and is fine" proposal. Accept only
   after reading the code and agreeing with the reason. Each accepted entry is
   `{"id": "...", "what": "...", "paths": [...], "symbol": "...", "blob": {"<path>": "<the file's git blob hash
   at $PIN>"}, "reason": "...", "proposed_by": "<method and area>", "accepted_in": "<run id>"}`.
-  Do not accept a proposal about a file with the shape `Boundary`.
+  Do not accept a proposal about a file with the shape `Boundary`. Where the reason holds only for the
+  installed version of a dependency, add the lockfile to `blob` too, so the entry lapses when the lockfile
+  moves.
   Why: a known-fine entry stops later Hunters raising the thing, so a wrong one hides a bug until the code
   changes.
 - **The field lists above are new in v0.9.** The process names the two files and their anchors. The fields
@@ -675,6 +718,15 @@ In the `route` pass, after the routes are final.
 
 Check in code, and paste the commands and output into `NOTES.md`.
 
+- **Every number and every `file:line` in each `SOURCE.md` you wrote or changed in this pass is read back
+  before the pass ends.** A number is compared with what the witness printed (`red.json`, `rerun.json`, the
+  rate log). A `file:line` is opened at the pin (`git -C $ROOT/repo show $PIN:<file> | sed -n '<line>p'`) and
+  must show what the sentence says is there. Correct what differs, and write the count checked and the count
+  corrected in `NOTES.md`. This is the last check of the `prove` pass and of the `route` pass.
+  Why: in the first run on the roadmap repository a Question writer found two wrong facts in one `SOURCE.md`,
+  the size of a wrong stored value and the line of a sibling check. Both were stated and not read back, and
+  every later role builds on that file.
+
 - `decisions.json` parses and every record has every required field of
   [the schema](../templates/decision.schema.json), with no field the schema does not have. The schema is looser
   than this page in one place: it lets a `fix` carry the evidence level `traced-path`. This page rules, so
@@ -682,7 +734,7 @@ Check in code, and paste the commands and output into `NOTES.md`.
 - Every candidate id in `$RUN/hunt/` is in exactly one `merged_from`, and no `merged_from` holds an id that is
   not a candidate (the `prevent` record's item ids excepted).
 - Every record has exactly one route, and its status may take that route by the table in
-  [Reach and status](#reach-and-status).
+  [Reach and status](#reach-and-status). A private record's `reason` says `see the item folder`.
 - Every record routed `fix` is `confirmed`, `maintainer-written`, has `evidence_level` `failing-test` or
   `reproduction`, and its `witness/` passes `shasum -a 256 -c SHA256SUMS`.
 - Every record that is not a `drop` has an item folder with `SOURCE.md`, and no `SOURCE.md` you wrote names a
@@ -810,8 +862,8 @@ In `$RUN/decider/`:
 | `calibration.md` | Written in the `route` pass |
 | `SKILL-SUGGESTIONS.md` | Suggested changes to a prompt or the kit. Only if any |
 
-Outside these you write only your worktrees, your scratch folder, and the entries in `known.json` and
-`known-fine.json`.
+Outside these you write only your worktrees, your scratch folder, the entries in `known.json` and
+`known-fine.json`, and the counts in `bug-classes.md`.
 
 ## Final reply
 

@@ -141,11 +141,14 @@ Work in `$ITEM/issue/`. Each step ends with what done looks like.
 
 1. **Search for a duplicate, and read the governing text.** Search issues and PRs, open
    and closed, with several phrasings. The searches are saved reads of
-   `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs`, in
-   `$RUN/github/searches/`, beside `issues.json` and `open-prs.json`. If the phrasings
-   you need are not there, write the exact words in `NOTES.md` and your final reply and
-   stop at this step until the Coordinator saves them: do not go on with a search you
-   could not make. Read the acceptance criterion (AC) that governs the behaviour. Record
+   `gh search issues <words> --repo DrBradStanfield/roadmap --include-prs`, open and
+   closed both, in `$RUN/github/searches/`, beside `issues.json` and `open-prs.json`.
+   The Coordinator saved some for this item before you started, as `<item id>-<n>.json`:
+   `INDEX.json` there lists each search with its words, its receipt and its hit count. A
+   search whose receipt is not `0` was not made. If the phrasings you need are not
+   there, write them in `NOTES.md` and in your final reply, one phrase per line, exactly
+   as they should be searched, and stop at this step until the Coordinator saves them:
+   do not go on with a search you could not make. Read the acceptance criterion (AC) that governs the behaviour. Record
    every query, the file it came from, its hits and the AC text in `search.log`. If an
    open issue already covers it, write `$ITEM/DUPLICATE.md` naming it and stop.
    Why: the loop must never re-raise the maintainer's own work, and a second issue for

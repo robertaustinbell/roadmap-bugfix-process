@@ -23,18 +23,28 @@ The sweep runs only when one of these holds, and your task says which:
 Why: about 1 rule in 100 became a finding, so the sweep is too dear to run every pass. If your task names no
 trigger, stop and say so in your final reply.
 
-This card does not yet say what "new" is measured against: the age of the code, or the last sweep on record.
-On a first run in a state folder no sweep is on record, so by the second reading every area is new and the
-trigger holds nothing back ([open question](../../docs/open-questions.md#from-the-2026-12-02-dry-runs)). Until
-the owner settles it, your task says which reading the Coordinator used and the fact behind it, and you copy
-both into `bounds`.
+### A first sweep
+
+This card has no test for "new" that the owner has decided. On a state folder with no sweep on record, every
+file set is new by the one reading a Coordinator can check there, so the first trigger holds nothing back. A
+test is proposed and not decided ([open question 15](../../docs/open-questions.md#running-a-run)). Until the
+owner decides, on a first run:
+
+- the Coordinator starts this card on at most the areas its written plan names, and on no other area;
+- your task names the trigger as `first sweep`, not as "the file set is new", with the fact behind it: no
+  `run.json` of this method in this state folder covers these files;
+- you copy both into `bounds`, so the next map and the Coach can count first sweeps apart from triggered ones.
+
+Why: in the first run on the roadmap repository both sweeps were started on "the file set is new", read as
+"never swept in this state folder", and the Coordinator logged that the trigger gated nothing.
 
 ## What your task names
 
 Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs:
 
 - **The trigger:** which of the three above fired, and the fact that shows it (the file set's first commit,
-  the count of commits since the last sweep's pin, or the two fixes).
+  the count of commits since the last sweep's pin, or the two fixes), or `first sweep`
+  ([A first sweep](#a-first-sweep)).
   Why: in the 2026-12-01 dry run on a static site the first unwritten-rules Hunter stopped after one minute
   because its task named no trigger, and no page told the Coordinator to name one.
 - **The test runner and a property-testing library for this repository's language,** from the profile's
@@ -121,6 +131,11 @@ rerun the check, and see it fail. Record the plant beside the rule in the ledger
 confirm the scratch copy is byte-equal to the reading worktree again. For a proof by model, plant the bug in the
 model and see the proof fail, and keep the bridge test: a proof covers the model, and only the bridge covers the
 gap to the real code. Never write "proved" for the real code on a model result alone.
+
+For a property about a narrow band of numbers, draw the inputs from inside the band (an integer mapped onto
+it), and put the plant inside the band before you count the property's result.
+Why: in the first run on the roadmap repository a default number generator rarely drew a value inside the band
+one rule was about, and that property missed its plant until the generator was changed (1 of 23 instruments).
 
 ## Bounds and coverage
 

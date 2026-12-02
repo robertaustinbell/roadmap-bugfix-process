@@ -392,10 +392,12 @@ log.
 
 ### Papercuts
 
-- **Read every `PAPERCUTS.md`.** Roles write one line per tool, doc or check that misbehaved
-  (`- tried: ... | expected: ... | happened: ... | fix: ...`). The Coordinator collects them with
-  `gates/papercuts.py` into `PAPERCUTS-ALL.md`, grouped by repeats. If that file is missing or older than the
-  newest item folder, read each `PAPERCUTS.md` yourself.
+- **Read every papercut.** Roles write one line per tool, doc or check that misbehaved
+  (`- tried: ... | expected: ... | happened: ... | fix: ...`): in a `PAPERCUTS.md` file, and a Hunter in the
+  `papercuts` list of its `run.json`. The Coordinator collects both with `gates/papercuts.py` into
+  `PAPERCUTS-ALL.md`, grouped by repeats. Count the lines in the files yourself and compare with that file. If
+  it is missing, older than the newest item folder, or short of your count, read each source yourself and say so.
+  (In the first run on the roadmap repository the collector read `PAPERCUTS.md` only and held 0 of 7 lines.)
   Why: a broken tool that each role quietly works around is never fixed. One shared install was hit 4 times in
   one batch before it was moved, and a scanner nobody ran locally caused the batch's one CI failure.
 - **A papercut seen twice is a tooling proposal,** ranked with the others by what it cost.
@@ -436,7 +438,9 @@ log.
   over how many fixes. Example from [TRIALS.md](../evidence/lessons/TRIALS.md): wrong-fix mutants are kept if,
   over the next 5 PRs, at least one survivor leads to a test the Fixer would not otherwise have written, at no
   more than 10 added minutes per PR. Otherwise the rule is cut.
-- **Trials are listed in `$STATE_DIR/memory/trials.md` with their result.** You do not edit that file. You write
+- **Trials are listed in `$STATE_DIR/memory/trials.md` with their result.** The Coordinator builds it with
+  `scripts/trials.py build`. `python3 $KIT/scripts/trials.py check` prints each trial mark with no row and each
+  row that matches no mark, and writes nothing: run it and report its last line. You do not edit that file. You write
   the rows to add and the results to record in `$RUN/coach/TRIALS-PROPOSED.md`, the owner approves, and the
   Coordinator adds the approved rows.
 - **A rule is kept, changed or cut by its bar,** not by how reasonable it sounds. When a trial reaches the
@@ -581,7 +585,9 @@ written by the roles through `items.py reply`. You read that file and never writ
 These are the things a count will not show unless you look while the work runs. Each observation needs a path.
 
 - **The start.** Every run opened inside a session the owner started. Preflight printed `ready`. The isolation
-  probe ran before the first role and was signed out. The harness self-test passed in each workspace. Each
+  probe ran before the first role and was signed out. The harness self-test passed in each workspace, and
+  `$RUN/logs/harness-self-test.log` shows its commands and output: a self-test with no log is a self-report
+  nobody could check, and you report it as that. Each
   checking tool was run once on a planted violation and once on a clean input before its results counted. The
   last three are only asked of the Coordinator, so nothing else checks them.
 - **Scope.** The plan covered what the owner asked, in the owner's words, and no request was widened. What the
@@ -609,8 +615,10 @@ These are the things a count will not show unless you look while the work runs. 
 - **N/A lines.** Every `N/A:` line in a gate log, and every gate marked N/A in a `gates.md`, is one the profile
   lists, with the stand-in check's result beside it. One that is not listed was claimed as a pass by nobody
   and checked by nobody: report it by item.
-- **Workarounds.** Each place a role had to go round its page: count them per page from `RUN-LOG.md`, the
-  papercuts and the roles' notes. A page with more than five in one run is a proposal for that page.
+- **Workarounds.** Each place a role had to go round its page: count them per page from the `WORKAROUND:`
+  lines of `$RUN/RUN-LOG.md`, the papercuts and the roles' notes. Every line of that log is written by
+  `scripts/runlog.py` with the clock's time. A run log anywhere else, or a line whose time does not fit
+  `dispatch.json`, is an observation. A page with more than five in one run is a proposal for that page.
   Why: that dry run logged 16, 9 of them against one page, and that count is what sent the page back.
 - **A relayed approval.** Where the session started without the owner present, the approving words are on
   file exactly as given, no proposal is logged as his, and each question has its path taken.

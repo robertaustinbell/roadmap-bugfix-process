@@ -257,6 +257,10 @@ plausibly reach.
   to what a person sees, is sent or has stored, each step as `file:line` and what it passes on. End with
   `person_sees`: the plan card, the reminder, the saved value read back, the screen.
   Why: a class with no path is a guess about a folder.
+- **A path that ends in a stored value names every write of it.** Before you write the path, search the
+  area's files for each place that value is written, and put each one in the path.
+  Why: in the first run on the roadmap repository a Hunter found a harm path that left out one of its area's
+  writes of a stored value.
 - **Reach follows the data, not the folder.** A unit converter, a reference-range table or a lab parser can sit
   in a folder that looks low-stakes while every clinical number passes through it. Trace each outcome that
   matters to a person (a value shown, a reminder sent, a record saved or erased) back to the shared code it
@@ -279,6 +283,11 @@ plausibly reach.
   (`git log --name-only` over the churn window); and copied logic (the same function names, constants or
   messages in two files, found by search). Then read both files. A pair is a twin only if a change to the rule
   in one would be a bug unless the other changed too.
+- **Before you write a pair's `rule_shared`, find the line that carries the rule in each of the two files,**
+  and give both as `file:line` in `why`. Where only one file has such a line, the pair is not a twin on that
+  rule.
+  Why: in the first run on the roadmap repository a Hunter found a pair whose shared rule only one of the two
+  files held.
 - **`comparable_outputs` is `yes` only when you can name, for both sides, the entry point a script could call,
   the input both accept, and the output a script could compare.** Otherwise it is `no`, with what is in the way
   (one side is Swift with no command-line entry, one side renders markup, the two take different shapes of input).
