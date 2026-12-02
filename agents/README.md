@@ -42,7 +42,7 @@ Why: in the 2026-12-01 dry run on a static site the prompts stated roadmap facts
 and 16 workarounds followed.
 
 Roles are started with
-`python3 $KIT/scripts/loop.py run-role <role> --run <run> --prompt-file <file> [--id ID] [--cwd DIR]`.
+`python3 $KIT/scripts/loop.py run-role <role> --run <run> --prompt-file <file> [--id ID] [--cwd DIR] [--model NAME]`.
 The role names it takes and what `--id` does are in
 [coordinator.md](coordinator.md#starting-a-role). The launcher starts the agent command in the setting
 `ROLE_CMD`. The kit has one such command, for Claude Code:

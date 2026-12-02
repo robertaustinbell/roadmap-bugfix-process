@@ -14,8 +14,9 @@ a name that looks like a token, key or password is refused.
     python3 scripts/loopenv.py check    exit 1 if the file is invalid or a required key is missing
     python3 scripts/loopenv.py export   print one `export KEY=value` line for each setting in EXPORT that has a value
                                         (the environment first, else the file), quoted for a POSIX shell. The scripts
-                                        under gates/, publisher/ and ledger/ read the environment only, so the shell
-                                        that runs one of them takes its settings with:
+                                        under gates/ and publisher/, and ledger/weekly_report.py, read the environment
+                                        only (ledger/ledger.py loads the file itself when run as a command), so the
+                                        shell that runs one of them takes its settings with:
                                             eval "$(python3 scripts/loopenv.py export)"
 """
 import os
@@ -70,8 +71,9 @@ KEYS = {
     'FIXES_DIR': (False, 'OCR pipeline: fixes folder'),
     'PUBLISH_DRIVER': (False, 'OCR pipeline: path to scripts/publish/driver.py'),
     'NOTIFY_CMD': (False, 'command that receives notices on stdin'),
-    # Read from the environment by gates/, publisher/ and ledger/, which do not load this file themselves: the
-    # scripts here load it and loop.py run-role hands these on to each role. Export them for a publisher run by hand.
+    # Read from the environment by gates/, publisher/ and ledger/weekly_report.py, which do not load this file
+    # themselves: the scripts here load it, ledger/ledger.py loads it when run as a command, and loop.py run-role hands
+    # these on to each role. Export them for a publisher run by hand.
     'ROOT': (False, 'working root of the gates, publisher and ledger: holds repo/ (the roadmap clone), worktrees, fix folders and tools/ (default ~/Projects/roadmap-contributions)'),
     'SCRATCH': (False, 'second folder the gates accept paths in, beside ROOT and the system temp folder'),
     'AGENT_NAME': (False, 'agent name in the "Prepared by" line of every PR body; the publisher refuses while it is unset'),
@@ -87,7 +89,8 @@ KEYS = {
     'METHOD_TOOLS': (False, 'comma-separated commands or paths the method cards of this run need (the repo profile, field 11); preflight checks each exists. Unset: preflight checks none and says so'),
     'NEEDS_OPENSSL': (False, '1: the repository needs OpenSSL 3 or later first on PATH and preflight checks it; 0: it does not (default: 1 for the default UPSTREAM_REPO, else 0)'),
 }
-# Settings the scripts under gates/, publisher/ and ledger/ read from the environment. They do not load the file.
+# Settings the scripts under gates/, publisher/ and ledger/ read from the environment. Only ledger/ledger.py, run as a
+# command, loads the file too.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
           'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH')
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')

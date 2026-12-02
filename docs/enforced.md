@@ -34,7 +34,10 @@ history before it may block.
 | The isolation probe runs before the first role | Asked | Coordinator prompt | The probe exists because a runtime can run tool commands outside the scrubbed process |
 | Harness self-test in every role's workspace | Asked | Coordinator prompt | |
 | Every instrument shows it can fail before its results count | Script for the publish gates. Asked for every other tool | `gates/run_mutants.py` removes each blocking check and a test must fail (the count of checks is in [the register](../gates/GATES.md); the publisher's own are among them) | Every refusal of the publisher's dry run and `--go` has a seeded test and a mutant. `new_pr.py --ci` has neither ([register](../gates/GATES.md)) |
-| The Coordinator is watched from its first step | Script once the Coordinator registers. Registering is Asked | `scripts/coach/watch.py` watches an agent that ran `watch.py begin`, or was started through `watch.py run`. A `begin` stops counting after `ACTIVITY_TTL_MIN` minutes (default 120); `loop.py run-role` renews the Coordinator's when a role starts and when it ends | Registering is a step in the Coordinator prompt, and a test checks only that the prompt names it. The script starts the Coach command. It cannot make the Coach read |
+| The Coordinator is watched from its first step | Script, from `session.py start` on. Ending the watch at close is Asked | `scripts/coordinator/session.py`: `start` begins the marker `coordinator--session`, `round-opened <run>` begins `coordinator--<run>` and ends the session one, and `stop` ends the session one. Each prints whether the watch took it. `scripts/coach/watch.py` counts a `begin` for `ACTIVITY_TTL_MIN` minutes (default 120); `loop.py run-role` renews the Coordinator's when a role starts and when it ends | A Coordinator that resumes in a new context after its marker lapsed begins again by hand, and so does one started by a scheduler tick. While a marker counts, `session.py gate` does not pass. The script starts the Coach command. It cannot make the Coach read. No real run has used it yet: in the first run on the roadmap repository registering was by hand and came 6 minutes 45 seconds late |
+| The run manifest is kept current and fits its shape | Script, when the Coordinator uses it. Using it at each step is Asked | `scripts/manifest.py`: `init`, `role-start`, `role-end`, `item`, `held-private`, `leads`, `limit`, `next`, `end`, `check`. Every time is the clock's. An edit that would break the shape of `templates/manifest.json` is not written | The file can still be edited by hand, and `session`, `kit`, `options`, `seats`, `go` and `last_item_settled` are typed. It checks that a status, a route or a state is an allowed word, not that it is true. A value that looks like a harm class is a `WARN:` line of `check`, not a refusal. No real run has used it yet |
+| A run-log line carries the time it was written, and the log has one home | Script, when the Coordinator uses it | `scripts/runlog.py add` appends to `$STATE_DIR/runs/<run>/RUN-LOG.md` with the UTC time from the clock, and marks a workaround with `WORKAROUND:` | It does not read the text: keeping a class, a private detail and a credential out of the log is Asked. A line typed into the file by hand is not stopped |
+| One role can run on a second model | Script | `scripts/loop.py run-role --model <name>` hands the name to the launcher as its first argument and records it in `dispatch.json` | It checks that the name is a plain name. It does not check that the model exists, or that it differs from another role's. Which roles get it is Asked. The harness self-test and its log (`logs/harness-self-test.log`) are by hand |
 
 ## Map and Hunt
 
@@ -42,12 +45,13 @@ history before it may block.
 |---|---|---|---|
 | The safe list is rebuilt every run from the refactor ledger and open PRs | Not built | | Done by hand from the Mapper prompt |
 | Each file has a shape and a harm reach | Asked | Mapper prompt | A judgment, checked by Learn against where bugs were found |
-| Coverage has three states and "not looked at" is never clean | Asked | Mapper and Coordinator prompts | |
+| Coverage has three states and "not looked at" is never clean | Script marks the rows a finished Hunter run covers, when the Coordinator runs it. The rest is Asked | `scripts/manifest.py coverage`: only a run whose `run_status` is `ok` or `empty_valid` and whose `run.json` names the files it read changes a row, to `looked-at` with the files read N of M, or to `finding` when the decision log builds an item with a folder on its candidate. A `leads-<area>` run never gives `looked-at` | It trusts what the Hunter wrote in `run.json`. The next run's Mapper still builds its table from the run records, by hand. No real run has used it yet |
 | A Hunter cannot read another Hunter's output while both run | Script | `loop.py run-role hunter` (a private output folder and its own copy of `known.json` per Hunter, moved to `runs/<run>/hunt/<id>/` when it exits; the same for a v0.3.1 finder) | Only for a Hunter started through it under the role name `hunter`. The folder is hidden by its unguessable name in the temp folder, not by file permissions. `<id>` is whatever `--id` the Coordinator gave: the prompts read `hunt/<method>-<area>/`, and nothing checks the id has that form |
-| A Hunter run that did not finish is never a clean scan | Asked | Hunter and Coordinator prompts | |
-| Every Mapper lead reaches a Hunter and ends with an outcome; a lead with none makes the run partial | Asked | Mapper, Hunter and Coordinator prompts | The Coordinator counts leads in and leads resolved by hand at close. Nothing compares the two |
+| A Hunter run that did not finish is never a clean scan | Script for the manifest and the coverage rows, when the Coordinator uses it. Asked for every reader | `scripts/manifest.py role-end hunter` copies the status from `run_status` in the Hunter's `run.json` and refuses a different one (the Coordinator's own two, `timeout` and `empty_invalid`, excepted); with no `run.json` that parses the status is `empty_invalid`. `manifest.py end` refuses `done` and `nothing_found` while a role has no end, a status is not `ok` (or `empty_valid` for a Hunter), a lead is open or no Coach report is named | The Decider, the Mapper and the Coach read the status themselves. A manifest edited by hand passes no check until `manifest.py check` is run |
+| Every Mapper lead reaches a Hunter and ends with an outcome; a lead with none makes the run partial | Script counts them, when the Coordinator runs it. Giving each lead to a Hunter is Asked | `scripts/manifest.py leads --count`: leads in from the two lead files, leads resolved from each Hunter's `run.json` and the `blocked` lines, the open ones listed, and `end` then refuses a clean end state | A public lead is matched to its outcome by the `file:line` at the start of the lead text, so a lead a Hunter reworded counts as open. Private leads are matched by count only. More outcomes than leads is refused |
 | A Hunter's task file names what its card needs (leads, trigger, lenses, tools, budget) | Asked | Coordinator prompt; each method card | A card tells its Hunter to stop when a slot it needs is missing |
 | A new method is a trial with a bar set first | Asked | Coach prompt; `memory/trials.md` | |
+| Every rule on trial has a row in `memory/trials.md`, with its bar word for word | Script builds the rows. The check warns only and never blocks | `scripts/trials.py build` and `check` | A mark is the word `Trial` followed by `(`, a comma, a full stop or `on the next`, and in a method card the `Standing:` line with the word trial. Another wording is not found. A method card carries no bar, and the row says so. Results are written by hand, on the owner's word |
 | A Hunter that drives a browser reaches nothing outside the machine | Asked | The break-it card: a block on the browser context, proved on a plant | No script blocks the network. In the second dry run a block set on one page let a second tab load one live script (a read, nothing posted) |
 
 ## Prove, class and route
@@ -57,7 +61,7 @@ history before it may block.
 | The witness fails on fresh `main` and the control passes | Asked | Decider prompt; rerun by the Fixer and by each checker | |
 | The sealed proof is rerun by a script in a clean copy | Not built | | The Fixer and three checkers rerun it by hand |
 | The expectation source is recorded, and a clinical expectation is never loop-inferred | Asked | Decider prompt; checked by the Reviewer on high-harm fixes | |
-| Two raters class an item | Script when someone runs it on that item. That every item was classed is Asked | `ledger/ledger.py rate-source`. A private item is rated from `SECURITY-ROUTE.md`, and its lines go to the top of that file only | Nothing checks that every item was classed. The raters run outside the launcher, as `claude` processes with the Coordinator's whole environment and read and write tools only: nothing scrubs them as `loop.py run-role` scrubs a role. The private path has tests with stand-in raters: no test shows what a real rater writes. Its refusal of a file that already has a `Harm:` line has no test. It starts its raters with one vendor's command line, and the raters are two models of one family. Without that command line the Coordinator starts two raters and writes the line by hand, which is Asked |
+| Two raters class an item | Script when someone runs it on that item. That every item was classed is Asked | `ledger/ledger.py rate-source`. A private item is rated from `SECURITY-ROUTE.md`, and its lines go to the top of that file only | Run as a command, `ledger.py` reads `loop.env` itself, so the bare command works (tested with a stand-in rater). Nothing checks that every item was classed. The raters run outside the launcher, as `claude` processes with the Coordinator's whole environment and read and write tools only: nothing scrubs them as `loop.py run-role` scrubs a role. The private path has tests with stand-in raters: no test shows what a real rater writes. Its refusal of a file that already has a `Harm:` line has no test. It starts its raters with one vendor's command line, and the raters are two models of one family. Without that command line the Coordinator starts two raters and writes the line by hand, which is Asked |
 | The private check runs before any route | Asked | Decider prompt | The v0.8 design made this a script. It is not built |
 | The harm class never appears in public text | Script for a new PR's title, body and commit messages. Asked everywhere else | `gates/prepost_check.py` check 13, which `publisher/new_pr.py` runs on every publish | It refuses `Harm: H0` to `Harm: H3` and the words "harm class". A class written another way is not seen. It does not read the diff (comments, test titles, story lines), and no script here posts issues, questions or comments, so those stay asked. Replayed on 8,883 commit messages of the maintainer's `main`: 0 refused |
 | A high-harm question goes out only with the owner's word for that item | Asked | Coordinator prompt | |
@@ -71,7 +75,7 @@ history before it may block.
 | `claims.md` exists, and universal words in the PR text have a proof row | Script | `gates/prepost_check.py` | It checks the section exists, not that each proof is sound. The Adversary does that |
 | A stated count or net line total matches the script's own count | Script | `prepost_check.py` with `netloc.py` | A newest commit message that states no number is a WARN, not a FAIL |
 | Size: over 250 added lines outside the story fails; 151 to 250 needs a stated reason | Script | `prepost_check.py` | |
-| The GitHub reads for signed-out roles are saved whole, with receipts | Script, when the Coordinator runs it. Running it before each stage is Asked | `scripts/save_reads.py`: file lists past 100 are paged, a failed read gets a receipt that is not `0` and no empty file, and the exit status is 1 | Its tests use a stand-in `gh` and a local clone. Nothing checks that the save is newer than the pin, beyond the gate's own 240-minute warning. It asks for 1,000 open pull requests and fails at that number |
+| The GitHub reads for signed-out roles are saved whole, with receipts | Script, when the Coordinator runs it. Running it before each stage is Asked | `scripts/save_reads.py`: file lists past 100 are paged, a failed read gets a receipt that is not `0` and no empty file, and the exit status is 1. Issue searches are saved for every public candidate (`--searches-for hunt`) and item (`--searches-for items`) and for the phrases a role asked for (`--phrases`), open and closed, each with a receipt and a row in `searches/INDEX.json`. Nothing of a candidate marked `security_sensitive`, of a candidate in a file the map shapes `Boundary`, or of an item folder with `SECURITY-ROUTE.md` is sent to a search | Its tests use a stand-in `gh` and a local clone. Nothing checks that the save is newer than the pin, beyond the gate's own 240-minute warning, or that the searches were saved before the Decider or a Question writer started. It asks for 1,000 open pull requests and fails at that number. A derived search uses a candidate's symbols and its title's words: a duplicate raised in other words is not found. One search returns at most 100 hits, and the index marks such a search `may_be_cut`. No real run has used the search options yet |
 | Story ids are free on `main`, in open PRs and in the maintainer's recent branches | Script | `prepost_check.py`: live reads for the Coordinator and the publisher, the Coordinator's saved reads for a signed-out role (`--github-dir`) | Six label shapes that do not occur in the real story file are not handled. A read that failed is a FAIL and never "none": a failed `git ls-remote` or `git fetch` of his branches, a list of 200 open pull requests (the number one read asks for, live and saved, so it may be cut short), a saved list whose receipt (`<file>.exit`) says the read failed, and an empty saved list with no receipt. With `--github-dir` the script trusts what the saved files and their receipts say, and the receipts are written by hand ([register](../gates/GATES.md)) |
 | A gate run that could not check is never a pass | Script for `prepost_check.py`. Asked for the roles that read its log | Every way out of `prepost_check.py` prints a FAIL line and the summary line `prepost_check: N FAIL, ...` | A log with no summary line means the gate did not run. Reading the log that way is a prompt rule for the Fixer, the Reviewer, the Repair and the Coordinator. `presync_check.py` also ends with its summary line on every way out |
 | A check that does not apply on the repository prints an `N/A:` line with its reason and is counted in the summary line | Script | The gate scripts and the publisher, by the settings `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS` and `UPSTREAM_REPO` ([GATES.md](../gates/GATES.md), section "On another repository") | That every `N/A:` line is one the profile lists is Asked: no script reads the profile. The settings are read from the environment, so whoever runs the script must export them |
@@ -111,6 +115,7 @@ history before it may block.
 | The Coach changes nothing | Asked | Coach prompt | It has more reach than any other role. `watch.py` starts it with the whole environment of whoever called the watch, which is usually the signed-in Coordinator, and nothing scrubs that environment as `loop.py run-role` does for other roles. Where `COACH_CMD` is `launchers/claude-code.sh`, that launcher removes the GitHub and SSH variables and signs `gh` out before the Coach starts: by a list of names, which is weaker than the launcher's allow-list, and with no test. Its placeholders are not filled in for it either: it finds the run from the session file |
 | The Coach is not the Coordinator's agent | Asked | Setting | |
 | The Coach reports before the run closes | Asked | Coordinator and Coach prompts | `watch.py end` only records that the Coordinator stopped. It does not signal the Coach, which sees `cooldown` at its next poll. The Coordinator waits for the report file for `COOLDOWN_MIN` plus 15 minutes |
+| Every papercut a role wrote reaches the Coach | Script, when the Coordinator runs it | `gates/papercuts.py` reads every `PAPERCUTS.md` and the `papercuts` list at the top level of every `run.json` under the run folder, and names a line or a file it could not read | It groups by the exact `tried` text. It reads no folder named `private` and not the Coach's own folder. A papercut written anywhere else (a role's notes, a final reply) is not collected |
 | A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | It sees a citation by PR number only. The old briefs folder has left the tree, so without `--prompts` it reads the v0.9 prompts too, unless `BRIEFS` names a folder of older briefs |
 | Eleven named phrases stay under their headings, outside comments and code blocks | Script | `scripts/check_kit.py` | It proves only that a phrase sits under a heading: three in README, two in the scorecard page, six in v0.3.1 pages. None of the fourteen rules of process section 3 and no v0.9 prompt is on its list. Those are kept by review |
 | No private path, name, phone number, address or house-style breach in the kit | Script | `scripts/check_kit.py` | Pattern checks. A person still reads each public change |
@@ -130,8 +135,9 @@ history before it may block.
    ([register](../gates/GATES.md)).
 8. The harm-class and `VERDICT:` check over the diff's own text (comments, test titles,
    story lines), after its own replay on history.
-9. The gates, the publisher and the ledger reading `loop.env` themselves. Today they read
-   the environment only. A role gets the values from `loop.py run-role`. A shell that
+9. The gates, the publisher and `ledger/weekly_report.py` reading `loop.env` themselves.
+   Today they read the environment only (`ledger/ledger.py` reads the file when run as a
+   command). A role gets the values from `loop.py run-role`. A shell that
    runs one of those scripts by hand takes them with one line:
 
        eval "$(python3 scripts/loopenv.py export)"
@@ -164,12 +170,13 @@ history before it may block.
 22. The complexity gate on shell and markup. Today the Fixer counts by hand and the
     Reviewer recounts.
 23. `surfaces.py` listing commit bodies. Today a checker reads them by hand.
-24. `papercuts.py` skipping the Coach's folder, reading the `papercuts` lists in each
-    Hunter's `run.json`, and grouping lines about one tool. Today it reads `PAPERCUTS.md`
-    files only and groups by exact text, so a papercut two roles met shows as two.
+24. `papercuts.py` grouping lines about one tool. Today it groups by the exact `tried`
+    text, so a papercut two roles met in other words shows as two.
 25. A script that writes or checks the repo profile, and one that checks every `N/A:`
     line of a gate log against it.
-26. A script that counts Mapper leads in and leads resolved.
+26. A script that checks every line of the Mapper's lead files against `areas.json` (the
+    area named holds the file). Today the Mapper checks it by hand, and the Coordinator
+    goes by the file.
 27. `watch.py end` asking the Coach for its report. Today the Coordinator waits for it.
 28. `loop.py run-role` passing an agent's own model login when its variable name ends in
     `TOKEN` (for Claude Code, `CLAUDE_CODE_OAUTH_TOKEN`). Today `ROLE_PASS` refuses every
@@ -180,8 +187,9 @@ history before it may block.
 30. Preflight checking that the agent command behind `ROLE_CMD` and `COACH_CMD` is signed
     in to its model. Today it checks that the first word exists, and for the kit's own
     launcher that `claude` is on `PATH`.
-31. A per-role model setting in `loop.py run-role`. Today the Coordinator sets `ROLE_CMD` in
-    the environment of one call.
+31. `loop.py run-role` writing the manifest's role entry itself (`manifest.py role-start`
+    and `role-end`), and refusing a Decider or a Question writer while
+    `github/searches/INDEX.json` is missing. Today both are steps the Coordinator runs.
 32. `check_kit.py` reading `.sh` files. Today it reports `launchers/claude-code.sh` as an
     unknown file type and does not scrub it.
 33. A test for `launchers/claude-code.sh`. (Its first run with a real agent was the
@@ -193,6 +201,17 @@ history before it may block.
 36. A network block for a Hunter's browser that a script sets and checks.
 37. `loop.py run-role` registering a role with its process id, so a role that runs longer
     than `ACTIVITY_TTL_MIN` still counts as working.
+38. A harness self-test script that runs the profile's small test in each workspace and
+    writes `logs/harness-self-test.log`. Today the Coordinator runs it and sends the output
+    there by hand.
+39. `manifest.py` filling `session`, `kit`, `options` and `seats` from the session file and
+    git, and setting `go` and `last_item_settled`. Today those keys are typed.
+40. `session.py start` writing the start exchange into `owner-talk.jsonl` itself. Today
+    `session.py say` is a separate step, and the first run on the roadmap repository had
+    no such file.
+41. A recall measure: bugs planted in a snapshot, and a script that scores what each
+    method found. None exists, on any repository
+    ([open questions](open-questions.md#from-the-2026-12-02-dry-runs)).
 
 Built in v0.9 and no longer on this list: the stop files `PREREQ.md`, `SECURITY-ROUTE.md`
 and `STALLED.md` in the publisher, the gate that refuses a harm class or a `VERDICT:`
@@ -203,4 +222,10 @@ story checks as called from the publisher, generated-facts error, full-suite men
 branch already on `origin`), `check_kit.py` saying in one line that the kit is not
 a git checkout, `scripts/save_reads.py` (the saved GitHub reads with their receipts),
 preflight sorted into `MISSING:` and `NOTE:` with `NO_FETCH=1` and `PUBLISH=off`, the
-scanner folder check in preflight, and `loopenv.py export`.
+scanner folder check in preflight, `loopenv.py export`, the Coordinator registered with
+the Coach watch by `session.py`, `scripts/manifest.py` (the manifest in small checked
+edits, the lead count, the coverage rows), `scripts/runlog.py` (run-log lines timed by the
+clock), `scripts/trials.py` (the trial rows, and a warning for a mark with none), issue
+searches in `scripts/save_reads.py`, `papercuts.py` reading each Hunter's `run.json`,
+`loop.py run-role --model`, and `ledger.py` reading `loop.env`. None of these eight has
+run in a real run yet: each has tests only.

@@ -11,6 +11,11 @@ maintainer. The maintainer (Brad) is the only person who merges.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
+- **v0.9 as of 2026-12-02 is a draft that has had three dry runs,** all with publishing off: two on a
+  static site, and one on the roadmap repository through Map, Hunt, Prove, Class and route, and the Question
+  writer. The fix stage, the three checks, Repair and the publisher have not yet run on the roadmap
+  repository under v0.9, and no recall measure exists there: nothing yet says what the Hunters miss
+  ([open questions](docs/open-questions.md)).
 - **The maintainer has reviewed none of v0.9.**
 - **This is not a medical-device claim.** The app gives people a prevention plan and stores health
   records, so the loop is compared with medical-device practice as a benchmark

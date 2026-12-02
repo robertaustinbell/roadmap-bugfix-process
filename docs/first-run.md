@@ -3,9 +3,13 @@
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **Draft on a branch.** This page serves the v0.9 loop in [process.md](process.md). It has been followed twice
-> on a static site, with publishing off, and once on the roadmap repository as far as the saved reads
-> (2026-12-02, publishing off). No run has gone further there.
+> **Draft on a branch: v0.9 as of 2026-12-02.** This page serves the v0.9 loop in [process.md](process.md).
+> It has had three dry runs, all with publishing off: two on a static site, and one on the roadmap repository
+> (the kit's home repository) through Map, Hunt, Prove, Class and route, and the Question writer. No item of
+> that run was routed `fix`. So the fix stage, the three checks, Repair and the publisher have not yet run on
+> the roadmap repository under v0.9. No recall measure exists there: nothing yet says what the Hunters miss.
+> The scripts added after that run (the manifest, the run log, the trial rows, the saved searches) have
+> tests and have not yet been used in a run.
 > The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 
@@ -295,7 +299,8 @@ unset for this pass. A `loop.env` someone prepared for you may lack keys from th
 is the usual one): read it against the table before the first check.
 
 **The environment.** Every script under `scripts/` loads `loop.env`, and `loop.py run-role` hands its values to
-every role. The scripts under `gates/`, `publisher/` and `ledger/` do not load the file: they read the
+every role. `ledger/ledger.py` loads the file too when it is run as a command. The scripts under `gates/` and
+`publisher/`, and `ledger/weekly_report.py`, do not load the file: they read the
 environment only. So `loop.env` is where every value is set, and the shell the Coordinator runs one of those
 scripts from takes them with one line:
 
@@ -414,10 +419,13 @@ were safe to go past, so now none is.
 This is stage 1 of [the process](process.md#41-start). The Coordinator does it, following
 [its prompt](../agents/coordinator.md) from "Be watched" on.
 
-1. **Be watched.** `python3 scripts/coach/watch.py begin coordinator --id <run id>`. It starts the Coach from
-   `COACH_CMD`. A run id looks like `R20261201-1`. A `begin` stops counting after `ACTIVITY_TTL_MIN` minutes
-   (default 120). `loop.py run-role` renews the Coordinator's each time a role starts or ends. In a longer
-   stretch with no role start or end, run the `begin` line again.
+1. **Be watched.** The session commands of step 2 register the Coordinator with the Coach watch:
+   `session.py start` as `coordinator --id session`, and `session.py round-opened <run id>` as
+   `coordinator --id <run id>`. Each prints a line that starts `watch:`, and the first one starts the Coach
+   from `COACH_CMD`. A run id looks like `R20261201-1`. A registration stops counting after
+   `ACTIVITY_TTL_MIN` minutes (default 120). `loop.py run-role` renews the Coordinator's each time a role
+   starts or ends. In a longer stretch with no role start or end, or when a Coordinator picks a run up in a
+   new context, run `python3 scripts/coach/watch.py begin coordinator --id <run id>` by hand.
 2. **The start talk.** The owner says, in their own words, what to work on. For a first run: manual mode, one
    small scope, publishing off. The Coordinator and the owner agree the start scope, and only then:
 
@@ -444,10 +452,12 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    time ([the rule](../agents/coordinator-automated.md#a-start-the-owner-approved-in-advance)).
 3. **Pin.** With a remote: `git -C "$ROOT/repo" fetch upstream`, and record
    `git -C "$ROOT/repo" rev-parse upstream/main` as the run's pin. With no remote: fetch nothing, and record
-   the commit the base ref names in the clone. Make `$STATE_DIR/runs/<run id>/` and write the first
-   `MANIFEST.json` there.
-   **By hand:** no script writes the manifest. Its fields are in the
-   [Coordinator prompt](../agents/coordinator.md#manifestjson).
+   the commit the base ref names in the clone. Write the first manifest:
+   `python3 scripts/manifest.py init --run <run id> --pin <pin> --kind map --kind hunt`. From here on the
+   manifest is edited by that script, one small command at each step, and the run log by
+   `python3 scripts/runlog.py add "<text>"`, which puts the clock's time on every line
+   ([the commands](../agents/coordinator.md#manifestjson)).
+   **By hand:** the session, the kit, the options and the seats in the manifest are typed once.
 4. **Write the repo profile.** `runs/<run id>/REPO-PROFILE.md`, from the template in
    [repo-profile.md](repo-profile.md), every field filled from the repository at the pin or from the owner's
    answers ([section 1](#write-the-repo-profile)). No role starts before it exists. **By hand:** no script
@@ -487,7 +497,8 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    `node node_modules/vitest/vitest.mjs run <one test file> --maxWorkers=2`, with `TZ=UTC` and `NODE_ENV`
    unset. It passes with dependencies resolving from inside that copy. Write what it showed into the
    profile's field 5: how long the small test and the full check took, and each test that already fails at
-   the pin, by name. **By hand:** no script does this.
+   the pin, by name. Send the commands and their output to `runs/<run id>/logs/harness-self-test.log`, so
+   the Coach can check the self-test. **By hand:** no script does this.
 7. **Every other instrument shows it can fail.** For each tool this pass will use beyond the publish gates, run
    it once on a planted violation and once on a clean input, and write both results down. A tool that cannot
    fail is dropped from the pass and named in the manifest's limits. **By hand.**
@@ -501,8 +512,13 @@ Keep it to one area and, if you can, one item. Every role below is its own fresh
 launcher with a prompt file that names the role's prompt and fills in the placeholders:
 
 ```sh
-python3 scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR]
+python3 scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR] [--model NAME]
 ```
+
+Around each start the Coordinator records the role in the manifest:
+`python3 scripts/manifest.py role-start <role> --id <id>` before it, and
+`python3 scripts/manifest.py role-end <role> --id <id> --status <status>` when the role returns (for a Hunter
+without `--status`: the script reads it from the Hunter's `run.json`).
 
 The prompt file must sit under the state folder, `ROOT` or `SCRATCH` (the Coordinator writes them under
 `$RUN/prompts/`). `run-role` refuses a file anywhere else.
@@ -517,7 +533,7 @@ Hunter the id is `<method>-<area>`, lower case with hyphens, and it decides wher
 | Stage | What exists today | By hand, because its script is not built |
 |---|---|---|
 | 2 Map | The stage is described in [process.md](process.md#42-map) | The safe-list script. Build the safe list by the rule in the profile's field 8 (on the roadmap repository: the maintainer's refactor ledger and the open pull requests), and write the shapes, harm reach, coverage table and lead file into `runs/<run id>/map/` |
-| 3 Hunt | `loop.py run-role hunter --id <method>-<area>`: a private output folder per Hunter, moved to `runs/<run id>/hunt/<method>-<area>/` when it exits | The Hunter's task file: the Coordinator names the leads, the trigger, the lens or lenses, the tools and the budget ([the slots](../agents/coordinator-hunt.md#the-hunters-task-file)). Counting the Mapper's leads in and resolved. And a Hunter run that did not finish is never a clean scan: only the Coordinator's record says so |
+| 3 Hunt | `loop.py run-role hunter --id <method>-<area>`: a private output folder per Hunter, moved to `runs/<run id>/hunt/<method>-<area>/` when it exits | The Hunter's task file: the Coordinator names the leads, the trigger, the lens or lenses, the tools and the budget ([the slots](../agents/coordinator-hunt.md#the-hunters-task-file)). After the Hunters: `manifest.py coverage` marks the coverage rows a full run covers, `manifest.py leads --count` counts the Mapper's leads in and resolved, and `save_reads.py --only searches --searches-for hunt` saves an issue search per candidate for the Decider. A Hunter run that did not finish is never a clean scan: the scripts copy the Hunter's own status, and every other reader is only asked |
 | 4 Prove | The Decider prompt; the witness and control files | The sealed-proof rerun script. The Fixer and each checker rerun the witness, and the Coordinator checks their logs show it. The Decider writes each proved item's folder itself (`runs/<run id>/items/<id>/` with `SOURCE.md` and `witness/`): nobody copies it |
 | 5 Class and route | `python3 ledger/ledger.py rate-source <item folder>`: two fresh raters, the higher class on a split. A private item is rated from its `SECURITY-ROUTE.md`. It needs one vendor's command line | Without that command line, the two raters and the `Harm:` lines ([the Coordinator's fallback](../agents/coordinator.md#raters-without-the-script)). The private check. Read each item against the private test in [process.md](process.md#45-class-and-route) before any route. When unsure, it is private |
 | 6 Fix and check | The Fixer, the three checkers and Repair prompts; `scripts/save_reads.py` for the GitHub reads a signed-out role needs, which the text gate also reads (`prepost_check.py --github-dir`); `gates/prepost_check.py`, `presync_check.py`, `surfaces.py`, `netloc.py`, `timeshift/timeshift.py` | The remedy that merges three reports into one. Checking that every `N/A:` line and every gate marked N/A is one the profile lists. Both are the Coordinator's |
@@ -532,7 +548,8 @@ The steps, in order:
    ([what it writes](../agents/coordinator.md#github-reads-for-signed-out-roles)). Its last line gives the count
    of failed reads, and it exits 1 when there is one. With no remote (`NO_FETCH=1`) it calls nothing and writes
    `READ-AT.txt` and `NO-REMOTE.md` in `runs/<run id>/github/`.
-   Create the four loop-memory files if they are missing
+   Create the loop-memory files if they are missing, and build the trial rows with
+   `python3 scripts/trials.py build`
    ([step 2 of the Coordinator prompt](../agents/coordinator.md#steps)). Start a Mapper
    ([agents/mapper.md](../agents/mapper.md)). When the map is built, write the plan: the areas by their ids in
    the map, the method for each by the shapes of its files, the budget and what is left out. Record the areas
@@ -544,13 +561,16 @@ The steps, in order:
    Its prompt file holds every slot the card needs. For a first run pick a card that needs no fixed item and
    whose tools the profile says exist here
    ([the table](../agents/methods/README.md#what-each-card-needs-before-it-can-start)).
-   Its output is in `runs/<run id>/hunt/<method>-<area>/`. Record each run's status. If it errored, timed out
-   or was cut off, the area has not been looked at.
+   Its output is in `runs/<run id>/hunt/<method>-<area>/`. Record each run's status
+   (`manifest.py role-end hunter --id <method>-<area>`). If it errored, timed out or was cut off, the area has
+   not been looked at. Then `manifest.py coverage`, `manifest.py leads --count`, and the searches for the
+   Decider: `python3 scripts/save_reads.py --run <run id> --only searches --searches-for hunt`.
 2. **Prove.** Start the Decider on the candidates. It keeps only what has a witness that fails on the pin for
    the claimed reason and a control that passes, and it records who wrote the expectation the witness checks.
    A finding in sign-in, tokens, keys or one person's data reaching another leaves the public path here and
    goes by the private route ([security-findings.md](security-findings.md)).
-3. **Class.** `python3 ledger/ledger.py rate-source "$ROOT/state/runs/<run id>/items/<id>"`. It writes `Harm:` and
+3. **Class.** `python3 ledger/ledger.py rate-source "$ROOT/state/runs/<run id>/items/<id>"`. It reads
+   `loop.env` itself, so no setting has to be exported for it. It writes `Harm:` and
    `Why:` at the top of `SOURCE.md`. For a private item (a folder that holds `SECURITY-ROUTE.md`) it rates
    from that file, writes the two lines at the top of that file and prints neither. It starts its raters with
    one vendor's command line (`claude`), on two models of that vendor: `opus` and `sonnet` today (`RATERS` in
@@ -617,8 +637,9 @@ The steps, in order:
    the ready line to `outbox.txt`), and sending the ready line. They need the owner's go for the run, which
    nothing in the scripts ties to `--go`. The Coordinator holds that rule.
 10. **Close.** Collect the papercuts (`python3 -I gates/papercuts.py "$ROOT/state/runs/<run id>"`), count the
-    Mapper's leads in and resolved, write `MANIFEST.json` in full except its end state, reply to the Coach's
-    open items (`python3 scripts/coach/items.py open coordinator`), then:
+    Mapper's leads (`python3 scripts/manifest.py leads --count`), check the manifest
+    (`python3 scripts/manifest.py check`), reply to the Coach's open items
+    (`python3 scripts/coach/items.py open coordinator`), then:
 
     ```sh
     python3 scripts/coordinator/session.py pass-done <run id>
@@ -627,8 +648,10 @@ The steps, in order:
     ```
 
     Then wait for the Coach's report, `runs/<run id>/coach/REPORT-<k>.md`, for at most `COOLDOWN_MIN` minutes
-    (default 30) plus 15. Read it, and only then write the manifest's end state. If no report arrives in that
-    time, the run closes as `partial` and says the Coach did not report.
+    (default 30) plus 15. Read it, and only then write the manifest's end state:
+    `python3 scripts/manifest.py end --state <state> --coach-report REPORT-<k>.md`. The script refuses `done`
+    and `nothing_found` while a role did not end `ok`, a lead is open or no report is named. If no report
+    arrives in that time, the run closes as `partial` and says the Coach did not report.
     Why: the Coach writes its report in the cooldown after the last agent ends its watch. In the 2026-12-01
     dry run on a static site the Coordinator ended its watch as its last action, and the run closed as partial
     for timing alone.
