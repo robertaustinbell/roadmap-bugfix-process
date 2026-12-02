@@ -352,12 +352,12 @@ one.
 
    Then:
    - Compare the kit's `HEAD` with the release the owner approved. If they differ, show the owner the commits
-     between and go on only on their word, logged as kind `kit-approval`. On a relayed approval for a run
-     with publishing off, where the person who set the run up named the kit commit and no word of the
-     owner's approves it: the three dry runs so far went on at that commit. Until the owner rules
-     ([open-questions.md](../docs/open-questions.md#from-the-2026-12-02-dry-runs), question 13), do the
-     same, log nothing as his approval, and write the question in `QUESTIONS-FOR-OWNER.md` with the
-     commit. A run with publishing on never starts that way. Before telling anyone which version
+     between and go on only on their word, logged as kind `kit-approval`. A dry run, which is a run
+     with publishing off, is the one exception (Austin decided 2026-12-02): until there is a tagged
+     release of v0.9, it uses the head of the kit's branch as it stands in the checkout, and you log
+     which: the branch and the full sha in the manifest's `kit` and in the run log. Log nothing as kind
+     `kit-approval` that he did not say for that commit. A run with publishing on never starts that way:
+     it needs his approval of the commit, and after the first tagged release every run does. Before telling anyone which version
      runs, check which worktree of the kit holds `loop.env` (`git -C $KIT worktree list`). Why: the kit tells
      you what to do, so whoever can change it steers an agent that can open pull requests.
    - If the kit commit, a prompt, a model or a tool changed since the last line of `$STATE_DIR/config-changes.md`,
@@ -411,6 +411,9 @@ one.
    [TRIALS.md](../evidence/lessons/TRIALS.md) the bar points at, and never changes a row that is there.
    `check` warns and never stops a run: copy each `WARN:` line into the run log. You add a row by hand, or a
    result, only when the owner approved it from the Coach's `TRIALS-PROPOSED.md`, and you log his words.
+   The rows he has approved so far are in the kit, in
+   [templates/trials-approved.md](../templates/trials-approved.md): after `build`, copy each block of that
+   file that `memory/trials.md` does not hold yet, word for word, and say in the run log how many you added.
    Why: the Hunter, the Decider and the Coach read these four files, and the Coach may not edit them. In the
    first run on the roadmap repository the hand-made `trials.md` held 7 of the prompts' 20 trial marks.
    *Done when* `session.py status` shows the run open, the manifest exists with `"end": null`, the profile has

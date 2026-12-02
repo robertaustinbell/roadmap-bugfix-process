@@ -134,7 +134,7 @@ What each rule becomes when one person is both:
 | The harm class and the weekly high-harm list go to the owner only | To you, in the report. The class still never goes into a pull request, an issue, a commit or a comment: those are public |
 | A send-back is the maintainer's ask or the owner's | Your ask on the pull request, or in the chat. It is logged word for word before a Repair starts |
 | The maintainer's pause request stops the loop | `session.py stop --by <you>`, or your word in the chat, which the Coordinator records the same way |
-| The owner approves the kit release and every rule change | You approve the kit commit that runs on your machine, by its full sha, logged as kind `kit-approval`. A tag made by the kit's author is not your approval |
+| The owner approves the kit release and every rule change | You approve the kit commit that runs on your machine, by its full sha, logged as kind `kit-approval`. A tag made by the kit's author is not your approval. Until v0.9 has a tagged release, a dry run with publishing off uses the head of the kit's branch, and the Coordinator logs the branch and the sha |
 | The sign-off line names the owner | `Prepared by $AGENT_NAME, <your first name>'s AI agent.` |
 
 Settings for this case: `OWNERS` is your name as you will type it. `MAINTAINER_LOGINS` is your own GitHub

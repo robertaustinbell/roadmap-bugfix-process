@@ -50,8 +50,10 @@ The owner may approve a run and not be here when it starts (a scheduled or a del
   owner's own words name one, pass those words. Where the only scope narrower than his words was written by
   someone else, it is a proposal: log it as one (the rule above), and pass it as `--scope` with its label in
   front, `proposal by <who wrote it>: <the scope>` or `proposal, writer not named: <the scope>`. A proposed
-  scope may only narrow what his words allow, never widen it. Write the question in
-  `QUESTIONS-FOR-OWNER.md`.
+  scope is allowed only where it narrows what his words allow, never where it widens them or names
+  something they do not cover, and it is always logged as a proposal (Austin decided 2026-12-02). Where
+  it would widen his words, do not start on it: start on his words alone, or not at all. Say in
+  `QUESTIONS-FOR-OWNER.md` and in the report that the run started on a proposed, narrower scope, and whose.
   Why: in the third dry run the owner's words were one sentence and the narrower scope came from the person
   who set the run up. The script asks for "the start scope, in their words", and no page said what to pass.
 - Record `"approval": "relayed"` in the manifest's `session` entry, and say in every report that the session

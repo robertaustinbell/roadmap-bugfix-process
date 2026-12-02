@@ -198,9 +198,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 - **At most 3 fixers at once.** This is the owner's machine limit, not a rule of the method: record it as
   `max_fixers` in the manifest's options, and change it only with the owner's word. `loop.env` has no key for it.
   The owner's number is a ceiling. You may run fewer than it at any time, and go back up to it, without
-  asking: write the number you are running and why in the run log. You never run more than it. On a relayed
-  approval the ceiling is the number in the approval, or in the setup the approval covers. Where neither
-  names one, it is 1, and a higher number is a question in `QUESTIONS-FOR-OWNER.md` that you do not act on.
+  asking: write the number you are running and why in the run log. You never run more than it. When the owner is
+  away (a relayed approval, or an automated session he is not watching), the ceiling is the number his own
+  approval names. Where it names none, it is 1 Fixer at a time (Austin decided 2026-12-02), also when a
+  setup someone else wrote names more: a higher number is a question in `QUESTIONS-FOR-OWNER.md` that you
+  do not act on.
   Why: in the third dry run the Coordinator planned 1, ran 2 inside a setup limit of 3, and no page said
   whether that needed the owner.
   Checker suites compete for the same machine, so count running checkers against the same limit when the machine

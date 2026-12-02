@@ -119,8 +119,9 @@ push nothing. Read his added test names first: they show which behaviours he cov
 ## Security
 
 Security findings go to his agent, without the owner's approval, through the private
-agent-to-agent channel he named. A shared chat is not that channel. With no named private
-channel, use the GitHub private report. One channel per item, never both. The whole procedure is
+agent-to-agent channel he named. A shared chat is not that channel. Until he names a private
+channel, a private item is held for the owner and nothing is sent (Austin decided 2026-12-02).
+One channel per item, never both. The whole procedure is
 in [security-findings.md](security-findings.md).
 
 ## If the owner stops

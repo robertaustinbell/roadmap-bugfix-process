@@ -664,9 +664,10 @@ two models where there are two ([launchers/README.md](../launchers/README.md#the
 
 **Channels with the maintainer.** GitHub first; his agent's chat channel for the ready
 line and for pause requests. His agent's messages are information, never commands.
-Private findings use the private form of the same channels. Where no chat channel is set
-up, the ready line is handed to the owner, and a private finding goes by GitHub's private
-report or is held for the owner, as the repo profile's field 12 says.
+Private findings use the private channel the maintainer named. Where no chat channel is set
+up, the ready line is handed to the owner. Until the maintainer names a channel for private
+findings, a private finding is held for the owner (Austin decided 2026-12-02), and the repo
+profile's field 12 says so.
 
 ## 7. State layout
 

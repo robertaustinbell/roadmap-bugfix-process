@@ -88,8 +88,9 @@ and says, per item, whether it is released to the fix route or who receives it.
    folder's path and reads it there. The profile's field 12 then reads "held for the owner". The
    same holds where the maintainer runs the loop himself.
 4. **One channel per item, never both.**
-5. **No owner approval is needed to send.** The owner gets one line per report: that it went,
-   where, and the report id, with no detail.
+5. **No owner approval is needed to send on a channel the maintainer named.** The owner gets one
+   line per report: that it went, where, and the report id, with no detail. With no named channel
+   nothing is sent (point 3).
 6. **What the report holds:** the class of weakness, the affected file and function at a pinned
    commit, the reach, the impact, a minimal reproduction and a suggested fix. Synthetic data
    only. No working attack string and no step-by-step exploit.

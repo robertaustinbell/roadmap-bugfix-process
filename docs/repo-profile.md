@@ -318,8 +318,8 @@ clock-shift script runs this repository's test runner. The structure card's unta
 repository at the pin.
 
 ## 12. Security route
-Private findings go to: the maintainer's agent on the private channel he named. With none, GitHub private
-vulnerability reporting on his repository (security-findings.md).
+Private findings go to: the maintainer's agent on the private channel he named. Until he names one: held
+for the owner, and nothing is sent (security-findings.md).
 
 ## 13. People and harm
 Seen by a person: the plan card, reminders, saved health values read back, every screen of the app
