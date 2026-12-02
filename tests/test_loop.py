@@ -495,6 +495,66 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class PerRoleModel(RoleBase):
+    """--model hands one role another model: the launcher takes it as its first argument."""
+    def setUp(self):
+        super().setUp()
+        # a stand-in for launchers/claude-code.sh: [model] <prompt>, and it writes what it was given
+        self.launcher = os.path.join(self.bin, 'claude-code.sh')
+        exe(self.launcher, """
+            case "$#" in
+              1) model="(none)" ;;
+              2) model="$1" ;;
+              *) echo "usage: claude-code.sh [model] <prompt>" >&2; exit 2 ;;
+            esac
+            printf '%s' "$model" > "$STATE_DIR/model.txt"
+        """)
+
+    def model_seen(self):
+        with open(os.path.join(self.sd, 'model.txt')) as f:
+            return f.read()
+
+    def start(self, *extra, **env):
+        return self.run_('run-role', 'decider', '--run', 'RUN1', '--id', 'decider-prove', '--prompt-file', self.prompt,
+                         *extra, **env)
+
+    def test_the_named_model_is_the_launchers_first_argument(self):
+        r = self.start('--model', 'fable-5', ROLE_CMD=self.launcher)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.model_seen(), 'fable-5')
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')) as f:
+            self.assertEqual(json.load(f)['agents'][-1]['model'], 'fable-5')
+
+    def test_it_replaces_the_default_model_written_in_role_cmd(self):
+        self.assertEqual(self.start(ROLE_CMD=self.launcher + ' opus').returncode, 0)
+        self.assertEqual(self.model_seen(), 'opus')
+        r = self.start('--model', 'sonnet', ROLE_CMD=self.launcher + ' opus')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.model_seen(), 'sonnet')
+
+    def test_without_it_the_command_is_as_before(self):
+        self.assertEqual(self.start(ROLE_CMD=self.launcher).returncode, 0)
+        self.assertEqual(self.model_seen(), '(none)')
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')) as f:
+            self.assertEqual(json.load(f)['agents'][-1]['model'], 'as ROLE_CMD has it')
+
+    def test_a_model_that_is_not_a_plain_name_is_refused_before_anything_starts(self):
+        for bad in ('--dangerous', 'a b', '../x', 'm;rm', '-p'):
+            r = self.run_('run-role', 'decider', '--run', 'RUN1', '--prompt-file', self.prompt, '--model=' + bad,
+                          ROLE_CMD=self.launcher)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertIn('plain model name', r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.sd, 'model.txt')))
+        self.assertFalse(os.path.exists(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')))
+
+    def test_for_another_command_the_model_goes_right_after_its_first_word(self):
+        sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+        import loop
+        self.assertEqual(loop.role_argv('agent --max-turns 5', 'm1', 'P'), ['agent', 'm1', '--max-turns', '5', 'P'])
+        self.assertEqual(loop.role_argv('agent --max-turns 5', '', 'P'), ['agent', '--max-turns', '5', 'P'])
+        self.assertEqual(loop.role_argv('/k/launchers/claude-code.sh opus', 'm1', 'P'), ['/k/launchers/claude-code.sh', 'm1', 'P'])
+
+
 class PromptFileStaysInside(RoleBase):
     def test_a_prompt_file_outside_the_loops_folders_is_refused(self):
         outside = os.path.join(self.tmp, 'outside.txt')

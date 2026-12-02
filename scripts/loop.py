@@ -35,13 +35,18 @@
     loop.py adopt --by OWNER --label TEXT N [N...]
         The owner claims open PRs this state folder did not open (an older run, a hand PR).
         They then count for follow-up and for the start gate like the loop's own.
-    loop.py run-role ROLE (--round R | --run RUN) --prompt-file F [--id ID] [--cwd DIR]
+    loop.py run-role ROLE (--round R | --run RUN) --prompt-file F [--id ID] [--cwd DIR] [--model NAME]
         Start one role as its own process, from ROLE_CMD plus the prompt, with an environment
         built from a short allow-list. See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
         independent-reviewer, drop-recheck). --round R records the start under
         $STATE_DIR/rounds/R/ (v0.3.1); --run RUN records it under $STATE_DIR/runs/RUN/ (v0.9).
+        --model NAME starts this one role on another model: NAME goes to the command in ROLE_CMD as its first
+        argument, which is where the kit's launchers/claude-code.sh takes an optional model. Where ROLE_CMD is that
+        launcher followed by one word (its default model), NAME replaces that word. NAME must be a plain name
+        (letters, digits, . _ : -, starting with a letter or digit), and is recorded in dispatch.json. For an agent
+        command that does not take a model as its first argument, set the model in ROLE_CMD and do not use --model.
 
 What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
@@ -439,6 +444,21 @@ def renew_coordinator():
     sh([sys.executable, '-I', os.path.join(HERE, 'coach', 'watch.py'), 'renew', 'coordinator'])
 
 
+MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
+
+
+def role_argv(cmd, model, prompt):
+    """The role's command line: the words of ROLE_CMD, the model as the first argument when one is named, then the
+    prompt. For the kit's launcher followed by one word, that word is its default model and the named one replaces it."""
+    words = shlex.split(cmd)
+    if model:
+        rest = words[1:]
+        if os.path.basename(words[0]) == 'claude-code.sh' and len(rest) == 1:
+            rest = []
+        words = [words[0], model] + rest
+    return words + [prompt]
+
+
 def run_role(a):
     if a.role not in ROLES:
         sys.exit(f'loop.py: unknown role {a.role} ({", ".join(ROLES)})')
@@ -449,6 +469,12 @@ def run_role(a):
     if not id_m or not name_m or not name.strip('.'):
         sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ -')
     name, mid = name_m.group(0), id_m.group(0)   # the text the patterns matched: one plain path part each
+    model = ''
+    if a.model:
+        model_m = MODEL_RE.fullmatch(a.model)
+        if model_m is None:
+            sys.exit('loop.py: --model must be a plain model name (letters, digits, . _ : -)')
+        model = model_m.group(0)                 # the matched text is what reaches the command
     prompt_file, role_cwd = os.path.realpath(a.prompt_file), (os.path.realpath(a.cwd) if a.cwd else None)
     if not os.path.isfile(prompt_file):
         sys.exit(f'loop.py: --prompt-file {a.prompt_file!r} is not a file')
@@ -483,8 +509,9 @@ def run_role(a):
     e = role_env(sd, os.path.join(sd, '.no-gh'))
     if out:
         e.update(OUT=out, KNOWN=os.path.join(out, 'known.json'))
-    argv = shlex.split(cmd) + [prompt]
+    argv = role_argv(cmd, model, prompt)
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': shlex.split(cmd)[0], 'started': time.time(),
+                         'model': model or 'as ROLE_CMD has it',
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); git credential '
                          'helpers off; github.com push URLs rewritten to fail; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
@@ -530,6 +557,7 @@ def main(argv):
     rr.add_argument('--prompt-file', required=True)
     rr.add_argument('--id', default='')
     rr.add_argument('--cwd', default='')
+    rr.add_argument('--model', default='', help='the model for this one role: handed to the ROLE_CMD command as its first argument')
     a = ap.parse_args(argv)
 
     if a.cmd == 'preflight':
