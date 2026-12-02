@@ -519,9 +519,12 @@ def method_names(kit=KIT):
     try:
         with open(os.path.join(kit, 'agents', 'methods', 'README.md'), encoding='utf-8') as f:
             for line in f:
-                m = re.match(r'\|\s*([^|]+?)\s*\|\s*\[([a-z0-9-]+)\.md\]', line)
+                cells = [c.strip() for c in line.split('|')]   # split, not one pattern: no backtracking
+                if len(cells) < 3 or cells[0] or not cells[1]:
+                    continue
+                m = re.match(r'\[([a-z0-9-]+)\.md\]', cells[2])
                 if m:
-                    names.setdefault(m.group(2), []).append(m.group(1))
+                    names.setdefault(m.group(1), []).append(cells[1])
     except OSError:
         pass
     return names
