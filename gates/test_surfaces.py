@@ -93,6 +93,41 @@ class Render(unittest.TestCase):
         self.assertTrue(text.endswith('0 surface lines, 0 with a universal word, 0 ignored test files.\n'))
 
 
+class Since(unittest.TestCase):
+    """--since: only what changed since a saved list (2026-12-02, dry run R20261202-1)."""
+    ROWS = [('PR title', 'pr-title.txt', 'Keep every row'), ('commit subject', 'abc1234', 'fix parser'),
+            ('test title', 'app/x.test.ts:5', 'control: ends the day'), ('PR body', 'pr-body.md:4 (Limits)', 'None.')]
+
+    def test_saved_rows_read_back_what_render_wrote(self):
+        self.assertEqual(S.saved_rows(S.render(self.ROWS, ['app/ignored.test.ts'])), self.ROWS)
+
+    def test_where_with_a_backtick_in_the_section(self):
+        rows = [('PR body', 'pr-body.md:3 (`x` limits)', 'a `code` word')]
+        self.assertEqual(S.saved_rows(S.render(rows, [])), rows)
+
+    def test_moved_lines_are_the_same_and_changed_lines_are_new(self):
+        now = [('PR title', 'pr-title.txt', 'Keep every row'), ('commit subject', 'abc1234', 'fix parser'),
+               ('commit subject', 'fed4321', 'the control row checks the next day'),
+               ('test title', 'app/x.test.ts:9', 'control: ends the day, and the next day runs'),
+               ('PR body', 'pr-body.md:7 (Limits)', 'None.')]
+        new, removed = S.since(now, self.ROWS)
+        self.assertEqual(new, [now[2], now[3]])
+        self.assertEqual(removed, [self.ROWS[2]])
+
+    def test_same_text_on_another_surface_is_new(self):
+        new, removed = S.since([('PR body', 'pr-body.md:1 ()', 'fix parser')], [('commit subject', 'a', 'fix parser')])
+        self.assertEqual(len(new), 1); self.assertEqual(len(removed), 1)
+
+    def test_render_since(self):
+        text = S.render_since([('test title', 'app/x.test.ts:9', 'never stops')], [('PR body', 'pr-body.md:2 ()', 'old')],
+                              'surfaces-round1.md')
+        self.assertTrue(text.startswith('# Surfaces changed or added since surfaces-round1.md'))
+        self.assertIn('## test title\n\n- [U] `app/x.test.ts:9`: never stops', text)
+        self.assertIn('## Removed since (not a surface any more)\n\n- PR body, `pr-body.md:2 ()`: old', text)
+        self.assertTrue(text.endswith('1 changed or added surface lines, 1 removed.\n'))
+        self.assertTrue(S.render_since([], [], 'x').endswith('0 changed or added surface lines, 0 removed.\n'))
+
+
 class Arguments(unittest.TestCase):
     def test_folder_outside_allowed_roots_is_refused(self):
         with self.assertRaises(SystemExit) as cm:
@@ -194,6 +229,27 @@ class Sources(unittest.TestCase):
         self.assertIn('outside the allowed folders', self.refused(self.folder))
         write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': '--all'}))
         self.assertIn('not a valid base ref', self.refused(self.folder))
+
+    def test_since_lists_what_a_repair_changed(self):
+        write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': self.base, 'head': self.mid}))
+        write(f'{self.folder}/pr-title.txt', 'Folder title\n'); write(f'{self.folder}/pr-body.md', '## Limits\nRed from 2027.\n')
+        saved = f'{self.folder}/surfaces-round1.md'
+        self.out(self.folder, '--out', saved)
+        self.assertIn('0 changed or added surface lines, 0 removed.', self.out(self.folder, '--since', saved))
+        write(f'{self.folder}/pr-body.md', '## Limits\nRed on 2026-12-31 and from 2027.\n')    # a body-only repair
+        text = self.out(self.folder, '--head', self.head, '--since', saved)
+        self.assertIn('- [U] `app/x.test.ts:1`: never drops a row', text)
+        self.assertIn('`pr-body.md:2 (Limits)`: Red on 2026-12-31 and from 2027.', text)
+        self.assertIn(f'- `{self.head[:7]}`: test: rows', text)
+        self.assertNotIn('Folder title', text.split('## Removed')[0])
+        self.assertIn('- PR body, `pr-body.md:2 (Limits)`: Red from 2027.', text)
+        self.assertIn('3 changed or added surface lines, 1 removed.', text)
+
+    def test_since_refuses_a_file_that_is_no_saved_list(self):
+        write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': self.base}))
+        write(f'{self.folder}/notes.md', '# Notes\nnothing listed\n')
+        self.assertIn('lists no surface line', self.refused(self.folder, '--since', f'{self.folder}/notes.md'))
+        self.assertIn('outside the allowed folders', self.refused(self.folder, '--since', '/etc/hosts'))
 
     def test_a_folder_file_that_links_out_of_the_folder_is_refused(self):
         ok = (self.folder, '--worktree', self.wt, '--base', self.base)

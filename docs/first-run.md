@@ -668,8 +668,9 @@ The steps, in order:
    three seats, they run in two waves, the Reviewer in the first.
 8. **A block.** The Coordinator merges the three reports into one `REMEDY-<k>.md`, one remedy per blocked
    sentence or test row, and starts a fresh [Repair](../agents/repair.md). Any new commit re-runs all three
-   checks together. A round that blocks on as many findings as the last one stops with `STALLED.md` for the
-   owner. What may start a Repair is a closed list
+   checks together. A round that blocks on as many distinct findings as the last one stops with `STALLED.md`
+   for the owner, counted as [the Coordinator prompt](../agents/coordinator-fix.md#a-round-that-does-not-help-stops)
+   says. What may start a Repair is a closed list
    ([the Coordinator prompt](../agents/coordinator-fix.md#what-starts-a-repair)).
    A finding about a commit message is cleared before publication by a new commit with the same tree and
    the old head recorded ([repair.md](../agents/repair.md#a-commit-message-defect-before-publication)).

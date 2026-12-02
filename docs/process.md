@@ -519,8 +519,12 @@ own text or tree. A gate that could not run is not a FAIL of the fix, and it is 
 pass either. A check that does not apply on the repository prints an `N/A:` line with
 its reason: a gate log is good when it shows zero FAIL and every N/A line is one the
 profile lists. A repair narrows or deletes. It adds no claim without a test row. Any new
-commit re-runs all three checks together. A round that blocks on as many findings as the
-last one stops with `STALLED.md` for the owner.
+commit re-runs all three checks together. A remedy for a wording finding narrows or
+deletes, and never brings in a clause the fix did not have. A later round judges the
+wording the Repair changed, while code stays fully in scope. A round that blocks on as many
+distinct findings as the last one stops with `STALLED.md` for the owner; findings in the
+last remedy's own words, and wording round 1 missed, are counted apart
+([how](../agents/coordinator-fix.md#a-round-that-does-not-help-stops)).
 
 **Before the batch publishes:** fixes that touch the same files are merged in a scratch
 copy and their tests run on the merged tree. A clean merge is not enough.

@@ -256,7 +256,10 @@ What the script (`adversary_verdict` in `$KIT/gates/gates.py`) reads:
   the findings.
 
 Each finding line carries its tag ([defect], [test] or [wording]), what breaks, how to
-reproduce it and file:line. A [wording] finding carries the exact replacement text.
+reproduce it and file:line. A [wording] finding carries the exact replacement text. In a
+round after the first, a blocking finding also carries its label after the tag
+(`remedy text`, `first-round miss`, `still open: <id>` or `new`), and your wording scope is
+what the Repair changed ([checker-common.md](checker-common.md#round-2-judges-the-change)).
 
 After the finding lines: `## Own view`, `## Clause table`, then the probes you ran and
 their results, the mutants and what each did, and one line for each check that came back

@@ -231,7 +231,10 @@ What the script (`publisher/new_pr.py`) reads:
 Then the report in the shape `.claude/agents/adversary.md` asks for: the model and effort
 line, the verdict (written inside a sentence, never on a line that starts `VERDICT:`),
 findings with ids, file:line and verbatim evidence. Separate blocking
-findings from optional ones. Say which checks came back clean. Include `## Own view` and
+findings from optional ones. In a round after the first, a blocking finding carries its
+label right after its id (`remedy text`, `first-round miss`, `still open: <id>` or `new`),
+and your wording scope is what the Repair changed
+([checker-common.md](checker-common.md#round-2-judges-the-change)). Say which checks came back clean. Include `## Own view` and
 `## Universal checks`.
 
 CLEAR means no blocking finding. Optional findings are listed. The Fixer or Repair agent

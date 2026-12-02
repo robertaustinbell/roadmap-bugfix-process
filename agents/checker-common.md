@@ -389,6 +389,14 @@ still true.
 Why: a finding that says "narrow this" costs a second round to learn what narrow enough
 means.
 
+Your text narrows or deletes. Where the sentence stays true and readable without the
+clause, give the deletion as your replacement. Your text adds no clause the sentence did
+not have, and for each clause it keeps it names the `claims.md` row behind it. The
+Coordinator drops a clause that has no row and takes, of several texts, the one with fewer
+clauses ([coordinator-fix.md, "The remedy"](coordinator-fix.md#the-remedy)).
+Why: in dry run R20261202-1 both fixes stalled in round 2 on a clause that a checker's own
+replacement text had brought in.
+
 ### Your replacement text is checked like the Fixer's sentences
 
 Before you put replacement text in a finding, run one generator over the class your
@@ -402,6 +410,53 @@ makes it a rule for all three.
 
 Why: one block in the batch of 10 PRs came from a checker's own replacement comment that
 was still wider than the code.
+
+### Round 2 judges the change
+
+Austin approved 2026-12-02. In a round after the first, your prompt file gives the round
+number, and `$ITEM` holds `REMEDY-<k>.md`, `REPAIR-<k>.md` and `surfaces-round<k>.md`, the
+list of shipped sentences the last round read, which the Coordinator saved when it wrote
+the remedy (k is the last round).
+
+- **For wording, your scope is what the Repair changed or added.** Run
+  `python3 -I $KIT/gates/surfaces.py $ITEM --since $ITEM/surfaces-round<k>.md`. It prints
+  each shipped line whose text is new or changed since that round, and the lines that are
+  gone. Read the commit body of a new commit too (`git log --format=%B <old head>..<head>`,
+  the old head is in `REPAIR-<k>.md`). Your clause table covers each of those lines, clause
+  by clause, as in round 1.
+- **Code stays fully in scope in every round.** A [defect], and a [test] finding about
+  behaviour (a row that cannot tell a right fix from a wrong one, a stated control with no
+  mutant), is checked on the whole head, as in round 1.
+- **A wording finding on text the Repair did not touch is still reported, and it still
+  blocks** when it meets [the severity bar](#the-severity-bar). It must still be fixed.
+  Label it a first-round miss when the reviewed head of an earlier round already had it and
+  no earlier round raised it.
+- **Label each blocking finding of a later round**, right after its tag. The label does not
+  change whether a finding blocks. It tells the Coordinator how to count it for the stall
+  rule ([coordinator-fix.md](coordinator-fix.md#a-round-that-does-not-help-stops)).
+
+| Label | When |
+|---|---|
+| `remedy text` | It sits in a line `--since` prints: words the last Repair changed or added |
+| `first-round miss` | A [wording] finding on text `--since` does not print, that no earlier round raised |
+| `still open: <earlier id>` | An earlier round raised it and the Repair did not clear it |
+| `new` | Anything else: a [defect] or a [test] finding on behaviour first seen in this round |
+
+Where the label goes, per role:
+
+| Role | A labelled blocking finding |
+|---|---|
+| Adversary | `- [B1] BLOCKING open: [wording] remedy text: ...` |
+| Reviewer | a numbered finding: `1. BLOCKING [wording] first-round miss: ...` |
+| Maintainer's-reviewer pass | the label right after the finding id, in the shape the repo's own prompt asks for |
+
+Round 1 carries no label.
+
+Why: in dry run R20261202-1 both fixes stalled after two rounds although every checker
+cleared the code. In both, round 2 blocked on words the round-1 remedy had brought in, and
+in one a further finding sat on a clause round 1 had read and rated proved. Looking hardest
+at what changed, and labelling what round 1 missed, lets the Coordinator count what the
+Repair caused apart from what was there before.
 
 ### A first finding from a new instrument is checked against the instrument
 
@@ -484,7 +539,8 @@ so a gate log with `0 FAIL` can still hold such a line: read the WARN lines. It 
 list of names and three line shapes, so read the messages all the same.
 Lines it marks `[U]` hold a universal
 word. Report every copy of a wide sentence in one pass. A wide sentence found in a later
-round that was already in the first round's diff is a first-round miss.
+round that was already in the first round's diff is a first-round miss
+([Round 2 judges the change](#round-2-judges-the-change)).
 
 Who runs the script:
 

@@ -643,8 +643,10 @@ These are the things a count will not show unless you look while the work runs. 
 - **Waiting and load.** Work that waited on something it did not need, and parallel work that overloaded the
   machine. In one overnight run about nine agent runs dropped and slow test files timed out under load.
 - **The same question asked twice** of the owner when the notes already answered it.
-- **Stalls.** Repair rounds that blocked on as many findings as the round before with no `STALLED.md`, and rounds
-  that each found one more case of the same class.
+- **Stalls.** Repair rounds that blocked on as many findings as the round before with no `STALLED.md`, counted
+  as [coordinator-fix.md](coordinator-fix.md#a-round-that-does-not-help-stops) says, and rounds that each found
+  one more case of the same class. Count the findings labelled `remedy text` and `first-round miss` too, per
+  item: they no longer stop an item, so only your count shows whether they grow.
 
 - **Leads.** Every line of the Mapper's `LEADS.md` and `private/LEADS.md` reached a Hunter and has an outcome
   in a `run.json`. Count leads in and leads resolved yourself, and compare with the manifest. A lead with no

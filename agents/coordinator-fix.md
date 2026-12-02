@@ -131,8 +131,10 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
     wrote is handed to it.
     *Done when* the newest `adversary*.md`, `review*.md` and `brad-adversary*.md` each carry `HEAD: <that sha>`.
 11. **A block: one remedy, then a fresh Repair.** If any of the three blocked, or another trigger of
-    [What starts a Repair](#what-starts-a-repair) fired, write `$ITEM/REMEDY-<k>.md`
-    ([The remedy](#the-remedy)) and count the block in `$RUN/RUN-LOG.md`. Before the Repair starts, run
+    [What starts a Repair](#what-starts-a-repair) fired, first count the round
+    ([A round that does not help stops](#a-round-that-does-not-help-stops)) and write the count in
+    `$RUN/RUN-LOG.md`. If the count stops the item, write no remedy. Otherwise write `$ITEM/REMEDY-<k>.md`
+    ([The remedy](#the-remedy)). Before the Repair starts, run
     `python3 -I $KIT/gates/presync_check.py --worktree <worktree> --state $ITEM/STATE.json` (add `--pr <n>` on a
     published pull request): a FAIL on the worktree state or the head means the worktree is not where the
     reports say it is, so stop and look.
@@ -270,16 +272,35 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 Before a Repair starts, read the three newest reports for that head and write `$ITEM/REMEDY-<k>.md`:
 
 - First line `REMEDY: <k>`, second line `HEAD: <full sha the reports are on>`.
+- Save the list of shipped sentences the round read, before the Repair changes any:
+  `python3 -I $KIT/gates/surfaces.py $ITEM --out $ITEM/surfaces-round<k>.md`, where k is the round that just
+  blocked. The next round's checkers run `surfaces.py --since` on it
+  ([checker-common.md](checker-common.md#round-2-judges-the-change)).
+  Why: in dry run R20261202-1 a body-only Repair overwrote `pr-body.md`, and nothing could show afterwards
+  which sentences it had changed.
 - One entry per blocked sentence or test row: where it is (file and line, or the surface), the finding ids that
   name it, and the single replacement text or the single test change.
-- Where reports give different texts for one sentence, take the one that claims least, and check it against the
-  test rows yourself: each clause of the text must have a row in `claims.md` that names a test. You check that
-  the row exists; you do not judge whether the test is sound.
-- Where the texts differ on different clauses of one sentence, take for each clause the wording that claims
-  least. Where one text gives a closed list and the other a general word, take the closed list. Then check the
-  joined sentence against the test rows in the same way.
-  Why: in the 2026-12-01 dry run on a static site two checkers narrowed different clauses of one sentence, and
-  "the one that claims least" did not pick between them.
+- **A remedy for a [wording] finding narrows or deletes. It never imports.** Austin approved 2026-12-02.
+  - For each flagged clause, write the change that leaves only what the rows show. Where the sentence stays
+    true and readable without the clause, delete the clause: deleting is preferred to new words.
+  - A checker's replacement text may be used only where every clause in it has a row in `claims.md` at the
+    reviewed head. Drop each clause that has none. Never add one, and never ask the Repair to add a row so a
+    clause can stay.
+  - Where several texts are offered for one sentence (the deletion is always one of them), take the one with
+    fewer clauses, each with its row. Where the texts differ on different clauses of one sentence, take for
+    each clause the wording with fewer clauses, a closed list before a general word, then check the joined
+    sentence the same way.
+  - No remedy entry adds a clause that no surface of the round-1 diff had. A test change that answers a [test]
+    finding keeps the row's title, or narrows it: it does not add words to say what the row now also checks.
+    A new row's title repeats, word for word, the clause it backs.
+  - You check that each row exists. You do not judge whether its test shows the clause: the Repair does
+    ([repair.md](repair.md#the-remedy)).
+  Why: in dry run R20261202-1 both fixes stalled in round 2 on a clause their round-1 remedy had taken from a
+  checker. One added "and the next day runs" to a test title when its row checked only that the next day's
+  lock was asked. The other put in a Limits sentence "on 2026-12-31 ... CI is still red" whose rows showed red
+  only from noon that day. In the first, the same checker had also offered a narrower text with no new clause.
+  Why (the clause rule): in the 2026-12-01 dry run on a static site two checkers narrowed different clauses of
+  one sentence, and "the one that claims least" did not pick between them.
 - A finding in code, not wording, is listed with the checker's own words and no remedy text from you. The
   Repair designs the code change.
 - A trigger that is not a checker's report (a gate FAIL, a merged-tree failure, a publisher refusal, a red CI
@@ -292,11 +313,51 @@ The Repair applies the remedy, not the three reports.
 Why: on PR 2327 three reports gave three texts for one sentence of the story, and two of them kept the claim the
 third found too wide.
 
-**A round that does not help stops.** If this round's checks blocked on as many findings as the last round's, or
-more, start no further Repair. The Repair writes `STALLED.md`; if it did not and your count in `RUN-LOG.md` shows
-it, write `STALLED.md` yourself with the two counts and the open finding ids, and take it to the owner.
+### A round that does not help stops
+
+After each round, count its blocking findings this way, and write the count in `RUN-LOG.md` with the ids behind
+each number. Austin approved 2026-12-02.
+
+1. **Distinct findings.** List every blocking finding of the three newest reports. Findings that name the same
+   defect (the same clause, test row or code path, for the same reason) are one finding, however many checkers
+   raised it.
+2. **Counted apart.** From round 2 on, take out two kinds, by the label the checker gave
+   ([checker-common.md](checker-common.md#round-2-judges-the-change)): `remedy text`, a finding in words the
+   last Repair changed or added; and `first-round miss`, a wording finding on text an earlier round read and
+   did not raise. Where a checker gave no label, label it yourself from `surfaces.py --since` and the earlier
+   reports, and say so in the run log. What is left is this round's count. Round 1's count is all its distinct
+   findings.
+3. **The stop.** If this round's count is 1 or more and is as many as the last round's, or more, start no
+   further Repair.
+4. **The backstop.** Also start no further Repair when two rounds running blocked only on findings counted
+   apart, or when a clause the last remedy already narrowed is blocked again as `remedy text`.
+
+Counted apart is not waved through: those findings block and go into the next remedy like any other. For a
+`remedy text` finding the next remedy deletes the clause; it does not narrow it again.
+
+When the count stops the item, the Repair writes `STALLED.md`; if it did not and your count shows it, write
+`STALLED.md` yourself with both counts, the findings counted apart, and the open finding ids, and take it to the
+owner.
+
+Two worked examples, from the two fixes of dry run R20261202-1:
+
+- **A daily job that stayed "running" after a failed pass.** Round 1: the Adversary and the Maintainer's pass
+  each blocked on one control row that could not tell a day that ended from one stuck running; the Reviewer
+  approved. Two rows, one distinct finding: count 1. Round 2: the Reviewer and the Maintainer's pass blocked on
+  the clause "and the next day runs" that the remedy had added to that row's title and to the Repair's commit
+  subject (one distinct finding, `remedy text`). The Adversary blocked on a clause of the story line about whom
+  the failed pass had already emailed, which round 1's head had and nobody raised (`first-round miss`). Count 0
+  against 1: no stall. The next remedy deletes the added title clause and narrows the story clause.
+  Under the old rule this was 2 against 1, and the item stalled.
+- **A year-turn test of a lab value.** Round 1: the Adversary blocked on one Limits sentence; the other two
+  cleared. Count 1. Round 2: all three blocked on one clause, "on 2026-12-31", of the Adversary's own
+  replacement text that the remedy had put in: three rows, one distinct finding, `remedy text`. Count 0
+  against 1: no stall. The next remedy deletes the clause. Under the old rule this was 1 against 1, and the item
+  stalled.
+
 Why: a fix that does not converge has the wrong claim or the wrong design, and more rounds only spend checker
-runs.
+runs. But a finding the Repair's own new words caused, or one round 1 walked past, says nothing about whether the
+fix converges, and counting it stopped both fixes of dry run R20261202-1 with their code cleared.
 
 In `RUN-LOG.md`, give each block one cause as it happens: wording wider than its tests, a test row that cannot
 tell a right fix from a wrong one, or a code defect.

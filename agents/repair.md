@@ -409,10 +409,23 @@ Why: a context loss then does not send you back to the three reports.
   blocked sentence or test row, already merged from the three reports. Apply it as written.
   Why: on PR 2327 three reports gave three texts for one AC sentence, and two of them
   kept the claim the third found too wide.
-- **With no REMEDY file,** replacement text a checker supplied for a `[wording]` finding
-  is applied verbatim, and `REPAIR-<k>.md` says so. Where two or more reports give
-  different texts for the same sentence, take the one that claims least, and say which
-  in `REPAIR-<k>.md`.
+- **Prove each clause of a wording remedy, and drop what you cannot.** A remedy for a
+  `[wording]` finding narrows or deletes and never imports
+  ([coordinator-fix.md, "The remedy"](coordinator-fix.md#the-remedy), where the rule is
+  written once). Before you apply its text, check each clause against the `claims.md` row
+  it names: the row's test or labelled probe must show that clause. The Coordinator checks
+  only that the row exists; you judge whether it shows the clause. Drop a clause no row
+  shows, and write each drop in `REPAIR-<k>.md`. Never add a clause the remedy does not
+  have, never widen one, and never add a test row so that a clause can stay.
+  Why: in dry run R20261202-1 two remedies carried a checker's text that was wider than its
+  rows, and round 2 blocked both fixes on it.
+- **With no REMEDY file,** the same rule applies to the reports' texts: take the one with
+  fewer clauses that each have a row, prefer deleting the clause, and say which in
+  `REPAIR-<k>.md`.
+- **The new commit's subject says what the commit changed** in the tests or the words
+  ("the control row also asserts the next day's lock"), not what the product does, and adds
+  no clause the remedy does not have. Why: in that run the Repair's commit subject repeated
+  the wide clause, so round 2 found it twice.
 - **Residuals are stated in two places.** A `[R<n>] RESIDUAL` that must be stated goes
   into the AC text in `docs/user-stories.md` and into the PR body, under Limits or Not
   covered. Keep the AC id and its anchor line.
@@ -421,9 +434,11 @@ Why: a context loss then does not send you back to the three reports.
 
 ## What the words may claim
 
-- **A repair narrows or deletes. It adds no claim without a row.** Any new sentence or
-  phrase in the AC or the body needs a committed test row or a labelled probe in the
-  same commit, or it goes to Limits as "not tested".
+- **A repair narrows or deletes. It adds no claim without a row.** For a `[wording]`
+  finding it adds no clause at all ([The remedy](#the-remedy)). Any other new sentence or
+  phrase in the AC or the body (a residual that must be stated, a new row's title) needs a
+  committed test row or a labelled probe in the same commit, or it goes to Limits as "not
+  tested".
   Why: the first repair of PR 2327 added "the commands written in this repo", and that
   phrase blocked the next round.
 - **The class rule, from the first repair.** A `[wording]` finding that a sentence says
@@ -637,11 +652,13 @@ code or tests. It is not fixed by rewording a Limit.
 
 ## When to stop
 
-- **Stop when a round does not help.** Count the blocking findings of each round in
-  `REPAIR-<k>.md`. If this round's checks blocked on as many findings as the last
-  round's, or more, do not start another round. Write `STALLED.md`: the findings, why
-  they recur, and the options (narrow the claim, change the design, ask the maintainer).
-  Then stop for the Coordinator and the owner.
+- **Stop when a round does not help.** Count the blocking findings of this round and the
+  last as [coordinator-fix.md](coordinator-fix.md#a-round-that-does-not-help-stops) says,
+  where the count is written once: distinct findings, a defect raised by several checkers
+  counted once, with findings in the last remedy's own words and first-round misses counted
+  apart. Write both counts in `REPAIR-<k>.md`. If that rule stops the item, change nothing
+  and write `STALLED.md`: the findings, why they recur, and the options (narrow the claim,
+  change the design, ask the maintainer). Then stop for the Coordinator and the owner.
   Why: a fix that does not converge has the wrong claim or the wrong design, and more
   rounds only spend checker runs.
 - **Stop with `HOLD.md`** (the PR if any, the open finding ids, what each round tried,
@@ -682,7 +699,7 @@ In `$ITEM`, in this order:
 | `green<k>.log`, `gates<k>.log`, `prepost-check<k>.log` | The reruns, the newest written after the commit |
 | `surfaces.md`, `probes.log`, `mutants.log`, `timeshift.log` | Updated where the repair touched them |
 | `pr-body.md`, `pr-title.txt`, `claims.md`, `edges.md`, NOTES.md | Updated to the new head |
-| `REPAIR-<k>.md` | Per finding: the id, what changed, file:line, the exact text chosen, whether it came from REMEDY, was applied verbatim, or was the text that claims least. The count of blocking findings this round and last |
+| `REPAIR-<k>.md` | Per finding: the id, what changed, file:line, the exact text chosen, whether it came from REMEDY, was applied verbatim, or was the text that claims least. The count of blocking findings this round and last, counted as coordinator-fix.md says, with the findings counted apart |
 | Case 2: `comment-outcomes.json`, `comment.md` | One outcome per ask; the draft answer, per ask what changed and the test that pins it. No `VERDICT:` line |
 | `pre-existing/<n>.md` | One per finding in code the PR did not change |
 | `STATE.json` | `head` set to the new full sha. Written last of the records |

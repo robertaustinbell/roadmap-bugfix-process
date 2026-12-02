@@ -7,12 +7,19 @@ over-claims of one issue pair were in the first commit and were caught one copy 
 
 Usage: python3 -I surfaces.py <fix-folder> [--out surfaces.md]
        python3 -I surfaces.py --worktree W --base REF [--head REF] [--title-file T] [--body-file B] [--out surfaces.md]
+       python3 -I surfaces.py <fix-folder> --since <an earlier saved list> [--out F]
 Reads <fix-folder>/STATE.json (worktree, base, head), pr-title.txt and pr-body.md. Each of --worktree, --base, --head,
 --title-file and --body-file replaces the value the folder would give, so the script also runs before STATE.json
 exists: then --worktree and --base are required, and --head defaults to the worktree's HEAD.
 Lines with a universal word are marked [U]: each needs a claim property (generate the class the
 sentence names) or a closed list. Also warns about test files git ignores (they never get committed).
 Helper only: prints, never fails a publish.
+
+--since (2026-12-02): compare with a list this script saved earlier (the Coordinator keeps the list of the round the
+checkers read as surfaces-round<k>.md when it writes REMEDY-<k>.md). Prints only the lines whose text is new or changed
+since then, and under "Removed since" the lines that are gone. A line counts as the same when its surface and its text
+are the same, whatever its line number. Why: in dry run R20261202-1 both fixes stalled in round 2 on words the round-1
+remedy brought in, and round 2 judges what the Repair changed (agents/checker-common.md, "Round 2 judges the change").
 
 Every path that enters from argv or STATE.json must resolve inside $ROOT, $SCRATCH or the system temp
 folder (gates.safe_path); base and head must be plain refs or shas (gates.checked).
@@ -174,6 +181,46 @@ def render(rows, ignored):
     return "\n".join(out) + "\n"
 
 
+SAVED_ROW = re.compile(r"^- (?:\[U\] )?`(.*?)`: (.*)$")
+
+
+def saved_rows(text):
+    """(surface, where, text) for every listed line of a file render() wrote. The WARN section is not a surface."""
+    rows, surface = [], None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            surface = None if line.startswith("## WARN") else line[3:].strip()
+        elif surface is not None:
+            m = SAVED_ROW.match(line)
+            if m:
+                rows.append((surface, m.group(1), m.group(2)))
+    return rows
+
+
+def since(rows, earlier):
+    """(new or changed rows, removed rows): a row is kept when its surface and text are the same, wherever it sits."""
+    old = {(s, t) for s, _, t in earlier}
+    now = {(s, t) for s, _, t in rows}
+    return [r for r in rows if (r[0], r[2]) not in old], [r for r in earlier if (r[0], r[2]) not in now]
+
+
+def render_since(new, removed, name):
+    out = [f"# Surfaces changed or added since {name} (surfaces.py --since)", "",
+           "Round 2 and later judge these lines for wording (checker-common.md, \"Round 2 judges the change\").",
+           "Each needs a clause-table row. [U] = universal word.", ""]
+    last = None
+    for surface, where, text in new:
+        if surface != last:
+            out += ["", f"## {surface}", ""]
+            last = surface
+        out.append(f"- {mark(text)}`{where}`: {text}")
+    if removed:
+        out += ["", "## Removed since (not a surface any more)", ""]
+        out += [f"- {surface}, `{where}`: {text}" for surface, where, text in removed]
+    out += ["", f"{len(new)} changed or added surface lines, {len(removed)} removed."]
+    return "\n".join(out) + "\n"
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", nargs="?", help="fix folder with STATE.json, pr-title.txt and pr-body.md")
@@ -182,14 +229,18 @@ def main(argv=None):
     p.add_argument("--head", help="head ref or sha (default: STATE.json head, else HEAD)")
     p.add_argument("--title-file", help="PR title file (default: pr-title.txt in the folder)")
     p.add_argument("--body-file", help="PR body file (default: pr-body.md in the folder)")
+    p.add_argument("--since", help="an earlier list this script saved: print only what changed since")
     p.add_argument("--out")
     a = p.parse_args(argv)
     try:
         rows, ignored = collect(a.folder, a.worktree, a.base, a.head, a.title_file, a.body_file)
         out = G.safe_path(a.out) if a.out is not None else None
+        earlier = saved_rows(read(a.since)) if a.since is not None else None
     except (G.GateError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
         sys.exit(f"surfaces.py: {e}")
-    text = render(rows, ignored)
+    if earlier is not None and not earlier:
+        sys.exit(f"surfaces.py: {a.since} lists no surface line: give a list this script saved")
+    text = render(rows, ignored) if earlier is None else render_since(*since(rows, earlier), os.path.basename(a.since))
     if out is not None:
         with open(out, "w", encoding="utf-8") as f:
             f.write(text)

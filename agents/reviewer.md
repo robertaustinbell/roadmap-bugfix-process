@@ -311,7 +311,10 @@ line 2 matches the head), so the exact shape is yours to get right:
 
 Then `## Own view`, then numbered findings tagged [defect], [test], [wording] or [note],
 each with file:line, a scenario and a suggested fix. Then one line for each check that
-came back clean.
+came back clean. In a round after the first, a blocking finding also carries its label
+after the tag (`remedy text`, `first-round miss`, `still open: <id>` or `new`), and your
+wording scope is what the Repair changed
+([checker-common.md](checker-common.md#round-2-judges-the-change)).
 
 **When to approve.** `VERDICT: APPROVE` only when all of these hold:
 
