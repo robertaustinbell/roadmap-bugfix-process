@@ -107,12 +107,12 @@ and a checker that recomputes a value. With Claude Code alone the second model i
 model.
 
 - **Pick two models, A and B, before the run,** and write both in the manifest's `seats` and `limits`.
-  `ROLE_CMD` in `loop.env` carries A. To start one role on B, set `ROLE_CMD` in the environment of
-  that one call, because a variable in the environment wins over the file:
+  `ROLE_CMD` in `loop.env` carries A. To start one role on B, name it on that one call. `run-role`
+  hands the name to this launcher as its first argument, in place of the model `ROLE_CMD` carries, and
+  records it in `dispatch.json`:
 
   ```sh
-  ROLE_CMD="<kit path, in full>/launchers/claude-code.sh <model B>" \
-      python3 scripts/loop.py run-role reviewer --run <run id> --id rev-<item id>-1 --prompt-file <file>
+  python3 scripts/loop.py run-role reviewer --run <run id> --id rev-<item id>-1 --prompt-file <file> --model <model B>
   ```
 
 - **The Fixer and the Repair run on A. The Reviewer runs on B,** for every fix, not only H3. The

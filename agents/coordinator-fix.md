@@ -111,9 +111,9 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 ### The Reviewer's model
 
 - **An H3 fix gets its Reviewer on a different model from its Fixer where one is available.** You pick each
-  role's model, so you know before the Fixer starts whether that will hold. You pick it by setting `ROLE_CMD`
-  in the environment of that one `run-role` call, to the agent command for that model: a variable in the
-  environment wins over `loop.env`. Where every model comes from one vendor, a second model of that vendor is
+  role's model, so you know before the Fixer starts whether that will hold. You pick it with
+  `run-role ... --model <name>` on that one start ([Starting a role](coordinator.md#starting-a-role)), and
+  `manifest.py role-start ... --model <name>` records it. Where every model comes from one vendor, a second model of that vendor is
   the different model, and the manifest's `limits` say that this is weaker than a second vendor
   ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). If no second model is available,
   say so in the Fixer's prompt file, and the Fixer writes the sentence into the body's "How it was tested"
@@ -177,7 +177,8 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
   the checks read it: run all three checks again before publishing.
   Why: a body edit is not a commit, and the publisher binds the three results to the head alone, so no script
   sees it.
-- **Count every checker run** in `$RUN/RUN-LOG.md`: item, check, round, verdict, blocking count.
+- **Count every checker run** in the run log ([`runlog.py add`](coordinator.md#the-run-log), as for every
+  line of it): item, check, round, verdict, blocking count.
   Why: one batch of 10 pull requests took 54 checker runs for a minimum of 30, and Learn can only see that from
   a count kept as it happens.
 

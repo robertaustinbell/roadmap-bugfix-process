@@ -41,9 +41,25 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    each with only the areas the plan gives it, each with the `--id` `<method>-<area>` and a full task file
    ([The Hunter's task file](#the-hunters-task-file)). Hunters may run side by side. See
    [Honest coverage](coordinator.md#honest-coverage).
+   Record each Hunter with `manifest.py role-start hunter --id <method>-<area>` right before it starts and
+   `manifest.py role-end hunter --id <method>-<area>` when it returns: the script reads the Hunter's own
+   status from `run_status` in its `run.json`. When the last Hunter has returned, run, in this order:
+   1. `python3 $KIT/scripts/manifest.py coverage`. It marks the rows of `$RUN/map/coverage.json` that a full
+      run covers, from each `run.json`: the files read N of M, the bounds, the pin. A run that was not full
+      leaves its row as it was, and the output names it. Where a Hunter ran on an area the map gave no row for
+      that method, the script adds the row and says so: copy that line into the run log. Run it again after
+      the Decider's `route` pass, when a row can become `finding`.
+   2. `python3 $KIT/scripts/manifest.py leads --count` ([Leads](#leads)).
+   3. `python3 $KIT/scripts/save_reads.py --run <run id> --only searches --searches-for hunt`, so the Decider
+      has an issue search for every candidate before its `prove` pass
+      ([GitHub reads](coordinator.md#github-reads-for-signed-out-roles)).
+
+   Why: in the first run on the roadmap repository all 116 coverage rows still read `not-looked-at` after
+   three full Hunter runs, the manifest said 0 leads in after 6 were resolved, and no search was saved.
    *Done when* the plan is in the manifest and, in manual mode, agreed; every Hunter has a recorded status;
    each `$RUN/hunt/<method>-<area>/` holds a `run.json`; the coverage table has one of the three states for
-   every area and method the plan names; and every Mapper lead has an outcome or is listed as open.
+   every area and method the plan names; every Mapper lead has an outcome or is listed as open; and
+   `$RUN/github/searches/INDEX.json` exists (with no remote: it does not, by fact).
 
 ## The rules
 
@@ -79,7 +95,7 @@ cannot fill it, do not start that Hunter: record the method as not run for that 
 | The method card | Its path, `$KIT/agents/methods/$METHOD.md` |
 | The area and its files | The area id and its file list, copied from `$RUN/map/areas.json` |
 | The leads for that area | Each line of the Mapper's lead file whose file is in the area ([Leads](#leads)), or "none". A private lead is named only by its line number in `$RUN/map/private/LEADS.md` |
-| The trigger | For a method that runs only on a trigger: which trigger fired, and the fact that shows it. For the unwritten-rules trigger "the file set is new", also which reading of "new" you used (the card leaves it open), and say the same in the plan. For siblings: the fixed item, with the copies its card asks for |
+| The trigger | For a method that runs only on a trigger: which trigger fired, and the fact that shows it. For the unwritten-rules trigger "the file set is new" on a state folder with no sweep on record, write the trigger as `first sweep` and follow [the card](methods/unwritten-rules.md#a-first-sweep): at most the plan's areas, and say so in the plan. For siblings: the fixed item, with the copies its card asks for |
 | The lens or lenses | For break-it: named by you from the shapes of the area's files, using the card's lens table |
 | The tools | Each tool the card names and whether it exists here, from the profile's field 11. For a missing tool: what to do instead. Where the method cannot run without it, the Hunter is not started. A tool that has to be installed (a property-testing library) is installed by you, before the Hunter starts, under `$ROOT/tools/<name>/`, pinned to an exact version, with install scripts off, and never into the repository. Write the path and the version here, in the profile's field 11 and in `METHOD_TOOLS` |
 | The budget | Wall time, and turns where the runtime counts them |
@@ -95,6 +111,9 @@ A lead is something a role noticed and did not prove. No lead ends without an ou
 line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/private/LEADS.md`
 (security-flavoured). It proves nothing. Before the first Hunter starts:
 
+- Copy each lead line into the task file word for word, never in your own words.
+  Why: in the first run on the roadmap repository one lead was reworded on its way to the Hunter and lost one
+  of its two cases.
 - Add each lead to the task file of the Hunter whose area holds the file. Go by the file, not by the area the
   lead line names: where the line names an area that is not in `areas.json`, or another area than the one
   that holds the file, the file's area in `areas.json` decides, and the task file says so.
@@ -108,9 +127,10 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
   list's reason.
 
 A Hunter ends each lead as a candidate, or as a "looked wrong and is fine" line with the reason
-([hunter.md](hunter.md#leads-from-the-mapper)). At close (step 17) count the leads in (the lines of the two
-lead files) and the leads resolved (candidate, fine or blocked, from each Hunter's `run.json`), and write both
-in the manifest. A lead with no outcome makes the run `partial`, and `left` names it, a private one by number
+([hunter.md](hunter.md#leads-from-the-mapper)). After Hunt and again at close (step 17), run
+`manifest.py leads --count`: it counts the leads in (the lines of the two lead files) and the leads resolved
+(`blocked`, or a `candidate` or `fine` outcome in a Hunter's `run.json`), lists each open public lead by its
+file and line and the private ones as a count, and writes all three in the manifest. A lead with no outcome makes the run `partial`, and `left` names it, a private one by number
 only.
 Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
 a real fault it saw while mapping. No Hunter was given it, and it was a planted defect the run then missed.

@@ -152,8 +152,9 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    fail is dropped and named in the run's limits. Why: one blocking publish gate could
    not fire for any existing story until a test showed it, and a model checker run
    carried an invariant that was true by construction.
-7. The Coordinator is watched from its first step
-   (`scripts/coach/watch.py begin coordinator`), so Learn sees the start talk too.
+7. The Coordinator is watched from its first step, so Learn sees the start talk too:
+   `session.py start` and `session.py round-opened` register it with the Coach watch
+   (`scripts/coach/watch.py`).
 
 *Done when* preflight prints `ready` with every `NOTE:` line copied into the run's
 limits, the profile is written, the probe is signed out, and the session holds the
@@ -617,14 +618,17 @@ $STATE_DIR/
     known.json                       # everything raised or fixed, anchored by symbol and test name
     known-fine.json                  # looked wrong, is fine; each entry bound to a code hash, lapses on change
     bug-classes.md                   # the fixed label list and counts
-    trials.md                        # every rule on trial, its bar, its result
+    trials.md                        # every rule on trial, its bar, its result (rows built by scripts/trials.py)
   runs/<run>/
-    MANIFEST.json                    # options, start and end state, what is left
+    MANIFEST.json                    # options, start and end state, what is left (edited by scripts/manifest.py)
     REPO-PROFILE.md                  # 4.1: the facts of this repository; every role reads it first
     prompts/<id>.md                  # one prompt file per role start
     dispatch.json, logs/             # written by the launcher: one entry and one log per role start
-    RUN-LOG.md, instruments.md       # the Coordinator's counts and hand checks; can-fail results
-    github/                          # reads the Coordinator saved for roles, which run signed out
+                                     #   (and logs/harness-self-test.log, the Coordinator's self-test output)
+    RUN-LOG.md, instruments.md       # the Coordinator's counts and hand checks, each line timed by
+                                     #   scripts/runlog.py; can-fail results
+    github/                          # reads the Coordinator saved for roles, which run signed out:
+                                     #   lists, diffs, and searches/ with a receipt per search
                                      #   (with no remote: READ-AT.txt and NO-REMOTE.md only)
     AC-CLAIMS.md                     # story ids claimed by this run's fixers
     decider/decisions.json           # 4.4, 4.5: one record per item, with its route; a park's reason and trigger

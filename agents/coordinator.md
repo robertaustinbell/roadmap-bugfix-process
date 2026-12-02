@@ -31,8 +31,9 @@ Who reads your output: the owner reads your reports and decides. The Coach reads
 changes for Learn. The maintainer's agent reads one short ready line per pull request. A fresh Coordinator reads
 `$RUN/MANIFEST.json` after you are gone and must be able to continue from it alone.
 
-This page has run twice on a static site, with publishing off, and its start, Map and saved reads have run once
-on the roadmap repository (2026-12-02). A step marked `New in v0.9` has no script behind it.
+This page has run twice on a static site and once on the roadmap repository (2026-12-02), with publishing
+off. On the roadmap repository no item was routed `fix`, so steps 8 to 14 have not run there. A step marked
+`New in v0.9` has no script behind it, or one no real run has used ([enforced.md](../docs/enforced.md)).
 
 The prompt is in five pages. Read each when it says, and not before:
 
@@ -119,8 +120,9 @@ tell the owner.
 ### Settings the scripts read
 
 `loop.env` in the kit root holds every setting, and it refuses a key it does not know. Every script under
-`scripts/` loads it, and `loop.py run-role` hands the values on to each role. The gate, publisher and ledger
-scripts (`gates/`, `publisher/`, `ledger/`) read the environment only. So set every value in `loop.env`, the
+`scripts/` loads it, and so does `ledger/ledger.py` when run as a command. `loop.py run-role` hands the values
+on to each role. The gate and publisher scripts (`gates/`, `publisher/`) and `ledger/weekly_report.py` read the
+environment only. So set every value in `loop.env`, the
 profile's repository settings among them (`BASE_REF`, `STORY_FILE`, `SCANNER_TESTS`, `UPSTREAM_REPO`, and
 `NO_FETCH=1` where the repository has no remote), and before you run one of those scripts yourself:
 
@@ -159,7 +161,7 @@ per role start) and `$RUN/logs/<role>-<id>.log` (the role's output). A Hunter's 
 
 Every role is its own fresh agent. Start it through the launcher:
 
-    python3 $KIT/scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR]
+    python3 $KIT/scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR] [--model NAME]
 
 The launcher builds the role's environment from a short allow-list (no GitHub token, no SSH agent, `gh` signed
 out, `git push` to GitHub rewritten to fail), registers the role with the Coach watch, and records the role, its
@@ -173,6 +175,12 @@ id and the variable names it got in `$RUN/dispatch.json`. The role's output goes
 - `--id` names this start. Left out, it is the role name. It may hold only letters, digits, `.`, `_` and `-`,
   and must start with a letter or a digit. Use lower case and hyphens.
 - `--cwd` is the folder the role starts in.
+- `--model` starts this one role on another model than `ROLE_CMD` carries: the launcher gets the name as its
+  first argument, and `dispatch.json` records it. Where the sign-in offers two models, the second goes to the
+  Reviewer ([The Reviewer's model](coordinator-fix.md#the-reviewers-model)), to rater B in the fallback of
+  step 7, and to a checker that recomputes a value
+  ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). No page asks for one for any
+  other role. Why: with no per-role setting, the first run on the roadmap repository overrode `ROLE_CMD` by hand.
 
 | Role | Prompt | `--id` |
 |---|---|---|
@@ -234,11 +242,16 @@ and a Coordinator that sleeps in a loop burns turns and still loses its place wh
 
 ## Steps
 
-Before step 0, every time you start: **be watched.** If your launcher did not start you through
-`watch.py run coordinator -- ...`, run `python3 $KIT/scripts/coach/watch.py begin coordinator --id <run id>` before
-anything else. You end the watch in step 17, before the Coach's report, and not as your last action.
+Before step 0, every time you start: **be watched.** The session script registers you: `session.py start`
+begins `coordinator --id session`, and `session.py round-opened <run id>` begins `coordinator --id <run id>` and
+ends the `session` one. Each prints a line that starts `watch:`. Where that line says it could not register
+you, or you start in a session that is already active (a resume, a scheduler tick) and `watch.py status` does
+not print `active`, run `python3 $KIT/scripts/coach/watch.py begin coordinator --id <run id>` before anything
+else (`--id session` with no run open). You end the watch in step 17, before the Coach's report, and not as
+your last action. A start that opens no run ends with `watch.py end coordinator --id session`.
 Why: Learn must see the start talk and the start checks too
-([process.md, section 4.1](../docs/process.md#41-start)).
+([process.md, section 4.1](../docs/process.md#41-start)). In the first run on the roadmap repository the
+Coordinator registered by hand 6 minutes 45 seconds after the session opened.
 A `begin` stops counting after `ACTIVITY_TTL_MIN` minutes (default 120) unless it is begun again.
 `loop.py run-role` renews yours each time a role starts and each time one ends (`watch.py renew coordinator`).
 In a stretch longer than that with no role start or end, run the `begin` line again yourself.
@@ -354,8 +367,9 @@ one.
    expired: [coordinator-automated.md](coordinator-automated.md).) Otherwise: `session.py round-opened <run id>`.
    Then pin. Where the repository has a remote, fetch it and record the full commit of the base ref as `$PIN` (on the roadmap repository:
    `git -C $ROOT/repo fetch upstream`, then `upstream/main`). Where it has none, fetch nothing and record the
-   commit the base ref names in the clone. Create `$RUN` and write the first `MANIFEST.json`
-   (see [MANIFEST.json](#manifestjson)) with the options, the pin and the start state.
+   commit the base ref names in the clone. Write the first manifest with
+   `python3 $KIT/scripts/manifest.py init --run <run id> --pin $PIN --kind <kind>...`, and fill in the session,
+   the kit, the options and the seats (see [MANIFEST.json](#manifestjson)).
    Then write `$RUN/REPO-PROFILE.md` from the template in [repo-profile.md](../docs/repo-profile.md), with
    every field filled from the repository at `$PIN` or from the owner's answers. For the roadmap repository,
    copy the worked example on that page and check each line against the pin. A profile someone drafted
@@ -367,15 +381,16 @@ one.
    Then make sure loop memory exists. In `$STATE_DIR/memory/`, create whichever of these is missing, and never
    overwrite one that is there: `known.json` holding `[]`; `known-fine.json` holding `[]`; `bug-classes.md`
    holding one line per bug-class family of the profile's field 9, each with the count 0 (the kit's default
-   families are those of [code-standard.md, section 3](../docs/code-standard.md#3-rules)); `trials.md` holding
-   one heading and one row per rule that a role prompt or a method card puts on trial, with its bar copied
-   word for word. A bar that points at a row of [TRIALS.md](../evidence/lessons/TRIALS.md) is copied with that
-   row. The line in [README.md](README.md#how-a-prompt-is-written) that shows the `Trial` format is not a
-   trial. After that, the Decider appends to the first two and keeps the counts in the third.
-   You add a row to `trials.md`, or a result, only when the owner approved it from the Coach's
-   `TRIALS-PROPOSED.md`, and you log his words.
-   Why: the Hunter, the Decider and the Coach read these four files, the Coach may not edit them, and no other
-   page says who makes them.
+   families are those of [code-standard.md, section 3](../docs/code-standard.md#3-rules)). After that, the
+   Decider appends to the first two and keeps the counts in the third
+   ([decider.md](decider.md#loop-memory)). The fourth, `trials.md`, is built by a script, every run:
+   `python3 $KIT/scripts/trials.py build`, then `trials.py check`. `build` adds one row per rule a role prompt
+   or a method card puts on trial, with its bar word for word and the row of
+   [TRIALS.md](../evidence/lessons/TRIALS.md) the bar points at, and never changes a row that is there.
+   `check` warns and never stops a run: copy each `WARN:` line into the run log. You add a row by hand, or a
+   result, only when the owner approved it from the Coach's `TRIALS-PROPOSED.md`, and you log his words.
+   Why: the Hunter, the Decider and the Coach read these four files, and the Coach may not edit them. In the
+   first run on the roadmap repository the hand-made `trials.md` held 7 of the prompts' 20 trial marks.
    *Done when* `session.py status` shows the run open, the manifest exists with `"end": null`, the profile has
    every field filled or marked `unknown` with what was tried, and the four memory files exist.
 3. **Prove the isolation before the first role of the run.** See [The isolation probe](#the-isolation-probe).
@@ -386,8 +401,9 @@ one.
    Write what the self-test showed into the profile's field 5: how long the small test and the full check
    took, and each test that already fails at the pin, by name, with what it needs (a later role must not take
    a known failure for its own).
-   *Done when* `$RUN/instruments.md` has one line per workspace and per instrument, and anything that could not
-   fail is in the manifest's limits and will not be counted.
+   *Done when* `$RUN/logs/harness-self-test.log` holds each self-test's command and output,
+   `$RUN/instruments.md` has one line per workspace and per instrument, and anything that could not fail is in
+   the manifest's limits and will not be counted.
 5. **Map** (runs that include it). Steps 5 and 6 are stages 2 and 3, written out in
    [coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6): read that page in full now. It is part of this
    prompt. Step 5 saves the Mapper's reads and starts the Mapper.
@@ -398,26 +414,30 @@ one.
    plan names the items, the budget and the most fixers at once, and goes in the manifest's `options`.
 7. **Prove, class and route.** The Decider runs as two passes, prove then route, with the raters between. Three
    sub-steps, in this order:
-   1. **Start the Decider (prove).** Its prompt file names the pass: `prove`. It writes each proved item's
+   1. **Start the Decider (prove).** First save the issue searches for every candidate
+      (`save_reads.py --run <run id> --only searches --searches-for hunt`,
+      [GitHub reads](#github-reads-for-signed-out-roles)): in the first run on the roadmap repository none
+      was saved, and the Decider recorded "not searched" for all 6 candidates.
+      The prompt file names the pass: `prove`. The Decider writes each proved item's
       folder itself, `$RUN/items/<id>/SOURCE.md` and `$RUN/items/<id>/witness/`, and the decision log at
       `$RUN/decider/decisions.json`. You copy nothing and edit none of its text. When it returns
       (`$RUN/decider/STATUS.md` starts `DECIDER: PROVED`), check in code that every candidate id appears in
       exactly one record of the decision log: a missing id is a lost candidate, so send the Decider back for it.
    2. **Class each proved item.** For each proved item run, with `$ITEM` set to its folder,
-      `python3 -I $KIT/ledger/ledger.py rate-source $ITEM`. It starts two fresh raters ([rater.md](rater.md))
-      and puts the `Harm:` and `Why:` lines at the top of `SOURCE.md`. A split takes the higher class. A `U` is
+      `python3 -I $KIT/ledger/ledger.py rate-source $ITEM` (it reads `loop.env` itself). It starts two fresh
+      raters ([rater.md](rater.md)) and puts the `Harm:` and `Why:` lines at the top of `SOURCE.md`. A split takes the higher class. A `U` is
       yours to resolve before the item moves: reread the rubric, ask the owner if still unsure, and never guess
       downward.
       A private item (its folder holds `SECURITY-ROUTE.md`) is classed by the same command. The script gives
       the raters the text of the private file, puts the two lines at the top of `SECURITY-ROUTE.md`, leaves
       `SOURCE.md` as it was, and prints neither the class nor the reason. Read the class there, and copy
-      neither line anywhere: not into `SOURCE.md`, the manifest, `RUN-LOG.md` or a report. A private item's
+      neither line anywhere: not into `SOURCE.md`, the manifest, the run log or a report. A private item's
       route does not wait for its class, because it is `security-private` either way. A `U` on a private
       item goes to the owner as a count.
       Why: a private item's `SOURCE.md` only points at the private file, so in the second dry run both raters
       returned `U` on all three private items, and the page told the Coordinator to resolve what it could not.
       If the Decider's `route` pass says an item needs rating again because it added a missing fact,
-      note the old lines in `RUN-LOG.md`, remove them from the top of `SOURCE.md`, and run the command again.
+      note the old lines in the run log, remove them from the top of `SOURCE.md`, and run the command again.
       Where the script cannot run, use [Raters without the script](#raters-without-the-script).
    3. **Start the Decider again (route),** as a fresh agent whose prompt file names the pass: `route`. It reads
       each item with its `Harm:` line and sets the final route (`STATUS.md` then starts `DECIDER: ROUTED`).
@@ -454,10 +474,11 @@ one.
     ([coordinator-publish.md](coordinator-publish.md#steps-15-and-16)). In a run that published nothing, write
     `$RUN/sweep/LEADS.md` all the same ([Leads](coordinator-hunt.md#leads)) and start no Sweep.
 17. **Close the run.** In this order:
-    1. Collect the papercuts: `python3 -I $KIT/gates/papercuts.py $RUN`. Write the usage table. Reply to every
-       open Coach item.
-    2. Count the Mapper's leads ([Leads](coordinator-hunt.md#leads)): leads in, leads resolved. Write both in the manifest.
-    3. Write the manifest in full, except `end`. Run `session.py pass-done <run id>` and `session.py prs <n>`.
+    1. Collect the papercuts: `python3 -I $KIT/gates/papercuts.py $RUN` (every `PAPERCUTS.md`, and the
+       `papercuts` list of every Hunter's `run.json`). Write the usage table. Reply to every open Coach item.
+    2. Count the Mapper's leads ([Leads](coordinator-hunt.md#leads)): `manifest.py leads --count`.
+    3. Run `manifest.py check`: every role start has an end and every item its state. Run
+       `session.py pass-done <run id>` and `session.py prs <n>`.
     4. End your own watch: `python3 $KIT/scripts/coach/watch.py end coordinator --id <run id>`. Then
        `watch.py status` must print `cooldown`. If it prints `active`, a role is still registered: go back to
        step 0.
@@ -466,8 +487,8 @@ one.
        as your runtime lets one command run, and look for the file once after each. Never check more often
        than that.
     6. Read the report. Reply to each Coach item it opened for you. Only then write the manifest's `end`
-       state. If no report arrived in that time, the end state is `partial`, and `left` says that the Coach
-       did not report.
+       state (`manifest.py end`). If no report arrived in that time, the end state is `partial`, and `left`
+       says that the Coach did not report.
     7. Report to the owner ([Reports to the owner](#reports-to-the-owner)).
 
     A manual session ends here. An automated one goes on as
@@ -557,7 +578,12 @@ own comments), so you can say that no outside write happened.
   their own copies from one recipe, the one in the profile's field 6 (on the roadmap repository: a worktree or
   an archive of the head, then `npm ci --ignore-scripts`), so test that recipe once per run in a throwaway
   worktree cut from `$PIN`. A workspace you prepare for a role yourself (a read-only worktree for the Hunters)
-  is tested itself. One line per workspace in `$RUN/instruments.md`, naming the test you ran.
+  is tested itself. Send each self-test's commands and output to `$RUN/logs/harness-self-test.log`
+  (append, never replace), and write one line per workspace in `$RUN/instruments.md`, naming the test you ran
+  and that log. A can-fail run of any tool is logged the same way, in a file under `$RUN/logs/` that its
+  line in `instruments.md` names.
+  Why: in the first run on the roadmap repository `instruments.md` said the self-test passed, no log of it
+  was on file, and the Coach could not check it.
   Why: on the dry run on a static site a broken dependency link sat in all six finder copies, and each finder
   worked around it.
 - **Every instrument shows it can fail before its results count.** For the publish gates this is a script:
@@ -574,10 +600,14 @@ own comments), so you can say that no outside write happened.
 ### Honest coverage
 
 - **Partial is never clean.** Record a status for every role run in the manifest's `roles` list, with its
-  start time when you start it and its end time when it returns, not at close. (Why the times: in the second
+  start time when you start it and its end time when it returns, not at close (`manifest.py role-start` and
+  `role-end`, [MANIFEST.json](#manifestjson)). (Why the times: in the second
   dry run the nine checker runs had none until the Coach asked, so the cost of the checks could not be counted.)
-  - A Hunter writes its own status in its `run.json`, and you copy it: `ok` (a full run with at least one
-    candidate), `empty_valid` (a full run with none), `out_of_budget`, `truncated` or `error`.
+  - A Hunter writes its own status in its `run.json`, under the top-level key `run_status`: `ok` (a full run
+    with at least one candidate), `empty_valid` (a full run with none), `out_of_budget`, `truncated` or
+    `error`. `manifest.py role-end hunter` reads that key and copies it: you never type it.
+    Why: in the first run on the roadmap repository the Coordinator looked for a key named `status`, found
+    none, and copied each status from the Hunter's reply.
   - Two Hunter statuses are yours, and you write them in the manifest only, never in the Hunter's files:
     `timeout` (you stopped it) and `empty_invalid` (no output, or output that does not parse).
   - Every other role gets `ok`, `error`, `timeout`, `out_of_budget`, `truncated` or `killed`.
@@ -652,7 +682,7 @@ has no maintainer-written source goes to a question.
 - **Before an item is published, its record is two files:** `$ITEM/SOURCE.md` (the finding, its proof, and the
   `Harm:` and `Why:` lines at the top) and the item's entry in `$RUN/decider/decisions.json` (its route, and
   for a `park` the reason code and the trigger to revisit). You edit neither, apart from the `Harm:` lines.
-  What you add about an item goes in the manifest's `items` entry and in `$RUN/RUN-LOG.md`.
+  What you add about an item goes in the manifest's `items` entry (`manifest.py item`) and in the run log.
 - **The ledger has one row per issue or pull request the owner has on the maintainer's repo.** It lives where
   the `LEDGER_STATE` setting says, and `ledger.py refresh` rebuilds it whole from GitHub each time. So nothing
   typed into a row survives, and an item has no row until it is posted. Never write a per-item fact "in the
@@ -665,6 +695,17 @@ has no maintainer-written source goes to a question.
 Why: three prompts once wrote park reasons, duplicates and answers into a ledger row that the next refresh
 replaced.
 
+### The run log
+
+The run log is `$RUN/RUN-LOG.md`, in the run folder and nowhere else
+([process.md, section 7](../docs/process.md#7-state-layout)). Every line in it, on every page of this prompt,
+is written with `python3 $KIT/scripts/runlog.py add "<text>" [--run <run id>] [--workaround]`, which puts the
+UTC time from the clock in front. You never type a time and never edit the file by hand. Each place you had
+to go round a page or a script is one line with `--workaround`, naming the page or the script first: the
+Coach counts those lines per page.
+Why: in the first run on the roadmap repository the log sat at the top of the state folder, and 4 of its 5
+timed role lines were 16 to 71 minutes ahead of the launcher's own times, so no wait could be counted from it.
+
 ### GitHub reads for signed-out roles
 
 `New in v0.9`. Roles run signed out of GitHub, so `gh` reads nothing for them. Before each stage that
@@ -672,11 +713,12 @@ starts a signed-out role (the Mapper in a run that maps, the Decider, the first 
 Question writer, the Sweep), and again whenever the base ref has moved since the last save, write these into
 `$RUN/github/` from your own signed-in shell. One script writes them all:
 
-    python3 $KIT/scripts/save_reads.py --run <run id> [--ledger-csv <glob>]... [--pin $PIN] [--pr <n>]... [--own-prs] [--touch <path>]... [--search <name>=<words>]...
+    python3 $KIT/scripts/save_reads.py --run <run id> [--ledger-csv <glob>]... [--pin $PIN] [--pr <n>]... [--own-prs] [--touch <path>]... [--searches-for hunt|items]... [--phrases <id>=<file>]... [--search <name>=<words>]... [--only <parts>]
 
 With no option it saves `open-prs.json`, `pr-diffs/`, `branches.json` with its story diffs, `issues.json` and
 `READ-AT.txt`. `--ledger-csv`, `--pr` and `--own-prs` add `pr/<n>.json` files, `--touch` adds the diff of each
-open pull request that changes a file an item names, and `--search` adds one search. It reads `UPSTREAM_REPO`,
+open pull request that changes a file an item names, and the three search options add searches (the last
+row of the table). `--only searches` saves searches and none of the rest. It reads `UPSTREAM_REPO`,
 `STORY_FILE`, `GH_FORK_OWNER` and `BASE_REF` from `loop.env`. It only reads GitHub. Its last line is
 `save_reads: N file(s) written, M read(s) failed`, and it exits 1 when a read failed: each failed read is a
 line that starts `FAILED:`, a failed list gets a receipt that is not `0`, and no empty file is written for it.
@@ -690,7 +732,7 @@ exactly these files:
 | `pr-diffs/<n>.diff` | `gh pr diff <n> -R DrBradStanfield/roadmap`, for each open PR that touches `docs/user-stories.md` or a file the item names | Fixer and Reviewer (the AC id must be free in every open PR's story diff; overlap), and `prepost_check.py --github-dir` |
 | `branches.json`, and one diff file per branch that changes the story | The maintainer's `claude/*` branches. After `git -C $ROOT/repo fetch upstream 'refs/heads/claude/*:refs/remotes/upstream/claude/*'`, write a JSON list with one entry per branch (`[]` when there are none, and then also write the receipt `branches.json.exit` holding `0`, because the gate refuses an empty list with no receipt): `name` (the branch name, for example `claude/fix-x`), `sha` (the tip you read), `committed` (the tip's commit time as an integer, Unix seconds: `git log -1 --format=%ct <branch>`), `date` (the same time as ISO 8601, for readers) and `story_diff`. For `story_diff`, run `git diff -U100000 upstream/main...<branch> -- docs/user-stories.md`: when it prints nothing write `null`, else save the output as `branches/<name with / as ->.diff` and write that path, relative to `$RUN/github/`. The exact shapes the gate accepts are in [GATES.md](../gates/GATES.md), under "Saved GitHub reads" | Fixer (ids in his branches of the last 7 days), Decider, and `prepost_check.py --github-dir` |
 | `issues.json` | The owner's open issues: `gh issue list -R DrBradStanfield/roadmap --author <GH_FORK_OWNER> --state open --limit 200 --json number,title,body,url,updatedAt,comments` | Question writer, Sweep, Fixer |
-| `searches/<name>.json` | On a role's request only: `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs --json number,title,state,url`. `<name>` is the item id and a number | Fixer, Question writer, Decider |
+| `searches/<id>-<n>.json`, each with a receipt `<file>.exit`, and `searches/INDEX.json` | `gh search issues <words> --repo DrBradStanfield/roadmap --include-prs --limit 100 --json number,title,state,url`. No `--state` is given, so open and closed issues and pull requests are both searched. Save them twice without being asked: after Hunt and before the Decider's `prove` pass (`--only searches --searches-for hunt`: per candidate, one search per symbol it names and one of its title's words), and after the `route` pass and before the first Question writer or Fixer (`--only searches --searches-for items`). When a role names phrases it needs, write them one per line into `$RUN/prompts/<role id>.phrases.txt` exactly as given, and save them with `--only searches --phrases <item id>=<that file>`. `INDEX.json` lists every search with its words, its receipt and its hit count. Nothing of a private candidate or item is ever sent to a search: the script leaves out a candidate marked `security_sensitive`, a candidate in a file the map shapes `Boundary`, and an item folder that holds `SECURITY-ROUTE.md`, and prints the count | Decider, Question writer, Fixer |
 | `pr/<n>.json` | `gh pr view <n> -R DrBradStanfield/roadmap --json number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body` (state, head, checks). `gh pr view` also stops at 100 files: a pull request that shows 100 has its `files` entry paged the same way as in `open-prs.json`, and a list that cannot be read whole is not written. Save one before Map for every number in the `pr` column of the maintainer's refactor ledger (step 5, `--ledger-csv`), one for a pull request under repair (`--pr`), and one before the Sweep for each of the owner's open pull requests (`--own-prs`) | Mapper (the files of a PR a refactor-ledger row cites), Repair (Case 2), Sweep, Coach (the maintainer's reviews) |
 | `READ-AT.txt` | The time of the save and the `upstream/main` commit | Everyone |
 
@@ -705,7 +747,9 @@ exactly these files:
 - Tell each role where they are, in its prompt file: the path, and that if what it needs is missing it says
   exactly what in its `NOTES.md` or its report and in its final reply, and never signs in.
 - A role asks for a search or a fresher read in its `NOTES.md`, its report or its final reply. Run exactly the
-  words it gives, save the result, and start the role again fresh if it stopped for it.
+  words it gives (`--phrases`), save the result, and start the role again fresh if it stopped for it.
+  Why: in the first run on the roadmap repository both Question writers stopped their issue draft at step 1
+  for searches nobody had saved, and each listed about ten phrases in its reply.
 - A read you could not make is told to the role as missing. Never write an empty file for it: an empty list
   reads as "none found".
 - These files are reads, saved as GitHub returned them. Do not trim, summarise or annotate them.
@@ -725,7 +769,7 @@ read GitHub again at publish time, so a stale save cannot publish a clash; it ca
 the two models named in `RATERS` in `ledger.py`, outside the launcher. Only on a machine without that tool,
 follow [rater.md, "Raters without the script"](rater.md#raters-without-the-script), which holds the steps and
 your rules for them. Either way you are the only writer of the `Harm:` lines, you copy what two raters wrote,
-and you never pick, round or correct a class. Write in `RUN-LOG.md` which path classed each item.
+and you never pick, round or correct a class. Write in the run log which path classed each item.
 
 ### Security findings
 
@@ -809,29 +853,42 @@ role.
 
 | File | Holds |
 |---|---|
-| `$RUN/MANIFEST.json` | Below. Written at open, updated at every stage change, final at close |
+| `$RUN/MANIFEST.json` | Below. Written at open and updated at every step, through `manifest.py` |
+| The states of `$RUN/map/coverage.json` | Through `manifest.py coverage` only ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)). Every other file under `map/` is the Mapper's |
 | `$RUN/REPO-PROFILE.md` | The repo profile, written in step 2 before the first role ([repo-profile.md](../docs/repo-profile.md)) |
 | `$RUN/prompts/<id>.md` | One prompt file per role start |
 | `$RUN/github/` | The saved GitHub reads: `open-prs.json`, `pr-diffs/`, `branches.json`, `issues.json`, `searches/`, `pr/`, `READ-AT.txt`. With no remote: `READ-AT.txt` and `NO-REMOTE.md` only |
 | `$RUN/hunt-superseded/` | The folder of a Hunter run that failed and was started again. You only move it there |
-| `$RUN/instruments.md` | Harness self-test and can-fail results, one line each |
-| `$RUN/RUN-LOG.md` | Checker runs, block causes, the hash of the title and body at each check, hand checks before each publisher run and each repair push, raters started by hand, `HR-` ids, minutes on the high-harm steps |
+| `$RUN/instruments.md`, `$RUN/logs/harness-self-test.log` | Harness self-test and can-fail results, one line each; the commands and output of each self-test |
+| `$RUN/RUN-LOG.md` | Through `runlog.py add` only ([The run log](#the-run-log)). Workarounds, checker runs, block causes, the hash of the title and body at each check, hand checks before each publisher run and each repair push, raters started by hand, `HR-` ids, minutes on the high-harm steps |
 | `$RUN/sweep/inbox.md`, `$RUN/sweep/LEADS.md` | His agent's messages, verbatim; leads collected from the Mapper, the Hunters, the Repairs and the checkers ([Leads](coordinator-hunt.md#leads)) |
 | `$RUN/PAPERCUTS-ALL.md` | Written by `papercuts.py` |
 | `$RUN/dispatch.json`, `$RUN/logs/` | Written by the launcher, not by you: one entry and one log per role start |
 | The `Harm:` and `Why:` lines at the top of `$ITEM/SOURCE.md` | Through `ledger.py rate-source`, or copied by you from two raters ([Raters without the script](#raters-without-the-script)). Nothing else in that file is yours |
-| `$STATE_DIR/memory/` | The four files, created when missing (step 2), and a `trials.md` row the owner approved |
+| `$STATE_DIR/memory/` | Three files created when missing and `trials.md` built by `trials.py` (step 2), and a `trials.md` row the owner approved |
 | `$STATE_DIR/owner-talk.jsonl` | Through `session.py say` only |
 | `$STATE_DIR/QUESTIONS-FOR-OWNER.md` | On a relayed approval: each question, the step that asks it, and the path you took |
 | `$STATE_DIR/config-changes.md` | One line per change a person made |
 
 ### MANIFEST.json
 
-`New in v0.9`: no script writes or checks it, so you write it by hand, and a fresh Coordinator must be able to
-continue from it alone.
+A fresh Coordinator must be able to continue from it alone, so a script keeps it current, one small command
+at each step: `python3 $KIT/scripts/manifest.py <command>`. It takes the open run from the session (or
+`--run`), writes every time from the clock, and writes nothing that does not fit the shape of
+[templates/manifest.json](../templates/manifest.json).
 
-Copy [templates/manifest.json](../templates/manifest.json) to `$RUN/MANIFEST.json` and fill in every key.
-`roles` gets one entry per role start and `items` one per item. `held_private` is a count.
+| When | Command |
+|---|---|
+| Step 2 | `init --pin $PIN --kind <kind>...`. Then fill in `session`, `kit`, `options` and `seats` by hand, once |
+| Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status>`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid` |
+| An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count |
+| After Hunt, after the `route` pass and at close | `leads --count` and `coverage` ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)) |
+| A `NOTE:` line, a dropped instrument, a residual; before you end a turn | `limit "<text>"`; `next "<step>" "<step>"...` |
+| Step 17 | `check`, then `end --state <state> --coach-report REPORT-<k>.md --left "<text>"...` |
+
+`go` and `last_item_settled` have no command: edit those two keys by hand and run `check`.
+Why: in the first run on the roadmap repository the hand-written manifest still showed no roles, no items
+and 0 leads after 9 role starts, and all 116 coverage rows read `not-looked-at` after three full Hunter runs.
 
 `last_item_settled` stays `null` until the run's last pull request or issue is published or parked. Then it
 becomes `{"at": "<ISO 8601>", "state": "published | parked"}` (step 16). The Sweep reads it and will not run

@@ -93,7 +93,7 @@ vendor's command line (`claude`), so on a machine without that tool it cannot ru
    Nothing else goes in the folder.
 2. Start two Rater roles through the launcher, each with this page as its prompt and `--cwd` set to its own
    folder: `run-role rater --run <run id> --id rater-a-<item id> ...` and `rater-b-<item id>`. They run on two
-   different models: set `ROLE_CMD` in the environment of each call to the command for that model. Neither
+   different models: give the second one `--model <name>` on its call. Neither
    sees the other's folder.
 3. Read each folder's `ratings.jsonl`. Each must hold one line for id 1 with a class of `H3`, `H2`, `H1`, `H0`
    or `U`. A missing line or another class: write nothing and start that rater again fresh.

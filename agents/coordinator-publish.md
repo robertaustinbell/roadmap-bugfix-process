@@ -19,7 +19,15 @@ repository (`-R DrBradStanfield/roadmap`, `upstream/main`): use the profile's `U
 Step 14 is [Publishing](#publishing), below.
 
 15. **Questions and packets.** For each item routed `question`, save the reads the Question writer needs
-    (`issues.json`, and the searches it asks for). If the item already has an issue, copy that issue's number
+    before it starts: `issues.json`, and the searches for the routed items
+    (`save_reads.py --run <run id> --only issues` and `--only searches --searches-for items`). When a writer's
+    reply or its `issue/NOTES.md` names phrases it still needs, write them one per line into
+    `$RUN/prompts/q-<item id>.phrases.txt` as given, save them with
+    `save_reads.py --run <run id> --only searches --phrases <item id>=<that file>`, and start that writer
+    again fresh ([GitHub reads](coordinator.md#github-reads-for-signed-out-roles)).
+    Why: in the first run on the roadmap repository both issue drafts stopped at their first step, because
+    this step said to save "the searches it asks for" and nothing had been saved before the writers started.
+    If the item already has an issue, copy that issue's number
     and text, with the issues it cites, into `$ITEM/existing-issue.md`. Then start a Question writer. Re-check
     its issue draft or its packet in your own shell and report it to the owner. See
     [Questions to the maintainer](#questions-to-the-maintainer).
