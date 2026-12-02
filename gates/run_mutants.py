@@ -100,6 +100,7 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError(f'head has no commits above", 'no commit above the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
     ('new_pr.py', "raise GateError(f'conflicts with current", 'a merge conflict with the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
     ('new_pr.py', "is not available under NO_FETCH=1", '--go or --ci under NO_FETCH=1 (2026-12-01)', [f'{O}.Publisher.test_push_and_ci_steps_are_refused_under_no_fetch']),
+    ('new_pr.py', "this copy of the loop is set never to publish", '--go under PUBLISH=off, or a value that is not on or off (2026-12-02)', [f'{N}.Go.test_publish_off_refuses_go_after_every_gate_and_pushes_nothing']),
     ('new_pr.py', "raise GateError('LOCAL-SUITE: suite not at head')", 'opt-in local suite run on another commit (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
     ('new_pr.py', "raise GateError(f'LOCAL-SUITE failures:", 'opt-in local suite with a failing file (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
     ('new_pr.py', "raise GateError(f'waiting for round pushes", 'WAIT-FOR-PUSH names a PR that was not pushed (seeded since 2026-12-01)', [f'{N}.SixMore.test_wait_for_push_holds_until_every_named_pr_was_pushed']),

@@ -25,7 +25,8 @@ files, switch files, worktree on the head and clean, the three checks on the exa
 check, the secret scan); then the fetch of the base, whose failure is its own refusal; then the gates that need the
 base. Settings (environment; unset keeps the first repository's value; gates/GATES.md, "On another repository"):
 BASE_REF, NO_FETCH (1: nothing is fetched; the dry run runs every gate, --go and --ci are refused), STORY_FILE,
-SCANNER_TESTS, UPSTREAM_REPO.
+SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go is refused after every gate has run; a
+value that is not on or off refuses --go too. The dry run is unchanged).
 """
 import datetime, glob, json, os, re, sys
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
@@ -390,6 +391,14 @@ def no_fetch_refuses(what):
                         'nothing to push to or to read back. Unset NO_FETCH on a repository with a remote')
 
 
+def publish_off_refuses(what):
+    """PUBLISH=off: the owner set this copy of the loop never to publish. A value that is neither on nor off is refused
+    as well, so a typing mistake cannot publish."""
+    v = (os.environ.get('PUBLISH') or 'on').strip().lower()
+    if v != 'on':
+        raise GateError(f'{what} is not available under PUBLISH={v}: this copy of the loop is set never to publish. Only PUBLISH=on, or PUBLISH unset, lets it run')
+
+
 def main(argv):
     if '--gates-20261104' not in argv:
         print('REFUSED: called without --gates-20261104 by a driver started before the 2026-11-04 quality gates '
@@ -412,6 +421,7 @@ def main(argv):
             R.info.append(f"{p['branch']} @{p['head'][:8]} ({behind}): {p['title']}; {p['secret']}")
         if go:
             R.attempt(no_fetch_refuses, '--go')
+            R.attempt(publish_off_refuses, '--go')
         if go and not R.refused:
             owner = G.checked(G.AUSTIN, G.LOGIN_RE, 'GH_FORK_OWNER')   # the fork owner: setting GH_FORK_OWNER, else the default
             pr_base = G.base_branch()

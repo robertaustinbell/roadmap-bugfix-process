@@ -97,7 +97,7 @@ class Folder(TP.Fix):
                    PUBLISH_LEDGER_DIR=f'{self.t}/ledger', AGENT_NAME='Agent Example', GIT_CONFIG_COUNT='2',
                    GIT_CONFIG_KEY_0=f'url.file://{self.brad}.insteadOf', GIT_CONFIG_VALUE_0=TP.BRAD_URL,
                    GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
-        for k in ('GH_FORK_OWNER', 'ROADMAP_LOCAL_SUITE'):
+        for k in ('GH_FORK_OWNER', 'ROADMAP_LOCAL_SUITE', 'PUBLISH'):
             env.pop(k, None)
         env.update(env_extra)
         p = sp.run([sys.executable, '-I', SCRIPT, self.folder, '--gates-20261104', *args], capture_output=True, text=True,
@@ -375,6 +375,19 @@ class Go(Base):
     def test_read_back_of_a_changed_title_is_a_mismatch(self):
         f = Folder(); self.view(f, 'fork-owner-x', title='another title')
         self.refused(f.publish('--go', GH_FORK_OWNER='fork-owner-x'), 'READBACK MISMATCH')
+
+    def test_publish_off_refuses_go_after_every_gate_and_pushes_nothing(self):
+        f = Folder(); self.view(f, G.DEFAULT_FORK_OWNER)
+        self.passed(f.publish(PUBLISH='off'))                        # the dry run is unchanged
+        for value in ('off', 'OFF', 'maybe'):
+            rc, out = f.publish('--go', PUBLISH=value)
+            self.refused((rc, out), f'--go is not available under PUBLISH={value.lower()}')
+            self.assertEqual(len([l for l in out.splitlines() if l.startswith('REFUSED: ')]), 1, out)
+            self.assertEqual(f.pushed(), '')
+            self.assertNotIn('pr create', f.gh_calls())
+            self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.passed(f.publish('--go', PUBLISH='on'))                 # the quiet control: the same folder publishes
+        self.assertEqual(f.pushed(), f'refs/heads/fix/x {f.head}')
 
     def test_fork_owner_that_is_not_a_login_is_refused_before_any_push(self):
         f = Folder(); self.view(f, 'x')

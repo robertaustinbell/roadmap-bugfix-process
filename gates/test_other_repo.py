@@ -84,7 +84,7 @@ class Plain:
         env = dict(os.environ, ROOT=self.t, PATH=f'{self.t}/bin:' + os.environ['PATH'], GATES_DIR=HERE,
                    PUBLISH_LEDGER_DIR=f'{self.t}/ledger', AGENT_NAME='Agent Example',
                    BASE_REF=self.base, NO_FETCH='1', STORY_FILE='none', SCANNER_TESTS='none')
-        for k in ('GH_FORK_OWNER', 'UPSTREAM_REPO'):
+        for k in ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'PUBLISH'):
             env.pop(k, None)
         for k, v in over.items():
             if v is None:
