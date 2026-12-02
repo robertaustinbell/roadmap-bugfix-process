@@ -2,11 +2,34 @@
 """Start checks, open-PR reconciling and the role launcher for the bug-fix loop.
 
     loop.py preflight [--finders a,b] [--offline]
-        Everything a real run needs, checked before it starts, reported as one list. Exit 1 if
-        anything is missing. --offline skips the GitHub checks (for a local self-test).
+        Everything a real run needs, checked before it starts, reported as one list: first the
+        lines that start `MISSING:` (each one stops a run), then the lines that start `NOTE:`
+        (a check that was not made, or a fact the run goes on with). Exit 1 if anything is
+        MISSING. --offline skips the GitHub checks (for a local self-test). What it checks:
+        - the required settings, and that the first word of ROLE_CMD and COACH_CMD is a command
+          that exists (a path must be written in full; the kit's launchers/claude-code.sh also
+          needs `claude` on PATH);
+        - the clone's remotes `upstream` and `origin`, the gh account (the fork owner, with no
+          write role on UPSTREAM_REPO) and open PRs this state folder does not know;
+        - Node at the major version the repository's CI names, and node_modules against the
+          lockfile, where WORKDIR has a package.json;
+        - OpenSSL 3 or later first on PATH, only where the repository needs it: NEEDS_OPENSSL=1,
+          or NEEDS_OPENSSL unset on the default UPSTREAM_REPO;
+        - gitleaks on PATH (GITLEAKS_BIN), and the publisher's own scanner folder
+          $ROOT/tools/gitleaks/ (the binary, gitleaks.sha256, and that the hash matches);
+        - each command or path in METHOD_TOOLS, the tools the method cards of this run need.
+          Unset, none is checked and a NOTE says so;
+        - each v0.3.1 finder tool named with --finders (default: none).
+        Two settings change what is expected:
+        - NO_FETCH=1 (a repository with no remote): no `upstream` and no `origin` is expected,
+          and the GitHub account and open-PR checks are skipped with a NOTE. No gh call is made.
+        - PUBLISH=off (this copy never publishes; the publisher refuses --go): a missing
+          `origin` and open PRs this state folder does not know are NOTEs.
     loop.py reconcile
-        Open PRs from GH_FORK_OWNER against UPSTREAM_REPO that no round and no owner has
+        Open PRs whose author is GH_FORK_OWNER on UPSTREAM_REPO that no round and no owner has
         claimed. Any found: exit 1 ("reconcile first"). A new state folder cannot hide them.
+        Pull requests by anyone else are never listed. Under NO_FETCH=1 it makes no gh call,
+        prints a NOTE and exits 0. Under PUBLISH=off it lists what it found as a NOTE and exits 0.
     loop.py record-pr ROUND N [N...]
         The Coordinator records each PR it opened (step 11).
     loop.py adopt --by OWNER --label TEXT N [N...]
@@ -39,6 +62,7 @@ What run-role enforces, and what it does not:
 """
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -58,6 +82,7 @@ ROLES = ROLES_V03 + tuple(r for r in ROLES_V09 if r not in ROLES_V03)
 PRIVATE_OUT = {'finder': 'findings', 'hunter': 'hunt'}
 ROLE_KEEP = ('PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR')
 NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
+DEFAULT_UP = 'DrBradStanfield/roadmap'
 FINDER_TOOLS = {  # finder: (setting, must be a folder or a file)
     'fmsm': ('FMSM_SKILL_DIR', 'dir'),
     'trail-of-bits': ('TOB_SKILLS_DIR', 'dir'),
@@ -82,7 +107,17 @@ def env(k, default=''):
 
 
 def up():
-    return env('UPSTREAM_REPO', 'DrBradStanfield/roadmap')
+    return env('UPSTREAM_REPO', DEFAULT_UP)
+
+
+def no_fetch():
+    """NO_FETCH=1: the repository has no remote. The gates read the same setting the same way."""
+    return env('NO_FETCH') == '1'
+
+
+def publish_off():
+    """PUBLISH=off: this copy never publishes. publisher/new_pr.py refuses --go under it."""
+    return env('PUBLISH').strip().lower() == 'off'
 
 
 def sh(args, **kw):
@@ -144,17 +179,33 @@ def open_upstream_prs():
         return f'unreadable answer from gh pr list: {out[:200]}', []
 
 
-def reconcile_problems():
+NO_REMOTE_NOTE = 'NO_FETCH=1: this repository has no remote, so there are no pull requests to reconcile; gh was not called'
+
+
+def reconcile_state():
+    """('ok', ''), ('unknown', text) for open PRs by GH_FORK_OWNER that this state folder does not know, or
+    ('error', text) when the list could not be read. Callers skip it under NO_FETCH=1."""
     why, nums = open_upstream_prs()
     if why:
-        return [why]
+        return 'error', why
     unknown = [n for n in nums if n not in known_prs()]
-    if unknown:
-        shown = ', '.join(f'#{n}' for n in unknown[:15]) + (' ...' if len(unknown) > 15 else '')
-        return [f'{len(unknown)} open PR(s) from {env("GH_FORK_OWNER")} on {up()} that no round in this '
-                f'state folder opened and no owner adopted ({shown}); reconcile first: the owner runs '
-                '`loop.py adopt --by <owner> --label <where they came from> N...`']
-    return []
+    if not unknown:
+        return 'ok', ''
+    shown = ', '.join(f'#{n}' for n in unknown[:15]) + (' ...' if len(unknown) > 15 else '')
+    return 'unknown', (
+        f'{len(unknown)} open PR(s) opened by GH_FORK_OWNER ({env("GH_FORK_OWNER")}) on {up()} that no round in '
+        f'this state folder opened and no owner adopted ({shown}). This check reads only pull requests whose '
+        'author is GH_FORK_OWNER: pull requests by other contributors, and the maintainer\'s own, are never '
+        'listed and need no adopting. `adopt` records that these are the loop account\'s pull requests from '
+        'outside this state folder (an older state folder, another machine, opened by hand), so this loop '
+        'follows them up and counts them at the start gate. It changes nothing on GitHub. Reconcile first: '
+        'the owner runs `loop.py adopt --by <owner> --label <where they came from> N...`. A copy that never '
+        'publishes sets PUBLISH=off, and they are then listed as a NOTE')
+
+
+def reconcile_problems():
+    kind, text = reconcile_state()
+    return [text] if kind != 'ok' else []
 
 
 # ---------------------------------------------------------------- preflight
@@ -180,7 +231,61 @@ def tool_path():
     return ':'.join(extra + [env('PATH')])
 
 
+def command_problem(key):
+    """'' when the first word of the command in setting `key` can be started, else why it cannot."""
+    val = env(key)
+    if not val:
+        return ''   # an unset required setting is reported once, by name
+    try:
+        words = shlex.split(val)
+    except ValueError as e:
+        return f'{key} is not a command line a shell could split ({e})'
+    if not words:
+        return f'{key} holds no command'
+    first = words[0]
+    if os.sep in first and not os.path.isabs(first):
+        return (f'{key}: {first} is a relative path; write it out in full, because a role started with --cwd does '
+                'not find a relative one')
+    if not shutil.which(first):
+        return f'{key}: {first} is not on PATH' if os.sep not in first else f'{key}: {first} does not exist or is not executable'
+    if os.path.basename(first) == 'claude-code.sh' and not shutil.which('claude'):
+        return f'{key}: {first} starts the `claude` command, which is not on PATH'
+    return ''
+
+
+def openssl_needed(probs):
+    """Whether this repository needs OpenSSL 3 or later: NEEDS_OPENSSL=1 or 0; unset, only the default UPSTREAM_REPO does."""
+    v = env('NEEDS_OPENSSL').strip()
+    if v not in ('', '0', '1'):
+        probs.append(f'NEEDS_OPENSSL must be 1 or 0 (got {v[:20]!r})')
+        return True
+    return v == '1' if v else (up() == DEFAULT_UP and not no_fetch())
+
+
+def scanner_folder_problem(root):
+    """'' when $ROOT/tools/gitleaks/ holds the binary and a gitleaks.sha256 that matches it, else what is wrong.
+    gates/gates.py (gitleaks_if_present) needs the same three things and refuses a publish without them."""
+    folder = os.path.join(root, 'tools', 'gitleaks')
+    binary, shafile = os.path.join(folder, 'gitleaks'), os.path.join(folder, 'gitleaks.sha256')
+    if not os.path.isfile(binary) or not os.path.isfile(shafile):
+        return f'the publisher\'s secret scanner is not installed: {folder} needs the binary `gitleaks` and `gitleaks.sha256`'
+    try:
+        with open(shafile, encoding='utf-8', errors='replace') as f:
+            want = (f.read().split() or [''])[0].lower()
+        h = hashlib.sha256()
+        with open(binary, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                h.update(chunk)
+    except OSError as e:
+        return f'the publisher\'s secret scanner in {folder} could not be read ({e})'
+    if h.hexdigest() != want:
+        return f'the publisher\'s secret scanner in {folder} does not match gitleaks.sha256; the publisher would refuse it'
+    return ''
+
+
 def preflight(finders, offline):
+    """(problems, notes). A problem is printed as MISSING and stops a run. A note is a check that was not made, or
+    a fact the run goes on with."""
     probs, notes = [], []
     with_path = dict(os.environ, PATH=tool_path())
     for k in ('STATE_DIR', 'WORKDIR', 'OWNERS', 'MAINTAINER_LOGINS', 'GH_FORK_OWNER', 'COACH_CMD', 'ROLE_CMD'):
@@ -188,36 +293,66 @@ def preflight(finders, offline):
             probs.append(f'{k} is not set (loop.env)')
     if not env('ATTRIBUTION'):
         notes.append('ATTRIBUTION is not set: PR bodies will carry no sign-off line')
+    pub = env('PUBLISH').strip().lower()
+    if pub not in ('', 'on', 'off'):
+        probs.append(f'PUBLISH must be on or off (got {pub[:20]!r})')
+    if publish_off():
+        notes.append('PUBLISH=off: this copy never publishes; the publisher refuses --go')
+    nf = no_fetch()
     wd = env('WORKDIR')
     if wd:
-        for remote, want in (('upstream', up()), ('origin', f'{env("GH_FORK_OWNER")}/')):
-            rc, url, _ = sh(['git', '-C', wd, 'remote', 'get-url', remote])
-            if rc or want.lower() not in url.lower():
-                probs.append(f'WORKDIR remote {remote} should point at {want.rstrip("/")} (got {url or "nothing"})')
-        major, src = node_major_wanted(wd)
-        rc, v, _ = sh(['node', '-v'], env=with_path)
-        if rc:
-            probs.append('node does not run (NODE_BIN_DIR, PATH)')
-        elif not major:
-            probs.append('cannot tell which Node CI uses (no .nvmrc, .node-version or node-version: in workflows)')
-        elif not v.lstrip('v').startswith(major + '.'):
-            probs.append(f'node is {v}, CI uses {major} ({src}); set NODE_BIN_DIR')
+        if nf:
+            notes.append('NO_FETCH=1: this repository has no remote, so the remotes `upstream` and `origin` were not checked')
+        else:
+            for remote, want in (('upstream', up()), ('origin', f'{env("GH_FORK_OWNER")}/')):
+                rc, url, _ = sh(['git', '-C', wd, 'remote', 'get-url', remote])
+                if rc and remote == 'origin' and publish_off():
+                    notes.append('WORKDIR has no `origin` remote: nothing can be pushed from this clone, which PUBLISH=off allows')
+                elif rc or want.lower() not in url.lower():
+                    probs.append(f'WORKDIR remote {remote} should point at {want.rstrip("/")} (got {url or "nothing"})')
+        if os.path.exists(os.path.join(wd, 'package.json')):
+            major, src = node_major_wanted(wd)
+            rc, v, _ = sh(['node', '-v'], env=with_path)
+            if rc:
+                probs.append('node does not run (NODE_BIN_DIR, PATH)')
+            elif not major:
+                probs.append('cannot tell which Node CI uses (no .nvmrc, .node-version or node-version: in workflows)')
+            elif not v.lstrip('v').startswith(major + '.'):
+                probs.append(f'node is {v}, CI uses {major} ({src}); set NODE_BIN_DIR')
+        else:
+            notes.append('WORKDIR has no package.json: Node and node_modules were not checked')
         lock = os.path.join(wd, 'package-lock.json')
         stamp = os.path.join(wd, 'node_modules', '.package-lock.json')
         if os.path.exists(lock) and not (os.path.exists(stamp) and os.path.getmtime(stamp) >= os.path.getmtime(lock)):
             probs.append('node_modules is missing or older than package-lock.json; run `npm ci --ignore-scripts` in WORKDIR')
-    rc, v, _ = sh(['openssl', 'version'], env=with_path)
-    if rc or not v.startswith('OpenSSL 3'):
-        probs.append(f'OpenSSL 3 is not first on PATH (got {v or "nothing"}); put its bin folder in EXTRA_PATH')
+    if openssl_needed(probs):
+        rc, v, _ = sh(['openssl', 'version'], env=with_path)
+        m = re.match(r'OpenSSL (\d+)\.', v or '')
+        if rc or not m or int(m.group(1)) < 3:
+            probs.append(f'OpenSSL 3 or later is not first on PATH (got {v or "nothing"}); put its bin folder in EXTRA_PATH')
+    else:
+        notes.append('OpenSSL was not checked: no setting says this repository needs it (NEEDS_OPENSSL=1 checks it)')
     rc, _, _ = sh([env('GITLEAKS_BIN', 'gitleaks'), 'version'])
     if rc:
         probs.append('gitleaks does not run (GITLEAKS_BIN)')
-    coach = env('COACH_CMD')
-    if coach and not shutil.which(shlex.split(coach)[0]):
-        probs.append(f'COACH_CMD: {shlex.split(coach)[0]} is not on PATH')
-    role = env('ROLE_CMD')
-    if role and not shutil.which(shlex.split(role)[0]):
-        probs.append(f'ROLE_CMD: {shlex.split(role)[0]} is not on PATH')
+    root = env('ROOT')
+    if root:
+        why = scanner_folder_problem(root)
+        if why:
+            probs.append(why + ' (docs/first-run.md, section 2)')
+    else:
+        notes.append('ROOT is not set: the publisher\'s secret scanner folder ($ROOT/tools/gitleaks/) was not checked')
+    for k in ('COACH_CMD', 'ROLE_CMD'):
+        why = command_problem(k)
+        if why:
+            probs.append(why)
+    tools = [t.strip() for t in env('METHOD_TOOLS').split(',') if t.strip()]
+    for t in tools:
+        if not (shutil.which(t, path=tool_path()) or os.path.exists(os.path.expanduser(t))):
+            probs.append(f'METHOD_TOOLS: {t} is not on PATH and is not a file or a folder')
+    if not tools:
+        notes.append('METHOD_TOOLS is not set: no tool of a method card was checked; each Hunter proves its own '
+                     'instruments, and the repo profile (field 11) says which cards have their tools here')
     for f in finders:
         if f not in FINDER_TOOLS:
             probs.append(f'unknown finder {f}')
@@ -228,7 +363,9 @@ def preflight(finders, offline):
                             else bool(shutil.which(val)))
         if not ok:
             probs.append(f'{f}: its pinned tool is not installed ({key}={val or "unset"})')
-    if offline:
+    if nf:
+        notes.append('NO_FETCH=1: the GitHub sign-in, the account\'s role and open PRs were not checked; gh was not called')
+    elif offline:
         notes.append('offline: GitHub sign-in, upstream role and open-PR checks skipped')
     else:
         rc, who, err = sh(['gh', 'api', 'user', '-q', '.login'])
@@ -245,7 +382,11 @@ def preflight(finders, offline):
             probs.append(f'could not read this account\'s role on {up()}')
         elif any(p.get(k) for k in ('admin', 'maintain', 'push')):
             probs.append(f'the account can write to {up()}; the loop must run from an account that cannot merge')
-        probs += reconcile_problems()
+        kind, text = reconcile_state()
+        if kind == 'unknown' and publish_off():
+            notes.append(text)
+        elif kind != 'ok':
+            probs.append(text)
     return probs, notes
 
 
@@ -290,6 +431,13 @@ def watch(verb, role, mid):
     sh([sys.executable, '-I', os.path.join(HERE, 'coach', 'watch.py'), verb, role, '--id', mid])
 
 
+def renew_coordinator():
+    """Keep the Coordinator in the watch: a `begin` stops counting after ACTIVITY_TTL_MIN (default 120) unless it is
+    begun again, and a Coordinator that is waiting on a role makes no other call. Only a begin that is still
+    counting is renewed: none is made here."""
+    sh([sys.executable, '-I', os.path.join(HERE, 'coach', 'watch.py'), 'renew', 'coordinator'])
+
+
 def run_role(a):
     if a.role not in ROLES:
         sys.exit(f'loop.py: unknown role {a.role} ({", ".join(ROLES)})')
@@ -330,11 +478,13 @@ def run_role(a):
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
                          'running as this user', 'writes': final_out or 'per its template'})
     watch('begin', a.role, mid)
+    renew_coordinator()
     try:
         with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
             rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=a.cwd or None).returncode
     finally:
         watch('end', a.role, mid)
+        renew_coordinator()
         if out:
             os.makedirs(os.path.dirname(final_out), exist_ok=True)
             if os.path.exists(final_out):
@@ -350,7 +500,8 @@ def main(argv):
     ap = argparse.ArgumentParser(prog='loop.py', description='Start checks and role launcher.')
     sub = ap.add_subparsers(dest='cmd', required=True)
     pf = sub.add_parser('preflight')
-    pf.add_argument('--finders', default=','.join(FINDER_TOOLS))
+    pf.add_argument('--finders', default='', help='v0.3.1 finder tools to check, comma separated (default: none): '
+                    + ', '.join(FINDER_TOOLS))
     pf.add_argument('--offline', action='store_true')
     sub.add_parser('reconcile')
     rp = sub.add_parser('record-pr')
@@ -371,16 +522,24 @@ def main(argv):
 
     if a.cmd == 'preflight':
         probs, notes = preflight([f for f in a.finders.split(',') if f], a.offline)
-        for n in notes:
-            print('note: ' + n)
         for p in probs:
             print('MISSING: ' + p)
+        for n in notes:
+            print('NOTE: ' + n)
         print('ready' if not probs else f'{len(probs)} problem(s); fix them before starting')
         return 1 if probs else 0
     if a.cmd == 'reconcile':
-        probs = reconcile_problems()
-        print('\n'.join(probs) if probs else 'every open PR is known to this state folder')
-        return 1 if probs else 0
+        if no_fetch():
+            print('NOTE: ' + NO_REMOTE_NOTE)
+            return 0
+        kind, text = reconcile_state()
+        if kind == 'unknown' and publish_off():
+            print('NOTE: ' + text)
+            print('NOTE: PUBLISH=off: this copy never publishes, so a run may go on. None of these is followed up '
+                  'from this state folder until an owner adopts it')
+            return 0
+        print(text if kind != 'ok' else 'every open PR is known to this state folder')
+        return 0 if kind == 'ok' else 1
     if a.cmd == 'record-pr':
         add_prs(a.n, round=a.round, by='coordinator')
         print(f'recorded {len(a.n)} PR(s) for {a.round}')

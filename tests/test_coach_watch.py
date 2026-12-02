@@ -84,6 +84,27 @@ class Status(Base):
         self.assertEqual(s['status'], 'cooldown', 'an expired agent still gets the cool-down')
         self.assertEqual(W.status(self.c, later + 31 * 60)['status'], 'idle')
 
+    def test_renew_keeps_a_begun_agent_counting_and_begins_nothing(self):
+        self.assertEqual(W.renew(self.c, 'coordinator'), 0, 'nothing begun: nothing renewed')
+        self.assertEqual(W.status(self.c)['status'], 'idle')
+        W.begin(self.c, 'coordinator', 'R1')
+        W.begin(self.c, 'fixer', 'f1')                         # another role's begin is not touched
+        fixer_t = W.read_json(W.marker(self.c, 'fixer', 'f1'))['t']
+        p = W.marker(self.c, 'coordinator', 'R1')
+        start = time.time()
+        m = W.read_json(p)
+        W.write_json(p, dict(m, t=start - 119 * 60))          # one minute before it would expire
+        self.assertEqual(W.renew(self.c, 'coordinator'), 1)
+        self.assertGreaterEqual(W.read_json(p)['t'], start)
+        self.assertEqual(W.read_json(W.marker(self.c, 'fixer', 'f1'))['t'], fixer_t)
+        self.assertIn('coordinator', W.status(self.c, start + 119 * 60)['working'])
+        # a begin that already expired stays expired
+        W.write_json(p, dict(m, t=start - 121 * 60))
+        self.assertEqual(W.renew(self.c, 'coordinator'), 0)
+        r = self.cli('renew', 'coordinator')
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'renewed 0 begin(s) of coordinator'))
+        self.assertNotEqual(self.cli('renew', '../x').returncode, 0)
+
     def test_dead_pid_stops_counting(self):
         p = sp.Popen([sys.executable, '-c', 'pass'])
         p.wait()

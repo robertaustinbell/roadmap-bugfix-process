@@ -11,6 +11,9 @@ How activity is recorded (all files under $STATE_DIR/activity/):
                                 which have no process id. Expires after ACTIVITY_TTL_MIN unless
                                 begun again; call `end` when the agent returns.
   watch.py end ROLE [--id X]    ROLE stopped.
+  watch.py renew ROLE           every `begin` of ROLE that still counts gets a fresh start time.
+                                It begins nothing: a begin that expired stays expired. loop.py
+                                run-role calls it for the Coordinator when a role starts and ends.
   watch.py pulse ROLE           something happened just now (a publish, a maintainer action).
   WATCH_FILES                   files whose change counts as a pulse (publish ledger,
                                 scorecard.csv, outcomes.jsonl). Checked on every `tick`.
@@ -213,6 +216,24 @@ def end(c, role, mid):
     touch_last(c, time.time())
 
 
+def renew(c, role):
+    """Give every unexpired pid-less marker of `role` the time now. Returns how many were renewed."""
+    now, n = time.time(), 0
+    if not os.path.isdir(c['dir']):
+        return 0
+    for name in sorted(os.listdir(c['dir'])):
+        if not name.startswith(role + '--') or not name.endswith('.json'):
+            continue
+        p = os.path.join(c['dir'], name)
+        m = read_json(p)
+        if m and m.get('role') == role and m.get('pid') is None and now - m.get('t', 0) < c['ttl']:
+            write_json(p, dict(m, t=now))
+            n += 1
+    if n:
+        touch_last(c, now)
+    return n
+
+
 def coach_running(c):
     m = read_json(os.path.join(c['dir'], 'coach.pid.json'))
     return bool(m and alive(m.get('pid')))
@@ -279,6 +300,9 @@ def main(argv):
         return 0
     if verb == 'end' and rest:
         end(c, rest[0], opt_id())
+        return 0
+    if verb == 'renew' and rest:
+        print(f'renewed {renew(c, safe(rest[0]))} begin(s) of {rest[0]}')
         return 0
     if verb == 'pulse' and rest:
         safe(rest[0])

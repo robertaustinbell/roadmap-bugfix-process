@@ -89,6 +89,191 @@ class Preflight(Base):
         self.assertIn('signed in as loopbot', r.stdout)
 
 
+class ReadyBase(Base):
+    """A machine on which preflight prints `ready`: a clone with both remotes, stand-in tools, the scanner folder."""
+    def setUp(self):
+        super().setUp()
+        self.wd = os.path.join(self.tmp, 'clone')
+        sp.run(['git', 'init', '-q', self.wd], check=True)
+        sp.run(['git', '-C', self.wd, 'remote', 'add', 'upstream', 'https://github.com/up/repo'], check=True)
+        sp.run(['git', '-C', self.wd, 'remote', 'add', 'origin', 'https://github.com/loopbot/repo'], check=True)
+        for name in ('gitleaks', 'agent', 'coach'):
+            exe(os.path.join(self.bin, name), 'exit 0\n')
+        exe(os.path.join(self.bin, 'openssl'), 'echo "OpenSSL 3.5.9 1 Jan 2026"\n')
+        self.root = os.path.join(self.tmp, 'root')
+        self.scanner = os.path.join(self.root, 'tools', 'gitleaks')
+        os.makedirs(self.scanner)
+        exe(os.path.join(self.scanner, 'gitleaks'), 'exit 0\n')
+        self.write_hash()
+        with open(os.path.join(self.tmp, 'open.json'), 'w') as f:
+            f.write('[]')
+        self.env.update(WORKDIR=self.wd, ROOT=self.root, COACH_CMD='coach "read the page"', ROLE_CMD='agent -p')
+
+    def write_hash(self):
+        import hashlib
+        with open(os.path.join(self.scanner, 'gitleaks'), 'rb') as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(self.scanner, 'gitleaks.sha256'), 'w') as f:
+            f.write(digest + '  gitleaks\n')
+
+    def pre(self, *args, **extra):
+        r = self.run_('preflight', *args, **extra)
+        lines = r.stdout.splitlines()
+        return r, [ln for ln in lines if ln.startswith('MISSING: ')], [ln for ln in lines if ln.startswith('NOTE: ')]
+
+
+class PreflightV09(ReadyBase):
+    def test_a_complete_machine_is_ready_without_any_finder_tool(self):
+        # the four v0.3.1 finder tools are not asked for unless --finders names them
+        r, missing, notes = self.pre()
+        self.assertEqual((r.returncode, missing), (0, []), r.stdout)
+        self.assertEqual(r.stdout.splitlines()[-1], 'ready')
+        self.assertTrue(any('METHOD_TOOLS is not set' in n for n in notes), r.stdout)
+
+    def test_output_is_missing_lines_then_note_lines_then_the_summary(self):
+        r, missing, notes = self.pre(ROLE_CMD='')
+        lines = r.stdout.splitlines()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(lines, missing + notes + [lines[-1]])
+        self.assertTrue(missing and notes)
+        self.assertIn('1 problem(s)', lines[-1])
+
+    def test_a_named_finder_tool_is_still_checked(self):
+        r, missing, _ = self.pre('--finders', 'fmsm')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('fmsm: its pinned tool', missing[0])
+
+    def test_method_tools_are_checked_when_listed(self):
+        there = os.path.join(self.tmp, 'a-skill-folder')
+        os.makedirs(there)
+        r, missing, notes = self.pre(METHOD_TOOLS=f'agent, {there}, no-such-tool-xyz')
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(missing), 1, r.stdout)
+        self.assertIn('METHOD_TOOLS: no-such-tool-xyz', missing[0])
+        self.assertFalse(any('METHOD_TOOLS is not set' in n for n in notes))
+        self.assertEqual(self.pre(METHOD_TOOLS=f'agent,{there}')[0].returncode, 0)
+
+    def test_no_fetch_expects_no_remote_and_calls_no_gh(self):
+        exe(os.path.join(self.bin, 'gh'), f'echo called >> {self.tmp}/gh-calls; exit 1\n')
+        for remote in ('upstream', 'origin'):
+            sp.run(['git', '-C', self.wd, 'remote', 'remove', remote], check=True)
+        r, missing, notes = self.pre(NO_FETCH='1')
+        self.assertEqual((r.returncode, missing), (0, []), r.stdout)
+        self.assertTrue(any('NO_FETCH=1' in n and 'remotes' in n for n in notes))
+        self.assertTrue(any('gh was not called' in n for n in notes))
+        rec = self.run_('reconcile', NO_FETCH='1')
+        self.assertEqual(rec.returncode, 0)
+        self.assertIn('NOTE: NO_FETCH=1', rec.stdout)
+        self.assertNotIn('every open PR is known', rec.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'gh-calls')))
+        # without the setting the same clone is not ready
+        self.assertEqual(self.pre()[0].returncode, 1)
+
+    def test_publish_off_makes_a_missing_origin_and_unknown_prs_notes(self):
+        sp.run(['git', '-C', self.wd, 'remote', 'remove', 'origin'], check=True)
+        with open(os.path.join(self.tmp, 'open.json'), 'w') as f:
+            f.write('[{"number": 5}, {"number": 6}]')
+        r, missing, _ = self.pre()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(missing), 2, r.stdout)
+        r, missing, notes = self.pre(PUBLISH='off')
+        self.assertEqual((r.returncode, missing), (0, []), r.stdout)
+        self.assertTrue(any('no `origin` remote' in n for n in notes))
+        self.assertTrue(any('#5, #6' in n for n in notes))
+        rec = self.run_('reconcile', PUBLISH='off')
+        self.assertEqual(rec.returncode, 0)
+        self.assertTrue(rec.stdout.startswith('NOTE: 2 open PR(s)'), rec.stdout)
+
+    def test_publish_off_does_not_excuse_a_wrong_origin_a_missing_upstream_or_a_failed_read(self):
+        sp.run(['git', '-C', self.wd, 'remote', 'set-url', 'origin', 'https://github.com/other/repo'], check=True)
+        sp.run(['git', '-C', self.wd, 'remote', 'remove', 'upstream'], check=True)
+        r, missing, _ = self.pre(PUBLISH='off')
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any('remote origin' in m for m in missing) and any('remote upstream' in m for m in missing))
+        exe(os.path.join(self.bin, 'gh'), 'echo boom >&2; exit 1\n')
+        rec = self.run_('reconcile', PUBLISH='off')
+        self.assertEqual(rec.returncode, 1)
+        self.assertIn('could not list', rec.stdout)
+
+    def test_publish_takes_on_or_off_only(self):
+        r, missing, _ = self.pre(PUBLISH='maybe')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('PUBLISH must be on or off', missing[0])
+        self.assertEqual(self.pre(PUBLISH='on')[0].returncode, 0)
+
+    def test_the_message_says_whose_prs_are_listed_and_what_adopt_means(self):
+        with open(os.path.join(self.tmp, 'open.json'), 'w') as f:
+            f.write('[{"number": 5}]')
+        out = self.run_('reconcile').stdout
+        for want in ('opened by GH_FORK_OWNER (loopbot)', 'other contributors', 'changes nothing on GitHub', 'loop.py adopt --by'):
+            self.assertIn(want, out)
+
+    def test_openssl_3_or_later_only_where_the_repository_needs_it(self):
+        four = 'echo "OpenSSL 4.1.0 1 Jan 2026"\n'
+        libre = 'echo "LibreSSL 3.3.6"\n'
+        one = 'echo "OpenSSL 1.1.1w 11 Sep 2023"\n'
+        for body, setting, ready in ((four, '1', True), (libre, '1', False), (one, '1', False), (libre, '0', True),
+                                     (libre, '', True)):
+            with self.subTest(body=body, setting=setting):
+                exe(os.path.join(self.bin, 'openssl'), body)
+                r, missing, notes = self.pre(NEEDS_OPENSSL=setting)
+                self.assertEqual(r.returncode == 0, ready, r.stdout)
+                if not ready:
+                    self.assertIn('OpenSSL 3 or later', missing[0])
+                if setting != '1':
+                    self.assertTrue(any('OpenSSL was not checked' in n for n in notes))
+        # unset, the default repository needs it
+        r, missing, _ = self.pre(UPSTREAM_REPO='')
+        self.assertTrue(any('OpenSSL 3 or later' in m for m in missing), r.stdout)
+        self.assertIn('NEEDS_OPENSSL must be 1 or 0', self.pre(NEEDS_OPENSSL='yes')[1][0])
+
+    def test_the_publishers_scanner_folder_is_checked(self):
+        os.rename(os.path.join(self.scanner, 'gitleaks.sha256'), os.path.join(self.scanner, 'kept'))
+        r, missing, _ = self.pre()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('secret scanner is not installed', missing[0])
+        os.rename(os.path.join(self.scanner, 'kept'), os.path.join(self.scanner, 'gitleaks.sha256'))
+        exe(os.path.join(self.scanner, 'gitleaks'), 'exit 0 # changed after the hash was written\n')
+        r, missing, _ = self.pre()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('does not match gitleaks.sha256', missing[0])
+        self.write_hash()
+        self.assertEqual(self.pre()[0].returncode, 0)
+        r, missing, notes = self.pre(ROOT='')
+        self.assertEqual(missing, [], r.stdout)
+        self.assertTrue(any('ROOT is not set' in n for n in notes))
+
+    def test_the_agent_command_must_exist(self):
+        launcher = os.path.join(self.tmp, 'launchers', 'claude-code.sh')
+        os.makedirs(os.path.dirname(launcher))
+        exe(launcher, 'exit 0\n')
+        cases = (('no-such-agent -p', 'ROLE_CMD: no-such-agent is not on PATH'),
+                 (os.path.join(self.tmp, 'gone', 'agent.sh') + ' opus', 'does not exist or is not executable'),
+                 ('launchers/claude-code.sh opus', 'is a relative path'),
+                 ('agent "unclosed', 'is not a command line'))
+        for cmd, want in cases:
+            with self.subTest(cmd=cmd):
+                r, missing, _ = self.pre(ROLE_CMD=cmd)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(want, missing[0])
+        # the kit's launcher needs the claude command behind it
+        path_without_claude = self.bin + ':/usr/bin:/bin'
+        if not shutil.which('claude', path=path_without_claude):
+            r, missing, _ = self.pre(ROLE_CMD=launcher + ' opus', PATH=path_without_claude)
+            self.assertIn('starts the `claude` command, which is not on PATH', ' '.join(missing))
+        exe(os.path.join(self.bin, 'claude'), 'exit 0\n')
+        self.assertEqual(self.pre(ROLE_CMD=launcher + ' opus')[0].returncode, 0)
+
+    def test_a_repository_without_node_is_not_asked_for_node(self):
+        r, _, notes = self.pre()
+        self.assertTrue(any('no package.json' in n for n in notes))
+        with open(os.path.join(self.wd, 'package.json'), 'w') as f:
+            f.write('{}')
+        r, missing, _ = self.pre()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('cannot tell which Node CI uses', ' '.join(missing))
+
+
 class RoleBase(Base):
     """A stand-in agent CLI as ROLE_CMD, a round folder with known.json, and credentials in the caller's environment."""
     def setUp(self):
@@ -239,6 +424,69 @@ class RunRoleV09(RoleBase):
             with self.subTest(bad):
                 self.assertNotEqual(self.run_('run-role', 'fixer', '--run', bad, '--prompt-file', self.prompt).returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.sd, 'runs')))
+
+
+class RunRoleKeepsTheCoordinatorWatched(RoleBase):
+    def marker(self):
+        with open(os.path.join(self.sd, 'activity', 'coordinator--RUN1.json')) as f:
+            return json.load(f)
+
+    def test_starting_a_role_renews_the_coordinators_begin(self):
+        watch = os.path.join(ROOT, 'scripts', 'coach', 'watch.py')
+        env = dict(self.env)
+        env.pop('COACH_CMD', None)
+        sp.run([sys.executable, '-I', watch, 'begin', 'coordinator', '--id', 'RUN1'], env=env, check=True,
+               capture_output=True)
+        p = os.path.join(self.sd, 'activity', 'coordinator--RUN1.json')
+        old = dict(self.marker(), t=self.marker()['t'] - 100 * 60)   # begun 100 minutes ago: 20 minutes left
+        with open(p, 'w') as f:
+            json.dump(old, f)
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', self.prompt)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertGreater(self.marker()['t'], old['t'] + 99 * 60, 'the begin was given a fresh start time')
+
+    def test_a_role_start_begins_no_coordinator_that_never_began(self):
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', self.prompt)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.sd, 'activity', 'coordinator--RUN1.json')))
+
+
+class RepositorySettingsReachTheGates(RoleBase):
+    """BASE_REF, NO_FETCH, STORY_FILE, SCANNER_TESTS and PUBLISH are loop.env keys. The gates read the environment
+    only: a role gets them from run-role, and the Coordinator's own shell from `loopenv.py export`."""
+    def setUp(self):
+        super().setUp()
+        self.cfg = os.path.join(self.tmp, 'loop.env')
+        with open(self.cfg, 'w') as f:
+            f.write("BASE_REF=0123abc\nNO_FETCH=1\nSTORY_FILE=none\nSCANNER_TESTS=none\nPUBLISH=off\n"
+                    "AGENT_NAME=\"Agent O'Example\"\n")
+        self.env['LOOP_CONFIG'] = self.cfg
+
+    def test_run_role_hands_the_files_repository_settings_to_the_role(self):
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', self.prompt)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        with open(os.path.join(self.sd, 'seen.json')) as f:
+            e = json.load(f)['env']
+        for k, v in (('BASE_REF', '0123abc'), ('NO_FETCH', '1'), ('STORY_FILE', 'none'), ('SCANNER_TESTS', 'none'),
+                     ('PUBLISH', 'off')):
+            self.assertEqual(e.get(k), v, k)
+
+    def test_export_prints_lines_a_shell_can_eval(self):
+        loopenv = os.path.join(ROOT, 'scripts', 'loopenv.py')
+        env = {k: v for k, v in self.env.items() if k not in ('GH_FORK_OWNER', 'UPSTREAM_REPO')}
+        env['STORY_FILE'] = 'docs/stories.md'   # the environment wins over the file
+        out = sp.run([sys.executable, '-I', loopenv, 'export'], env=env, capture_output=True, text=True, check=True).stdout
+        lines = out.splitlines()
+        self.assertIn('export BASE_REF=0123abc', lines)
+        self.assertIn('export NO_FETCH=1', lines)
+        self.assertIn('export STORY_FILE=docs/stories.md', lines)
+        self.assertIn('export PUBLISH=off', lines)
+        self.assertFalse([ln for ln in lines if not ln.startswith('export ')])
+        self.assertFalse([ln for ln in lines if ln.startswith(('export STATE_DIR', 'export ROLE_CMD', 'export UPSTREAM_REPO'))],
+                         'only the settings the gates, the publisher and the ledger read; an unset one is left out')
+        got = sp.run(['sh', '-c', out + '\nprintf %s "$AGENT_NAME"'], env={'PATH': os.environ['PATH']},
+                     capture_output=True, text=True, check=True).stdout
+        self.assertEqual(got, "Agent O'Example")
 
 
 if __name__ == '__main__':

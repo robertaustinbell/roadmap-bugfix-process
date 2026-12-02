@@ -12,9 +12,15 @@ a name that looks like a token, key or password is refused.
 
     python3 scripts/loopenv.py show     effective settings and where each came from
     python3 scripts/loopenv.py check    exit 1 if the file is invalid or a required key is missing
+    python3 scripts/loopenv.py export   print one `export KEY=value` line for each setting in EXPORT that has a value
+                                        (the environment first, else the file), quoted for a POSIX shell. The scripts
+                                        under gates/, publisher/ and ledger/ read the environment only, so the shell
+                                        that runs one of them takes its settings with:
+                                            eval "$(python3 scripts/loopenv.py export)"
 """
 import os
 import re
+import shlex
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -76,7 +82,14 @@ KEYS = {
     'NO_FETCH': (False, '1: the gates and the publisher fetch nothing and use BASE_REF as it stands locally; the publisher then only does a dry run (default unset)'),
     'STORY_FILE': (False, 'path of the story file the story-id checks read, or the word none when the repository has no story file (default docs/user-stories.md)'),
     'SCANNER_TESTS': (False, "comma-separated repo-wide scanner test files presync_check.py runs with vitest, * allowed, or the word none (default: the first repository's tests/*.test.ts and three ratchet tests)"),
+    # What a run on this machine needs and may do (loop.py preflight; publisher/new_pr.py reads PUBLISH).
+    'PUBLISH': (False, 'on or off. off: this copy never publishes. The publisher refuses --go, and preflight and reconcile list a missing origin remote and open PRs this state folder does not know as notes (default on)'),
+    'METHOD_TOOLS': (False, 'comma-separated commands or paths the method cards of this run need (the repo profile, field 11); preflight checks each exists. Unset: preflight checks none and says so'),
+    'NEEDS_OPENSSL': (False, '1: the repository needs OpenSSL 3 or later first on PATH and preflight checks it; 0: it does not (default: 1 for the default UPSTREAM_REPO, else 0)'),
 }
+# Settings the scripts under gates/, publisher/ and ledger/ read from the environment. They do not load the file.
+EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
+          'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH')
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
 # Read by scripts but never from the file: set per process, not per installation.
 INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH'}
@@ -155,6 +168,12 @@ def main(argv):
             else:
                 src, v = 'default' if not req else 'MISSING', ''
             print(f'{k:22} {src:11} {v}')
+        return 0
+    if cmd == 'export':
+        for k in EXPORT:
+            v = os.environ.get(k) or vals.get(k)
+            if v:
+                print(f'export {k}={shlex.quote(v)}')
         return 0
     if cmd == 'check':
         missing = [k for k, (req, _) in KEYS.items() if req and not os.environ.get(k) and k not in vals]

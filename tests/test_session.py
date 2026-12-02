@@ -66,6 +66,25 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_('may-open-round').returncode, 1)
         self.assertEqual(self.run_('round-opened', 'R2').returncode, 1)
 
+    def test_a_manual_start_takes_the_owners_scope_words_before_any_map_and_the_areas_after_it(self):
+        r = self.run_('plan-areas', 'sleep-import')
+        self.assertIn('no active session', r.stderr)
+        r = self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'go', '--scope', '  ')
+        self.assertIn('needs a scope', r.stderr)
+        self.assertEqual(self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'go',
+                                   '--scope', 'the sleep import code').returncode, 0)
+        st = self.state()
+        self.assertEqual((st['start_scope'], st['scope']['areas']), ('the sleep import code', []))
+        self.assertNotEqual(self.run_('plan-areas', ' , ').returncode, 0)
+        r = self.run_('plan-areas', 'sleep-import, sleep-sync', '--exclude', 'ios', '--agreed', 'two areas, break-it')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = self.state()
+        self.assertEqual(st['scope']['areas'], ['sleep-import', 'sleep-sync'])
+        self.assertEqual(st['scope']['exclude'], ['ios'])
+        self.assertEqual((st['agreed'], st['start_scope'], st['request_verbatim']),
+                         ('two areas, break-it', 'the sleep import code', 'go'))
+        self.assertEqual(self.run_('may-open-round').returncode, 0)
+
     def test_open_prs_keep_the_follow_up_running_after_stop(self):
         self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'iPhone app only',
                   '--areas', 'ios-app')

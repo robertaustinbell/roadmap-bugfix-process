@@ -12,10 +12,17 @@ Modes:
              when that pass closes.
 
 Commands (STATE_DIR must be set):
-  session.py start --mode automated|manual --by NAME --request TEXT
+  session.py start --mode automated|manual --by NAME --request TEXT [--scope TEXT]
                    [--areas A,B] [--exclude A,B] [--finders F,G] [--kinds K,L] [--agreed TEXT]
       Refused while a session is active. --request is the owner's words, verbatim.
+      --scope is the start scope in the owner's words ("the sleep import code"), given before a
+      map exists. A manual session needs a scope: --scope, or one of --areas, --finders, --kinds.
       --agreed is the plan the Coordinator proposed and the owner accepted, in plain words.
+  session.py plan-areas A,B [--exclude A,B] [--agreed TEXT]
+      After the map: the Coordinator records the areas of the written plan (the map's area ids)
+      in the session's scope. Refused without an active session. It never widens the session:
+      the areas are the Coordinator's reading of the start scope, and --agreed holds the plan
+      the owner accepted where one is needed.
   session.py request --by NAME TEXT [--areas A,B] [--exclude A,B] [--finders F,G] [--kinds K,L]
       An owner request during a session. The Coordinator takes it into the next plan.
   session.py taken ROUND        the Coordinator marks open requests as used by ROUND's plan.
@@ -244,6 +251,11 @@ def main(argv):
             p.add_argument('--' + k, default='')
     st.add_argument('--request', required=True)
     st.add_argument('--agreed', default='')
+    st.add_argument('--scope', default='')
+    pa = sub.add_parser('plan-areas')
+    pa.add_argument('areas')
+    pa.add_argument('--exclude', default='')
+    pa.add_argument('--agreed', default='')
     tk = sub.add_parser('taken')
     tk.add_argument('round')
     sp_ = sub.add_parser('stop')
@@ -285,16 +297,30 @@ def main(argv):
             if active(s):
                 sys.exit(f"session.py: a {s['mode']} session is already active (started {s['started_at']}); stop it first")
             sc = scope(a)
-            if a.mode == 'manual' and not any(sc.values()):
-                sys.exit('session.py: a manual pass needs a scope (--areas, --finders or --kinds)')
+            if a.mode == 'manual' and not any(sc.values()) and not a.scope.strip():
+                sys.exit('session.py: a manual pass needs a scope (--scope "<the owner\'s words>", or --areas, '
+                         '--finders or --kinds)')
             if not a.request.strip():
                 sys.exit('session.py: --request must hold the owner\'s words')
             s = {'mode': a.mode, 'status': 'active', 'started_by': a.by, 'started_at': now_iso(), 'started_epoch': time.time(),
-                 'request_verbatim': a.request, 'agreed': a.agreed, 'scope': sc,
+                 'request_verbatim': a.request, 'agreed': a.agreed, 'scope': sc, 'start_scope': a.scope.strip(),
                  'rounds': [], 'round_in_progress': None}
             save(sd, s)
             pulse()
             print(f'started {a.mode} session')
+        elif a.cmd == 'plan-areas':
+            if not active(s):
+                sys.exit('session.py: no active session; the areas of a plan are recorded in one')
+            if not csv(a.areas):
+                sys.exit('session.py: plan-areas needs at least one area id')
+            s.setdefault('scope', {})['areas'] = csv(a.areas)
+            if a.exclude:
+                s['scope']['exclude'] = csv(a.exclude)
+            if a.agreed.strip():
+                s['agreed'] = a.agreed
+            s['areas_planned_at'] = now_iso()
+            save(sd, s)
+            print(f"plan areas recorded: {', '.join(s['scope']['areas'])}")
         elif a.cmd == 'request':
             check_owner(a.by)
             if not active(s):
