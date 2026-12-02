@@ -13,7 +13,8 @@ Checks, in order (each FAIL is printed; exit 1 if any). The general ones run fir
   3. the base is fetched (N/A under NO_FETCH=1; a fetch that should run and fails is a FAIL) and resolves.
   4. HEAD merges with the base (git merge-tree); conflicting paths are listed.
 Then the ones written for one setup; each that does not apply prints a line starting "N/A: " with the reason:
-  5. --pr N: the live PR head is an ancestor of HEAD (a fast-forward push), or equal to it.
+  5. --pr N: the live PR head is an ancestor of HEAD (a fast-forward push), or equal to it. Under NO_FETCH=1 no gh
+     process is started and this prints an N/A line.
   6. the import boundary of the first repository (widget-src/src never imports standalone/).
   7. unless --no-tests or SCANNER_TESTS=none: the repo-wide scanner tests pass at HEAD, run with vitest
      --maxWorkers=2. A failure that also fails on the base is reported as KNOWN, not FAIL (checked only for the
@@ -22,7 +23,7 @@ The last line is the summary "presync_check: N FAIL, M WARN, K N/A; HEAD <sha>; 
 stops early (a bad argument, a failed git command): each of those prints its own FAIL line first.
 
 Settings (environment; unset keeps the first repository's value; GATES.md, "On another repository"): BASE_REF
-(default upstream/main), NO_FETCH (1: nothing is fetched), SCANNER_TESTS (comma-separated paths, * allowed, relative
+(default upstream/main), NO_FETCH (1: nothing is fetched and gh is never called), SCANNER_TESTS (comma-separated paths, * allowed, relative
 to the worktree; the word none when the repository has none), UPSTREAM_REPO (the default of --repo).
 
 Usage: presync_check.py --worktree W [--state STATE.json] [--head SHA] [--pr N] [--no-tests] [--repo OWNER/NAME]
@@ -146,7 +147,10 @@ if mt.returncode:
                 f'(merge {BASE} into the branch as a normal merge commit, then rerun the touched tests)')
 
 # ===== Checks written for one setup. Each that does not apply prints an N/A line with the reason.
-if a.pr:
+if a.pr and G.NO_FETCH:   # no gh under NO_FETCH=1: the live PR head is not read
+    res('N/A', f'live head of PR #{a.pr} not read (NO_FETCH=1): gh is never called on a repository with no remote, so '
+               'whether the push would be a fast-forward was not checked')
+elif a.pr:
     live = sh(['gh', 'pr', 'view', str(int(a.pr)), '-R', REPO, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
     if live == head:
         res('INFO', f'PR #{a.pr} live head already equals HEAD {head[:12]} (nothing to push)')

@@ -112,6 +112,24 @@ class OpenPrs(unittest.TestCase):
         self.assertEqual(self.read([]), [])
 
 
+class NoFetch(unittest.TestCase):
+    """NO_FETCH=1 (a repository with no remote): no gh process and no fetch from this file (2026-12-02)."""
+    def test_open_prs_starts_no_gh_under_no_fetch(self):
+        with mock.patch.object(PF, 'NO_FETCH', True), mock.patch.object(PF.sp, 'run') as started:
+            with self.assertRaises(RuntimeError) as cm:
+                PF.open_prs()
+            self.assertIn('under NO_FETCH=1 gh is never called', str(cm.exception))
+            with self.assertRaises(RuntimeError):
+                PF.merge_with('.', '0' * 40, {'number': 7})
+            self.assertEqual(started.call_count, 0, 'no process was started')
+
+    def test_build_says_not_checked_without_being_told_and_reads_nothing(self):
+        r = Repo()
+        with mock.patch.object(PF, 'NO_FETCH', True), mock.patch.object(PF, 'open_prs', side_effect=AssertionError('read')):
+            block = PF.build(r.wt, r.head, r.folder)
+        self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', block)
+
+
 BODY_OK = f"""## What happens
 x
 

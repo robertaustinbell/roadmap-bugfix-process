@@ -3,7 +3,8 @@
 Austin approved 2026-11-04). Publication authorized by Austin 2026-10-31 (queue confirmed bugs for fixes;
 publish as they become ready). Backup of the previous version: new_pr.py.bak-20261104.
 
-Usage: new_pr.py <folder> --gates-20261104            dry run: every gate, prints the plan. A refusal does not end the
+Usage: new_pr.py <folder> --gates-20261104 [--github-dir DIR]
+                                                      dry run: every gate, prints the plan. A refusal does not end the
                                                       run: each gate that can still run does, and every refusal is
                                                       printed, then "new_pr: N REFUSED, M WARN, K N/A; <mode>".
        new_pr.py <folder> --gates-20261104 --go       gates again, push the branch, gh pr create, read back, ledger,
@@ -24,7 +25,10 @@ Order: the gates that read only the fix folder and its worktree run first, befor
 files, switch files, worktree on the head and clean, the three checks on the exact head, the sign-off line, the words
 check, the secret scan); then the fetch of the base, whose failure is its own refusal; then the gates that need the
 base. Settings (environment; unset keeps the first repository's value; gates/GATES.md, "On another repository"):
-BASE_REF, NO_FETCH (1: nothing is fetched; the dry run runs every gate, --go and --ci are refused), STORY_FILE,
+BASE_REF, NO_FETCH (1: nothing is fetched and no gh process is started, here or in a gate this script runs; the dry
+run runs every gate, --go and --ci are refused; the text gate is given the run's saved GitHub reads, $RUN/github or
+the folder after --github-dir, when there are any, and prints an N/A line for each GitHub read when there are none),
+STORY_FILE,
 SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go is refused after every gate has run; a
 value that is not on or off refuses --go too. The dry run is unchanged).
 """
@@ -286,7 +290,34 @@ def not_on_origin(wt, branch, head):
         raise GateError(f'origin already has {branch} at {remote[0][:12]}')
 
 
-def gates_before_publish(F, R):
+def saved_reads(F, argv):
+    """The folder of saved GitHub reads the text gate is given under NO_FETCH=1, or None. It is the folder after
+    --github-dir when the caller names one, else the run's own github/ folder beside items/ (the fix folder is
+    $RUN/items/<id>, so $RUN/github) when it holds open-prs.json. Under NO_FETCH=1 the text gate starts no gh process
+    either way: with the folder it reads "none, by fact" from the saved lists, and without it it prints an N/A line
+    for each read. With a remote this returns None and the gate reads GitHub itself, signed in, which is fresher than
+    any saved read; --github-dir is then refused."""
+    if '--github-dir' in argv:
+        i = argv.index('--github-dir')
+        if i + 1 >= len(argv):
+            raise GateError('--github-dir needs a folder')
+        if not G.NO_FETCH:
+            raise GateError('--github-dir is only for NO_FETCH=1: with a remote the publisher reads GitHub itself, signed in, '
+                            'and a saved read may be stale')
+        named = G.safe_path(argv[i + 1])
+        if not os.path.isdir(named):
+            raise GateError(f'--github-dir {argv[i + 1]!r} is not a folder')
+        return named
+    if not G.NO_FETCH:
+        return None
+    try:
+        own = G.safe_path(os.path.join(os.path.dirname(os.path.dirname(F)), 'github'))
+    except GateError:           # a fix folder at the top of an allowed root: there is no run folder above it
+        return None
+    return own if os.path.isfile(os.path.join(own, 'open-prs.json')) else None
+
+
+def gates_before_publish(F, R, argv=()):
     """Every gate, in this order: the ones that read only the fix folder and its worktree (no fetch, no gh), then the
     fetch, then the ones that need the base. A refusal is recorded in R and the next gate still runs; only a
     STATE.json that cannot be read ends the run, since nothing can be checked without it. Returns the plan."""
@@ -350,9 +381,13 @@ def gates_before_publish(F, R):
     # The mechanical text check (claims, story ids, size, stated counts, house prose, and no 'VERDICT:' line or harm
     # class in the title, body or commit messages) runs on every publish, on the file that will be posted. v0.9
     # removed the LEGACY-NO-FIRST-TRY opt-out, so no folder skips it.
-    R.attempt(sub_gate, R, F, 'prepost_check.py', 'prepost-check.log',
-              ['--worktree', wt, '--title-file', f'{F}/pr-title.txt', '--body-file', body_file])
-    if G.NO_FETCH:
+    text_args = ['--worktree', wt, '--title-file', f'{F}/pr-title.txt', '--body-file', body_file]
+    gh_dir = R.attempt(saved_reads, F, list(argv))
+    if G.NO_FETCH and gh_dir:   # NO_FETCH=1: the text gate reads the saved reads
+        text_args += ['--github-dir', gh_dir]
+        R.info.append(f'NO_FETCH=1: the text gate read the saved GitHub reads in {gh_dir}')
+    R.attempt(sub_gate, R, F, 'prepost_check.py', 'prepost-check.log', text_args)
+    if G.NO_FETCH:   # NO_FETCH=1: origin is not read
         R.nas.append('the push and the pull request are not available on this repository (NO_FETCH=1: nothing is fetched, '
                      f'so there is nothing to push to); whether origin already has {branch} was not read')
     else:
@@ -415,7 +450,7 @@ def main(argv):
         if ci:
             no_fetch_refuses('--ci')
             return ci_step(F, argv)
-        p = gates_before_publish(F, R)
+        p = gates_before_publish(F, R, argv)
         if not R.refused:
             behind = f"{p['behind']} commits behind {G.BASE_REF}; merge clean"
             R.info.append(f"{p['branch']} @{p['head'][:8]} ({behind}): {p['title']}; {p['secret']}")

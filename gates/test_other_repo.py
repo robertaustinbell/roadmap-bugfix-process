@@ -5,6 +5,9 @@ lists under "On another repository": BASE_REF=<the base sha>, NO_FETCH=1, STORY_
 For prepost_check.py, presync_check.py and ../publisher/new_pr.py each general check trips on a seeded fault and stays
 quiet on the clean input, and the N/A lines are there and counted in the summary line. A `gh` that fails and records
 every call is first on PATH: a test that reads GitHub fails. timeshift.py runs a caller's command (python3 here).
+Class NoGhUnderNoFetch (2026-12-02) is the same repository with a story file: under NO_FETCH=1 prepost_check.py,
+presync_check.py, pr_facts.py and the publisher start no gh process, with and without the saved reads
+scripts/save_reads.py writes for a repository with no remote.
 Run: python3 -m unittest test_other_repo -v      (needs git; one presync test needs node)
 PREPOST_CHECK, PRESYNC_CHECK and NEW_PR point the tests at another copy of a script, as in the other test files."""
 import hashlib, json, os, subprocess as sp, sys, unittest
@@ -37,12 +40,14 @@ FAILING_GH = '#!/bin/sh\necho "$*" >> "{log}"\necho "gh must not be called on th
 class Plain:
     """site (a repository with no remote and no story file, on branch fix/x one commit above its base), items/D-1 (the
     fix folder: title, body, claims, STATE.json, the three checks) and tools/gitleaks (a stand-in binary)."""
-    def __init__(self, files=None, msg='Keep Send off while a note is sending', leaks_exit=0):
+    def __init__(self, files=None, msg='Keep Send off while a note is sending', leaks_exit=0, base_files=None):
         self.t = TP._tmp('other-')
         self.wt, self.folder = f'{self.t}/site', f'{self.t}/items/D-1'
         os.makedirs(self.wt); os.makedirs(self.folder); os.makedirs(f'{self.t}/bin'); os.makedirs(f'{self.t}/ledger')
         TP.git(self.wt, 'init', '-q', '-b', 'trunk')
         TP.write(f'{self.wt}/index.html', '<p>hello</p>\n'); TP.write(f'{self.wt}/assets/form.js', 'var a = 1;\nvar b = 1;\n')
+        for p, c in (base_files or {}).items():
+            TP.write(f'{self.wt}/{p}', c)
         TP.git(self.wt, 'add', '.'); TP.git(self.wt, 'commit', '-q', '-m', 'snapshot')
         self.base = TP.git(self.wt, 'rev-parse', 'HEAD')
         TP.git(self.wt, 'checkout', '-q', '-b', 'fix/x')
@@ -246,7 +251,8 @@ class Prepost(Base):
             del os.environ['NO_FETCH']
         self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
         self.assertIn("N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read", out)
-        self.assertRegex(self.summary(out, 'prepost_check'), r', 2 N/A; ')      # this one, and the shared health logic rule
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1): gh is never called', out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r', 3 N/A; ')      # these two, and the shared health logic rule
 
 
 # ---------------------------------------------------------------- presync_check.py
@@ -453,6 +459,147 @@ class Publisher(Base):
         self.assertEqual(f.gh_calls(), '')
         self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
         self.refused(f.publish('--ci'), '--ci is not available under NO_FETCH=1')
+
+
+# ---------------------------------------------------------------- NO_FETCH=1: no gh process and no fetch, anywhere
+STORY_BASE = '# Stories\n### US-01 · Send\n- AC1: the button sends the note\n'
+STORY_HEAD = STORY_BASE + '- AC2: the button stays off while a note is sending\n'
+STORY_TITLE = 'US-01 AC2: keep Send off while a note is sending'
+SAVE_READS = os.path.join(HERE, '..', 'scripts', 'save_reads.py')
+PR_FACTS = os.environ.get('PR_FACTS', os.path.join(HERE, 'pr_facts.py'))
+NO_REMOTE_FILES = ['NO-REMOTE.md', 'READ-AT.txt', 'branches.json', 'branches.json.exit', 'issues.json', 'issues.json.exit',
+                   'open-prs.json', 'open-prs.json.exit']
+
+
+class Storied(Plain):
+    """Plain with a story file: the fixture of the third dry run (2026-12-02), a copy of a repository that has story
+    ids and no remote. Before that run's fixes the text gate started `gh pr list` here, twice, and the publisher's dry
+    run could not pass. Every GitHub URL leads to a folder that does not exist, so a script that tried to read
+    GitHub would fail and not reach the network."""
+    def __init__(self):
+        super().__init__(files={'docs/stories.md': STORY_HEAD}, base_files={'docs/stories.md': STORY_BASE})
+        TP.write(f'{self.folder}/pr-title.txt', STORY_TITLE)
+        for name in ('edges.md', 'surfaces.md', 'mutants.log', 'probes.log', 'timeshift.log', 'gates.md'):
+            TP.write(f'{self.folder}/{name}', 'x\n')
+
+    def env(self, **over):
+        return super().env(**{'STORY_FILE': 'docs/stories.md', 'GIT_CONFIG_COUNT': '1',
+                              'GIT_CONFIG_KEY_0': 'url.file:///nonexistent/.insteadOf',
+                              'GIT_CONFIG_VALUE_0': 'https://github.com/', **over})
+
+    def save_reads(self):
+        """what the Coordinator runs before the first signed-out role; returns the run's github/ folder."""
+        env = {k: v for k, v in self.env().items() if k not in ('GH_FORK_OWNER',)}
+        env.update(STATE_DIR=f'{self.t}/state', WORKDIR=self.wt, LOOP_CONFIG=os.devnull)
+        p = sp.run([sys.executable, '-I', SAVE_READS, '--run', 'R1'], capture_output=True, text=True, env=env, timeout=60)
+        assert p.returncode == 0, p.stdout + p.stderr
+        return f'{self.t}/state/runs/R1/github'
+
+
+class NoGhUnderNoFetch(Base):
+    def test_prepost_without_saved_reads_starts_no_gh_and_says_what_was_not_read(self):
+        f = Storied()
+        rc, out = f.prepost()
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertEqual(f.gh_calls(), '', 'no gh process under NO_FETCH=1')
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1): gh is never called on a repository with no remote', out)
+        self.assertIn("N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read", out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r'^prepost_check: 0 FAIL, \d+ WARN, 3 N/A; ')
+        self.assertIn("AC(story)=['2'] title AC=['2']", out)       # the story checks ran: this is not STORY_FILE=none
+        # control: the same fix where fetching is on. The stand-in gh is started, fails, and that is a FAIL
+        rc, out = f.prepost(NO_FETCH=None)
+        self.assertIn('FAIL: GitHub reads could not run (gh pr list -R: exit 9', out)
+        self.assertIn('pr list -R ', f.gh_calls())
+
+    def test_prepost_reads_none_by_fact_from_what_save_reads_writes(self):
+        f = Storied()
+        d = f.save_reads()
+        self.assertEqual(sorted(os.listdir(d)), NO_REMOTE_FILES)
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn('INFO: the saved reads say this repository has no remote (NO-REMOTE.md): open PRs none and the '
+                      "maintainer's branches none, by fact", out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r'^prepost_check: 0 FAIL, \d+ WARN, 1 N/A; ')
+        self.assertEqual(f.gh_calls(), '')
+        # a list that holds something beside NO-REMOTE.md: the two cannot both be true
+        TP.write(f'{d}/open-prs.json', json.dumps([{'number': 5, 'files': [{'path': 'assets/form.js'}]}]))
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual([('says this repository has no remote, yet open-prs.json holds 1 and branches.json 0' in l)
+                          for l in lines(out, 'FAIL: ')], [True], out)
+        self.assertEqual(rc, 1)
+        self.assertNotIn('by fact', out)
+        # the folder an older save_reads.py wrote (two files, no lists): each missing list is named, with what to run
+        for name in NO_REMOTE_FILES[2:]:
+            os.remove(f'{d}/{name}')
+        rc, out = f.prepost('--github-dir', d)
+        got = lines(out, 'FAIL: ')
+        self.assertEqual(len(got), 2, out)
+        for l, name in zip(got, ('open-prs.json', 'branches.json')):
+            self.assertIn(f'{name} is missing or unreadable', l)
+            self.assertIn('scripts/save_reads.py writes the empty lists and their receipts', l)
+        # an empty list written by hand with no receipt is still not "none"
+        TP.write(f'{d}/open-prs.json', '[]\n'); TP.write(f'{d}/branches.json', '[]\n')
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual(len(lines(out, 'FAIL: ')), 2, out)
+        self.assertIn('is an empty list with no receipt', out)
+        self.assertEqual(f.gh_calls(), '')
+
+    def test_presync_with_a_pr_number_starts_no_gh(self):
+        f = Storied()
+        rc, out = f.presync('--pr', '7', '--state', f'{f.folder}/STATE.json')
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn('N/A: live head of PR #7 not read (NO_FETCH=1): gh is never called', out)
+        self.assertRegex(self.summary(out, 'presync_check'), r'^presync_check: 0 FAIL, 0 WARN, 4 N/A; ')
+        self.assertEqual(f.gh_calls(), '')
+        self.assertNotIn('live head of PR', f.presync()[1])       # quiet without --pr
+
+    def test_pr_facts_command_starts_no_gh(self):
+        f = Storied()
+        rc, out = f._run([PR_FACTS, '--worktree', f.wt, '--head', f.head, '--folder', f.folder], {})
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', out)
+        self.assertEqual(f.gh_calls(), '')
+
+    def test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh(self):
+        f = Storied()
+        # no saved reads in the run folder: every gate runs, the text gate says what it did not read
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertEqual(f.gh_calls(), '', 'no gh process under NO_FETCH=1, here or in a gate the publisher runs')
+        log = TN.read(f'{f.folder}/prepost-check.log')
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1)', log)
+        self.assertEqual(lines(out, 'NO_FETCH=1: the text gate'), [], out)
+        self.assertIn('N/A: the push and the pull request are not available on this repository (NO_FETCH=1', out)
+        # the run's saved reads are there ($RUN/github, beside items/): the text gate is given them
+        import shutil
+        shutil.copytree(f.save_reads(), f'{f.t}/github')
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertIn(f'NO_FETCH=1: the text gate read the saved GitHub reads in {f.t}/github', out)
+        log = TN.read(f'{f.folder}/prepost-check.log')
+        self.assertIn('open PRs none and the maintainer\'s branches none, by fact', log)
+        self.assertNotIn('open PRs not read', log)
+        self.assertRegex(self.summary(out, 'new_pr', 'REFUSED'), r'^new_pr: 0 REFUSED, \d+ WARN, 2 N/A; dry run')
+        self.assertEqual(f.gh_calls(), '')
+        # a folder named by hand is used in place of the run's own; with a remote the flag is refused
+        os.rename(f'{f.t}/github', f'{f.t}/elsewhere')
+        rc, out = f.publish('--github-dir', f'{f.t}/elsewhere')
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertIn(f'the text gate read the saved GitHub reads in {f.t}/elsewhere', out)
+        rc, out = f.publish('--github-dir', f'{f.t}/elsewhere', NO_FETCH=None)
+        self.assertIn('REFUSED: --github-dir is only for NO_FETCH=1', out)
+        self.assertIn("REFUSED: path '/etc' is outside the allowed folders", f.publish('--github-dir', '/etc')[1])
+        self.assertIn(f"REFUSED: --github-dir '{f.t}/nowhere' is not a folder", f.publish('--github-dir', f'{f.t}/nowhere')[1])
+        self.assertIn('REFUSED: --github-dir needs a folder', f.publish('--github-dir')[1])
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+
+    def test_gates_py_starts_no_gh_under_no_fetch(self):
+        from unittest import mock
+        with mock.patch.object(G, 'NO_FETCH', True), mock.patch.object(G.sp, 'run', side_effect=AssertionError('gh was started')):
+            with self.assertRaises(G.GateError) as cm:
+                G.gh_json(['pr', 'view', '7'])
+            self.assertIn('under NO_FETCH=1 gh is never called', str(cm.exception))
+            self.assertEqual(G.job_log(1), '')
 
 
 # ---------------------------------------------------------------- gates.py: the pieces the scripts share

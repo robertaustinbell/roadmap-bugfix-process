@@ -20,13 +20,15 @@ never a pass.
 Order (GATES.md, "On another repository"): the general checks run first, and all of them run on any repository.
   1. from the fix folder and the PR text alone: hold and pause files, house prose, the sign-off line, the generated
      block, claims.md, the "Not tested" section, and no 'VERDICT:' line or harm class in the title or the body;
-  2. from the diff against the base: universal claims, "untouched" claims, size, stated net prod-LOC, and the same
-     two refusals in every commit message;
+  2. from the diff against the base: universal claims, "untouched" claims, size, stated net prod-LOC, and in every
+     commit message the same two refusals and no AI tool's trailer (check 14);
   3. the checks written for one repository: the story ids (check 1, 2 and 4) and the shared health logic rule.
 A check of group 3 that does not apply prints a line starting "N/A: " with the reason; it is counted in the summary.
 Settings (environment; unset keeps the first repository's value): BASE_REF (the default of --base), STORY_FILE
-(a path, or the word none), UPSTREAM_REPO (the default of --repo), NO_FETCH (1: the maintainer's branches are not
-fetched).
+(a path, or the word none), UPSTREAM_REPO (the default of --repo), NO_FETCH (1: no gh process is started and nothing
+is fetched. Without --github-dir the open PRs and the maintainer's branches each print an N/A line. With --github-dir
+on the folder scripts/save_reads.py writes for a repository with no remote, NO-REMOTE.md and two empty lists each with
+a receipt of 0, they are read as none, by fact), ALLOW_AI_TRAILER (1: a commit message may carry an AI tool's trailer).
 """
 import argparse, json, os, re, subprocess, sys, time, traceback
 
@@ -136,6 +138,15 @@ if m: res('WARN', f'body states a test total by hand ("{m.group(0)}"); keep it o
 # 9. claims first: claims.md beside the body, and an untested section
 if not os.path.exists(claims_p):
     res('FAIL', 'no claims.md beside the PR text: write claims (input -> result -> test) before the body')
+# 9c. the files the Fixer's final checks name (2026-12-02). In the third dry run one Fixer wrote edges.md into a folder
+# with a mistyped run id, this gate passed, and two checkers redid the edge checks. A WARN, not a FAIL, until it has
+# been replayed on the item folders of two past runs (GATES.md).
+_FIXER_FILES = ('edges.md', 'surfaces.md', 'mutants.log', 'probes.log', 'timeshift.log', 'gates.md')
+_lack = [n for n in _FIXER_FILES if not os.path.exists(os.path.join(_slug_dir, n))]
+if _lack:
+    res('WARN', f'{_slug_dir} lacks {", ".join(_lack)}: the Fixer\'s page names each of them (agents/fixer.md, "The item '
+                'folder"), and a checker that does not find one redoes the work. Write it in this folder, or say in NOTES.md '
+                'why this item has none')
 if not re.search(r'^#+\s*(not tested|further testing needed)', body, re.I | re.M):
     res('FAIL', 'body has no "Not tested" (or "Further testing needed") section; what no test shows goes there')
 
@@ -292,9 +303,22 @@ if base is not None:
             res('FAIL', f'body states net prod-LOC {_n:+d} by hand; netloc.py counts {_NL.fmt(_nl)}. The generated block prints it')
 
     # 13, the commit messages
+    # 14. no AI tool's trailer in a commit message (2026-12-02; any repository). The agent runtime a role runs in
+    # adds a 'Co-Authored-By:' or 'Generated with' line by default. In the third dry run that line blocked a fix in
+    # round 1 (the repository's own rules forbid it), and taking it out meant rewriting a commit three checkers had
+    # read. It is refused here, before any checker runs. ALLOW_AI_TRAILER=1 (the repo profile) lets it through.
     for _c in sh(['git', 'log', '--format=%h%x01%B%x00', f'{base}..HEAD'], cwd=W).split('\0'):
         _h, _sep, _m = _c.strip().partition('\x01')
-        if _sep: posted(f'commit message {_h}', _m)
+        if not _sep: continue
+        posted(f'commit message {_h}', _m)
+        for _t in G.ai_trailer_hits(_m):
+            if G.ALLOW_AI_TRAILER:
+                res('INFO', f'commit message {_h} carries an AI tool\'s trailer ({_t[:80]!r}); ALLOW_AI_TRAILER=1 lets it through')
+            else:
+                res('FAIL', f'commit message {_h} carries an AI tool\'s trailer ({_t[:80]!r}). Nothing is published yet, so make a new '
+                            'commit with the same tree and the message without that line, on a fresh branch head, and record '
+                            'the old head (agents/fixer.md, "Commit messages"). A repository that allows such a line sets '
+                            'ALLOW_AI_TRAILER=1')
 
 # ===== 3. Checks written for one repository. Each one that does not apply prints an N/A line with the reason; one
 # ===== that should apply and cannot run is a FAIL. Nothing here runs before the general checks above.
@@ -396,8 +420,11 @@ def git_read(args, unread, *named):
     return p.stdout
 
 def gh_read(args):
-    """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails. args: fixed words, REPO, an int."""
+    """stdout of one gh call; None after a FAIL when gh is absent, signed out or fails. args: fixed words, REPO, an int.
+    Under NO_FETCH=1 no gh process is started, whoever calls: the callers below print an N/A line and do not come here."""
     what = 'gh ' + ' '.join(args[:3])
+    if G.NO_FETCH:
+        return github_unread(what, 'NO_FETCH=1: gh is never called on a repository with no remote')
     try:
         p = subprocess.run(['gh', *args], capture_output=True, text=True)
     except OSError as e:
@@ -415,9 +442,17 @@ def saved_text(rel):
             text = f.read()
         _read_at[path] = os.path.getmtime(real)
     except (G.GateError, OSError, UnicodeDecodeError) as e:
-        res('FAIL', f'saved GitHub read {path} is missing or unreadable ({type(e).__name__}: {str(e)[:120]}); {_SAVED_HELP}')
+        res('FAIL', f'saved GitHub read {path} is missing or unreadable ({type(e).__name__}: {str(e)[:120]}); {_SAVED_HELP}'
+                    + ('. NO-REMOTE.md is in the folder: scripts/save_reads.py writes the empty lists and their receipts for a '
+                       'repository with no remote, so run it again' if _no_remote() else ''))
         return None
     return text
+
+def _no_remote():
+    """True when the saved reads say the repository has no remote: --github-dir holds NO-REMOTE.md, which
+    scripts/save_reads.py writes under NO_FETCH=1 beside two empty lists, each with a receipt of 0."""
+    return bool(GH_DIR) and os.path.isfile(os.path.join(GH_DIR, 'NO-REMOTE.md'))
+
 
 def as_json(text):
     try:
@@ -570,6 +605,11 @@ if _story_on:
     _LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', str(_LIMIT), '--json', 'number,files']
     if GH_DIR:
         prs = saved_list('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
+    elif G.NO_FETCH:   # no gh under NO_FETCH=1: the open PRs are not read
+        prs = None
+        res('N/A', 'open PRs not read (NO_FETCH=1): gh is never called on a repository with no remote, so check 2 does not '
+                   'cover the open PRs. Pass --github-dir with the reads scripts/save_reads.py wrote for the run, and "none, '
+                   'by fact" is checked from them')
     else:
         _raw = gh_read(_LIST)
         prs = as_json(_raw) if _raw is not None else None
@@ -581,7 +621,18 @@ if _story_on:
         d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(int(p['number'])), '-R', REPO])
         if d is not None: pr_clash(p['number'], d)
     if GH_DIR:
-        for b in saved_list('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
+        brs = saved_list('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)')
+        if _no_remote() and prs is not None and brs is not None:
+            # A repository with no remote: the two lists are empty, by fact, and each receipt says 0 (an empty list
+            # with no receipt already failed above). A list that holds something contradicts NO-REMOTE.md.
+            if prs or brs:
+                res('FAIL', f'{os.path.join(GH_DIR, "NO-REMOTE.md")} says this repository has no remote, yet open-prs.json holds '
+                            f'{len(prs)} and branches.json {len(brs)} entries: one of the two is wrong, so the check that the AC id '
+                            f'is free is not a pass; {_SAVED_HELP}')
+            else:
+                res('INFO', 'the saved reads say this repository has no remote (NO-REMOTE.md): open PRs none and the '
+                            "maintainer's branches none, by fact, each list with a receipt of 0")
+        for b in brs or []:
             if b['committed'] < time.time() - 7 * 86400 or b['story_diff'] is None: continue
             d = saved_story_diff(b['story_diff'])
             parts = whole_file(b['story_diff'], d) if d is not None else None
@@ -592,9 +643,9 @@ if _story_on:
             if _age > a.github_max_age_min:
                 res('WARN', f'the saved GitHub reads are {_age} min old ({_oldest}; limit {a.github_max_age_min} min): an AC id may '
                             'have been taken since. Ask the Coordinator for fresh reads if that matters for this fix')
-    elif G.NO_FETCH:
+    elif G.NO_FETCH:   # no fetch under NO_FETCH=1: the maintainer's branches are not read
         res('N/A', "fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, so check 2 "
-                   'covers the base and the open PRs only')
+                   'covers the base only')
     else:
         # A read of his branches that fails is a FAIL (2026-12-01; before, each failure skipped the check in silence).
         refs = git_read(['ls-remote', REPO_URL, 'refs/heads/claude/*'], branches_unread)

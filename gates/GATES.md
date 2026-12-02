@@ -6,12 +6,12 @@ input and a clean input in that gate's test file, and this table is updated in t
 
 | Script | Role | What it refuses | Test file | Seeded FAIL inputs | Mutants (check deleted, seeded test must fail) | False refusals on history | Last checked |
 |---|---|---|---|---|---|---|---|
-| `../publisher/new_pr.py` | the publisher: runs every gate below, and is the only script that pushes. Since 2026-12-01 a refusal does not end the run: every gate that can still run does, each refusal is printed, and the last line is `new_pr: N REFUSED, M WARN, K N/A; <mode>` | already published; a stop file (`HOLD.md`, `PUSH-REFUSED.md`, `NOT-REPRODUCED.md`, `DECISION-NEEDED.md`, `PREREQ.md`, `SECURITY-ROUTE.md`, `STALLED.md`, `NO-TRIGGER.md`, `DUPLICATE.md`, `ALREADY-RULED.md`); a switch file of the earlier pipeline (`TEXT-DEFERRED.md`, `LEGACY-NO-FIRST-TRY`: v0.9 honours neither); worktree off the checked head or dirty; any of the three checks missing, not clear, or clear on another head; no attribution line; its own words check (a `VERDICT:` line or the harm class in the title, the body or a commit message) and the secret scan, both before any fetch; a base that was not fetched or does not resolve; no commit above the base; a merge conflict; the story checks of `gates.py`; a failing `prepost_check.py` or `presync_check.py`; generated facts that cannot be built; a body that mentions the full suite; the opt-in local suite stale or failing; a `WAIT-FOR-PUSH` file naming a pull request that was not pushed; the branch already on `origin` at another commit; `--go` or `--ci` under `NO_FETCH=1`; `--go` under `PUBLISH=off`, or under a `PUBLISH` value that is neither `on` nor `off` (2026-12-02); a read-back that differs | `test_new_pr.py` (29 tests) and `test_other_repo.py` (class `Publisher`, 9 tests, on a repository with no remote and no story file) | 27 refusal lines seeded, each against a folder that is otherwise clean, plus one clean folder through every gate in dry-run mode on each of the two fixtures. Seven of the 27 were added 2026-12-01 for six refusals that had no test (class `SixMore`: the opt-in local suite, two lines; `WAIT-FOR-PUSH`; the story checks as called from here; a generated-facts error; a body that mentions the full suite; the branch already on `origin`), each with a quiet control on the same folder. One more was added 2026-12-02 for `--go` under `PUBLISH=off`, with the same folder publishing under `PUBLISH=on` as its control. Not seeded: the two refusals of `--ci` | 27 killed, 0 survived (`run_mutants.py`; the `raise` on the check's line becomes a no-op, and for the two refusals raised inside `gates.py` the `R.attempt(...)` call that surfaces them does) | not measured: it reads check files, not history | 2026-12-01 |
+| `../publisher/new_pr.py` | the publisher: runs every gate below, and is the only script that pushes. Since 2026-12-01 a refusal does not end the run: every gate that can still run does, each refusal is printed, and the last line is `new_pr: N REFUSED, M WARN, K N/A; <mode>` | already published; a stop file (`HOLD.md`, `PUSH-REFUSED.md`, `NOT-REPRODUCED.md`, `DECISION-NEEDED.md`, `PREREQ.md`, `SECURITY-ROUTE.md`, `STALLED.md`, `NO-TRIGGER.md`, `DUPLICATE.md`, `ALREADY-RULED.md`); a switch file of the earlier pipeline (`TEXT-DEFERRED.md`, `LEGACY-NO-FIRST-TRY`: v0.9 honours neither); worktree off the checked head or dirty; any of the three checks missing, not clear, or clear on another head; no attribution line; its own words check (a `VERDICT:` line or the harm class in the title, the body or a commit message) and the secret scan, both before any fetch; a base that was not fetched or does not resolve; no commit above the base; a merge conflict; the story checks of `gates.py`; a failing `prepost_check.py` or `presync_check.py`; generated facts that cannot be built; a body that mentions the full suite; the opt-in local suite stale or failing; a `WAIT-FOR-PUSH` file naming a pull request that was not pushed; the branch already on `origin` at another commit; `--go` or `--ci` under `NO_FETCH=1`; `--go` under `PUBLISH=off`, or under a `PUBLISH` value that is neither `on` nor `off` (2026-12-02); `--github-dir` with a remote, with no folder after it, or naming a folder that is not there (2026-12-02); a read-back that differs | `test_new_pr.py` (29 tests) and `test_other_repo.py` (class `Publisher`, 8 tests, on a repository with no remote and no story file; class `NoGhUnderNoFetch`, on one with a story file and no remote) | 30 refusal lines seeded, each against a folder that is otherwise clean, plus one clean folder through every gate in dry-run mode on each of the two fixtures. Seven were added 2026-12-01 for six refusals that had no test (class `SixMore`: the opt-in local suite, two lines; `WAIT-FOR-PUSH`; the story checks as called from here; a generated-facts error; a body that mentions the full suite; the branch already on `origin`), each with a quiet control on the same folder. One more was added 2026-12-02 for `--go` under `PUBLISH=off`, with the same folder publishing under `PUBLISH=on` as its control, and three for `--github-dir`, with a dry run that passes under `NO_FETCH=1` as their control. Not seeded: the two refusals of `--ci` | 32 killed, 0 survived (`run_mutants.py`; the `raise` on the check's line becomes a no-op, and for the two refusals raised inside `gates.py` the `R.attempt(...)` call that surfaces them does). 30 are refusal lines. Two are `NO_FETCH=1` guards made false: the one that hands the text gate the saved reads, and the one that keeps the publisher from reading `origin` | not measured: it reads check files, not history | 2026-12-02 |
 | `gates.py` | gate (called by `new_pr.py`) | stale base, unclean merge, secret-shaped text, unsafe paths and refs, a setting that is not a plain name. The secret scan is never skipped: without the repository's own rules it runs the kit's seven shape rules and gitleaks' default rules, each with a WARN (see "On another repository") | `test_gates.py` (65 tests, of which 4 are skipped on the operator's machine; one needs the roadmap clone through `$ROOT` and today fails with it, see Known defects); the settings, the fetch plan, the shape rules and the gitleaks outcomes through `test_other_repo.py` | yes | not recorded here | measured before each change; number not recorded here | 2026-12-01 |
-| `prepost_check.py` | gate | 40 FAIL checks: hold and pause files, AC ids, "untouched" claims, size, prose rules, generated block, claims file, universal claims, net prod-LOC, (check 13, v0.9) a line starting `VERDICT:` or the private harm class in the title, the body or any commit message of the branch, and fourteen that keep a run that could not check from looking like a pass: a `gh` read that could not run, a `git ls-remote` or `git fetch` of the maintainer's branches that fails, a `git log`, `git diff` or `git show` that fails on a branch that was fetched, a list of exactly 200 open PRs (live or saved: it may be cut short), six kinds of bad saved read under `--github-dir` (two of them about the receipt files), two for a run that stops early, a base that does not resolve and a story file that should be on the base and is not (see "Saved GitHub reads", "The summary line" and "On another repository") | `test_prepost_check.py` (76 tests), `test_story_labels.py` (25 tests, 6 expected failures) and `test_other_repo.py` (class `Prepost`, 9 tests, on a repository with no remote and no story file) | 40 of 40 | 40 killed, 0 survived (`run_mutants.py`) | check 13 only: 0 refused in 8,883 commit messages (64,020 lines) of the maintainer's `main`, of which the newest 3,000 hold 19,098 lines (`replay_posted_text.py`). The other checks: not measured | 2026-12-01 |
-| `presync_check.py` | gate | 16 FAIL checks: worktree state, expected head, a base that was not fetched (two ways) or does not resolve, merge with the base, live PR head (three), import boundary, scanner tests (three: did not run, a new failure, `SCANNER_TESTS` naming no file), and two for a run that stops early | `test_presync_check.py` (19 tests) and `test_other_repo.py` (class `Presync`, 5 tests) | 16 of 16 | 16 killed, 0 survived (`run_mutants.py`) | not measured | 2026-12-01 |
+| `prepost_check.py` | gate | 42 FAIL checks: hold and pause files, AC ids, "untouched" claims, size, prose rules, generated block, claims file, universal claims, net prod-LOC, (check 13, v0.9) a line starting `VERDICT:` or the private harm class in the title, the body or any commit message of the branch, (check 14, 2026-12-02) an AI tool's trailer in a commit message of the branch, a saved list that holds an entry beside `NO-REMOTE.md` (2026-12-02), and fourteen that keep a run that could not check from looking like a pass: a `gh` read that could not run, a `git ls-remote` or `git fetch` of the maintainer's branches that fails, a `git log`, `git diff` or `git show` that fails on a branch that was fetched, a list of exactly 200 open PRs (live or saved: it may be cut short), six kinds of bad saved read under `--github-dir` (two of them about the receipt files), two for a run that stops early, a base that does not resolve and a story file that should be on the base and is not (see "Saved GitHub reads", "The summary line" and "On another repository") | `test_prepost_check.py` (80 tests), `test_story_labels.py` (25 tests, 6 expected failures) and `test_other_repo.py` (class `Prepost`, 8 tests, on a repository with no remote and no story file; class `NoGhUnderNoFetch`, 6 tests, on one with a story file and no remote) | 42 of 42 | 44 killed, 0 survived (`run_mutants.py`): the 42 FAIL checks, and the two guards that keep it from starting `gh` or a fetch under `NO_FETCH=1`, each made false | check 13 only: 0 refused in 8,883 commit messages (64,020 lines) of the maintainer's `main`, of which the newest 3,000 hold 19,098 lines (`replay_posted_text.py`). Check 14: not replayed on his history yet, see "Check 14". The other checks: not measured | 2026-12-02 |
+| `presync_check.py` | gate | 16 FAIL checks: worktree state, expected head, a base that was not fetched (two ways) or does not resolve, merge with the base, live PR head (three), import boundary, scanner tests (three: did not run, a new failure, `SCANNER_TESTS` naming no file), and two for a run that stops early | `test_presync_check.py` (19 tests) and `test_other_repo.py` (class `Presync`, 5 tests, and one of class `NoGhUnderNoFetch`) | 16 of 16 | 17 killed, 0 survived (`run_mutants.py`): the 16 FAIL checks, and the guard that keeps `--pr` from starting `gh` under `NO_FETCH=1` | not measured | 2026-12-02 |
 | `netloc.py` | used by prepost check 12 | a stated net prod-LOC that differs from the count | `test_netloc.py` (17 tests) | yes | not recorded | calibrated on four of Brad's own numbers | 2026-11-30 |
-| `pr_facts.py` | used by `new_pr.py` | hand-written facts the generated block should state. Since 2026-12-01 it does not build the block from a list of exactly 200 open PRs (the number its one read asks for, so the list may be cut short); the publisher then refuses with `generated facts: ...` | `test_pr_facts.py` (9 tests) | yes | 1 killed, 0 survived (`run_mutants.py`: the full-list refusal). The rest: not recorded | not measured | 2026-12-01 |
+| `pr_facts.py` | used by `new_pr.py` | hand-written facts the generated block should state. Since 2026-12-01 it does not build the block from a list of exactly 200 open PRs (the number its one read asks for, so the list may be cut short); the publisher then refuses with `generated facts: ...`. Since 2026-12-02, under `NO_FETCH=1`, it starts no `gh` process and fetches nothing: `open_prs()` refuses, and the block says the open PRs were not checked | `test_pr_facts.py` (11 tests) and one of class `NoGhUnderNoFetch` in `test_other_repo.py` | yes | 2 killed, 0 survived (`run_mutants.py`: the full-list refusal, and the `NO_FETCH=1` refusal of `open_prs()`). The rest: not recorded | not measured | 2026-12-02 |
 | `secret_check.mjs` | gate (through `gates.py`) | secret-shaped text on added lines | covered through `test_gates.py` | yes | not recorded | not measured | 2026-11-28 |
 | `surfaces.py` | helper | nothing (WARN only). Refuses its own arguments when a path is outside the allowed folders or a ref is not a plain name | `test_surfaces.py` (19 tests) | none | none | needs the 200-commit break-test before it may block | 2026-12-01 |
 | `timeshift/timeshift.py` | helper | nothing (the fixer brief requires a clean run). Exit 0 no dated failure, 1 a dated failure, 3 could not run | `test_timeshift.py` (9 tests: a caller's command through `--cmd`, the tests that fail with no shift listed by name; of the vitest path only the could-not-run exit) | a planted dated test and a frozen control through `--cmd`; the vitest path: calibrated on 2 known dated failures | none | not measured | 2026-12-01 |
@@ -34,6 +34,60 @@ It lives in `prepost_check.py`, not in `new_pr.py`, for three reasons. That scri
   comments, test titles or story lines in the diff, and it does not see a class written another way ("high harm",
   "H2 item"). A fix whose own subject is that workflow cannot quote such a line at a line start, in a code block
   either: one earlier body of this loop did, and would be refused until reworded.
+
+## Check 14: an AI tool's trailer in a commit message (2026-12-02)
+
+It lives in `prepost_check.py` beside check 13, because that script already reads every commit message between
+the merge base and `HEAD`, and every role and the publisher run it. It is general: it reads no repository's rule
+file.
+
+- What is refused, in any letter case, after optional `>` quote marks or list marks:
+  a line that starts `Co-Authored-By:` and names an AI tool; a line that starts `Claude-Session:`; a line that
+  starts `Generated with` or `Generated by`, after any symbols, and names an AI tool. The tool names are a list in
+  `gates.py` (`AI_TOOL_WORDS`), plus any word that holds `gpt`.
+- What is not: a co-author who is a person. A name of two or more words whose first word is also a first name
+  (`claude`, `devin`, `gemini`), with no other tool word and no word such as `opus`, `code`, `bot` or `agent` on
+  the line, passes. A sentence that says something was generated with a script passes, since it names no tool.
+- `ALLOW_AI_TRAILER=1` (a setting, stated in the repo profile's field 14) turns each refusal into an `INFO:`
+  line. Only the value `1` does.
+- Why it exists: in the third dry run (2026-12-02) the role's agent runtime added a co-author line to a Fixer's
+  commit. The repository's own rules forbid it, no gate named it, and it blocked the fix in round 1 and then
+  held it, because removing it meant rewriting a commit three checkers had read. The launcher now starts the
+  agent with attribution off (`launchers/claude-code.sh`), and this check is the wall behind that.
+- **Not replayed on the maintainer's history yet.** By the rule at the top of this page a new blocking check is
+  replayed on real history before it may block, and this one went in with its seeded test and its mutant only.
+  The Coach of that run ran a sketch of such a check over 261 commits of the repository copy with 0 refusals,
+  but that was another script, on a copy with planted commits. Until this script has been run over the
+  maintainer's history (as `replay_posted_text.py` does for check 13), its false-refusal rate is not known. A
+  false refusal stops a hand-over, not a published pull request, and `ALLOW_AI_TRAILER=1` is the way past it,
+  on the owner's word. The replay is on the not-built list of [enforced.md](../docs/enforced.md).
+- Limits. A line written another way is not seen (a tool not on the list, a trailer under another key). It
+  does not read the pull request body, where the publisher's own sign-off line names the agent on purpose.
+  A person whose whole name is one word that is also a tool's name is refused.
+
+## Under `NO_FETCH=1`: no `gh` process and no fetch (2026-12-02)
+
+A repository with no remote has nothing for `gh` to read. Under `NO_FETCH=1` no script in this folder or in
+`../publisher/` starts a `gh` process or fetches:
+
+| Script | What it does in place of the read |
+|---|---|
+| `prepost_check.py`, without `--github-dir` | `N/A: open PRs not read (NO_FETCH=1): ...` and `N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, ...`. Both are counted in the summary line. Check 2 then covers the base only |
+| `prepost_check.py --github-dir DIR` | Reads the saved lists, as with a remote. On the folder `scripts/save_reads.py` writes for a repository with no remote it prints `INFO: the saved reads say this repository has no remote (NO-REMOTE.md): ... none, by fact` and no N/A line for the two reads |
+| `presync_check.py --pr N` | `N/A: live head of PR #N not read (NO_FETCH=1): ...` |
+| `pr_facts.py` | The block says `Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).` `open_prs()` and `merge_with()` refuse when called |
+| `new_pr.py` | The dry run runs every gate. It hands the text gate `--github-dir` when the caller names a folder, or when `$RUN/github` (two levels above the fix folder) holds `open-prs.json`. It does not read `origin`. `--go` and `--ci` are refused |
+| `gates.py` | `gh_json()` refuses and `job_log()` returns nothing, before any process is started |
+
+Seeded tests: class `NoGhUnderNoFetch` in `test_other_repo.py` and class `NoFetch` in `test_pr_facts.py`. A
+stand-in `gh` that records every call is first on `PATH`, every GitHub URL leads to a folder that does not
+exist, and each test asserts that the record is empty. The control is the same fix with `NO_FETCH` unset: the
+stand-in is started and the gate FAILs. The mutants make each guard false.
+
+Why: in the third dry run (2026-12-02), on a local copy of a repository with a story file and no remote,
+`prepost_check.py` started `gh pr list` twice, once from the Coordinator's shell and once inside the publisher.
+`gh` was signed out and exited 4, the gate FAILed, and no fix could have passed the publisher's dry run there.
+The fix has tests. It has not been through a run yet.
 
 ## Saved GitHub reads
 
@@ -80,6 +134,14 @@ What the flag adds to the output:
   receipt, so a hand-made partial list from a command that failed late is read as whole unless its receipt
   says so. The publisher, signed in, runs the same gate with live reads before anything is pushed.
 
+**A repository with no remote** (2026-12-02). Under `NO_FETCH=1` `scripts/save_reads.py` writes `NO-REMOTE.md`,
+`READ-AT.txt`, and `open-prs.json`, `branches.json` and `issues.json` as empty lists, each with its receipt holding
+`0`. That is the one shape the gate reads as "none, by fact": with `NO-REMOTE.md` in `DIR` and both lists empty with
+a receipt of `0`, it prints an `INFO:` line saying so. `NO-REMOTE.md` beside a list that holds an entry is a FAIL,
+since one of the two is wrong. A folder with `NO-REMOTE.md` and no lists (what the script wrote before this date)
+is still a FAIL for each missing list, and the line says to run the script again. An empty list written by hand
+with no receipt is still a FAIL.
+
 Without the flag, a `gh` that is absent, signed out, failing, or printing something other than the JSON asked for is a
 FAIL (`GitHub reads could not run (gh pr list: ...)`), for `gh pr list` and for each `gh pr diff`. Before 2026-12-01
 the first stopped the script with no summary and the second was skipped without a word. The live list asks for 200
@@ -112,7 +174,7 @@ are shown indented under the publisher's `REFUSED:` line, so only the publisher'
 Until 2026-12-01 each of these scripts stopped on a fact about the repository it was written for (a remote named
 `upstream`, the ref `upstream/main`, a story file at `docs/user-stories.md`) before it ran any check that is general.
 On a repository without those, no wall stood. Now the general checks run first and all of them run; what is written
-for one repository is driven by five settings.
+for one repository is driven by six settings.
 
 ### The settings
 
@@ -124,10 +186,11 @@ refused by every script with a FAIL.
 | Setting | Default | What it is |
 |---|---|---|
 | `BASE_REF` | `upstream/main` | The ref a fix is cut from and compared with. On a repository with no remote: a local ref or a sha. It is the default of `--base` in `prepost_check.py` and `netloc.py` |
-| `NO_FETCH` | unset | `1`: no script fetches, and the base is used as it stands locally. The publisher's dry run still runs every gate; `--go` and `--ci` are refused |
+| `NO_FETCH` | unset | `1`: no script fetches or starts `gh`, and the base is used as it stands locally (see "Under `NO_FETCH=1`"). The publisher's dry run still runs every gate; `--go` and `--ci` are refused |
 | `STORY_FILE` | `docs/user-stories.md` | Path of the story file. The word `none`: the repository has no story file |
 | `SCANNER_TESTS` | `tests/*.test.ts` and three ratchet tests under `scripts/` | Comma-separated repo-wide scanner tests that `presync_check.py` runs, `*` allowed, paths relative to the worktree. The word `none`: there are none |
 | `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The GitHub repository. Read by `gates.py`, `pr_facts.py`, `prepost_check.py` (also for the URL of the maintainer's branches), `presync_check.py` and `new_pr.py` |
+| `ALLOW_AI_TRAILER` | unset | `1`: a commit message may carry an AI tool's trailer, and check 14 of `prepost_check.py` prints an `INFO:` line in place of its FAIL. Any other value: refused |
 
 A run on a repository with no remote, no story file and no scanner tests:
 
@@ -154,8 +217,10 @@ The N/A lines, all of them:
 |---|---|---|
 | `prepost_check.py` | `N/A: no story file on this repository (STORY_FILE=none): check 1, ...`, `: check 2, ...`, `: check 4, ...` (three lines) | `STORY_FILE=none` |
 | `prepost_check.py` | `N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, ...` | `NO_FETCH=1` with a story file and no `--github-dir` |
+| `prepost_check.py` | `N/A: open PRs not read (NO_FETCH=1): gh is never called on a repository with no remote, ...` | `NO_FETCH=1` with a story file and no `--github-dir` (2026-12-02; before, the script started `gh` here) |
 | `prepost_check.py` | `N/A: this repository has no packages/health-core/src on the base, ...` | the base has no such folder |
 | `presync_check.py` | `N/A: fetch not run (NO_FETCH=1): the base <ref> is used as it stands locally` | `NO_FETCH=1` |
+| `presync_check.py` | `N/A: live head of PR #<n> not read (NO_FETCH=1): ...` | `NO_FETCH=1` with `--pr` (2026-12-02) |
 | `presync_check.py` | `N/A: this repository has no widget-src/src at HEAD, ...` | the head has no such folder |
 | `presync_check.py` | `N/A: no repo-wide scanner tests on this repository (SCANNER_TESTS=none)` or `N/A: scanner tests not run (--no-tests)` | the setting or the flag |
 | `new_pr.py` | `N/A: fetch not run (NO_FETCH=1): the base <ref> is used as it stands locally` | `NO_FETCH=1` |
@@ -168,7 +233,7 @@ General checks run first, in this order, on any repository. Specific ones run af
 
 | Script | General (run anywhere) | Specific (N/A or FAIL when they cannot apply) |
 |---|---|---|
-| `prepost_check.py` | From the folder and the text, before any `git` read: hold and pause files, house prose in the title and body, the sign-off line, the generated-facts marker and hand-written facts, `claims.md`, the "Not tested" section, a `VERDICT:` line or the harm class in the title or body. Then from the diff against the base: universal claims, "untouched" claims, size, retyped lists (WARN), the self-mock WARN, stated net prod-LOC, the same two refusals in every commit message | The story ids (check 1, 2 and 4, with the GitHub reads of check 2), house prose in the added story lines, the "## Readers" rule for `packages/health-core/src` |
+| `prepost_check.py` | From the folder and the text, before any `git` read: hold and pause files, house prose in the title and body, the sign-off line, the generated-facts marker and hand-written facts, `claims.md`, the "Not tested" section, a `VERDICT:` line or the harm class in the title or body. Then from the diff against the base: universal claims, "untouched" claims, size, retyped lists (WARN), the self-mock WARN, stated net prod-LOC, and in every commit message the same two refusals and no AI tool's trailer (check 14). One WARN names the Fixer's files the fix folder lacks | The story ids (check 1, 2 and 4, with the GitHub reads of check 2), house prose in the added story lines, the "## Readers" rule for `packages/health-core/src` |
 | `presync_check.py` | Worktree clean; `--head` or the `STATE.json` head equals `HEAD`; the base resolves; `HEAD` merges with the base | The fetch (N/A under `NO_FETCH=1`), the live PR head (`--pr` only), the import boundary of `widget-src/src`, the scanner tests |
 | `new_pr.py` | Before any fetch: not already published, stop files, refused switch files, worktree on the head and clean, the three checks on the exact head, the sign-off line and title length, no full-suite claim, the words check, the secret scan (both scanners). After the fetch: the base resolves, a commit above the base, a clean merge, `presync_check.py`, the generated facts, `prepost_check.py` | The fetch, the story checks of `gates.py`, the open PRs in the generated block (under `NO_FETCH=1` the block says they were not checked), whether `origin` already has the branch, the push, the pull request and the read-back |
 
@@ -243,6 +308,12 @@ Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing w
   files in "Saved GitHub reads".
 - Fixed 2026-12-01: `pr_facts.py` listed open PRs with `--limit 200` and said nothing when the list was full. It now
   refuses to build the block from exactly 200.
+- Fixed 2026-12-02: under `NO_FETCH=1`, `prepost_check.py` without `--github-dir` started `gh pr list` and FAILed
+  when it could not read, and `new_pr.py` ran it that way, so the publisher's dry run could not pass on a
+  repository with a story file and no remote. `presync_check.py --pr` and the `pr_facts.py` command line started
+  `gh` there too. None does now: see "Under `NO_FETCH=1`".
+- Fixed 2026-12-02: `scripts/save_reads.py` under `NO_FETCH=1` wrote no lists, so `--github-dir` FAILed on two
+  missing files and a Fixer held an item for it. It now writes the empty lists with their receipts.
 - Fixed 2026-12-01: 89 tests of `test_prepost_check.py` failed when `AGENT_NAME` was exported in the shell with
   another name. `test_prepost_check.py` and `test_pr_facts.py` now give each run its own name, as the other test
   files did.
@@ -268,7 +339,8 @@ Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing w
 
 ## Not covered
 
-- The 12 WARN lines of `prepost_check.py` (one, the age of the saved reads, has a test). A bad path or a failed
+- The 13 WARN lines of `prepost_check.py` (two have a test: the age of the saved reads, and the Fixer's files a
+  fix folder lacks, added 2026-12-02 as a WARN until it has been replayed on the item folders of two past runs). A bad path or a failed
   `git` or `gh` command prints a FAIL line and the summary line in both gates: see "The summary line".
 - The tests use a fake `gh` (or, for `--github-dir` and the gh-absent case, a PATH with no `gh`), a local bare
   repository as `upstream` and a fake vitest file. The saved-read fixtures are written by the tests, one of them by
@@ -276,14 +348,19 @@ Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing w
   and stays quiet on the seeded inputs. They do not show how often a check refuses a correct fix on real commits.
 
 - `new_pr.py --ci` (the wait for CI and the ready line).
+- Check 14 on real history: see "Check 14".
+- The `gh` guard in `gates.py` (`gh_json`, `job_log`) has a test and no mutant: `run_mutants.py` copies that
+  file unmutated beside each mutant.
 - On another repository: gitleaks' own outcomes are tested with a stand-in binary (exit 0, 1, 2, missing, changed
   hash), not with the real one; the real binary ran in the one trial named in "On another repository".
 
-Run: `python3 -m unittest test_prepost_check test_presync_check test_new_pr test_other_repo test_timeshift
-test_pr_facts test_run_mutants` (about 5 minutes; `test_new_pr` needs `node`, as `test_presync_check` and one test of
-`test_other_repo` do) and `python3 run_mutants.py` (84 mutants, about 8 minutes) from this folder. Run them with
-`BASE_REF`, `NO_FETCH`, `STORY_FILE` and `SCANNER_TESTS` unset: the first three test files show the first repository's
-behaviour. `AGENT_NAME` may be exported or not: every test gives its runs their own name (checked 2026-12-01 with the
+Run: `python3 -m unittest test_gates test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts
+test_surfaces test_new_pr test_other_repo test_timeshift test_run_mutants` (measured 2026-12-02 on the machine the
+kit is written on: 308 tests in just under 4 minutes; `test_new_pr` needs `node`, as `test_presync_check` and one
+test of `test_other_repo` do) and `python3 run_mutants.py` (95 mutants, about 6 minutes; its last line gives the
+count per script: `prepost_check.py` 44, `presync_check.py` 17, `new_pr.py` 32, `pr_facts.py` 2) from this folder.
+Run them with `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS` and `ALLOW_AI_TRAILER` unset: the first three
+test files show the first repository's behaviour. `AGENT_NAME` may be exported or not: every test gives its runs their own name (checked 2026-12-01 with the
 whole gate suite run once each way).
 
 `run_mutants.py` never edits a real script. Each mutant is a copy in its own temp folder (`mutant-*`, and

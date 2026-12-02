@@ -11,6 +11,8 @@ in pr-body.md, and new_pr.py replaces it with a block built here right before po
 prepost_check.py FAILs when a body states these facts by hand outside the block.
 
 Usage (preview): pr_facts.py --worktree W --head SHA --folder F [--no-network]
+Under NO_FETCH=1 (a repository with no remote) it starts no gh process and fetches nothing: the block says the open
+PRs were not checked.
 """
 import argparse, datetime, glob, json, os, re, subprocess as sp, sys
 
@@ -25,6 +27,8 @@ SHARED_DOCS = () if STORY == 'none' else (STORY,)   # in nearly every open PR; l
 _REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+')
 _REF_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}')
 LIMIT = 200   # how many open PRs one read asks for
+NO_FETCH = os.environ.get('NO_FETCH') == '1'   # a repository with no remote: no gh call and no fetch from this file
+NO_FETCH_WHY = 'NO_FETCH=1: no remote was read'
 
 
 def _base(base=None):
@@ -57,6 +61,8 @@ def code_files(rows):
 
 
 def open_prs():
+    if NO_FETCH:
+        raise RuntimeError('the open PRs were not read: under NO_FETCH=1 gh is never called (this repository has no remote)')
     repo = _REPO_RE.fullmatch(UP)
     if not repo:
         raise RuntimeError(f'setting UPSTREAM_REPO={UP!r} is not a repository name (owner/name)')
@@ -72,6 +78,8 @@ def open_prs():
 
 
 def merge_with(wt, head, pr):
+    if NO_FETCH:
+        raise RuntimeError('the pull request was not fetched: under NO_FETCH=1 nothing is fetched (this repository has no remote)')
     n = int(pr['number'])   # from gh JSON; an int keeps the refspec a plain ref
     ref = f'refs/pr-facts/pr/{n}'
     remote = _base().split('/', 1)[0]   # the remote the base comes from ('upstream' for upstream/main)
@@ -101,7 +109,10 @@ def latest_green(folder, wt, head):
 
 def build(wt, head, folder, prs=None, now=None, base=None, unread=None):
     """The generated block. base: the ref the fix is compared with (default: the BASE_REF setting). unread: a reason
-    the open PRs were not read (NO_FETCH=1); the block then says so and no gh call is made."""
+    the open PRs were not read (NO_FETCH=1); the block then says so and no gh call is made. Under NO_FETCH=1 that
+    reason is set here when the caller gave neither a reason nor a list, so no caller can start gh by leaving it out."""
+    if NO_FETCH and unread is None and prs is None:
+        unread = NO_FETCH_WHY
     base = _base(base)
     name = base.split('/', 1)[1] if '/' in base else base
     left_out = ('`' + STORY + '` and golden files') if SHARED_DOCS else 'golden files'

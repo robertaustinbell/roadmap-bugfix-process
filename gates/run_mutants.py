@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Mutation run for test_prepost_check / test_presync_check / test_new_pr / test_other_repo / test_pr_facts (2026-12-01).
 For each FAIL check: copy the script (with gates.py, pr_facts.py, netloc.py beside it) to a temp folder, delete the
-check by turning its res('FAIL', ...) call into a no-op, and run the seeded test(s) against the copy. Each check is
+check by turning its res('FAIL', ...) call into a no-op, and run the seeded test(s) against the copy. A guard that
+keeps gh from starting under NO_FETCH=1 is deleted by making its condition false (the CALLS table). Each check is
 listed by a piece of text that sits on exactly one FAIL line of the script (a line number would move with every
 edit). The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, and the raise on the listed line
 becomes the no-op; a refusal that gates.py raises reaches the publisher through one `R.attempt(...)` call, and then
@@ -21,9 +22,15 @@ PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # sc
 ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR',
            'pr_facts.py': 'PR_FACTS'}
 # The text that makes a line a refusal, per script, and the no-op that replaces it.
-CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)(')),
-         'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),)}
 RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
+# 2026-12-02: a guard that keeps a script from starting gh or a fetch under NO_FETCH=1 is a condition, not a refusal
+# line. Its mutant makes the condition false, so the script goes on to the read the guard stands in front of, and the
+# seeded test (a stand-in gh that records every call, a GitHub URL that leads nowhere) must fail.
+CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)('),
+                       ('if G.NO_FETCH', 'if False')),
+         'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
+         'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
+         'presync_check.py': RES + (('if a.pr and G.NO_FETCH:', 'if False:'),)}
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
     ('prepost_check.py', "'HOLD.md in {_slug_dir}", 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails', f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
     ('prepost_check.py', "'POSTING-PAUSED.md in {_batch_dir}", 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
@@ -65,6 +72,11 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('prepost_check.py', "holds {n} open PRs, the number one read asks for", 'a list of exactly 200 open PRs, live or saved: it may be cut short (2026-12-01)', [f'{P}.LiveReadsThatFail.test_live_list_long_enough_to_be_cut_short_fails', f'{P}.GithubDir.test_saved_list_long_enough_to_be_cut_short_fails']),
     ('prepost_check.py', "is an empty list with no receipt", '--github-dir: an empty saved list with no receipt of its read (2026-12-01)', [f'{P}.GithubDir.test_empty_saved_list_without_its_receipt_fails_and_is_not_none']),
     ('prepost_check.py', "that says its read failed", '--github-dir: a receipt that says the read failed (2026-12-01)', [f'{P}.GithubDir.test_receipt_of_a_failed_read_fails_whatever_the_list_holds']),
+    ('prepost_check.py', "# no gh under NO_FETCH=1: the open PRs are not read", 'NO_FETCH=1 without --github-dir: no gh process for the open PRs, an N/A line instead (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_prepost_without_saved_reads_starts_no_gh_and_says_what_was_not_read']),
+    ('prepost_check.py', "# no fetch under NO_FETCH=1: the maintainer's branches are not read", "NO_FETCH=1 without --github-dir: no git read of the maintainer's branches, an N/A line instead (2026-12-02)", [f'{O}.NoGhUnderNoFetch.test_prepost_without_saved_reads_starts_no_gh_and_says_what_was_not_read']),
+    ('prepost_check.py', "says this repository has no remote, yet open-prs.json holds", '--github-dir: NO-REMOTE.md beside a list that is not empty (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_prepost_reads_none_by_fact_from_what_save_reads_writes']),
+    ('prepost_check.py', "Nothing is published yet, so make a new", "an AI tool's trailer in a commit message (check 14, 2026-12-02)", [f'{P}.AiTrailer.test_ai_trailer_in_any_commit_message_fails']),
+    ('presync_check.py', "# no gh under NO_FETCH=1: the live PR head is not read", 'NO_FETCH=1 with --pr: no gh process for the live PR head, an N/A line instead (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_presync_with_a_pr_number_starts_no_gh']),
     ('presync_check.py', "'worktree has uncommitted changes to tracked files'", 'uncommitted tracked changes', [f'{S}.Worktree.test_uncommitted_tracked_change_fails', f'{O}.Presync.test_each_general_check_trips_on_its_seeded_fault']),
     ('presync_check.py', "'--head {WANT[:12]} != worktree HEAD", '--head differs from HEAD', [f'{S}.ExpectedHead.test_head_mismatch_fails']),
     ('presync_check.py', "'STATE head {str(st.get(", 'STATE.json head differs from HEAD', [f'{S}.ExpectedHead.test_state_mismatch_fails', f'{S}.ExpectedHead.test_state_missing_head_fails']),
@@ -108,6 +120,12 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError(f'generated facts:", 'the generated facts cannot be built (seeded since 2026-12-01)', [f'{N}.SixMore.test_generated_facts_that_cannot_be_built_are_refused']),
     ('new_pr.py', "R.attempt(G.no_suite_claim, body", 'the body mentions the full suite; the refusal is raised in gates.py (seeded since 2026-12-01)', [f'{N}.SixMore.test_body_that_mentions_the_full_suite_is_refused']),
     ('new_pr.py', "raise GateError(f'origin already has", 'the branch is already on origin at another commit (seeded since 2026-12-01)', [f'{N}.SixMore.test_branch_already_on_origin_at_another_commit_is_refused']),
+    ('new_pr.py', "# NO_FETCH=1: the text gate reads the saved reads", "NO_FETCH=1: the text gate is given the run's saved GitHub reads (2026-12-02)", [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
+    ('new_pr.py', "raise GateError('--github-dir is only for NO_FETCH=1", '--github-dir with a remote: the publisher reads GitHub itself (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
+    ('new_pr.py', "raise GateError('--github-dir needs a folder')", '--github-dir with no folder after it (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
+    ('new_pr.py', "is not a folder')", '--github-dir naming a folder that is not there (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
+    ('new_pr.py', "# NO_FETCH=1: origin is not read", 'NO_FETCH=1: no read of origin for the branch (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh', f'{O}.Publisher.test_clean_folder_runs_every_gate_in_a_dry_run']),
+    ('pr_facts.py', "raise RuntimeError('the open PRs were not read", 'NO_FETCH=1: open_prs() starts no gh process (2026-12-02)', [f'{F}.NoFetch.test_open_prs_starts_no_gh_under_no_fetch']),
     ('pr_facts.py', "open PRs, the number one read asks for", 'a list of exactly 200 open PRs read for the generated block (2026-12-01)', [f'{F}.OpenPrs.test_full_list_is_reported_and_never_read_as_the_whole_list']),
 ]
 
@@ -179,7 +197,8 @@ def main():
         rows.append(f'| {script} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
                     f'{"killed" if killed else "SURVIVED"} |')
         print(rows[-1], flush=True)
-    print(f'\n{len(CHECKS) - survived} killed, {survived} survived')
+    per = ', '.join(f'{s} {sum(c[0] == s for c in CHECKS)}' for s in ENV_VAR)
+    print(f'\n{len(CHECKS) - survived} killed, {survived} survived (rows per script: {per}; GATES.md gives the same counts)')
     return 1 if survived else 0
 
 
