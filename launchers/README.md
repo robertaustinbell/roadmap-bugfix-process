@@ -67,6 +67,48 @@ Why: prompts off plus your own sign-in is an agent that can push.
 What a role gets: the shell and file tools (Bash, Read, Edit, Write, Glob, Grep), no web tool, no
 sub-agent, no MCP server, and none of this machine's own skills, hooks, plugins or `CLAUDE.md` files.
 
+### No attribution lines
+
+The launcher starts the agent with `--settings '{"attribution":{"commit":"","pr":""}}'`. Claude Code by
+default ends a commit message with a `Co-Authored-By:` trailer that names it, and a pull request text with a
+"Generated with" line. With both texts empty it adds neither.
+
+- Checked on Claude Code 2.1.331: `claude --help` lists `--settings <file-or-json>`, and that version's own
+  description of the `attribution` setting reads "Attribution text for git commits, including any trailers.
+  Empty string hides attribution." No agent was started to check it, so the first Fixer commit of a run is
+  its first real check. `tests/test_launcher.py` checks, with a stand-in for `claude`, that the launcher
+  hands the setting over.
+- On another version, look for `--settings` in `claude --help` and for `attribution` in that version's
+  settings reference before the first role. The older setting `includeCoAuthoredBy` is marked deprecated in
+  2.1.331, and the launcher does not use it.
+- The wall behind it is the text gate: check 14 of `gates/prepost_check.py` refuses a commit message between
+  the base and `HEAD` that carries an AI tool's trailer, unless the profile sets `ALLOW_AI_TRAILER=1`. And
+  the Fixer reads its own commit messages back before hand-over
+  ([fixer.md](../agents/fixer.md#commit-messages)).
+
+Why: in the third dry run (2026-12-02) one of three Fixers added the co-author line the runtime asked for.
+The repository's own rules forbid it. The fix was blocked in round 1, and the Repair then held it, because
+taking the line out meant rewriting a commit three checkers had read.
+
+### What a role's shell differs in
+
+`loop.py run-role` builds the role's environment, and three things in it can change what a repository's own
+tests do. Name each test they break in the profile's field 5, under "Fails only inside a role".
+
+- **Git settings come in as command-line config.** The credential helpers are turned off and every push to
+  GitHub is rewritten to fail, through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.
+  `git config --show-origin` shows them as "command line", and neither `GIT_CONFIG_GLOBAL` nor
+  `GIT_CONFIG_NOSYSTEM` switches them off. A repository test that reads `credential.helper`, or pushes to a
+  local remote of its own, can fail inside every role and pass in your shell. On the roadmap repository
+  that is `tools/loop-push.test.ts` (41 of 63 tests in the third dry run).
+- **`gh` is signed out,** through an empty `GH_CONFIG_DIR`.
+- **The temp folder is `$SCRATCH/tmp`** where the setting `SCRATCH` is set, so a tool's temp files land
+  where the role pages allow.
+
+So the harness self-test runs once in the Coordinator's shell and once through `run-role`
+([coordinator.md](../agents/coordinator.md#instruments-and-the-harness)). The launcher does not narrow the
+git rewrite to leave such a test alone: the rewrite is what keeps a role from pushing.
+
 Where the output goes:
 
 | What | Where |
@@ -85,7 +127,7 @@ Why: the flags were checked against `claude --help` of version 2.1.331 and again
 `claude`. No agent was started when this launcher was written, so the probe is its first real run.
 
 On another version, compare first: `claude --help` must list `--print`, `--model`, `--tools`,
-`--strict-mcp-config`, `--safe-mode`, `--dangerously-skip-permissions`, `--output-format` and
+`--strict-mcp-config`, `--safe-mode`, `--settings`, `--dangerously-skip-permissions`, `--output-format` and
 `--verbose`. The launcher sets no turn limit: that version's help lists no flag for one. The
 Coordinator's wall-time cap on each role is the budget.
 
@@ -118,8 +160,10 @@ model.
 - **The Fixer and the Repair run on A. The Reviewer runs on B,** for every fix, not only H3. The
   Adversary and the Maintainer's-reviewer pass run on either. Each of the three is still its own
   fresh process.
-- **The raters.** `ledger.py rate-source` starts `claude` itself, on two models it names. It works
-  as written for a Claude Code user.
+- **The raters.** `ledger.py rate-source` starts `claude` itself, on two models it names (`RATERS` in
+  `ledger.py`, `opus` and `sonnet` today). It works as written for a Claude Code user. That pair is fixed:
+  it is not the run's models A and B, and `--model` does not reach it. Write the raters' pair in the
+  manifest's `limits` beside A and B.
 - **This is weaker independence than two vendors, and it is recorded as such.** Two models of one
   family share training and blind spots. Write this line in the manifest's `limits` and say it in the
   report to the owner: "One vendor: every second-model check ran on a second model of the same
@@ -166,4 +210,6 @@ The desktop app cannot be started headless by a script. So it cannot be `ROLE_CM
   `gh` account can merge, see
   [Running it as the maintainer](../docs/first-run.md#running-it-as-the-maintainer).
 - It sets no turn limit and no spending limit.
+- It does not check that the agent honoured the attribution setting. The text gate does, on each commit
+  message ([No attribution lines](#no-attribution-lines)).
 - It has not been run on Linux.

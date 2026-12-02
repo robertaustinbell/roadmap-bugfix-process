@@ -32,10 +32,19 @@
 #     the stream file's path, the model, the tools the role got, turns, wall time, and
 #     the role's final reply.
 #
+#   - no attribution lines of the agent's own: no `Co-Authored-By:` trailer on a commit and no
+#     "Generated with" line in a pull request text. The setting `attribution`, with an empty
+#     `commit` and an empty `pr`, is handed over with --settings. A repository's own rules can
+#     forbid such a line, and a role's commit is read by three checkers before anyone could
+#     take the line out again. gates/prepost_check.py (check 14) refuses a commit message that
+#     carries one all the same, so a version that reads the setting another way is caught.
+#
 # Exit code: the agent's own. 2: refused before starting. 127: `claude` is not on PATH.
 #
-# Flags checked against `claude --help` of Claude Code 2.1.331. Other versions: run
-# `claude --help` and compare before the first role (launchers/README.md).
+# Flags checked against `claude --help` of Claude Code 2.1.331. The `attribution` setting was
+# read in the settings description that version carries ("Attribution text for git commits,
+# including any trailers. Empty string hides attribution."). No agent was started to check it.
+# Other versions: run `claude --help` and compare before the first role (launchers/README.md).
 
 set -u
 
@@ -110,7 +119,11 @@ fi
 log="$logdir/$(date -u +%Y%m%dT%H%M%SZ)-$kind-$$.jsonl"
 printf 'claude-code.sh: stream log %s\n' "$log"
 
+# The agent adds no attribution line to a commit or a pull request text (see the top of this file).
+no_attribution='{"attribution":{"commit":"","pr":""}}'
+
 set -- -p --tools "Bash,Read,Edit,Write,Glob,Grep" --strict-mcp-config --safe-mode \
+       --settings "$no_attribution" \
        --dangerously-skip-permissions --output-format stream-json --verbose
 if [[ -n "$model" ]]; then set -- "$@" --model "$model"; fi
 
