@@ -47,7 +47,7 @@ case "$#" in
   2) model="$1"; prompt="$2" ;;
   *) say "usage: claude-code.sh [model] <prompt>"; exit 2 ;;
 esac
-if [ -z "$prompt" ]; then say "the prompt is empty"; exit 2; fi
+if [[ -z "$prompt" ]]; then say "the prompt is empty"; exit 2; fi
 
 # ---- the tool this launcher needs
 if ! command -v claude >/dev/null 2>&1; then
@@ -57,7 +57,7 @@ if ! command -v claude >/dev/null 2>&1; then
 fi
 
 # ---- where the stream goes
-if [ -z "${ROOT:-}" ] || [ ! -d "$ROOT" ]; then
+if [[ -z "${ROOT:-}" ]] || [[ ! -d "$ROOT" ]]; then
   say "ROOT is not set or is not a folder. Set ROOT in loop.env, written out in full."
   exit 2
 fi
@@ -65,7 +65,7 @@ logdir="$ROOT/role-runs"
 mkdir -p "$logdir" || { say "cannot make $logdir"; exit 2; }
 
 # ---- the environment must already be scrubbed
-if [ -n "${COACH_TRIGGER:-}" ]; then
+if [[ -n "${COACH_TRIGGER:-}" ]]; then
   # Started by watch.py as the Coach. watch.py does not scrub (docs/enforced.md says so),
   # so do the same here: drop the GitHub and SSH variables, sign gh out through an empty
   # config folder, turn every credential helper off and make a push to GitHub fail.
@@ -89,13 +89,13 @@ if [ -n "${COACH_TRIGGER:-}" ]; then
   kind="coach"
 else
   # Started as a role. run-role sets all of these and passes none of the others.
-  if [ -z "${GH_CONFIG_DIR:-}" ] || [ "${GH_PROMPT_DISABLED:-}" != "1" ] || [ -z "${GIT_CONFIG_COUNT:-}" ] \
-     || [ -z "${LOOP_CONFIG:-}" ]; then
+  if [[ -z "${GH_CONFIG_DIR:-}" ]] || [[ "${GH_PROMPT_DISABLED:-}" != "1" ]] || [[ -z "${GIT_CONFIG_COUNT:-}" ]] \
+     || [[ -z "${LOOP_CONFIG:-}" ]]; then
     say "refused: this process was not started by scripts/loop.py run-role."
     say "Permission prompts are off in a role, so it may only run in the scrubbed environment run-role builds."
     exit 2
   fi
-  if [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}${SSH_AUTH_SOCK:-}" ]; then
+  if [[ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}${SSH_AUTH_SOCK:-}" ]]; then
     say "refused: a GitHub token or an SSH agent is in this environment. Start no role, and tell the owner."
     exit 2
   fi
@@ -112,7 +112,7 @@ printf 'claude-code.sh: stream log %s\n' "$log"
 
 set -- -p --tools "Bash,Read,Edit,Write,Glob,Grep" --strict-mcp-config --safe-mode \
        --dangerously-skip-permissions --output-format stream-json --verbose
-if [ -n "$model" ]; then set -- "$@" --model "$model"; fi
+if [[ -n "$model" ]]; then set -- "$@" --model "$model"; fi
 
 # The prompt goes in on standard input, so a prompt that starts with a dash is never
 # read as a flag.
