@@ -74,6 +74,7 @@ PATH_RE = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}')
 GLOB_RE = re.compile(r'[A-Za-z0-9._*][A-Za-z0-9._/*-]{0,254}')
 BRANCHES_RE = re.compile(r'[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*/\*')            # a folder of branches: claude/*
 NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}')
+WORDS_RE = re.compile(r'[^\s\x00-\x1f-][^\x00-\x1f]{0,300}')   # search words: one line that does not start like an option
 PR_FIELDS = 'number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body'
 LIST_FIELDS = 'number,title,headRefName,headRefOid,body,author,files'
 ISSUE_FIELDS = 'number,title,body,url,updatedAt,comments'
@@ -100,9 +101,20 @@ class BadInput(Exception):
 
 
 def checked(value, rx, what):
-    if not isinstance(value, str) or not rx.fullmatch(value) or '..' in value or value.startswith(('/', '-')):
+    """The text rx matched when it matches all of value; BadInput for anything else, for '..' and for a leading / or -.
+    What is returned is the match, so what reaches a command or a path is a plain name."""
+    m = rx.fullmatch(value) if isinstance(value, str) else None
+    if m is None or '..' in value or value.startswith(('/', '-')):
         raise BadInput(f'{what} {value!r} is not a plain name')
-    return value
+    return m.group(0)
+
+
+def inside(path, root):
+    """The real path of path; BadInput unless it is root or lies inside it (links followed on both sides)."""
+    real, base = os.path.realpath(path), os.path.realpath(root)
+    if real != base and not real.startswith(base.rstrip(os.sep) + os.sep):
+        raise BadInput(f'path {path!r} is outside {root!r}')
+    return real
 
 
 class Saver:
@@ -114,10 +126,15 @@ class Saver:
 
     # ---- files
     def path(self, rel):
-        return os.path.join(self.out, rel)
+        """Where one file goes: joined, then checked to lie inside the run's github/ folder."""
+        return inside(os.path.join(self.out, rel), self.out)
 
     def write(self, rel, text):
-        p = self.path(rel)
+        try:
+            p = self.path(rel)
+        except BadInput as e:      # a link inside the folder that points out of it: nothing is written through it
+            self.fail(rel, 1, str(e))
+            return
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p + '.tmp', 'w', encoding='utf-8') as f:
             f.write(text)
@@ -230,7 +247,8 @@ class Saver:
                 self.write(rel, out)
 
     def git(self, *args):
-        return self.run(['git', '-C', self.clone] + list(args))
+        """One git call in the clone: the clone is git's working folder (cwd), never an argument."""
+        return self.run(['git'] + list(args), self.clone)
 
     def save_branches(self, pattern):
         """branches.json, its receipt and the story diffs. The receipt is 0 only when the fetch and every read worked."""
@@ -335,7 +353,8 @@ def main(argv, runner=run_cmd, environ=None):
         sd = env.get('STATE_DIR')
         if not sd:
             raise BadInput('STATE_DIR is not set (loop.env)')
-        out = os.path.join(os.path.abspath(os.path.expanduser(sd)), 'runs', run_id, 'github')
+        runs = os.path.join(os.path.abspath(os.path.expanduser(sd)), 'runs')
+        out = inside(os.path.join(runs, run_id, 'github'), runs)   # the run's folder cannot leave $STATE_DIR/runs
         repo = checked(env.get('UPSTREAM_REPO') or 'DrBradStanfield/roadmap', REPO_RE, 'setting UPSTREAM_REPO')
         story = checked(env.get('STORY_FILE') or 'docs/user-stories.md', PATH_RE, 'setting STORY_FILE')
         base = checked(env.get('BASE_REF') or 'upstream/main', REF_RE, 'setting BASE_REF')
@@ -349,7 +368,7 @@ def main(argv, runner=run_cmd, environ=None):
             name, eq, words = s.partition('=')
             if not eq or not words.strip() or words.startswith('-'):
                 raise BadInput(f'--search {s!r} is not NAME=WORDS')
-            searches.append((checked(name, NAME_RE, '--search name'), words))
+            searches.append((checked(name, NAME_RE, '--search name'), checked(words, WORDS_RE, '--search words')))
         only = [p.strip() for p in a.only.split(',') if p.strip()]
         for p in only:
             if p not in PARTS:
@@ -360,6 +379,7 @@ def main(argv, runner=run_cmd, environ=None):
         no_fetch = env.get('NO_FETCH') == '1'
         if not clone or not os.path.isdir(clone):
             raise BadInput('WORKDIR is not set or is not a folder (loop.env): the clone the base ref and the branches are read in')
+        clone = os.path.realpath(clone)
         owner = env.get('GH_FORK_OWNER') or ''
         if not no_fetch:
             owner = checked(owner, LOGIN_RE, 'setting GH_FORK_OWNER')

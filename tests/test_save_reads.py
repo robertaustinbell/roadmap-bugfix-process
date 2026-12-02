@@ -277,6 +277,45 @@ class Inputs(Base):
         call = next(c for c in self.gh.calls if c[0] == 'search')
         self.assertEqual(call[:3], ['search', 'issues', 'sleep import midnight'])
 
+    def test_a_run_folder_that_links_out_of_the_state_folder_is_refused(self):
+        elsewhere = os.path.join(self.tmp, 'elsewhere')
+        os.makedirs(elsewhere)
+        os.makedirs(os.path.join(self.sd, 'runs'))
+        os.symlink(elsewhere, os.path.join(self.sd, 'runs', 'R1'))
+        rc, out = self.save('--only', 'issues')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('is outside', out)
+        self.assertEqual((self.gh.calls, os.listdir(elsewhere)), ([], []))
+
+    def test_a_file_that_links_out_of_the_run_folder_is_a_failed_read(self):
+        outside = os.path.join(self.tmp, 'outside.json')
+        with open(outside, 'w') as f:
+            f.write('kept\n')
+        os.makedirs(self.out)
+        os.symlink(outside, os.path.join(self.out, 'issues.json'))
+        self.gh.answers['issue list'] = [{'number': 1}]
+        rc, out = self.save('--only', 'issues')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('FAILED: issues.json', out)
+        with open(outside) as f:
+            self.assertEqual(f.read(), 'kept\n')
+
+    def test_git_runs_in_the_clone_and_never_takes_it_as_an_argument(self):
+        seen = []
+
+        def runner(argv, cwd=None):
+            seen.append((list(argv), cwd))
+            return self.gh(argv, cwd)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            SR.main(['--run', 'R1', '--only', 'branches'], runner=runner, environ=self.env)
+        gits = [(argv, cwd) for argv, cwd in seen if argv[0] == 'git']
+        self.assertTrue(gits)
+        for argv, cwd in gits:
+            self.assertEqual(cwd, os.path.realpath(self.clone))
+            self.assertNotIn('-C', argv)
+
 
 class TheGateReadsWhatWasSaved(Base):
     def test_prepost_check_shapes(self):

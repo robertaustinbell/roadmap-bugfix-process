@@ -305,7 +305,7 @@ def preflight(finders, offline):
             notes.append('NO_FETCH=1: this repository has no remote, so the remotes `upstream` and `origin` were not checked')
         else:
             for remote, want in (('upstream', up()), ('origin', f'{env("GH_FORK_OWNER")}/')):
-                rc, url, _ = sh(['git', '-C', wd, 'remote', 'get-url', remote])
+                rc, url, _ = sh(['git', 'remote', 'get-url', remote], cwd=wd)   # WORKDIR is git's cwd, never an argument
                 if rc and remote == 'origin' and publish_off():
                     notes.append('WORKDIR has no `origin` remote: nothing can be pushed from this clone, which PUBLISH=off allows')
                 elif rc or want.lower() not in url.lower():
@@ -445,17 +445,22 @@ def run_role(a):
     if bool(a.round) == bool(a.run):
         sys.exit('loop.py: give exactly one of --round R (v0.3.1 rounds/) or --run RUN (v0.9 runs/)')
     name = a.round or a.run
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.id or a.role) or not re.fullmatch(r'[A-Za-z0-9._-]+', name) \
-            or not name.strip('.'):
+    id_m, name_m = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.id or a.role), re.fullmatch(r'[A-Za-z0-9._-]+', name)
+    if not id_m or not name_m or not name.strip('.'):
         sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ -')
+    name, mid = name_m.group(0), id_m.group(0)   # the text the patterns matched: one plain path part each
+    prompt_file, role_cwd = os.path.realpath(a.prompt_file), (os.path.realpath(a.cwd) if a.cwd else None)
+    if not os.path.isfile(prompt_file):
+        sys.exit(f'loop.py: --prompt-file {a.prompt_file!r} is not a file')
+    if role_cwd is not None and not os.path.isdir(role_cwd):
+        sys.exit(f'loop.py: --cwd {a.cwd!r} is not a folder')
     cmd = env('ROLE_CMD')
     if not cmd:
         sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
     sd = state_dir()
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
-    mid = a.id or a.role
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
-    with open(a.prompt_file) as f:
+    with open(prompt_file) as f:
         prompt = f.read()
     private = PRIVATE_OUT.get(a.role)
     final_out = os.path.join(rd, private, mid) if private else ''
@@ -482,7 +487,7 @@ def run_role(a):
     renew_coordinator()
     try:
         with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
-            rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=a.cwd or None).returncode
+            rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=role_cwd).returncode
     finally:
         watch('end', a.role, mid)
         renew_coordinator()
