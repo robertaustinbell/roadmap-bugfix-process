@@ -15,7 +15,7 @@
              "started": "<ISO>", "ended": "<ISO or null>",
              "status": "ok | error | timeout | out_of_budget | truncated | killed; a Hunter also: empty_valid | empty_invalid",
              "turns": 0, "wall_minutes": 0, "log": "<path>"}],
-  "items": [{"id": "<item id>", "route": "fix", "state": "queued | fixing | checking | repairing | ready | published | merged | held | on-hold | stalled | closed",
+  "items": [{"id": "<item id>", "route": "fix", "state": "queued | fixing | ready-for-checks | checking | repairing | ready | published | merged | held | on-hold | stalled | closed",
              "head": "<sha or null>", "pr": null, "stop_file": null, "waits_on": null}],
   "go": {"words": "<the owner's go for this run, verbatim, or null>", "at": "<ISO or null>"},
   "last_item_settled": null,

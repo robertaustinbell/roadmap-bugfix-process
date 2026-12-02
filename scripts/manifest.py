@@ -3,7 +3,8 @@
 
 The Coordinator runs one command at each step, so the manifest is never typed by hand and never goes stale between
 the start and the close (agents/coordinator.md, "MANIFEST.json"). Every command takes --run RUN; left out, it is the
-run the session has open. Every time written is UTC, from the clock.
+run the session has open, and with none open the newest run the session recorded (the script then says which run
+it took). Every time written is UTC, from the clock.
 
     manifest.py init --pin SHA [--kind K]...      write $RUN/MANIFEST.json with the keys of templates/manifest.json,
                                                   empty lists, and the start time. Refused when the file exists.
@@ -12,7 +13,10 @@ run the session has open. Every time written is UTC, from the clock.
     manifest.py role-start ROLE --id ID [--item ITEM] [--model NAME]
                                                   add one entry to `roles`, with its start time and its log path.
                                                   Refused while an entry of that role and id has no end
-    manifest.py role-end ROLE --id ID [--status S] [--turns N]
+    manifest.py start [--preflight TEXT] [--probe TEXT] [--self-test TEXT]
+                                                  fill `start.preflight`, `start.isolation_probe` and
+                                                  `start.harness_self_test`, which `init` leaves as placeholders
+    manifest.py role-end ROLE --id ID [--status S] [--turns N] [--budget-minutes N]
                                                   close that entry: end time, minutes, status, turns. A Hunter's
                                                   status is read from the key `run_status` at the top level of
                                                   $RUN/hunt/<id>/run.json (agents/hunter.md; the older key `status`
@@ -21,7 +25,10 @@ run the session has open. Every time written is UTC, from the clock.
                                                   `empty_invalid`. With no run.json that parses and no --status the
                                                   status is `empty_invalid`. Every other role needs --status.
                                                   Turns come from --turns, else from the launcher's line
-                                                  `turns N | wall seconds S` in the role's log, else stay null
+                                                  `turns N | wall seconds S` in the role's log, else stay null.
+                                                  --budget-minutes is the wall time its task file gave it: it is
+                                                  kept in the entry, and a role that ended `out_of_budget` or
+                                                  `truncated` on less than 80% of it gets a line that starts `WARN:`
     manifest.py item ID --route R --state S [--head SHA] [--pr N] [--stop-file NAME] [--waits-on TEXT]
                                                   add or update one entry of `items`
     manifest.py held-private N                    the count of private items held for the owner
@@ -72,7 +79,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from save_reads import BadInput, checked, inside  # noqa: E402
-from runlog import open_run, run_dir  # noqa: E402
+from runlog import newest_run, open_run, run_dir  # noqa: E402
 
 NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
 SHA_RE = re.compile(r'[0-9a-f]{7,64}')
@@ -85,8 +92,12 @@ HUNTER_OWN = ('ok', 'empty_valid', 'out_of_budget', 'truncated', 'error')      #
 COORDINATOR_OWN = ('timeout', 'empty_invalid')                                  # what only the Coordinator writes
 FULL = ('ok', 'empty_valid')
 ROUTES = ('fix', 'question', 'security-private', 'park', 'prevent', 'drop')
-STATES = ('queued', 'fixing', 'checking', 'repairing', 'ready', 'published', 'merged', 'held', 'on-hold', 'stalled',
-          'closed')
+STATES = ('queued', 'fixing', 'ready-for-checks', 'checking', 'repairing', 'ready', 'published', 'merged', 'held',
+          'on-hold', 'stalled', 'closed')
+# ready-for-checks: the Fixer or the Repair handed over (STATE.json and READY-FOR-ADVERSARY on a head) and no check
+# of that head has started. `checking` begins with the first of the three checks.
+EARLY_STOP = ('out_of_budget', 'truncated')      # the statuses a role gives when its budget is the reason it stopped
+EARLY_SHARE = 0.8                                # under this share of the budget, the budget was not the reason
 END_STATES = ('done', 'nothing_found', 'partial', 'stalled', 'out_of_budget', 'blocked', 'waiting_on_owner')
 CLEAN_ENDS = ('done', 'nothing_found')
 KEYS = ('run', 'kinds', 'session', 'profile', 'kit', 'pin', 'options', 'seats', 'start', 'dispatch', 'roles', 'items',
@@ -370,13 +381,49 @@ def cmd_role_end(run, a):
             status, note = 'empty_invalid', why
     elif status not in STATUS:
         raise BadInput(f'--status for a {role} is one of {", ".join(STATUS)}')
+    if a.budget_minutes is not None and a.budget_minutes <= 0:
+        raise BadInput('--budget-minutes is the wall time the task file gave the role, in minutes, more than 0')
     ended = stamp(run.now)
     began = seconds(entry.get('started'))
+    wall = round((run.now - began) / 60, 1) if began is not None else None
     entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
-                 wall_minutes=round((run.now - began) / 60, 1) if began is not None else None)
+                 wall_minutes=wall)
+    if a.budget_minutes is not None:
+        entry['budget_minutes'] = a.budget_minutes
     rc = run.save(m)
     if not rc:
         print(f'manifest: {role} {rid} ended {ended}, status {status}' + (f' ({note})' if note else ''))
+        early = early_stop(status, wall, a.budget_minutes)
+        if early:
+            print(f'WARN: {role} {rid} {early}')
+    return rc
+
+
+def early_stop(status, wall, budget):
+    """'' or what to say about a role that ended `out_of_budget` or `truncated` with most of its budget unused: the
+    budget was then not what stopped it. In the third dry run two Hunters and a Mapper stopped at 21%, 69% and 21%
+    of the budgets their task files gave, one writing "stopped at the 20-minute budget" after 256 seconds, and none
+    was restarted for it."""
+    if status not in EARLY_STOP or wall is None or not budget or wall >= EARLY_SHARE * budget:
+        return ''
+    return (f'ended {status} after {wall} of its {budget:g} budget minutes ({round(100 * wall / budget)}%): the budget was '
+            'not what stopped it. Restart it once, fresh, where the plan allows, with the time it did not use and what '
+            'it did not reach named in its task file (agents/coordinator.md, "Honest coverage")')
+
+
+def cmd_start(run, a):
+    m = run.load()
+    given = {'preflight': a.preflight, 'isolation_probe': a.probe, 'harness_self_test': a.self_test}
+    given = {k: ' '.join(v.split()) for k, v in given.items() if v and v.strip()}
+    if not given:
+        raise BadInput('give at least one of --preflight, --probe and --self-test, each with what the step showed')
+    start = m.setdefault('start', {})
+    if not isinstance(start, dict):
+        raise BadInput('`start` is not an object')
+    start.update(given)
+    rc = run.save(m)
+    if not rc:
+        print('manifest: start: ' + ', '.join(sorted(given)) + ' written')
     return rc
 
 
@@ -633,6 +680,12 @@ def parser():
     p.add_argument('--id', required=True)
     p.add_argument('--status', default='')
     p.add_argument('--turns', type=int, default=None)
+    p.add_argument('--budget-minutes', type=float, default=None,
+                   help='the wall time the task file gave the role; a WARN when it stopped early on most of it unused')
+    p = add('start', cmd_start)
+    p.add_argument('--preflight', default='', help='what preflight printed last: ready, and the count of NOTE lines')
+    p.add_argument('--probe', default='', help='what the isolation probe showed')
+    p.add_argument('--self-test', default='', help='what the harness self-test showed, in and outside a role')
     p = add('item', cmd_item)
     p.add_argument('item_id')
     p.add_argument('--route', required=True)
@@ -667,7 +720,10 @@ def main(argv, environ=None, now=time.time):
     try:
         name = a.run or open_run(env)
         if not name:
-            raise BadInput('no --run was given and the session has no run open')
+            name = newest_run(env)
+            if not name:
+                raise BadInput('no --run was given, the session has no run open and it has recorded none')
+            print(f'manifest: no run is open, so this is the newest run the session recorded, {name} (--run names another)')
         return a.fn(Run(env, name, now()), a)
     except BadInput as e:
         print(f'manifest: {e}; nothing was written')

@@ -14,7 +14,8 @@
         - Node at the major version the repository's CI names, and node_modules against the
           lockfile, where WORKDIR has a package.json;
         - OpenSSL 3 or later first on PATH, only where the repository needs it: NEEDS_OPENSSL=1,
-          or NEEDS_OPENSSL unset on the default UPSTREAM_REPO;
+          or NEEDS_OPENSSL unset on the default UPSTREAM_REPO with a remote (under NO_FETCH=1 an
+          unset NEEDS_OPENSSL is not checked, and a NOTE says so);
         - gitleaks on PATH (GITLEAKS_BIN), and the publisher's own scanner folder
           $ROOT/tools/gitleaks/ (the binary, gitleaks.sha256, and that the hash matches);
         - each command or path in METHOD_TOOLS, the tools the method cards of this run need.
@@ -64,6 +65,11 @@ What run-role enforces, and what it does not:
   a container stops that. The docs/v0.3.1/roles.md table says the same.
 - Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
   role got (never values) and what was disabled.
+- Where SCRATCH is set, the role's TMPDIR is $SCRATCH/tmp, so a tool's temp files land where
+  the role pages allow. It cannot stop a role from writing to another folder by its path.
+- After a v0.9 role exits, a folder under $STATE_DIR/runs/ that was not there when it started
+  and is not this run is printed as a line that starts `NOTE:` and added to the role's log.
+  Another run opened at the same time gives the same line. Nothing is stopped or removed.
 """
 import argparse
 import fcntl
@@ -298,6 +304,9 @@ def preflight(finders, offline):
             probs.append(f'{k} is not set (loop.env)')
     if not env('ATTRIBUTION'):
         notes.append('ATTRIBUTION is not set: PR bodies will carry no sign-off line')
+    if not env('PUBLISH_LEDGER_DIR'):
+        notes.append('PUBLISH_LEDGER_DIR is not set: the publisher keeps published.jsonl, ci.jsonl and outbox.txt beside '
+                     'its own script, inside the kit. Set it to a folder under the state folder (docs/first-run.md, section 3)')
     pub = env('PUBLISH').strip().lower()
     if pub not in ('', 'on', 'off'):
         probs.append(f'PUBLISH must be on or off (got {pub[:20]!r})')
@@ -335,6 +344,9 @@ def preflight(finders, offline):
         m = re.match(r'OpenSSL (\d+)\.', v or '')
         if rc or not m or int(m.group(1)) < 3:
             probs.append(f'OpenSSL 3 or later is not first on PATH (got {v or "nothing"}); put its bin folder in EXTRA_PATH')
+    elif no_fetch() and not env('NEEDS_OPENSSL').strip():
+        notes.append('OpenSSL was not checked: NEEDS_OPENSSL is unset and NO_FETCH=1, so nothing says which repository this '
+                     'copy is. A local copy of a repository whose tests need OpenSSL 3 sets NEEDS_OPENSSL=1')
     else:
         notes.append('OpenSSL was not checked: no setting says this repository needs it (NEEDS_OPENSSL=1 checks it)')
     rc, _, _ = sh([env('GITLEAKS_BIN', 'gitleaks'), 'version'])
@@ -412,11 +424,35 @@ def role_env(sd, ghdir):
     cfg += [('url.https://push-disabled-by-loop.invalid/.pushInsteadOf', u)
             for u in ('https://github.com/', ssh_user + 'github.com:', 'ssh://' + ssh_user + 'github.com/')]
     keep['KIT'] = LE.ROOT   # the kit's own folder, so a role's shell can run `$KIT/gates/...` as its prompt writes it
+    tmp = scratch_tmp()
+    if tmp:
+        keep['TMPDIR'] = tmp   # a role's temp files land under $SCRATCH, which every page allows, not in the system temp folder
     keep.update(GH_CONFIG_DIR=ghdir, GH_PROMPT_DISABLED='1', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_NOSYSTEM='1',
                 GIT_CONFIG_COUNT=str(len(cfg)), LOOP_CONFIG=LE.path() if os.path.exists(LE.path()) else os.devnull)
     for i, (k, v) in enumerate(cfg):
         keep[f'GIT_CONFIG_KEY_{i}'], keep[f'GIT_CONFIG_VALUE_{i}'] = k, v
     return keep
+
+
+def scratch_tmp():
+    """$SCRATCH/tmp, made if missing, or '' when SCRATCH is unset or is not a folder. Why: in the third dry run a
+    Mapper and a Hunter each wrote a file to the system temp folder, which their pages forbid, through a tool's
+    default."""
+    scratch = env('SCRATCH')
+    if not scratch or not os.path.isdir(scratch):
+        return ''
+    root = os.path.realpath(scratch)
+    tmp = os.path.realpath(os.path.join(root, 'tmp'))
+    if not tmp.startswith(root.rstrip(os.sep) + os.sep):      # a link named tmp that points out of scratch
+        return ''
+    os.makedirs(tmp, exist_ok=True)
+    return tmp
+
+
+def other_run_folders(sd):
+    """The names of the folders under $STATE_DIR/runs."""
+    runs = os.path.join(sd, 'runs')
+    return {n for n in os.listdir(runs) if os.path.isdir(os.path.join(runs, n))} if os.path.isdir(runs) else set()
 
 
 def record_dispatch(rd, entry):
@@ -518,10 +554,21 @@ def run_role(a):
                          'running as this user', 'writes': final_out or 'per its template'})
     watch('begin', a.role, mid)
     renew_coordinator()
+    runs_before = other_run_folders(sd) if a.run else set()
     try:
         with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
             rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=role_cwd).returncode
     finally:
+        # A run folder that appeared while the role ran and is not this run: most likely a path with a mistyped
+        # run id (in the third dry run a Fixer wrote edges.md under runs/<run id>-1/ and two checkers found it gone).
+        strays = sorted(other_run_folders(sd) - runs_before - {name}) if a.run else []
+        if strays:
+            note = (f'NOTE: while {a.role} {mid} ran, {len(strays)} new folder(s) appeared under runs/ beside this run '
+                    f'({name}): {", ".join(strays[:10])}. A role writes only inside its own run folder: look for a file '
+                    'written to a mistyped path, and tell the owner')
+            print(note)
+            with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
+                log.write(note + '\n')
         watch('end', a.role, mid)
         renew_coordinator()
         if out:

@@ -92,6 +92,9 @@ class Session(Base):
         self.assertEqual(st['scope']['exclude'], ['ios'])
         self.assertEqual((st['agreed'], st['start_scope'], st['request_verbatim']),
                          ('two areas, break-it', 'the sleep import code', 'go'))
+        self.assertEqual(self.run_('plan-areas', 'value-editing', 'value-display,value-grading').returncode, 0)
+        self.assertEqual(self.state()['scope']['areas'], ['value-editing', 'value-display', 'value-grading'],
+                         'ids given with spaces are taken like ids given with commas')
         self.assertEqual(self.run_('may-open-round').returncode, 0)
 
     def test_open_prs_keep_the_follow_up_running_after_stop(self):

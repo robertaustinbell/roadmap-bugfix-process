@@ -16,9 +16,10 @@ Commands (STATE_DIR must be set):
                    [--areas A,B] [--exclude A,B] [--finders F,G] [--kinds K,L] [--agreed TEXT]
       Refused while a session is active. --request is the owner's words, verbatim.
       --scope is the start scope in the owner's words ("the sleep import code"), given before a
-      map exists. A manual session needs a scope: --scope, or one of --areas, --finders, --kinds.
+      map exists. On a relayed approval a scope someone else wrote is passed with its label in
+      front ("proposal by <who>: ..."): the script stores the text as given and cannot tell the two apart. A manual session needs a scope: --scope, or one of --areas, --finders, --kinds.
       --agreed is the plan the Coordinator proposed and the owner accepted, in plain words.
-  session.py plan-areas A,B [--exclude A,B] [--agreed TEXT]
+  session.py plan-areas A,B [--exclude A,B] [--agreed TEXT]      (the ids with commas, or with spaces: A B)
       After the map: the Coordinator records the areas of the written plan (the map's area ids)
       in the session's scope. Refused without an active session. It never widens the session:
       the areas are the Coordinator's reading of the start scope, and --agreed holds the plan
@@ -281,7 +282,7 @@ def main(argv):
     st.add_argument('--agreed', default='')
     st.add_argument('--scope', default='')
     pa = sub.add_parser('plan-areas')
-    pa.add_argument('areas')
+    pa.add_argument('areas', nargs='+', help='the area ids: one argument with commas, or one argument per id')
     pa.add_argument('--exclude', default='')
     pa.add_argument('--agreed', default='')
     tk = sub.add_parser('taken')
@@ -340,9 +341,10 @@ def main(argv):
         elif a.cmd == 'plan-areas':
             if not active(s):
                 sys.exit('session.py: no active session; the areas of a plan are recorded in one')
-            if not csv(a.areas):
+            areas = csv(','.join(a.areas))      # `a,b c` and `a b c` name the same three areas
+            if not areas:
                 sys.exit('session.py: plan-areas needs at least one area id')
-            s.setdefault('scope', {})['areas'] = csv(a.areas)
+            s.setdefault('scope', {})['areas'] = areas
             if a.exclude:
                 s['scope']['exclude'] = csv(a.exclude)
             if a.agreed.strip():

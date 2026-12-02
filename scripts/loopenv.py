@@ -83,16 +83,17 @@ KEYS = {
     'BASE_REF': (False, 'ref a fix is cut from and compared with by the gates and the publisher; a local ref or a sha on a repository with no remote (default upstream/main)'),
     'NO_FETCH': (False, '1: the gates and the publisher fetch nothing and use BASE_REF as it stands locally; the publisher then only does a dry run (default unset)'),
     'STORY_FILE': (False, 'path of the story file the story-id checks read, or the word none when the repository has no story file (default docs/user-stories.md)'),
+    'ALLOW_AI_TRAILER': (False, "1: this repository lets a commit message carry an AI tool's trailer (Co-Authored-By naming an AI tool, a Generated with line); unset, gates/prepost_check.py refuses such a commit (default unset)"),
     'SCANNER_TESTS': (False, "comma-separated repo-wide scanner test files presync_check.py runs with vitest, * allowed, or the word none (default: the first repository's tests/*.test.ts and three ratchet tests)"),
     # What a run on this machine needs and may do (loop.py preflight; publisher/new_pr.py reads PUBLISH).
     'PUBLISH': (False, 'on or off. off: this copy never publishes. The publisher refuses --go, and preflight and reconcile list a missing origin remote and open PRs this state folder does not know as notes (default on)'),
     'METHOD_TOOLS': (False, 'comma-separated commands or paths the method cards of this run need (the repo profile, field 11); preflight checks each exists. Unset: preflight checks none and says so'),
-    'NEEDS_OPENSSL': (False, '1: the repository needs OpenSSL 3 or later first on PATH and preflight checks it; 0: it does not (default: 1 for the default UPSTREAM_REPO, else 0)'),
+    'NEEDS_OPENSSL': (False, '1: the repository needs OpenSSL 3 or later first on PATH and preflight checks it; 0: it does not (default: 1 for the default UPSTREAM_REPO with a remote, else 0; a local copy under NO_FETCH=1 sets it to 1 when its tests need OpenSSL)'),
 }
 # Settings the scripts under gates/, publisher/ and ledger/ read from the environment. Only ledger/ledger.py, run as a
 # command, loads the file too.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
-          'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH')
+          'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER')
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
 # Read by scripts but never from the file: set per process, not per installation.
 INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH'}

@@ -169,6 +169,22 @@ class PreflightV09(ReadyBase):
         # without the setting the same clone is not ready
         self.assertEqual(self.pre()[0].returncode, 1)
 
+    def test_no_fetch_on_the_default_repository_says_openssl_was_not_checked_and_why(self):
+        for remote in ('upstream', 'origin'):
+            sp.run(['git', '-C', self.wd, 'remote', 'remove', remote], check=True)
+        r, missing, notes = self.pre(NO_FETCH='1', UPSTREAM_REPO='')
+        self.assertEqual((r.returncode, missing), (0, []), r.stdout)
+        self.assertTrue(any('OpenSSL was not checked: NEEDS_OPENSSL is unset and NO_FETCH=1' in n for n in notes), r.stdout)
+        exe(os.path.join(self.bin, 'openssl'), 'echo "LibreSSL 3.3.6"\n')
+        r, missing, _ = self.pre(NO_FETCH='1', UPSTREAM_REPO='', NEEDS_OPENSSL='1')     # a local copy that says it needs it
+        self.assertTrue(any('OpenSSL 3 or later' in m for m in missing), r.stdout)
+
+    def test_a_publish_ledger_inside_the_kit_is_a_note(self):
+        _, _, notes = self.pre()
+        self.assertTrue(any(n.startswith('NOTE: PUBLISH_LEDGER_DIR is not set') for n in notes), notes)
+        _, _, notes = self.pre(PUBLISH_LEDGER_DIR=os.path.join(self.tmp, 'publish'))
+        self.assertFalse(any('PUBLISH_LEDGER_DIR' in n for n in notes), notes)
+
     def test_publish_off_makes_a_missing_origin_and_unknown_prs_notes(self):
         sp.run(['git', '-C', self.wd, 'remote', 'remove', 'origin'], check=True)
         with open(os.path.join(self.tmp, 'open.json'), 'w') as f:
@@ -407,6 +423,30 @@ class RunRoleV09(RoleBase):
             self.assertEqual(seen['env'].get(k), v, 'the gate settings reach a role, so its gate runs use them')
         self.assertNotIn('OUT', seen['env'])
         self.assertIn('$OUT', seen['prompt'])
+
+    def test_a_roles_temp_folder_is_under_scratch_where_scratch_is_set(self):
+        scratch = os.path.join(self.tmp, 'scratch')
+        os.makedirs(scratch)
+        r = self.run_('run-role', 'mapper', '--run', 'RUN1', '--prompt-file', self.prompt, SCRATCH=scratch, TMPDIR='/tmp')
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        tmp = self.seen(self.sd)['env']['TMPDIR']
+        self.assertEqual(tmp, os.path.join(os.path.realpath(scratch), 'tmp'))
+        self.assertTrue(os.path.isdir(tmp))
+        r = self.run_('run-role', 'mapper', '--run', 'RUN1', '--id', 'm2', '--prompt-file', self.prompt, SCRATCH='', TMPDIR='/tmp')
+        self.assertEqual(self.seen(self.sd)['env']['TMPDIR'], '/tmp', 'with no scratch folder it is as the caller has it')
+
+    def test_a_run_folder_that_appears_beside_this_run_is_said(self):
+        # a role that writes to a path with a mistyped run id, as a Fixer did in the third dry run
+        exe(os.path.join(self.bin, 'strayer'), 'mkdir -p "$STATE_DIR/runs/RUN1-1/items/D-1"\n')
+        os.makedirs(os.path.join(self.sd, 'runs', 'OLDER'))
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--id', 'fix-D-1', '--prompt-file', self.prompt, ROLE_CMD='strayer')
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        note = 'NOTE: while fixer fix-D-1 ran, 1 new folder(s) appeared under runs/ beside this run (RUN1): RUN1-1.'
+        self.assertIn(note, r.stdout)
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'logs', 'fixer-fix-D-1.log')) as f:
+            self.assertIn(note, f.read())
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--id', 'fix-D-2', '--prompt-file', self.prompt)
+        self.assertNotIn('NOTE:', r.stdout, 'a role that stays in its run folder gets no such line')
 
     def test_round_still_works_for_a_v09_role_and_a_hunter(self):
         r = self.run_('run-role', 'hunter', '--round', 'R1', '--id', 'h1', '--prompt-file', self.prompt)

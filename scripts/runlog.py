@@ -4,8 +4,10 @@
     runlog.py add "<text>" [--run RUN] [--workaround]
 
 The line goes to $STATE_DIR/runs/<run>/RUN-LOG.md, the one home of the run log (docs/process.md, section 7). With
-no --run it is the run the session has open (`round_in_progress` in $STATE_DIR/session.json); with none open it
-refuses. The line is
+no --run it is the run the session has open (`round_in_progress` in $STATE_DIR/session.json). With none open it is
+the newest run the session recorded as closed (the last of `rounds` there, whose folder exists), and a second
+line of output says which run that was: the close of a run still writes lines after `session.py pass-done`. With
+neither it refuses. The line is
 
     - 2026-12-02T05:09:59Z <text>
     - 2026-12-02T05:09:59Z WORKAROUND: <text>        with --workaround
@@ -15,7 +17,8 @@ become spaces, so one call is one line. The file is created with a heading on th
 ever appended. It prints the line it wrote.
 
 What it does not do: it does not read the text. Keeping a harm class, a private item's detail and a credential out
-of the log is the caller's rule (agents/coordinator.md).
+of the log is the caller's rule (agents/coordinator.md, "The run log"): the class stays in the item's SOURCE.md and
+in the report to the owner.
 
 Settings (loop.env, or the environment): STATE_DIR.
 """
@@ -58,6 +61,25 @@ def open_run(env):
     return got if isinstance(got, str) else ''
 
 
+def newest_run(env):
+    """The newest run the session recorded as closed whose folder exists: the last entry of `rounds` in
+    $STATE_DIR/session.json (`session.py pass-done` appends there), or '' when there is none. The close of a run
+    still writes lines after pass-done (the Coach's report, the replies, a correction), and no run is open then."""
+    sd = env.get('STATE_DIR') or ''
+    try:
+        with open(os.path.join(os.path.realpath(os.path.expanduser(sd)), 'session.json'), encoding='utf-8') as f:
+            rounds = json.load(f).get('rounds')
+    except (OSError, ValueError, AttributeError):
+        return ''
+    for name in reversed(rounds if isinstance(rounds, list) else []):
+        try:
+            if isinstance(name, str) and os.path.isdir(run_dir(env, name)):
+                return checked(name, RUN_RE, 'the run id')
+        except BadInput:
+            continue
+    return ''
+
+
 def run_dir(env, run):
     """The real path of one run's folder: $STATE_DIR/runs/<run>, where <run> is the text RUN_RE matched and the
     joined path is checked to lie inside $STATE_DIR/runs."""
@@ -95,14 +117,19 @@ def main(argv, environ=None, now=time.time):
     ad.add_argument('--workaround', action='store_true', help='mark the line WORKAROUND: a place you had to go round a page or a script')
     a = ap.parse_args(argv)
     try:
-        run = a.run or open_run(env)
+        run, note = a.run or open_run(env), ''
         if not run:
-            raise BadInput('no --run was given and the session has no run open')
+            run = newest_run(env)
+            if not run:
+                raise BadInput('no --run was given, the session has no run open and it has recorded none')
+            note = f'runlog: no run is open, so the line went to the newest run the session recorded, {run} (--run names another)'
         line = add(run_dir(env, run), a.text, a.workaround, now())
     except BadInput as e:
         print(f'runlog: {e}; nothing was written')
         return 2
     print(line)
+    if note:
+        print(note)
     return 0
 
 

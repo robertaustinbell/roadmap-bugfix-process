@@ -146,7 +146,44 @@ class Roles(Base):
         self.assertEqual(self.do('check', run='../R1')[0], 2)
 
 
+class EarlyStopsAndStart(Base):
+    def test_a_role_that_names_its_budget_and_stops_on_a_fifth_of_it_is_flagged(self):
+        self.hunter('unwritten-rules-on-value-grading', 'truncated')
+        self.ok('role-start', 'hunter', '--id', 'unwritten-rules-on-value-grading')
+        self.clock += 256                                   # 4.3 of 20 minutes, as in the third dry run
+        out = self.ok('role-end', 'hunter', '--id', 'unwritten-rules-on-value-grading', '--budget-minutes', '20')
+        self.assertIn('WARN: hunter unwritten-rules-on-value-grading ended truncated after 4.3 of its 20 budget minutes (22%)', out)
+        self.assertIn('Restart it once', out)
+        self.assertEqual(self.manifest()['roles'][0]['budget_minutes'], 20)
+        self.assertEqual(self.do('check')[0], 0)
+
+    def test_a_full_run_a_late_stop_and_a_role_with_no_budget_named_are_not_flagged(self):
+        for rid, status, secs, budget in (('a', 'ok', 60, '20'), ('b', 'out_of_budget', 17 * 60, '20'), ('c', 'truncated', 60, None)):
+            self.ok('role-start', 'mapper', '--id', rid)
+            self.clock += secs
+            out = self.ok('role-end', 'mapper', '--id', rid, '--status', status, *(['--budget-minutes', budget] if budget else []))
+            self.assertNotIn('WARN', out, rid)
+        self.ok('role-start', 'mapper', '--id', 'd')
+        self.assertEqual(self.do('role-end', 'mapper', '--id', 'd', '--status', 'ok', '--budget-minutes', '0')[0], 2)
+
+    def test_start_fills_what_init_left_as_placeholders(self):
+        self.assertEqual(self.manifest()['start']['isolation_probe'], 'pending')
+        self.ok('start', '--probe', 'signed out,  push refused', '--self-test', 'pass in a role and outside one')
+        self.ok('start', '--preflight', 'ready (6 NOTE lines)')
+        start = self.manifest()['start']
+        self.assertEqual((start['isolation_probe'], start['harness_self_test'], start['preflight'], start['at']),
+                         ('signed out, push refused', 'pass in a role and outside one', 'ready (6 NOTE lines)', '2026-12-02T05:09:59Z'))
+        self.assertEqual(self.do('start')[0], 2)
+
+
 class ItemsLeadsLimitsNext(Base):
+    def test_handed_over_and_not_yet_checked_has_its_own_state(self):
+        self.ok('item', 'D-1', '--route', 'fix', '--state', 'ready-for-checks', '--head', 'b' * 40)
+        self.assertEqual(self.manifest()['items'][0]['state'], 'ready-for-checks')
+        with open(os.path.join(ROOT, 'templates', 'manifest.json')) as f:
+            listed = json.load(f)['items'][0]['state'].split(' | ')
+        self.assertEqual(listed, list(M.STATES), 'the template lists the states the script accepts, in its order')
+
     def test_an_item_is_added_once_and_then_updated(self):
         self.ok('item', 'D-R1-1', '--route', 'question', '--state', 'queued')
         self.ok('item', 'D-R1-1', '--route', 'fix', '--state', 'ready', '--head', 'b' * 40, '--waits-on', 'the  owner\'s go')
@@ -321,6 +358,22 @@ class Coverage(Base):
         self.assertEqual(sorted(names), cards)
         self.assertTrue(M.same_method('Checklist audit skills', 'checklist-audit', names['checklist-audit']))
         self.assertFalse(M.same_method('Break-it personas', 'unwritten-rules', names['unwritten-rules']))
+
+
+class NoRunOpen(Base):
+    def test_after_pass_done_it_takes_the_newest_run_the_session_recorded_and_says_so(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = M.main(['limit', 'x'], environ=self.env, now=lambda: self.clock)
+        self.assertEqual(rc, 2, 'no session file: nothing to fall back on')
+        with open(os.path.join(self.sd, 'session.json'), 'w') as f:
+            json.dump({'round_in_progress': None, 'rounds': ['R0-gone', 'R1']}, f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = M.main(['limit', 'the Coach did not report'], environ=self.env, now=lambda: self.clock)
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn('no run is open, so this is the newest run the session recorded, R1', out.getvalue())
+        self.assertEqual(self.manifest()['limits'], ['the Coach did not report'])
 
 
 class CommandLine(Base):

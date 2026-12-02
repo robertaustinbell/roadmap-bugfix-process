@@ -61,6 +61,23 @@ class RunLog(unittest.TestCase):
         self.assertEqual(self.add('found it')[0], 0)
         self.assertEqual(len(self.lines()), 1)
 
+    def test_after_pass_done_the_line_goes_to_the_newest_run_and_the_output_says_so(self):
+        os.makedirs(os.path.join(self.sd, 'runs', 'R1'))
+        with open(os.path.join(self.sd, 'session.json'), 'w') as f:      # as session.py pass-done leaves it
+            json.dump({'round_in_progress': None, 'rounds': ['R0', 'R1', '../x', 'R2-no-folder']}, f)
+        rc, out = self.add('Coach report read; 3 items answered')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.lines(), ['- 2026-12-02T05:09:59Z Coach report read; 3 items answered'])
+        self.assertEqual(out.splitlines()[0], self.lines()[0])
+        self.assertIn('no run is open, so the line went to the newest run the session recorded, R1', out.splitlines()[1])
+        rc, out = self.add('named', '--run', 'R1')
+        self.assertEqual(len(out.splitlines()), 1, 'a named run needs no note')
+        with open(os.path.join(self.sd, 'session.json'), 'w') as f:
+            json.dump({'round_in_progress': None, 'rounds': []}, f)
+        rc, out = self.add('nowhere to go')
+        self.assertEqual(rc, 2)
+        self.assertIn('has recorded none', out)
+
     def test_bad_input_writes_nothing(self):
         for argv in (['x', '--run', '../R1'], ['x', '--run', '/abs'], ['  ', '--run', 'R1'], ['x', '--run=-R']):
             rc, out = self.add(*argv)
