@@ -133,7 +133,9 @@ id, and each part's file list is its own. `manifest.py coverage` marks the area 
 part's run is full and the parts together cover the area's files.
 One card has no map area. The area of clock-shift is the test suite: its `--id` is `clock-shift-test-suite`,
 its `$AREA` is `test-suite`, and its file list is the test files the profile's field 5 names, not a list from
-`areas.json`. The safe list does not apply to that list: the suite is run, not changed, and its coverage row
+`areas.json`. Where field 5 makes the full suite CI-only, the list is the test files of the folders that hold the
+plan's areas, in harm order, cut to the budget by the card's cost per file
+([clock-shift.md](methods/clock-shift.md#two-uses)). The safe list does not apply to that list: the suite is run, not changed, and its coverage row
 is `test-suite` under clock-shift, apart from the map's areas
 ([clock-shift.md](methods/clock-shift.md#what-your-task-names)).
 Why: a Hunter never overwrites another run, and a folder under any other name is read by nobody. In the

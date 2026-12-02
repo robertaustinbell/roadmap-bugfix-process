@@ -40,6 +40,11 @@ class Repo:
         return p.returncode, p.stdout + p.stderr
 
 
+def rd(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
 class OtherRunner(unittest.TestCase):
     def test_planted_dated_test_is_found_and_bisected_to_its_day(self):
         rc, out = Repo().run('--shifts', '1,31', 'tests/dated.py', 'tests/frozen.py')
@@ -72,6 +77,56 @@ class OtherRunner(unittest.TestCase):
                         'tests/env.py')
         self.assertEqual(rc, 1, out)                 # the command saw all three values at shift +31, and only there
         self.assertIn('`tests/env.py` > (exit status 1)', out)
+
+    # 2026-12-02, dry run R20261202-1: with a file list --days was ignored, known.json was not applied (a known artifact
+    # was bisected test by test under load), and the report was written only at the end, so a run cut short left none.
+    def test_days_gives_one_shift_with_a_file_list(self):
+        rc, out = Repo().run('--days', '31', 'tests/dated.py', 'tests/frozen.py')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('Shift +31: 1 new failures', out)
+        self.assertNotIn('Shift +1:', out)
+        self.assertIn('(shift +20) `tests/dated.py`', out)
+        self.could_not_run(Repo().run('--days', '31', '--shifts', '1', 'tests/dated.py'), 'timeshift.py: give --days or --shifts, not both')
+
+    def test_known_artifacts_are_skipped_with_a_file_list_and_never_bisected(self):
+        r = Repo()
+        counted = NOW + 'open(os.path.join(os.path.dirname(__file__), "runs.log"), "a").write("x")\n' + DATED.split(NOW, 1)[1]
+        TP.write(f'{r.wt}/tests/counted.py', counted)
+        TP.write(f'{r.t}/known.json', json.dumps({'files': {'tests/counted.py': 'keeps real time outside the shift'}}))
+        rc, out = r.run('--days', '31', '--known', f'{r.t}/known.json', 'tests/counted.py')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Skipped as known artifacts (known.json): 1', out)
+        self.assertIn('## No dated failures', out)
+        self.assertEqual(rd(f'{r.wt}/tests/runs.log'), 'xx', 'run at 0 and at +31, and not bisected')
+        os.remove(f'{r.wt}/tests/runs.log')
+        rc, out = r.run('--days', '31', 'tests/counted.py')                    # the control: not on the default list
+        self.assertEqual(rc, 1, out)
+        self.assertGreater(len(rd(f'{r.wt}/tests/runs.log')), 2, 'bisected')
+
+    def test_the_kits_own_known_list_applies_to_a_file_list(self):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/worktree-guard.test.ts', DATED)                # a file known.json names; python runs it
+        rc, out = r.run('--days', '31', 'tests/worktree-guard.test.ts')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Skipped as known artifacts (known.json): 1', out)
+        self.could_not_run(r.run('--known', f'{r.t}/none.json', 'tests/frozen.py'), 'timeshift.py: the known-artifact list')
+
+    def test_the_report_is_written_after_each_pass_so_a_run_cut_short_leaves_one(self):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/killer.py', NOW + 'import signal\nif now > time.time() + 10 * 86400:\n'
+                                              '    os.kill(os.getppid(), signal.SIGKILL)\n')
+        report = f'{r.t}/timeshift.md'
+        rc, out = r.run('--shifts', '1,31', '--report', report, 'tests/killer.py', 'tests/frozen.py')
+        self.assertEqual(rc, -9, out)                                         # killed during the +31 pass
+        text = rd(report)
+        self.assertIn('Status: not finished: shift +1 has run; still to run: +31', text)
+        self.assertIn('Shift +1: 0 new failures', text)
+        self.assertEqual(json.loads(rd(report + '.json')), [])
+        rc, out = r.run('--shifts', '1,31', '--report', report, 'tests/dated.py')
+        self.assertEqual(rc, 1, out)
+        text = rd(report)
+        self.assertIn('Status: complete', text)
+        self.assertEqual([x['file'] for x in json.loads(rd(report + '.json'))], ['tests/dated.py'])
 
     def could_not_run(self, rc_out, needle):
         rc, out = rc_out

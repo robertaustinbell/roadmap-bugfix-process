@@ -19,8 +19,19 @@ Coordinator starts it under the id `clock-shift-test-suite`, with `$AREA` set to
 |---|---|---|
 | Per fix | The Fixer and the Adversary, on new and changed test files ([fixer.md](../fixer.md#clock-shift)). Not a Hunter | `python3 -I $KIT/gates/timeshift/timeshift.py --worktree <worktree> --edges <test files>` |
 | Weekly scan | You | `python3 -I $KIT/gates/timeshift/timeshift.py --worktree <scratch copy> --suite --days 45 --report $OUT/timeshift.md` |
+| Weekly scan on a file list | You, where the repository runs its full suite in CI only | `python3 -I $KIT/gates/timeshift/timeshift.py --worktree <scratch copy> --days 45 --report $OUT/timeshift.md <the files of your task>` |
 
 This card is the weekly scan. A schedule only queues it: it runs when the owner's session allows (process rule 4).
+
+**Where the full suite is CI-only** (the profile's field 5 says a role never runs it, as on the roadmap
+repository), the Coordinator gives you a file list and you run the file-list form above, never `--suite`. The
+list is the test files of the folders that hold the plan's areas, in the plan's harm order, the dated files the
+map marks first, cut to what the card's cost per file lets your budget hold; a file the profile says is not a
+local gate is left out. Both forms skip the known artifacts in `known.json` and write the report after every
+pass, so a run you have to stop still leaves what it measured.
+Why: in dry run R20261202-1 the card named only `--suite`, the repository makes the full suite CI-only, and no
+page said which files to give; with a file list the script then ignored `--days` and `known.json` and wrote no
+report before the run was stopped. The script was changed the same day.
 
 ## What your task names
 
@@ -51,7 +62,8 @@ only by failing. The Hunter built its own shifter and proved it on a plant.
 ## Procedure
 
 1. Plant the violation (below).
-2. Run the weekly command. `--days` is how far forward the suite is shifted; the script's default is 45.
+2. Run the weekly command your task names (the suite, or the file list). `--days` is how far forward the tests
+   are shifted; the script's default is 45.
    If your budget allows, run it again with `--edges` added, which also tries the moments either side of each
    month and year end in the next year. `--edges` runs the files once per moment: give it the dated test
    files only, and a time limit that fits your budget. A pass you cut short is `truncated`, with the moments

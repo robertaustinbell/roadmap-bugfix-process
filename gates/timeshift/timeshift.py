@@ -9,6 +9,14 @@ Per-fix gate (fixer and adversary run it on new and changed test files):
   timeshift.py --worktree W [--shifts 1,31,366] [--edges] FILE...
 Weekly finder (whole suite, known artifacts filtered):
   timeshift.py --worktree W --suite [--days 45] [--report out.md]
+Weekly finder on a file list (where the repository runs its full suite in CI only):
+  timeshift.py --worktree W --days 45 [--report out.md] FILE...
+--days N is one shift of N days, with a file list as with --suite; give --days or --shifts, not both. Known
+artifacts (known.json beside this script, or the file --known names) are skipped in every mode, and never
+bisected. With --report the report is written after the run at shift 0 and again after every shift and edge
+moment, with a "Status:" line that says what has run, so a run cut short still leaves what it measured.
+(2026-12-02, dry run R20261202-1: in file mode --days was ignored, known.json was not applied, a known artifact
+was bisected test by test under load, and the report was written only at the end, so the cut-short run left none.)
 
 Another test runner (2026-12-01): give the command as a JSON list with the placeholder "{files}" as one element,
 plus a probe that shows the runner's clock really moves:
@@ -27,7 +35,7 @@ Exit status: 0 no dated failure; 1 a dated failure was found; 3 COULD-NOT-RUN (t
 report, or its clock cannot be shifted; a bad argument): never a pass and never a finding. Never prints secrets.
 Limits: without --cmd only vitest runs and only Node's Date is shifted. Tests whose clock comes from outside
 (openssl, file times, shell scripts) fail falsely; known.json lists those files of the first repository and the suite
-mode skips them. With --cmd: a failure is a file's exit status, not a named test; --suite is not available (name the
+mode skips them (every mode, since 2026-12-02). With --cmd: a failure is a file's exit status, not a named test; --suite is not available (name the
 files); the probe shows that the probe process's clock moved, not that every code path of the tests reads that
 clock (a date from a database, the network or a file time is not shifted); one process per file and shift is slow.
 
@@ -203,12 +211,13 @@ def bisect(wt, key, hi, workers):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--worktree", required=True)
-    p.add_argument("--shifts", default="1,31,366")
+    p.add_argument("--shifts", default=None, help="comma-separated shifts in days (default 1,31,366)")
     p.add_argument("--suite", action="store_true")
-    p.add_argument("--days", type=int, default=45)
+    p.add_argument("--days", type=int, default=None, help="one shift of this many days (default 45 with --suite)")
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--edges", action="store_true", help="also run at each risky instant (year/month ends) in the next year")
     p.add_argument("--report")
+    p.add_argument("--known", help="the known-artifact list to skip (default: known.json beside this script)")
     p.add_argument("--cmd", help='test command for a runner other than vitest: a JSON list with one "{files}" element')
     p.add_argument("--probe-cmd", help="with --cmd: a JSON list; the command prints the Unix time the runner sees")
     p.add_argument("--clock-env", action="append", default=[], metavar="NAME=FORMAT",
@@ -222,7 +231,13 @@ def main():
         wt = G.safe_path(a.worktree)
         files = checked_test_files(wt, a.files)
         report = G.safe_path(a.report) if a.report is not None else None
-        shifts = [a.days] if a.suite else [int(s) for s in a.shifts.split(",")]
+        known_path = G.safe_path(a.known) if a.known is not None else os.path.join(HERE, "known.json")
+        if a.days is not None and a.shifts is not None:
+            raise G.GateError("give --days or --shifts, not both")
+        if a.suite or a.days is not None:
+            shifts = [a.days if a.days is not None else 45]
+        else:
+            shifts = [int(s) for s in (a.shifts or "1,31,366").split(",")]
         probe_cmd = None
         if a.cmd is not None:
             CMD = parse_cmd(a.cmd, "--cmd")
@@ -247,11 +262,31 @@ def main():
             could_not_run("--cmd was given without --probe-cmd, so nothing shows that this runner's clock moves under "
                           "the shift; a run that was never shown to be shifted is not a clean run")
         moved = probe(wt, probe_cmd)
-    known = {}
-    if a.suite:
-        with open(os.path.join(HERE, "known.json"), encoding="utf-8") as f:
+    try:
+        with open(known_path, encoding="utf-8") as f:
             known = json.load(f)["files"]
+        if not isinstance(known, dict):
+            raise ValueError("its files key is not an object")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        could_not_run(f"timeshift.py: the known-artifact list {known_path} cannot be read ({e})")
     today = dt.datetime.now(dt.timezone.utc).date()
+
+    def save(lines, found, skipped, status):
+        """The report as it stands: written after every pass, so a run cut short still leaves what it measured."""
+        rows = sorted(set(found), key=str)
+        out = lines[:1] + [f"Status: {status}"] + lines[1:] + [f"Skipped as known artifacts ({os.path.basename(known_path)}): {skipped}"]
+        out += ["", "## Dated failures" if rows else "## No dated failures", ""]
+        for date, day, (f, t), msg in rows:
+            when = f"(shift +{day})" if day else ""
+            out.append(f"- **{date}** {when} `{f}` > {t}: {msg}")
+        text = "\n".join(out) + "\n"
+        if report is not None:
+            with open(report, "w", encoding="utf-8") as f:
+                f.write(text)
+            with open(report + ".json", "w", encoding="utf-8") as f:
+                json.dump([{"date": str(d), "file": fl, "test": t, "message": m} for d, _, (fl, t), m in rows], f, indent=1)
+        return text, rows
+
     base = run(wt, files, 0, a.workers)
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=wt, capture_output=True, text=True,
                           check=False).stdout.strip()
@@ -262,7 +297,9 @@ def main():
     if CMD is not None:
         lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}")
     found, skipped = [], 0
-    for s in shifts:
+    todo = [f"+{s}" for s in shifts] + (["the edge moments"] if a.edges else [])
+    save(lines, found, skipped, f"not finished: shift 0 has run; still to run: {', '.join(todo)}")
+    for i, s in enumerate(shifts):
         new = {k: v for k, v in run(wt, files, s, a.workers).items() if k not in base}
         for key, msg in sorted(new.items()):
             if key[0] in known:
@@ -271,32 +308,27 @@ def main():
             day = bisect(wt, key, s, a.workers)
             found.append((today + dt.timedelta(days=day), day, key, msg))
         lines.append(f"Shift +{s}: {len(new)} new failures")
+        save(lines, found, skipped, f"not finished: shift +{s} has run; still to run: {', '.join(todo[i + 1:])}"
+             if todo[i + 1:] else "running")
     if a.edges:
         now = dt.datetime.now(dt.timezone.utc)
         moments = edge_instants(now)
         hits = {}
-        for at in moments:
+        for n, at in enumerate(moments, 1):
             new = run(wt, files, 0, a.workers, int((at - now).total_seconds() * 1000))
             for key, msg in new.items():
                 if key not in base and key[0] not in known:
                     hits.setdefault(key, (at, msg))
+            edge_found = found + [(h_at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg)
+                                  for key, (h_at, msg) in hits.items()]
+            save(lines + [f"Edge instants tried: {n} of {len(moments)}; tests failing at one: {len(hits)}"], edge_found,
+                 skipped, f"not finished: {n} of {len(moments)} edge moments have run")
         lines.append(f"Edge instants tried: {len(moments)}; tests failing at one: {len(hits)}")
         for key, (at, msg) in sorted(hits.items()):
             found.append((at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg))
-    lines.append(f"Skipped as known artifacts (known.json): {skipped}")
-    lines += ["", "## Dated failures" if found else "## No dated failures", ""]
-    rows = sorted(set(found), key=str)
-    for date, day, (f, t), msg in rows:
-        when = f"(shift +{day})" if day else ""
-        lines.append(f"- **{date}** {when} `{f}` > {t}: {msg}")
-    text = "\n".join(lines) + "\n"
-    if report is not None:
-        with open(report, "w", encoding="utf-8") as f:
-            f.write(text)
-        with open(report + ".json", "w", encoding="utf-8") as f:
-            json.dump([{"date": str(d), "file": fl, "test": t, "message": m} for d, _, (fl, t), m in rows], f, indent=1)
+    text, rows = save(lines, found, skipped, "complete")
     print(text, end="")
-    sys.exit(1 if found else 0)
+    sys.exit(1 if rows else 0)
 
 
 if __name__ == "__main__":
