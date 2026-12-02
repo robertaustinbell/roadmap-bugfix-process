@@ -768,7 +768,11 @@ Check in code, and paste the commands and output into `NOTES.md`.
   every later role builds on that file.
 
 - `decisions.json` parses and every record has every required field of
-  [the schema](../templates/decision.schema.json), with no field the schema does not have. The schema is looser
+  [the schema](../templates/decision.schema.json), with no field the schema does not have. Check it with the
+  kit's own validator, which needs nothing installed:
+  `python3 -I $KIT/scripts/validate_json.py --each $KIT/templates/decision.schema.json $RUN/decider/decisions.json`
+  must end `validate_json: 0 problem(s)`. Do not check it by hand. (Dry run R20261202-1 had neither
+  `jsonschema` nor `ajv`, and the Decider checked the log by hand.) The schema is looser
   than this page in one place: it lets a `fix` carry the evidence level `traced-path`. This page rules, so
   passing the schema is not enough: see the `fix` check below.
 - Every candidate id in `$RUN/hunt/` and `$RUN/hunt-superseded/` is in exactly one `merged_from`, and no `merged_from` holds an id that is
