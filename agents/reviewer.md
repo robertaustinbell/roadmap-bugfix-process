@@ -228,10 +228,12 @@ fails if the claim is false.
 
 A loop is proof only for the cases that fail on base. For this check and for
 docs/review-format.md check 10, run each case of a looped or listed test on base on its
-own (checker-common.md). For you, a sentence in the AC, a Limit, the title or pr-body.md
-that counts cases already passing on base claims more than the test shows: a [defect],
-with the narrowed sentence as the remedy. Rows titled `control:` are fine as long as no
-sentence counts them. claims.md alone stays a [note] (local-only files).
+own (checker-common.md). For you, a sentence that states an open class resting on
+base-passing rows, or credits the change with cases that pass on base, claims more than
+the test shows: a [defect], with the narrowed sentence as the remedy. A closed list
+stated as true and not credited to the change is a numbered note naming those rows as
+controls, not a [defect]. Rows titled `control:` are fine as long as no sentence counts
+them. claims.md alone stays a [note] (local-only files).
 
 Why: in the backtest an AC sentence about a whole group of names rested on a loop where
 only one name failed on base, and the loop's reviewer had called the loop proof.

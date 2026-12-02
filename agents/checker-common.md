@@ -352,6 +352,26 @@ Why: in the backtest, Brad blocked two items that the loop's checkers had marked
 optional: #2253, which did not reuse the existing digits-only check, and #2262, where
 src/ imported standalone/.
 
+### What a Limit can and cannot lower
+
+A Limit that names a breach of a written rule does not lower it. If the change breaks a
+written rule (reuse, delete-first, a boundary, any rule in the list above) and a Limit
+sentence admits it ("does not reuse X", "the old check stays", "a second copy remains"),
+the finding is still BLOCKING and quotes the rule. The remedy is to follow the rule, not
+to disclose the breach. A Limit lowers a finding only when it names something no written
+rule asks for.
+
+A Limit that understates is a note. When a Limit names a gap that does not exist, or says
+fewer cases are covered than the tests cover, it is a [wording] note with exact
+replacement text, not BLOCKING: it leads no reader to trust the change for more than it
+does. A Limit that hides a real gap, or one a rule on this page marks BLOCKING (a
+prerequisite, a written-rule breach), still blocks.
+
+Why: in the 2026-12-02 test-set rerun an Adversary found the exact breach of the reuse
+rule this section's own Why line names, and rated it optional because the PR's Limit
+admitted it. In the same run an over-cautious Limit on a PR the maintainer merged
+unchanged was blocked.
+
 ### Local-only files are notes
 
 Wording findings on files Brad never sees (claims.md, NOTES.md, edges.md, gates.md,
@@ -499,12 +519,31 @@ proof is sound is a checker's job.
 
 For each claim or test that covers several inputs (a loop, a list, `it.each`), run each
 input on its own on base. An input that passes on base is not evidence for the fix. Rows
-titled `control:` are fine as long as no sentence counts them. A sentence in the AC, a
-Limit, the title or pr-body.md that counts inputs already passing on base claims more
-than the tests show. In claims.md alone it is a [note] (local-only files).
+titled `control:` are fine as long as no sentence counts them.
 
-This is docs/review-format.md check 10, a written rule. The three checkers rate it in
-their own words, and each role prompt repeats its part:
+A sentence in the AC, a Limit, the title, a test title, a commit message or pr-body.md
+claims more than the tests show when it does either of these:
+
+- **It states an open class** ("any other", "every", "all", "names such as", "and the
+  like") and the only rows for that class, beyond the cases that fail on base, pass on
+  base. The class rests on rows that are not evidence.
+- **It credits the change** with inputs that pass on base: it says the change makes,
+  fixes, now gives or no longer breaks them ("now", "after this change", "no longer",
+  "fixes X and Y" where only X failed).
+
+A sentence that names a closed list of inputs, states what the rows check, and does not
+credit the change with them ("X and Y are accepted too") is true and tested.
+It is not an over-claim. Report it as an OPTIONAL note that names those rows as controls,
+with replacement text that marks them so. To tell the two apart, read the sentence
+against base: if it would have been just as true before the change, names only listed
+inputs, and does not say the change did it, it is a closed-list control.
+
+In claims.md alone either kind is a [note] (local-only files).
+
+This is docs/review-format.md check 10, a written rule ("an AC claims only what the PR's
+tests prove"; "every", "always" and "never" need a test or a type that makes them true).
+The three checkers rate the two over-claims above in their own words, and each role
+prompt repeats its part. The closed-list control is a note for all three:
 
 | Role | Rating |
 |---|---|
@@ -514,7 +553,12 @@ their own words, and each role prompt repeats its part:
 
 Why: in the backtest on the send-back set, an AC sentence about a whole group of names
 rested on a loop where only one name failed on base. Brad sent it back to be narrowed,
-and the loop's reviewer had called the loop proof.
+and the loop's reviewer had called the loop proof. In the 2026-12-02 rerun the earlier
+wording of this rule ("counts inputs passing on base") also blocked a PR Brad merged
+unchanged, whose AC named two base-passing inputs in a closed list and said only what
+the rows check. The open-class and credits-the-change tests are what separate the two.
+Both cases are in the standing test set, so that set no longer measures this rule
+blind; new send-backs and controls do.
 
 ### Controls the AC states need a mutant too
 

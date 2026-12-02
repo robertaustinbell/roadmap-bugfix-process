@@ -154,9 +154,11 @@ In your scratch copy only:
   findings"): a behaviour clause with no mutant row and no test that fails on it is a
   claim broader than the tests.
 - **Per-case base check.** Run each input of a looped or listed test on its own in your
-  base copy (checker-common.md). For you, a sentence in the AC, a Limit, the title or
-  pr-body.md that counts inputs passing on base is `BLOCKING open` [test] under
-  docs/review-format.md check 10 (a written rule). In claims.md alone it is a note.
+  base copy (checker-common.md). For you, a sentence that states an open class resting
+  on base-passing rows, or credits the change with inputs that pass on base, is
+  `BLOCKING open` [test] under docs/review-format.md check 10 (a written rule). A closed
+  list stated as true and not credited to the change is an OPTIONAL note naming those
+  rows as controls. In claims.md alone either is a note.
 
 Why: in the backtest a head that refused Infinity correctly had no test for it. A
 wrong-fix mutant survived all 11 count tests, and the next repair brought in exactly that

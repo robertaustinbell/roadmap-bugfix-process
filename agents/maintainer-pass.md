@@ -181,8 +181,10 @@ check 9. A check nobody writes a row for is a check nobody ran.
 What specific rows must hold:
 
 - **Check 10 includes the per-case base check.** Say which cases of each looped or listed
-  test fail on base. A sentence in the AC, a Limit, the title or the body that counts
-  cases passing on base is a FAIL on check 10.
+  test fail on base. A sentence that states an open class resting on base-passing rows,
+  or credits the change with cases that pass on base, is a FAIL on check 10. A closed
+  list stated as true and not credited to the change is an optional finding naming
+  those rows as controls (checker-common.md).
 - **Check 10 lists every wide clause.** List each AC clause that says more than the
   committed rows show, not only the first, each with the narrowest replacement.
 - **Check 8** is the delete-first check in checker-common.md.
