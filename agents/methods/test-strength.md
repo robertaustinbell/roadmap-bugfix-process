@@ -16,6 +16,13 @@ So a survivor is a gap in the tests until you show otherwise.
 Glue, and any file whose tests the plan wants measured. It is most useful where the map's harm reach is high and
 the file has tests that look thorough.
 
+## What your task names
+
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs **the mutation tool for this repository's language**
+(the profile's field 11) and the time cap for each run. The tool the code standard names reads the roadmap
+repository's languages. Where no tool reads the files in your area, your task says so up front, and every
+mutant is a hand mutant by steps 5 and 6: say that in `bounds`.
+
 ## Tools and pins
 
 - The mutation tool the code standard names ([code-standard.md, section 4](../../docs/code-standard.md#4-per-pr-gates);

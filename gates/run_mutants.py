@@ -1,61 +1,70 @@
 #!/usr/bin/env python3
-"""Mutation run for test_prepost_check / test_presync_check / test_new_pr (2026-12-01).
+"""Mutation run for test_prepost_check / test_presync_check / test_new_pr / test_other_repo (2026-12-01).
 For each FAIL check: copy the script (with gates.py, pr_facts.py, netloc.py beside it) to a temp folder, delete the
-check by turning its res('FAIL', ...) call at the listed line into a no-op, and run the seeded test(s) against the copy.
-The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, so its checks are listed by a piece of
-text that sits on exactly one line of the script (a line number would move with every edit) and the raise on that
-line becomes the no-op. Killed = the seeded test fails on the mutant. The real scripts are never edited.
+check by turning its res('FAIL', ...) call into a no-op, and run the seeded test(s) against the copy. Each check is
+listed by a piece of text that sits on exactly one FAIL line of the script (a line number would move with every
+edit). The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, and the raise on the listed line
+becomes the no-op. Killed = the seeded test fails on the mutant. The real scripts are never edited.
 Run: /opt/homebrew/bin/python3 run_mutants.py  (prints a markdown table)"""
 import os, shutil, subprocess as sp, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
-P, S, N = 'test_prepost_check', 'test_presync_check', 'test_new_pr'
+P, S, N, O = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo'
 PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
 ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR'}
-CHECKS = [   # (script, line, what, seeded tests)
-    ('prepost_check.py', 82, 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails']),
-    ('prepost_check.py', 84, 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
-    ('prepost_check.py', 103, 'title AC not in story diff', [f'{P}.AcIds.test_title_ac_not_in_story_fails']),
-    ('prepost_check.py', 108, 'no changed test names the title AC', [f'{P}.AcIds.test_no_test_names_title_ac_fails']),
-    ('prepost_check.py', 185, 'AC already on base', [f'{P}.AcIds.test_ac_on_main_fails']),
-    ('prepost_check.py', 281, 'open PR adds the same AC', [f'{P}.AcIds.test_open_pr_claims_ac_fails', f'{P}.GithubDir.test_open_pr_clash_from_saved_reads_fails']),
-    ('prepost_check.py', 292, "Brad's claude/* branch adds the same AC", [f'{P}.AcIds.test_brad_branch_claims_ac_fails', f'{P}.GithubDir.test_brad_branch_clash_from_saved_reads_fails']),
-    ('prepost_check.py', 339, 'body: `path` ... untouched', [f'{P}.Untouched.test_path_then_untouched_fails']),
-    ('prepost_check.py', 342, 'body: second `path` ... untouched', [f'{P}.Untouched.test_second_path_then_unchanged_fails']),
-    ('prepost_check.py', 346, 'body: untouched ... `path`', [f'{P}.Untouched.test_untouched_then_path_fails']),
-    ('prepost_check.py', 365, 'over 250 added lines', [f'{P}.Size.test_over_250_fails', f'{P}.Size.test_251_fails_even_with_reason']),
-    ('prepost_check.py', 380, '151-250 lines without Size: reason', [f'{P}.Size.test_151_to_250_without_reason_fails']),
-    ('prepost_check.py', 396, 'em dash', [f'{P}.Prose.test_em_dash_fails']),
-    ('prepost_check.py', 397, 'the banned phrase', [f'{P}.Prose.test_load_bearing_fails']),
-    ('prepost_check.py', 401, 'no attribution line', [f'{P}.Prose.test_no_attribution_line_fails']),
-    ('prepost_check.py', 407, 'no generated-facts marker', [f'{P}.Facts.test_no_marker_fails']),
-    ('prepost_check.py', 413, 'hand-written PR/overlap/behind facts', [f'{P}.Facts.test_hand_facts_fail']),
-    ('prepost_check.py', 420, 'no claims.md', [f'{P}.Claims.test_no_claims_md_fails']),
-    ('prepost_check.py', 422, 'no Not tested section', [f'{P}.Claims.test_no_not_tested_section_fails']),
-    ('prepost_check.py', 426, 'health-core change without ## Readers', [f'{P}.Claims.test_health_core_without_readers_fails']),
-    ('prepost_check.py', 445, 'universal claim without ## Universal claims', [f'{P}.Claims.test_universal_claim_without_section_fails']),
-    ('prepost_check.py', 494, 'commit net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_commit_number_fails']),
-    ('prepost_check.py', 499, 'body net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_body_number_fails']),
-    ('prepost_check.py', 510, "a line starting VERDICT: in the title, body or a commit message", [f'{P}.PostedText.test_verdict_line_fails_on_each_surface']),
-    ('prepost_check.py', 512, 'the private harm class in the title, body or a commit message', [f'{P}.PostedText.test_harm_class_fails_on_each_surface']),
-    ('prepost_check.py', 34, 'a stop the script chooses (bad argument, failed git command) prints a FAIL before the summary line', [f'{P}.AlwaysSummary.test_failed_git_command_ends_with_summary', f'{P}.AlwaysSummary.test_bad_arguments_end_with_summary']),
-    ('prepost_check.py', 41, 'an unhandled error prints a FAIL before the summary line', [f'{P}.AlwaysSummary.test_unhandled_error_ends_with_summary']),
-    ('prepost_check.py', 193, 'gh absent, signed out, failing or not printing the JSON asked for', [f'{P}.NoGithub.test_gh_absent_fails_with_summary', f'{P}.NoGithub.test_gh_signed_out_fails_with_summary', f'{P}.NoGithub.test_gh_pr_list_not_json_fails', f'{P}.NoGithub.test_gh_pr_diff_failing_fails']),
-    ('prepost_check.py', 216, '--github-dir: a saved read missing, unreadable or outside the folder', [f'{P}.GithubDir.test_missing_saved_file_fails_and_names_it']),
-    ('prepost_check.py', 247, '--github-dir: open-prs.json or branches.json not the stated JSON shape', [f'{P}.GithubDir.test_unparsable_json_fails_and_names_it']),
-    ('prepost_check.py', 256, '--github-dir: a saved diff that does not change the story file', [f'{P}.GithubDir.test_corrupt_pr_diff_fails_and_names_it', f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
-    ('prepost_check.py', 269, '--github-dir: a branch diff that is not one hunk from line 1', [f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
-    ('presync_check.py', 63, 'uncommitted tracked changes', [f'{S}.Worktree.test_uncommitted_tracked_change_fails']),
-    ('presync_check.py', 67, '--head differs from HEAD', [f'{S}.ExpectedHead.test_head_mismatch_fails']),
-    ('presync_check.py', 72, 'STATE.json head differs from HEAD', [f'{S}.ExpectedHead.test_state_mismatch_fails', f'{S}.ExpectedHead.test_state_missing_head_fails']),
-    ('presync_check.py', 79, 'gh live head is not a sha', [f'{S}.LivePr.test_gh_gives_non_sha_fails']),
-    ('presync_check.py', 81, 'live PR head not in repo', [f'{S}.LivePr.test_live_head_not_in_repo_fails']),
-    ('presync_check.py', 83, 'live PR head not an ancestor', [f'{S}.LivePr.test_live_head_not_ancestor_fails']),
-    ('presync_check.py', 89, 'merge conflict with upstream/main', [f'{S}.MergeWithMain.test_conflict_with_moved_main_fails']),
-    ('presync_check.py', 106, 'new src import of standalone/', [f'{S}.ImportBoundary.test_new_src_import_of_standalone_fails']),
-    ('presync_check.py', 125, 'scanner tests did not run', [f'{S}.ScannerTests.test_tests_did_not_run_fails']),
-    ('presync_check.py', 139, 'scanner test fails at HEAD, passes on main', [f'{S}.ScannerTests.test_new_scanner_failure_fails']),
+CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
+    ('prepost_check.py', "'HOLD.md in {_slug_dir}", 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails', f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
+    ('prepost_check.py', "'POSTING-PAUSED.md in {_batch_dir}", 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
+    ('prepost_check.py', "'title says AC{ac} but the story diff adds", 'title AC not in story diff', [f'{P}.AcIds.test_title_ac_not_in_story_fails']),
+    ('prepost_check.py', "'no changed test file names AC{ac}'", 'no changed test names the title AC', [f'{P}.AcIds.test_no_test_names_title_ac_fails']),
+    ('prepost_check.py', "already exists on {BASE}; pick the next free id", 'AC already on base', [f'{P}.AcIds.test_ac_on_main_fails']),
+    ('prepost_check.py', "'open PR #{number} also adds a line", 'open PR adds the same AC', [f'{P}.AcIds.test_open_pr_claims_ac_fails', f'{P}.GithubDir.test_open_pr_clash_from_saved_reads_fails']),
+    ('prepost_check.py', "it will take the id first", "Brad's claude/* branch adds the same AC", [f'{P}.AcIds.test_brad_branch_claims_ac_fails', f'{P}.GithubDir.test_brad_branch_clash_from_saved_reads_fails']),
+    ('prepost_check.py', "'body says `{path}` is {m.group(3)}, but the diff", 'body: `path` ... untouched', [f'{P}.Untouched.test_path_then_untouched_fails']),
+    ('prepost_check.py', "'body says `{extra}` is {m.group(3)}, but the diff", 'body: second `path` ... untouched', [f'{P}.Untouched.test_second_path_then_unchanged_fails']),
+    ('prepost_check.py', "'body says `{path}` is {m.group(1)}, but the diff", 'body: untouched ... `path`', [f'{P}.Untouched.test_untouched_then_path_fails']),
+    ('prepost_check.py', "(budget 150; over 250 is split)", 'over 250 added lines', [f'{P}.Size.test_over_250_fails', f'{P}.Size.test_251_fails_even_with_reason']),
+    ('prepost_check.py', '(budget 150): add a body line "Size:', '151-250 lines without Size: reason', [f'{P}.Size.test_151_to_250_without_reason_fails']),
+    ('prepost_check.py', "'{name} contains an em dash'", 'em dash', [f'{P}.Prose.test_em_dash_fails']),
+    ('prepost_check.py', "'{name} says ", 'the banned phrase', [f'{P}.Prose.test_load_bearing_fails']),
+    ('prepost_check.py', "'body lacks the \"Prepared by {_agent}\"", 'no attribution line', [f'{P}.Prose.test_no_attribution_line_fails']),
+    ('prepost_check.py', "'AGENT_NAME is not set, so the", 'AGENT_NAME unset (seeded since 2026-12-01)', [f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
+    ('prepost_check.py', "'body has no \"{_PF.MARKER}\" line", 'no generated-facts marker', [f'{P}.Facts.test_no_marker_fails']),
+    ('prepost_check.py', "'body states {what} by hand", 'hand-written PR/overlap/behind facts', [f'{P}.Facts.test_hand_facts_fail']),
+    ('prepost_check.py', "'no claims.md beside the PR text", 'no claims.md', [f'{P}.Claims.test_no_claims_md_fails']),
+    ('prepost_check.py', "'body has no \"Not tested\"", 'no Not tested section', [f'{P}.Claims.test_no_not_tested_section_fails']),
+    ('prepost_check.py', "'shared health logic changed: claims.md needs", 'health-core change without ## Readers', [f'{P}.Claims.test_health_core_without_readers_fails']),
+    ('prepost_check.py', "universal claim(s) in the body/story and claims.md has no", 'universal claim without ## Universal claims', [f'{P}.Claims.test_universal_claim_without_section_fails']),
+    ('prepost_check.py', "'newest commit message states net prod-LOC {_said:+d}; netloc.py counts", 'commit net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_commit_number_fails']),
+    ('prepost_check.py', "'body states net prod-LOC {_n:+d} by hand", 'body net prod-LOC differs from netloc.py', [f'{P}.NetLoc.test_wrong_body_number_fails']),
+    ('prepost_check.py', "'{what} has a line starting ", "a line starting VERDICT: in the title, body or a commit message", [f'{P}.PostedText.test_verdict_line_fails_on_each_surface']),
+    ('prepost_check.py', "'{what} names the private harm class", 'the private harm class in the title, body or a commit message', [f'{P}.PostedText.test_harm_class_fails_on_each_surface']),
+    ('prepost_check.py', "so this is not a pass: {msg}')", 'a stop the script chooses (bad argument, bad setting) prints a FAIL before the summary line', [f'{P}.AlwaysSummary.test_bad_arguments_end_with_summary', f'{O}.Prepost.test_settings_that_are_not_plain_names_are_refused']),
+    ('prepost_check.py', "stopped on an error it does not handle", 'an unhandled error prints a FAIL before the summary line', [f'{P}.AlwaysSummary.test_unhandled_error_ends_with_summary']),
+    ('prepost_check.py', "and HEAD have no merge base in '", 'a base that does not resolve is a FAIL (2026-12-01: after the text checks, not a stop before them)', [f'{P}.AlwaysSummary.test_failed_git_command_ends_with_summary', f'{O}.Prepost.test_base_that_does_not_resolve_is_one_fail_after_the_text_checks_ran']),
+    ('prepost_check.py', "'the story file {STORY} is not on {BASE}", 'a story file that should be on the base and is not (2026-12-01)', [f'{O}.Prepost.test_story_file_that_should_be_there_and_is_not_is_a_fail_not_a_stop']),
+    ('prepost_check.py', "'GitHub reads could not run ({what}: {why})", 'gh absent, signed out, failing or not printing the JSON asked for', [f'{P}.NoGithub.test_gh_absent_fails_with_summary', f'{P}.NoGithub.test_gh_signed_out_fails_with_summary', f'{P}.NoGithub.test_gh_pr_list_not_json_fails', f'{P}.NoGithub.test_gh_pr_diff_failing_fails']),
+    ('prepost_check.py', "'saved GitHub read {path} is missing or unreadable", '--github-dir: a saved read missing, unreadable or outside the folder', [f'{P}.GithubDir.test_missing_saved_file_fails_and_names_it']),
+    ('prepost_check.py', "is not {want}; {_SAVED_HELP}", '--github-dir: open-prs.json or branches.json not the stated JSON shape', [f'{P}.GithubDir.test_unparsable_json_fails_and_names_it']),
+    ('prepost_check.py', "is not a diff that changes {STORY} '", '--github-dir: a saved diff that does not change the story file', [f'{P}.GithubDir.test_corrupt_pr_diff_fails_and_names_it', f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
+    ('prepost_check.py', "is not one hunk of {STORY} starting at line 1", '--github-dir: a branch diff that is not one hunk from line 1', [f'{P}.GithubDir.test_corrupt_branch_diff_fails_and_names_it']),
+    ('presync_check.py', "'worktree has uncommitted changes to tracked files'", 'uncommitted tracked changes', [f'{S}.Worktree.test_uncommitted_tracked_change_fails', f'{O}.Presync.test_each_general_check_trips_on_its_seeded_fault']),
+    ('presync_check.py', "'--head {WANT[:12]} != worktree HEAD", '--head differs from HEAD', [f'{S}.ExpectedHead.test_head_mismatch_fails']),
+    ('presync_check.py', "'STATE head {str(st.get(", 'STATE.json head differs from HEAD', [f'{S}.ExpectedHead.test_state_mismatch_fails', f'{S}.ExpectedHead.test_state_missing_head_fails']),
+    ('presync_check.py', "as the live head of PR #{a.pr}, not a sha", 'gh live head is not a sha', [f'{S}.LivePr.test_gh_gives_non_sha_fails']),
+    ('presync_check.py', "is not in this repo: fetch the PR branch", 'live PR head not in repo', [f'{S}.LivePr.test_live_head_not_in_repo_fails']),
+    ('presync_check.py', "is not an ancestor of HEAD {head[:12]}", 'live PR head not an ancestor', [f'{S}.LivePr.test_live_head_not_ancestor_fails']),
+    ('presync_check.py', "'HEAD conflicts with {BASE} {main[:12]} in:", 'merge conflict with the base', [f'{S}.MergeWithMain.test_conflict_with_moved_main_fails', f'{O}.Presync.test_each_general_check_trips_on_its_seeded_fault']),
+    ('presync_check.py', "'new widget-src/src import of standalone/", 'new src import of standalone/', [f'{S}.ImportBoundary.test_new_src_import_of_standalone_fails']),
+    ('presync_check.py', "'scanner tests did not run: {err}'", 'scanner tests did not run', [f'{S}.ScannerTests.test_tests_did_not_run_fails']),
+    ('presync_check.py', "fails at HEAD and passes on {BASE}: this change breaks", 'scanner test fails at HEAD, passes on the base', [f'{S}.ScannerTests.test_new_scanner_failure_fails']),
+    ('presync_check.py', "so this is not a pass: {msg}')", 'a stop the script chooses prints a FAIL before the summary line (2026-12-01)', [f'{O}.Presync.test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line']),
+    ('presync_check.py', "stopped on an error it does not handle", 'an unhandled error prints a FAIL before the summary line (2026-12-01)', [f'{O}.Presync.test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line']),
+    ('presync_check.py', "'the base was not fetched: {plan[1]}'", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
+    ('presync_check.py', "'the base was not fetched (git fetch -q {plan[1]}", 'a fetch that should run and fails (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
+    ('presync_check.py', "'the base {BASE} does not name a commit in {W}", 'a base that does not resolve (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
+    ('presync_check.py', "'SCANNER_TESTS names no file in this worktree", 'SCANNER_TESTS set and matching no file (2026-12-01)', [f'{O}.Presync.test_scanner_tests_named_by_the_setting']),
     ('new_pr.py', "raise GateError('already published')", 'branch already in the publish ledger', [f'{N}.StopFiles.test_already_published_branch_is_refused']),
     ('new_pr.py', "raise GateError(f'{f} present')", 'a stop file in the folder (ten names)', [f'{N}.StopFiles.test_each_stop_file_refuses_an_otherwise_clean_folder']),
     ('new_pr.py', 'v0.9 does not honour it', 'TEXT-DEFERRED.md or LEGACY-NO-FIRST-TRY in the folder', [f'{N}.RefusedSwitches.test_each_switch_file_refuses_an_otherwise_clean_folder']),
@@ -64,9 +73,17 @@ CHECKS = [   # (script, line, what, seeded tests)
     ('new_pr.py', "raise GateError('review check: ' + why)", 'review missing, not APPROVE, or on another head', [f'{N}.ThreeChecks']),
     ('new_pr.py', "raise GateError('adversary check: ' + why)", 'adversary missing, not CLEAR, or on another head', [f'{N}.ThreeChecks']),
     ('new_pr.py', "raise GateError('maintainer pass: ' + why)", "maintainer's pass missing, not CLEAR, or on another head", [f'{N}.ThreeChecks']),
-    ('new_pr.py', "raise GateError('prepost_check failed", 'prepost_check exit status ignored', [f'{N}.PostedText.test_verdict_line_in_the_body_is_refused']),
+    ('new_pr.py', "raise GateError(f'{name} failed:", 'the exit status of prepost_check or presync_check ignored', [f'{N}.PostedText.test_verdict_line_in_the_body_is_refused']),
     ('new_pr.py', "raise GateError('pr-body.md needs the", 'no attribution line, AGENT_NAME unset, or a bad title length', [f'{N}.PostedText.test_agent_name_unset_is_refused']),
     ('new_pr.py', "raise GateError('READBACK MISMATCH')", 'the PR read back differs from what was sent', [f'{N}.Go.test_read_back_by_another_author_is_a_mismatch']),
+    ('new_pr.py', "raise GateError('words check: '", "the publisher's own words check, before any fetch (2026-12-01)", [f'{O}.Publisher.test_words_check_trips_before_any_fetch']),
+    ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01)', [f'{O}.Publisher.test_secret_scan_is_never_skipped']),
+    ('new_pr.py', "raise GateError(f'the base was not fetched: {plan[1]}')", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
+    ('new_pr.py', "was not fetched, so it may be stale or missing", 'a fetch that should run and fails (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
+    ('new_pr.py', "does not name a commit in the worktree, so these did not run", 'a base that does not resolve (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
+    ('new_pr.py', "raise GateError(f'head has no commits above", 'no commit above the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
+    ('new_pr.py', "raise GateError(f'conflicts with current", 'a merge conflict with the base (seeded since 2026-12-01)', [f'{O}.Publisher.test_gates_that_read_the_base_trip_on_their_seeded_fault']),
+    ('new_pr.py', "is not available under NO_FETCH=1", '--go or --ci under NO_FETCH=1 (2026-12-01)', [f'{O}.Publisher.test_push_and_ci_steps_are_refused_under_no_fetch']),
 ]
 
 
@@ -79,13 +96,10 @@ def mutant(script, line):
     for h in HELPERS:
         shutil.copy(os.path.join(HERE, h), d)
     src = open(source(script)).read().split('\n')
-    if isinstance(line, str):   # a publisher check: the one line holding this text; its raise becomes a no-op
-        at = [i for i, l in enumerate(src) if line in l]
-        assert len(at) == 1 and 'raise GateError(' in src[at[0]], (script, line, at)
-        src[at[0]] = src[at[0]].replace('raise GateError(', '(lambda *_: None)(', 1)
-    else:
-        assert "res('FAIL'" in src[line - 1], (script, line, src[line - 1])
-        src[line - 1] = src[line - 1].replace("res('FAIL'", "(lambda *_: None)('FAIL'", 1)   # the check is deleted
+    call = 'raise GateError(' if script == 'new_pr.py' else "res('FAIL'"
+    at = [i for i, l in enumerate(src) if line in l and call in l]   # the one FAIL line holding this text
+    assert len(at) == 1, (script, line, at)
+    src[at[0]] = src[at[0]].replace(call, '(lambda *_: None)(' + ("'FAIL'" if call.startswith('res') else ''), 1)   # the check is deleted
     with open(os.path.join(d, script), 'w') as f:
         f.write('\n'.join(src))
     return d, os.path.join(d, script)
@@ -116,7 +130,7 @@ def main():
         p = sp.run([sys.executable, '-m', 'unittest', *tests], cwd=HERE, env=env, capture_output=True, text=True)
         killed = p.returncode != 0
         survived += not killed
-        where = f'{script}:{line}' if isinstance(line, int) else script
+        where = script
         rows.append(f'| {where} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
                     f'{"killed" if killed else "SURVIVED"} |')
         shutil.rmtree(d)

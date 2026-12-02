@@ -19,6 +19,11 @@ the maintainer, who decides. The app gives people a prevention plan, stores thei
 record and sends reminders. So the loop orders its work by the harm a defect could do to a
 person, and checks hardest where that harm is highest.
 
+The pages and prompts were written on that repository. The loop reads every repository
+fact from one file per run, the [repo profile](repo-profile.md), so it can be pointed at
+another repository without a prompt changing. The roadmap's own profile is written down
+there once.
+
 "Medical grade" is a benchmark here, not a claim. The loop is compared with what
 medical-device practice asks of a problem-resolution process
 ([the comparison](../evidence/lessons/MEDGRADE-2026-12-01.md)). Nothing here says the app
@@ -52,6 +57,8 @@ Needless complexity counts as a defect. That applies to this page too.
 | Surface | Any sentence a fix ships: PR title, commit subject, test name, comment, story line, PR body |
 | Clause | One checkable part of such a sentence: a count, a name, a verb, a scope word |
 | Run | One start-to-stop pass over some stages (section 5) |
+| Repo profile | One file per run, `REPO-PROFILE.md`, with the facts of the repository the run works on. Every role reads it first ([repo-profile.md](repo-profile.md)) |
+| Lead | Something a role saw that looks wrong and did not prove |
 
 ## 3. Rules that never change
 
@@ -107,30 +114,46 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    scope) or **automated** (runs until told to stop, inside a run cap the owner sets).
    `scripts/coordinator/session.py` holds the session and refuses to open a run without
    one. The role launcher and the publisher do not ask it, so the Coordinator holds that
-   part. A scheduler can continue a session. It can never start one.
+   part. A scheduler can continue a session. It can never start one. Where the owner
+   approved a run in advance and is not present when it starts, the Coordinator logs the
+   approving words exactly as given and who relayed them, marks the session as started
+   on a relayed approval, and writes its questions to a file with the path it took. It
+   never treats its own proposal as the owner's words, and publishing still needs the
+   owner's own go at the time.
 2. **Preflight** (`scripts/loop.py preflight`) checks what a run needs, at once: settings,
    the four outside finder tools when the plan names them, Node matching the repo's CI,
    and that the signed-in GitHub account has no write role on the maintainer's repo. It
    does not check the tools of the other method cards, or the publisher's own copy of the
    secret scanner: the Coordinator checks that folder by hand
    ([first-run.md](first-run.md#the-publishers-secret-scanner)).
-3. **Isolation probe.** Before the first role of a run, start a throwaway role whose
+3. **The repo profile.** Before the first role of a run, the Coordinator writes
+   `REPO-PROFILE.md` in the run folder, for every repository, the roadmap included: the
+   clone and the base ref, where expected behaviour is written, the test commands and
+   what must never be run, the review contract, the safe list rule, which gates apply,
+   which methods have their tools, the security route, and what counts as high harm
+   there ([the template](repo-profile.md#the-template)). Every role reads it first. A
+   profile never loosens section 3.
+   Why: in the 2026-12-01 dry run on a static site the prompts stated the health app's
+   facts as universal, and most of the run's 16 workarounds were one missing fact.
+4. **Isolation probe.** Before the first role of a run, start a throwaway role whose
    prompt only reports whether it can reach GitHub signed in. If it can, start no role.
    Why: a role launcher can scrub its own environment while the agent runtime runs tool
    commands through another, signed-in process.
-4. **Harness self-test.** In the workspace each role will use, the repo's quick check
+5. **Harness self-test.** In the workspace each role will use, the repo's quick check
    passes with dependencies resolving from inside that copy. Why: on the website dry run
    a broken dependency link sat in all six finder copies, and each finder worked around it.
-5. **Every instrument shows it can fail.** Each checking tool runs once on a planted
+6. **Every instrument shows it can fail.** Each checking tool runs once on a planted
    violation and once on a clean input before its results count. A check that cannot
    fail is dropped and named in the run's limits. Why: one blocking publish gate could
    not fire for any existing story until a test showed it, and a model checker run
    carried an invariant that was true by construction.
-6. The Coordinator is watched from its first step
+7. The Coordinator is watched from its first step
    (`scripts/coach/watch.py begin coordinator`), so Learn sees the start talk too.
 
-*Done when* preflight prints `ready`, the probe is signed out, and the plan names the
-areas, methods, budget and what is left out.
+*Done when* preflight prints `ready`, the profile is written, the probe is signed out, and
+the plan names the areas, methods, budget and what is left out. On a repository with no
+remote preflight cannot print `ready` today: the Coordinator prompt says when a run with
+publishing off may go on, and [enforced.md](enforced.md) lists the script as not built.
 
 ### 4.2 Map
 
@@ -143,7 +166,9 @@ An old map is never reused: open PRs and the maintainer's refactor ledger move d
 
 - **Safe list (script).** The files the loop may work in: areas the maintainer's refactor
   ledger marks finished, with no open PR touching them and no unfinished ledger row
-  naming them. Everything else is `blocked`, with the reason.
+  naming them. Everything else is `blocked`, with the reason. Where the repository has no
+  refactor ledger, the profile gives the rule: every tracked production file, minus the
+  files the owner names as in flight.
 - **Harm reach (agent).** For each area, the highest harm class a defect there could
   plausibly reach, from the rubric: clinical advice, stored health values, safety content,
   privacy, erase and consent, reminders, sync. The Mapper names the path from the code to
@@ -168,8 +193,12 @@ An old map is never reused: open PRs and the maintainer's refactor ledger move d
   with item ids. "Passed at these bounds" is never written as clean, and an area nobody
   looked at is never reported as clean.
 
-*Done when* every file on the safe list has a shape and a harm reach, and the coverage
-table has a row for every area the plan names.
+- **Leads.** What looks wrong while mapping is not lost. The Mapper writes each lead as
+  one line, with the file, the line and why it looks wrong, in `map/LEADS.md`, or in
+  `map/private/LEADS.md` when it is security-flavoured. It proves nothing.
+
+*Done when* every file on the safe list has a shape and a harm reach, the coverage
+table has a row for every area the plan names, and the lead file exists.
 
 ### 4.3 Hunt
 
@@ -178,6 +207,26 @@ table has a row for every area the plan names.
 The plan picks areas by harm reach first, then by coverage state (not looked at before
 looked at), then by churn. It picks the method by shape. A Hunter never confirms its own
 finding, writes a fix, or touches GitHub.
+
+**Every Mapper lead goes to a Hunter.** The Coordinator adds each lead to the task file
+of the Hunter whose area holds the file. Where no Hunter is planned for that area, it
+starts one extra Hunter run named `leads-<area>`, under the method that fits the file's
+shape. A Hunter ends each lead as a candidate or as a "looked wrong and is fine" line
+with the reason. At close the Coordinator counts leads in and leads resolved, and a lead
+with no outcome makes the run partial.
+Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image
+that the build does not ship. No Hunter was given it, and it was a planted defect the
+run then missed.
+
+**The Hunter's task file names what its method card needs:** the area and its files, the
+leads, the trigger for a method that runs only on one, the lens or lenses for break-it,
+each tool the card names and whether it exists on this repository, and the budget. A
+missing tool is stated up front with what to do instead, or the method is not started.
+Why: two of seven Hunter runs in that dry run were shaped by a missing trigger or lens.
+
+The table is about the roadmap repository. On another repository every standing is
+unknown until the method has run there, and the profile says which cards have their
+tools ([what each card needs](../agents/methods/README.md#what-each-card-needs-before-it-can-start)).
 
 | Method | Checks the code against | Standing | What it has found here |
 |---|---|---|---|
@@ -211,7 +260,7 @@ Each Hunter:
 2. **Writes candidates,** each with the source it disagrees with, the exact rule broken,
    file and line, the trigger a real person or caller could cause, and what it did not check.
 3. **Lists what looked wrong and is fine,** with reasons. These are proposals for the
-   known-fine list, not entries.
+   known-fine list, not entries. Every lead its task gave it ends here or as a candidate.
 4. **Reports its own run honestly.** A Hunter that crashed, timed out or was cut off has
    not looked at anything.
 
@@ -343,7 +392,11 @@ Nothing is pushed or posted by any of them.
    it is mutated and a test row must fail.
 8. **Shifts the clock** over new and changed tests, including month and year ends.
 9. Passes the per-change gates: types, complexity of changed functions, changed-line
-   mutants, file-size ratchet. A tool that did not run is said plainly.
+   mutants, file-size ratchet. A tool that did not run is said plainly. A gate the repo
+   profile lists as not applying is recorded as N/A with the profile's reason, and the
+   repository's own check stands in with its result beside it. For a file type the
+   complexity tool cannot read, the Fixer counts by hand and shows the count, and the
+   Reviewer recounts. No result is ever written for a check that did not run.
 10. Writes the escape note: when the defect was born, what should have caught it and why
     it did not, and its bug class.
 
@@ -387,7 +440,9 @@ sentence. Before publishing, four things start a Repair and nothing else does: a
 result from one of the three checks; a FAIL from the text gate or the presync gate on the
 checked head; a failure of the merged-tree test; a publisher refusal that names the fix's
 own text or tree. A gate that could not run is not a FAIL of the fix, and it is never a
-pass either. A repair narrows or deletes. It adds no claim without a test row. Any new
+pass either. A check that does not apply on the repository prints an `N/A:` line with
+its reason: a gate log is good when it shows zero FAIL and every N/A line is one the
+profile lists. A repair narrows or deletes. It adds no claim without a test row. Any new
 commit re-runs all three checks together. A round that blocks on as many findings as the
 last one stops with `STALLED.md` for the owner.
 
@@ -457,7 +512,8 @@ published item goes in the item folder and in `outcomes.jsonl`:
   the owner's on the maintainer's repo and what each needs
   ([agents/sweep.md](../agents/sweep.md)). It proposes and changes nothing, and nothing
   about it is sent to the maintainer's side.
-- **Leads.** What a role noticed and did not prove is collected by the Coordinator in
+- **Leads.** A Mapper lead goes to a Hunter in the same run (4.3). What a Hunter, a
+  Repair or a checker noticed and did not prove is collected by the Coordinator in
   `sweep/LEADS.md` before the sweep, private ones as a count.
 - **The clock on open high-harm items** is reported weekly to the owner, who decides what
   to raise with the maintainer. The loop does not nudge him.
@@ -482,6 +538,10 @@ published item goes in the item folder and in `outcomes.jsonl`:
   described, and what each method finds is counted. Precision alone cannot show what the
   loop misses.
 - **The Coach is not the Coordinator's agent,** so nothing in the loop grades its own work.
+- **The Coach reports before the run closes.** The Coordinator ends its own watch, waits
+  for the Coach's report for the cooldown plus a stated margin, reads it, and only then
+  writes the run's end state. With no report in that time the run closes as partial and
+  says the Coach did not report.
 
 Rules change only here (section 8).
 
@@ -495,7 +555,7 @@ Rules change only here (section 8).
 | Publish | 7 (needs Ready branches) | PRs, packets posted, ready lines | **Yes, only on the owner's go** |
 | Learn | 8 | The report and proposed trials | No |
 
-Rules every run keeps: preflight first; a run that starts mid-process checks its input by
+Rules every run keeps: preflight first, then the repo profile; a run that starts mid-process checks its input by
 hash, and reruns each witness if `main` moved; each run writes a manifest (options, start
 and end state, what is left); Learn counts every run, partial ones included.
 
@@ -527,6 +587,7 @@ paths only inside `$ROOT`, `$SCRATCH` or the system temp folder). Each file has 
 ```
 $STATE_DIR/
   session.json, owner-talk.jsonl     # 4.1: who started what, in their words
+  QUESTIONS-FOR-OWNER.md             # 4.1: on a relayed approval, each question and the path taken
   answers.jsonl                      # the owner's and the maintainer's answers, through session.py answer
   outcomes.jsonl                     # 4.7: one line per outcome, with the maintainer's words and their class
   config-changes.md                  # prompt, model, tool and kit changes a person made
@@ -539,17 +600,23 @@ $STATE_DIR/
     trials.md                        # every rule on trial, its bar, its result
   runs/<run>/
     MANIFEST.json                    # options, start and end state, what is left
+    REPO-PROFILE.md                  # 4.1: the facts of this repository; every role reads it first
     prompts/<id>.md                  # one prompt file per role start
     dispatch.json, logs/             # written by the launcher: one entry and one log per role start
     RUN-LOG.md, instruments.md       # the Coordinator's counts and hand checks; can-fail results
     github/                          # reads the Coordinator saved for roles, which run signed out
+                                     #   (with no remote: READ-AT.txt and NO-REMOTE.md only)
     AC-CLAIMS.md                     # story ids claimed by this run's fixers
     decider/decisions.json           # 4.4, 4.5: one record per item, with its route; a park's reason and trigger
     merge-checks/                    # 4.6: logs of the merged-tree test runs
     PUBLISHED.jsonl, END-REPAIRS.md  # 4.7: what this run published; the maintainer's asks
     sweep/                           # 4.7: the end-of-run sweep: SCAN.md, LEADS.md, inbox.md
     map/                             # 4.2: areas, shapes, harm reach, twins, safe list, coverage
-    hunt/<method>-<area>/            # 4.3: one folder per Hunter: orient note, candidates, run status
+      LEADS.md, private/LEADS.md     #   what the Mapper saw and did not prove, one line each
+    hunt/<method>-<area>/            # 4.3: one folder per Hunter: orient note, candidates, run status,
+                                     #   and the outcome of each lead it was given
+    hunt/leads-<area>/               # 4.3: a Hunter started only for the leads of an area with no planned Hunter
+    hunt-superseded/                 # 4.3: the folder of a failed Hunter run that was started again
     items/<id>/                      # 4.4 to 4.7: the item's one folder
       SOURCE.md                      #   the finding, its proof, its harm line (private)
       witness/                       #   sealed witness, control, logs, hashes
@@ -602,6 +669,9 @@ expire when their code changes, so one Hunter cannot hide a bug from later runs.
   safety evaluation.
 - Several numbers are starting guesses for Learn to tune: 30 minutes to give up a proof,
   50 timing runs, three bugs of a class before `prevent`, three send-back rounds.
+- The gates were written on the roadmap repository. On another repository a check that
+  does not apply prints an `N/A:` line, and that each such line is one the profile lists
+  is checked by roles, not by a script.
 - The maintainer has reviewed none of this page.
 
 ## 10. Where the evidence is
@@ -613,5 +683,6 @@ expire when their code changes, so one Hunter cannot hide a bug from later runs.
 | The standing test set of real send-backs | [evidence/sendback-set/](../evidence/sendback-set/README.md) |
 | The gate register | [gates/GATES.md](../gates/GATES.md) |
 | The v0.8 design and its outside review | [design/v0.8/](design/v0.8/PROCESS-v0.8.md) |
-| The dry run on a static site | [trial-static-site.md](trial-static-site.md) |
+| The v0.3.1 hand trial on a static site | [trial-static-site.md](trial-static-site.md) |
+| The repo profile, and what the 2026-12-01 dry run of v0.9 on a static site changed | [repo-profile.md](repo-profile.md) |
 | Real PR outcomes | [data/](../data/scorecard-baseline.md) |

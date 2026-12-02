@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Tests for timeshift.py with a caller's test command (--cmd, 2026-12-01). The runner is python3: a test file is a
+small script that reads SHIFT_DAYS (the stand-in for a fake-clock variable a real runner would honour) and exits 1
+once its dated value has passed. One planted dated test, one frozen control, and the three ways a run cannot be
+measured: no probe, a probe whose clock does not move, a command that does not start. The vitest path is not run here.
+Run: python3 -m unittest test_timeshift -v"""
+import json, os, subprocess as sp, sys, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_prepost_check as TP  # noqa: E402  (sets SCRATCH; _tmp, git, write)
+
+SCRIPT = os.environ.get('TIMESHIFT', os.path.join(HERE, 'timeshift', 'timeshift.py'))
+NOW = 'import os, time\nnow = time.time() + int(os.environ.get("SHIFT_DAYS", "0")) * 86400 + int(os.environ.get("SHIFT_MS", "0")) / 1000\n'
+DATED = NOW + 'import sys\nstart = float(open(os.path.join(os.path.dirname(__file__), "start")).read())\n' \
+              'sys.exit(1 if now >= start + 20 * 86400 else 0)\n'          # fails from the twentieth day on
+FROZEN = 'import sys\nsys.exit(0)\n'                                         # reads no clock
+PROBE = NOW + 'print(int(now))\n'
+STUCK = 'import time\nprint(int(time.time()))\n'                            # a runner that ignores the shift
+
+
+class Repo:
+    def __init__(self):
+        import time
+        self.t = TP._tmp('timeshift-')
+        self.wt = f'{self.t}/wt'
+        os.makedirs(self.wt)
+        TP.git(self.wt, 'init', '-q')
+        for name, text in (('tests/dated.py', DATED), ('tests/frozen.py', FROZEN), ('tests/now.py', PROBE),
+                           ('tests/stuck.py', STUCK), ('tests/start', str(time.time()))):
+            TP.write(f'{self.wt}/{name}', text)
+        TP.git(self.wt, 'add', '.'); TP.git(self.wt, 'commit', '-q', '-m', 'tests')
+
+    def run(self, *args, probe='tests/now.py', cmd=None):
+        argv = [sys.executable, '-I', SCRIPT, '--worktree', self.wt]
+        argv += ['--cmd', json.dumps(cmd or [sys.executable, '{files}'])]
+        if probe:
+            argv += ['--probe-cmd', json.dumps([sys.executable, probe])]
+        p = sp.run(argv + list(args), capture_output=True, text=True, timeout=120)
+        return p.returncode, p.stdout + p.stderr
+
+
+class OtherRunner(unittest.TestCase):
+    def test_planted_dated_test_is_found_and_bisected_to_its_day(self):
+        rc, out = Repo().run('--shifts', '1,31', 'tests/dated.py', 'tests/frozen.py')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('probe clock moved 400.0 days under +400', out)
+        self.assertIn('Shift +1: 0 new failures', out); self.assertIn('Shift +31: 1 new failures', out)
+        self.assertIn('## Dated failures', out)
+        self.assertIn('(shift +20) `tests/dated.py` > (exit status 1)', out)
+        self.assertNotIn('frozen.py', out.split('## Dated failures')[1])
+
+    def test_frozen_control_is_clean(self):
+        rc, out = Repo().run('--shifts', '1,31,366', 'tests/frozen.py')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('## No dated failures', out)
+
+    def test_clock_env_formats_reach_the_command(self):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/env.py', 'import os, sys\nd, s, f = os.environ["A"], os.environ["B"], os.environ["C"]\n'
+                                         'sys.exit(1 if (d, s, f) == ("31", "2678400", "+2678400s") else 0)\n')
+        rc, out = r.run('--shifts', '31', '--clock-env', 'A=days', '--clock-env', 'B=seconds', '--clock-env', 'C=faketime',
+                        'tests/env.py')
+        self.assertEqual(rc, 1, out)                 # the command saw all three values at shift +31, and only there
+        self.assertIn('`tests/env.py` > (exit status 1)', out)
+
+    def could_not_run(self, rc_out, needle):
+        rc, out = rc_out
+        self.assertEqual(rc, 3, out)
+        self.assertIn('COULD-NOT-RUN: ' + needle, out)
+        self.assertIn('timeshift: could not run; this is not a clean run and not a dated failure (exit 3)', out)
+        self.assertNotIn('No dated failures', out)
+
+    def test_runner_whose_clock_does_not_move_is_could_not_run(self):
+        self.could_not_run(Repo().run('tests/dated.py', probe='tests/stuck.py'),
+                           "this runner cannot be clock-shifted this way: the probe's clock moved 0.0 days under a +400 day shift")
+
+    def test_no_probe_is_could_not_run(self):
+        self.could_not_run(Repo().run('tests/frozen.py', probe=None), '--cmd was given without --probe-cmd')
+
+    def test_command_or_probe_that_does_not_start_is_could_not_run(self):
+        r = Repo()
+        self.could_not_run(r.run('tests/frozen.py', cmd=['no-such-runner-xyz', '{files}']), 'the test command did not start')
+        self.could_not_run(r.run('tests/frozen.py', probe='tests/no-such-probe.py'), 'the probe did not print a Unix time at shift +0')
+
+    def test_bad_arguments_are_could_not_run(self):
+        r = Repo()
+        self.could_not_run(r.run('tests/frozen.py', cmd=[sys.executable, 'x']), 'timeshift.py: --cmd needs exactly one "{files}" element')
+        self.could_not_run(r.run('--suite'), '--suite is not available with --cmd')
+        self.could_not_run(r.run('../outside.py'), 'timeshift.py: path')
+        self.could_not_run(r.run('--clock-env', 'A=weeks', 'tests/frozen.py'), "timeshift.py: --clock-env 'A=weeks' is not NAME=FORMAT")
+        p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, '--cmd', 'python3 {files}', 'tests/frozen.py'],
+                   capture_output=True, text=True)
+        self.could_not_run((p.returncode, p.stdout), 'timeshift.py: --cmd must be a JSON list of strings')
+
+    def test_vitest_that_is_not_there_is_could_not_run_not_a_finding(self):
+        r = Repo()
+        p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, 'tests/frozen.py'], capture_output=True, text=True)
+        self.could_not_run((p.returncode, p.stdout), 'vitest wrote no JSON report at shift 0')
+
+
+if __name__ == '__main__':
+    unittest.main()

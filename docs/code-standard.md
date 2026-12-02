@@ -62,6 +62,9 @@ Rules about rules:
 
 ## 3. Rules
 
+These rule families are the health app's. The bug-class labels a run uses come from its
+[repo profile](repo-profile.md), field 9, which keeps these, maps them or replaces them, and says which.
+
 `[core]` marks the first wave. IDs are stable so findings and PRs can cite them.
 
 ### PRIV: health data goes only where it is allowed

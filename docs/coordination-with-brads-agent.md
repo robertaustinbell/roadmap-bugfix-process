@@ -87,7 +87,7 @@ Every push below is a fast-forward, made by hand by the Coordinator, on the owne
 PR, after the in-review check. No script in this kit pushes to an open PR. After the push the
 Coordinator reads the PR back, watches the maintainer's CI on the new head, and only on green
 answers once and sends one line to his agent naming the PR and the new head
-([the one ending](../agents/coordinator.md#follow-up)).
+([the one ending](../agents/coordinator-publish.md#follow-up)).
 
 | Request | What the loop does |
 |---|---|

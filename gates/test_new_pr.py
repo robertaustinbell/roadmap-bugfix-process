@@ -120,7 +120,8 @@ class Base(unittest.TestCase):
     def passed(self, rc_out):
         rc, out = rc_out
         self.assertEqual(rc, 0, out)
-        self.assertNotIn('REFUSED', out)
+        self.assertEqual([l for l in out.splitlines() if l.startswith('REFUSED: ')], [], out)
+        self.assertIn('new_pr: 0 REFUSED, ', out)   # 2026-12-01: every run ends with the summary line, which holds the word
         return out
 
 

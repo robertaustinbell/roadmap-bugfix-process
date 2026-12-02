@@ -12,6 +12,7 @@ stored.
 ## Shapes it fits
 
 Seen (every lens) and Step-order (the chaos and timing lens). Your task names the lens or lenses for this run.
+The Coordinator picks them from the shapes of the area's files.
 
 | Lens | What it does |
 |---|---|
@@ -21,6 +22,18 @@ Seen (every lens) and Step-order (the chaos and timing lens). Your task names th
 | Keyboard and assistive tech | Focus order, labels, an accessibility scan, the written keyboard pattern for each widget (dialog, switch, tabs, menu, combobox) |
 | Newcomer | No instructions, an older user, reading only what is on the screen |
 | Sneaky | Another account's ids, edited requests, expired sessions. **Always private** ([hunter.md](../hunter.md#private-candidates)) |
+
+## What your task names
+
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs:
+
+- **The lens or lenses.** If your task names none, stop and say so in your final reply. Do not pick your own.
+  Why: in the 2026-12-01 dry run on a static site two break-it Hunters chose their own lenses, so the plan no
+  longer said what had been tried.
+- **How the app is built and served here,** from the profile's field 11: the build command, the folder to
+  serve, and the browser driver. On the roadmap repository that is the standalone build below. Where the
+  profile gives another recipe (a static site built by a script), use it. The rules below still hold: a local
+  build only, on 127.0.0.1, with the network blocked.
 
 ## Tools and pins
 

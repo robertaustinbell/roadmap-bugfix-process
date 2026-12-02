@@ -21,6 +21,16 @@ Dated. The weekly scan runs over the whole test suite, so its area is the suite,
 
 This card is the weekly scan. A schedule only queues it: it runs when the owner's session allows (process rule 4).
 
+## What your task names
+
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). The area is the test suite. This card also needs to know **which test runner
+the repository uses**, from the profile's fields 5 and 11. `timeshift.py` runs vitest and shifts Node's clock,
+and nothing else. On a repository with another runner it stops with "vitest wrote no JSON report at shift 0".
+There your task says one of two things up front: the clock shifter to use for that runner, which you prove on
+a planted dated test and a frozen control before you count anything; or that the method is not started.
+Why: in the 2026-12-01 dry run on a static site the script could not run on a Python test suite and said so
+only by failing. The Hunter built its own shifter and proved it on a plant.
+
 ## Tools and pins
 
 - The script is `$KIT/gates/timeshift/timeshift.py`, with `shift.mjs` and `known.json` beside it. Its pin is the

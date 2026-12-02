@@ -21,7 +21,7 @@ def load_new():
     """taken_labels exactly as it stands in prepost_check.py beside this file."""
     src = open(f"{HERE}/prepost_check.py").read()
     start = src.index("_STORY_HEAD = re.compile(")
-    end = src.index("main_story = sh(['git', 'show'")
+    end = src.index('# --- end of the story-label helpers')
     scope = {"re": re}
     exec(src[start:end], scope)  # noqa: S102  (our own file, read from a fixed path)
     return scope["taken_labels"]

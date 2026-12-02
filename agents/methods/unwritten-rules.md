@@ -23,6 +23,17 @@ The sweep runs only when one of these holds, and your task says which:
 Why: about 1 rule in 100 became a finding, so the sweep is too dear to run every pass. If your task names no
 trigger, stop and say so in your final reply.
 
+## What your task names
+
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs:
+
+- **The trigger:** which of the three above fired, and the fact that shows it (the file set's first commit,
+  the count of commits since the last sweep's pin, or the two fixes).
+  Why: in the 2026-12-01 dry run on a static site the first unwritten-rules Hunter stopped after one minute
+  because its task named no trigger, and no page told the Coordinator to name one.
+- **The test runner and a property-testing library for this repository's language,** from the profile's
+  fields 5 and 11. The library named below is the roadmap repository's.
+
 ## Shapes it fits
 
 Value first. The pure core of a Step-order or Seen file (a reducer, a state machine, a parser, a guard) can be

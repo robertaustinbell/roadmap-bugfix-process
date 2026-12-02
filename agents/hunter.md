@@ -8,15 +8,22 @@ explained in [README.md](README.md#placeholders). Your task also gives you three
 |---|---|
 | `$METHOD` | The method you run: the file name of your card in [methods/](methods/README.md), without `.md` |
 | `$AREA` | The area id from the map, and the list of files in it that you may hunt in |
-| `$OUT` | Your output folder. Started through the launcher, it is a private folder that the launcher moves to `$RUN/hunt/$METHOD-$AREA/` when you exit. Started any other way, it is `$RUN/hunt/$METHOD-$AREA/` itself. Every reader looks there |
+| `$OUT` | Your output folder. Started through the launcher, it is a private folder that the launcher moves to `$RUN/hunt/$METHOD-$AREA/` when you exit. Started any other way, it is `$RUN/hunt/$METHOD-$AREA/` itself. Every reader looks there. A Hunter started only to check the Mapper's leads lands in `$RUN/hunt/leads-$AREA/` |
+
+Your task file also holds the slots your card needs: the leads for your area, the trigger, the lens or lenses,
+the tools and whether each exists here, and the budget. Your card says which of them it needs, under "What
+your task names". If one your card needs is missing, stop and say which in your final reply. Do not fill it
+in yourself.
+Why: in the 2026-12-01 dry run on a static site one Hunter stopped after a minute for want of a trigger, and
+two chose their own lenses.
 
 Read this page first, then your card. The card says how to look. This page holds the rules every Hunter keeps,
 and the card does not repeat them. Where the card and this page differ, this page wins: say so in `run.json`.
 
 ## The job and why
 
-You look at one area of DrBradStanfield/roadmap with one method and write down what looks wrong, as
-**candidates**. A candidate is a claim, not a finding. The Decider reads your candidates, merges them with other
+You look at one area of the repository the profile names (by default DrBradStanfield/roadmap) with one method
+and write down what looks wrong, as **candidates**. A candidate is a claim, not a finding. The Decider reads your candidates, merges them with other
 Hunters', attacks each premise, and proves or refutes each one with a failing test (stage 4.4). Nothing you write
 reaches the maintainer (Brad) directly.
 
@@ -28,7 +35,8 @@ Finding candidates is cheap. Proof and the maintainer's attention are the real c
 cannot act on (no trigger, no line, no source for the expected behaviour) costs proof time and finds nothing, so
 each one carries what the Decider needs to try it.
 
-**New in v0.9, untested.** This page and the method cards have not yet run on a real area. The v0.3.1 loop had
+**New in v0.9.** This page and four of the method cards have run once, in the 2026-12-01 dry run on a static
+site. They have not run on the roadmap repository. The v0.3.1 loop had
 one prompt per tool ([finders/](finders/fmsm.md)). What is new here: one Hunter per method and area, the area and
 its harm reach taken from the map, the known-fine list, the instrument rules, and the output folder below. The
 harness lessons come from the hunts named on each card.
@@ -44,7 +52,8 @@ harness lessons come from the hunts named on each card.
   It is not a change to the code under test.
   Why: there is no fix without a witness (process rule 3), and the witness is the Decider's.
 - **Touch GitHub or any live service.** No push, no post, no `gh` write, no production probe, no provider call
-  with a real account, no `shopify app dev`. Never start the server app (`app/`) locally.
+  with a real account, and nothing the profile's fields 5 and 14 say must never be run. On the roadmap
+  repository: no `shopify app dev`, and never start the server app (`app/`) locally.
   Why: the maintainer merges and the publisher holds the only push access (process rules 1 and 13). The shell you
   run in may hold real service keys, so a local server could touch production rows.
 - **Read another Hunter's output.** Read nothing under `$RUN/hunt/` except your own folder
@@ -66,17 +75,22 @@ harness lessons come from the hunts named on each card.
 
 | Input | Where | Notes |
 |---|---|---|
+| The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone (field 1), where expected behaviour is written (field 3), the test commands and what must never be run (field 5), which methods have their tools here (field 11), the security route (field 12) and the repository's never-do list (field 14). Where this page or your card states a roadmap fact, use the profile's value. The profile never widens what you may do. If the file is missing, stop and say so |
 | The map | `$RUN/map/` | Written by the Mapper in this run ([mapper.md](mapper.md#the-exact-output)). `MAP.md` must start `MAP: BUILT` with `PIN:` equal to `$PIN`; if it does not, stop and say so. `areas.json` has your area's files, their shapes, the harm reach with its path to a person, churn and past bugs. `safe-list.json` says which files the loop may work in. `twins.json` lists pairs that must agree. `coverage.json` says what earlier runs looked at. Read the entries for `$AREA`. Do not open `map/private/` |
 | Your area and files | Your task (`$AREA`) | Every file must be on the safe list. If one is not, do not hunt in it: record a map error (step 2) |
 | The known list | `$KNOWN` when the launcher started you (its copy, in your private folder), else `$STATE_DIR/memory/known.json` | Everything already raised or fixed, anchored by symbol and test name |
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Things that looked wrong and are fine. Each entry is bound to a code hash |
 | Your method card | `$KIT/agents/methods/$METHOD.md` | Exactly one |
-| The code | `$ROOT/repo`, at `$PIN` | Read only. `upstream` is the maintainer's repo |
+| The code | The clone in the profile's field 1, at `$PIN`. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is the maintainer's repo |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open hunter` | Advice only. It never overrides this page, your card or the evidence. Reply to each item before you finish (`items.py reply ... --role hunter`) |
 
-Also read, in the roadmap repo at `$PIN`: `CLAUDE.md`, `SECURITY.md`, and the stories in `docs/user-stories.md`
-that own your files (the file is very large: search it, do not read it end to end).
-[docs/repo-triage-notes.md](../docs/repo-triage-notes.md) lists areas that look buggy and are not.
+Also read, at `$PIN`, the expectation sources the profile's field 3 names, in its order. On the roadmap
+repository: `CLAUDE.md`, `SECURITY.md`, and the stories in `docs/user-stories.md` that own your files (the
+file is very large: search it, do not read it end to end).
+[docs/repo-triage-notes.md](../docs/repo-triage-notes.md) lists areas of the roadmap repository that look buggy
+and are not.
+Why: in the 2026-12-01 dry run on a static site five of seven Hunters logged a papercut because this page named
+files that repository does not have.
 
 ### Your workspace
 
@@ -88,12 +102,19 @@ that own your files (the file is very large: search it, do not read it end to en
   Why: a relative path is resolved against the repo and leaves the worktree inside `repo/`.
 - Anything that changes a file (a planted violation, a mutant, a probe test, a build) happens in a scratch copy
   under `$SCRATCH/hunt-$METHOD-$AREA/`, never in the reading copy and never in the system temp folder.
-- If you run tests: `npm ci --ignore-scripts --no-audit --no-fund` in the scratch copy, CI's Node first on
+- If you run tests, use the install and test commands and the environment in the profile's field 5, in the
+  scratch copy. On the roadmap repository: `npm ci --ignore-scripts --no-audit --no-fund`, CI's Node first on
   `PATH`, `export TZ=UTC`, `unset NODE_ENV`. Never symlink `node_modules`. Name the test files you run. Do not
   run the whole suite unless your card says so.
   Why: a leaked `NODE_ENV=production` changes server code paths and fails existing tests on unchanged `main`.
-- A tool your card needs is pinned to an exact version or commit and installed outside the roadmap repo, with
+- A tool your card needs is pinned to an exact version or commit and installed outside the repo, with
   install scripts off. The card says how. Record the pin in `run.json`.
+- **A card tool that does not exist here.** Your task file says, for each tool the card names, whether it
+  exists here, and for a missing one what to do instead. Do that, name the stand-in in `bounds`, and list in
+  `not_assessed` what the missing tool would have checked. A missing tool your task did not cover is the
+  `error` row of [The run status](#the-run-status): do not build a stand-in of your own and call the run full.
+  Why: in the 2026-12-01 dry run on a static site two Hunters ran a card without its tool, wrote a full
+  status, and said the Coordinator might prefer another.
 - You write only under `$OUT`, your scratch folder and your reading worktree's own folder (which you do not
   edit). The Coordinator checks what you wrote elsewhere when you return.
 
@@ -127,7 +148,9 @@ that own your files (the file is very large: search it, do not read it end to en
    is cut off should have spent its time where that harm is highest.
    *Done when* every file in `$AREA` is marked `full`, `partial` or `not` in `run.json`, with a reason for each
    that is not `full`.
-5. **Write each candidate as you find it.** See [Candidates](#candidates).
+5. **Write each candidate as you find it.** See [Candidates](#candidates). Then end every lead your task
+   gave you. See [Leads from the Mapper](#leads-from-the-mapper).
+   *Done when* `run.json` `leads` has one row per lead in your task, each with an outcome.
 6. **Check the known lists, after your own pass.** For each candidate, search the known list by file, symbol and
    mechanism, and fill `known_overlap`. See [The known lists](#the-known-lists).
    *Done when* every candidate has `known_overlap` (an empty list means you searched and found nothing).
@@ -150,7 +173,10 @@ that own your files (the file is very large: search it, do not read it end to en
 - **Name the source and who wrote it.** `expected` starts with a source tag, then the behaviour:
   `[source: story US-nn ACn]`, `[source: algorithm doc, line n]`, `[source: maintainer test <file> > <name>]`,
   `[source: maintainer comment <file>:<line>]`, `[source: twin <file>:<line>]`, `[source: fixed bug <item or PR>]`
-  or `[source: loop-inferred, relied on at <file>:<line>]`.
+  or `[source: loop-inferred, relied on at <file>:<line>]`. Where the profile's field 3 names other sources (a
+  spec page, a design page, the owner's answer), tag them the same way: `[source: spec <file>:<line>]`,
+  `[source: design <file>:<line>]`, `[source: owner's answer <where it is recorded>]`. Anything the profile
+  lists as not a source is `loop-inferred`.
   Why: a proof is only as strong as its source. A maintainer-written expectation may go to a fix. A loop-inferred
   one goes to a question first (process 4.4, step 3), and the Decider cannot sort them if you do not say which.
 - **A clinical expectation is never your own.** A threshold, interval, dose, age or warning text that you expect
@@ -178,6 +204,24 @@ that own your files (the file is very large: search it, do not read it end to en
   topic that does not apply to this app, an opinion with no shown cost, or the maintainer's stated placeholders
   (iPhone prerelease placeholders and "until Brad picks" notes).
 - **Dedupe by mechanism inside your own run.** One candidate per root cause, with every site in `locations`.
+
+### Leads from the Mapper
+
+Your task file may list leads: things the Mapper saw while mapping that looked wrong, each with a file, a line
+and a reason. The Mapper proved nothing about them.
+
+- **End every lead one of two ways.** Trace it as you would your own suspicion. It becomes a candidate, with
+  every field a candidate needs, or it becomes an entry in `fine.md` with the line that makes it fine.
+- **Record the outcome** in `run.json` `leads`: the lead as given, then `candidate <id>` or `fine`. A lead you
+  did not get to is `not checked`, with the reason, and your run is then not a full run.
+- **A private lead** is given to you as a line number in `$RUN/map/private/LEADS.md`. That one file is the only
+  thing under `map/private/` you open, and only that line. Everything you write about it follows
+  [Private candidates](#private-candidates), and `run.json` names it by its number only.
+- **Leads do not replace your method.** Do your card's own pass as well, unless your `--id` is `leads-$AREA`:
+  that run checks the leads only, says so in `bounds`, and counts as no look at the area.
+
+Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image that the build does
+not ship. No Hunter was given it, and it was a planted defect the run then missed.
 
 ### Probes
 
@@ -223,7 +267,11 @@ anyone else, sits in a file the map shapes as Boundary, or is anything you would
 you are unsure, it is private.
 
 - **Mark it private from the first line you write about it.** Its details go only in
-  `$OUT/private/<id>.md`, whose first line is `PRIVATE: security`. Give it an opaque id, `P-$AREA-<n>`.
+  `$OUT/private/<id>.md`, whose first line is `PRIVATE: security`. Give it an opaque id,
+  `P-$METHOD-$AREA-<n>`.
+  Why the method is in the id: in the 2026-12-01 dry run on a static site two Hunters in one area both wrote
+  `P-<area>-1`, and the Decider's check that every candidate id sits in exactly one record could not tell
+  them apart.
 - **In `candidates.json` it is a stub:** the id, `"title": "private"`, the file path without a line,
   `"security_sensitive": true`, and the text `private: see private/<id>.md` in `claim`, `trigger`, `expected`,
   `actual` and `smallest_test`. `severity_claimed` and `confidence` are filled as usual.
@@ -282,11 +330,11 @@ Every run records a status. Only a full run counts as looked at.
 
 | `run_status` | When you write it |
 |---|---|
-| `ok` | Every file in `$AREA` was read fully, every check on your card ran, every instrument was shown to fail, and there is at least one candidate |
+| `ok` | Every file in `$AREA` was read fully, every check on your card ran, every instrument was shown to fail, every lead in your task has an outcome, and there is at least one candidate |
 | `empty_valid` | The same, with no candidate |
 | `out_of_budget` | You stopped because the budget in your task ran out |
 | `truncated` | You stopped early for any other reason, or at least one file is `partial` or `not` |
-| `error` | A tool, a build or a harness failed so that a check on your card could not run. Also the value you write at step 1 |
+| `error` | A tool, a build or a harness failed so that a check on your card could not run. A card tool that does not exist here, and that your task file did not cover, is this row. Also the value you write at step 1 |
 
 Two more statuses are the Coordinator's: `timeout` (it stopped you) and `empty_invalid` (no output, or output
 that does not parse). It records them in its manifest, never in your files, and you never write those two.
@@ -349,7 +397,7 @@ Use the schema's fields and add no field of your own. The v0.9 facts go into the
           "id": "<$METHOD>-<$AREA>-<n>",
           "title": "<one line, plain words>",
           "locations": [{ "path": "app/lib/x.ts", "line": 42 }],
-          "bug_class": "<the closest class behind docs/code-standard.md section 3, or new: <name>>",
+          "bug_class": "<the closest family in $STATE_DIR/memory/bug-classes.md (the profile's field 9), or new: <name>>",
           "claim": "<the exact rule broken, in one sentence, then what goes wrong>",
           "trigger": "<the action of a real person or caller that reaches it>",
           "expected": "[source: ...] <the behaviour that source states>",
@@ -393,6 +441,8 @@ Use the schema's fields and add no field of your own. The v0.9 facts go into the
       "map_errors": ["<map row> contradicts <file:line>: <how>"],
       "not_reachable_today": ["<file:line>: <rule broken>; stopped by <guard file:line>"],
       "leads_outside_area": ["<file:line>: <one line>"],
+      "leads": [{ "lead": "<the line from your task, or a private lead's number>",
+                  "outcome": "candidate <id> | fine | not checked", "why": "<for not checked>" }],
       "known_still_present": ["<known id>: <file>"],
       "surprises": [{ "what": "...", "where": "...", "why_not_covered": "...", "method_that_might": "..." }],
       "papercuts": ["tried: ... | expected: ... | happened: ... | fix: ..."],

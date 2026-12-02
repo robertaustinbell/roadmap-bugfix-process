@@ -27,6 +27,9 @@ history before it may block.
 | Tools, settings and Node version are checked before a run | Script | `scripts/loop.py preflight` | It knows the four v0.3.1 finder tools, not the tools of the v0.9 method cards. It checks a `gitleaks` on `PATH`, not the copy under `$ROOT/tools/gitleaks/` that the publisher uses |
 | The signed-in GitHub account has no write role on the maintainer's repo | Script | `loop.py preflight` | Skipped with `--offline` |
 | A role's environment holds no GitHub token and no SSH agent; `gh` is signed out; `git push` to GitHub fails | Script | `loop.py run-role` | Only for roles started through it. A role running as the same user can still open credential files by path. Only a separate user account or a container stops that |
+| A session that starts on an approval given in advance keeps the owner's words apart from any proposal, and its questions go to a file with the path taken | Asked | Coordinator prompt | `session.py` records whatever words it is given under whatever name it is given |
+| The repo profile is written before the first role, and every role reads it first | Asked | Coordinator prompt; every role prompt | No script writes it, checks its fields or checks that a prompt file names it. A profile cannot loosen a script's wall, and nothing but the prompts stops one from claiming to loosen an asked rule |
+| The kit runs from a git checkout at the approved release | Asked | Coordinator prompt; first-run.md | `check_kit.py` needs git to list files. In a plain copy it stops with a traceback, not with a message |
 | The isolation probe runs before the first role | Asked | Coordinator prompt | The probe exists because a runtime can run tool commands outside the scrubbed process |
 | Harness self-test in every role's workspace | Asked | Coordinator prompt | |
 | Every instrument shows it can fail before its results count | Script for the publish gates. Asked for every other tool | `gates/run_mutants.py` removes each blocking check and a test must fail (the count of checks is in [the register](../gates/GATES.md); the publisher's own are among them) | Eleven refusals of the publisher have no seeded test yet ([register](../gates/GATES.md)) |
@@ -41,6 +44,8 @@ history before it may block.
 | Coverage has three states and "not looked at" is never clean | Asked | Mapper and Coordinator prompts | |
 | A Hunter cannot read another Hunter's output while both run | Script | `loop.py run-role hunter` (a private output folder and its own copy of `known.json` per Hunter, moved to `runs/<run>/hunt/<id>/` when it exits; the same for a v0.3.1 finder) | Only for a Hunter started through it under the role name `hunter`. The folder is hidden by its unguessable name in the temp folder, not by file permissions. `<id>` is whatever `--id` the Coordinator gave: the prompts read `hunt/<method>-<area>/`, and nothing checks the id has that form |
 | A Hunter run that did not finish is never a clean scan | Asked | Hunter and Coordinator prompts | |
+| Every Mapper lead reaches a Hunter and ends with an outcome; a lead with none makes the run partial | Asked | Mapper, Hunter and Coordinator prompts | The Coordinator counts leads in and leads resolved by hand at close. Nothing compares the two |
+| A Hunter's task file names what its card needs (leads, trigger, lenses, tools, budget) | Asked | Coordinator prompt; each method card | A card tells its Hunter to stop when a slot it needs is missing |
 | A new method is a trial with a bar set first | Asked | Coach prompt; `memory/trials.md` | |
 
 ## Prove, class and route
@@ -65,9 +70,11 @@ history before it may block.
 | A stated count or net line total matches the script's own count | Script | `prepost_check.py` with `netloc.py` | A newest commit message that states no number is a WARN, not a FAIL |
 | Size: over 250 added lines outside the story fails; 151 to 250 needs a stated reason | Script | `prepost_check.py` | |
 | Story ids are free on `main`, in open PRs and in the maintainer's recent branches | Script | `prepost_check.py`: live reads for the Coordinator and the publisher, the Coordinator's saved reads for a signed-out role (`--github-dir`) | Six label shapes that do not occur in the real story file are not handled. The live read asks for at most 100 open pull requests. With `--github-dir` the script trusts what the saved files say ([register](../gates/GATES.md)) |
-| A gate run that could not check is never a pass | Script for `prepost_check.py`. Asked for the roles that read its log | Every way out of `prepost_check.py` prints a FAIL line and the summary line `prepost_check: N FAIL, ...` | A log with no summary line means the gate did not run. Reading the log that way is a prompt rule for the Fixer, the Reviewer, the Repair and the Coordinator. `presync_check.py` still stops with no summary line when a `git` or `gh` command fails |
+| A gate run that could not check is never a pass | Script for `prepost_check.py`. Asked for the roles that read its log | Every way out of `prepost_check.py` prints a FAIL line and the summary line `prepost_check: N FAIL, ...` | A log with no summary line means the gate did not run. Reading the log that way is a prompt rule for the Fixer, the Reviewer, the Repair and the Coordinator. `presync_check.py` also ends with its summary line on every way out |
+| A check that does not apply on the repository prints an `N/A:` line with its reason and is counted in the summary line | Script | The gate scripts and the publisher, by the settings `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS` and `UPSTREAM_REPO` ([GATES.md](../gates/GATES.md), section "On another repository") | That every `N/A:` line is one the profile lists is Asked: no script reads the profile. The settings are read from the environment, so whoever runs the script must export them |
+| A gate the profile lists as not applying is recorded N/A with its reason and a stand-in check; the complexity gate is counted by hand on a file type its tool cannot read | Asked | Fixer prompt; recounted by the Reviewer | No script reads `gates.md`. The complexity tool exits 0 with "No source files to analyze." on such a file |
 | House prose rules on the PR text | Script | `prepost_check.py` | It checks one character, one phrase and the sign-off line, in the title, the body and the added story lines. Plain short sentences are Asked |
-| Clock-shift over new and changed tests | Script exists. Running it is Asked | `gates/timeshift/timeshift.py` | It has no test of its own. The publisher does not require its log. The Reviewer checks the log is newer than the head |
+| Clock-shift over new and changed tests | Script exists. Running it is Asked | `gates/timeshift/timeshift.py` | `gates/test_timeshift.py` covers its exits, including the could-not-run exit 3. Other runners need `--cmd` and `--probe-cmd` and a runner that honours a clock setting. The publisher does not require its log. The Reviewer checks the log is newer than the head |
 | Each claim is mutated and a test fails | Asked | Fixer prompt; rerun by the Adversary | |
 | The high-harm steps | Asked | Fixer, Adversary and Reviewer prompts | On trial |
 | Three checks, each on the exact head, and none can be waived | Script | `publisher/new_pr.py` (`folder_gates`): the newest `review*.md`, `adversary*.md` and `brad-adversary*.md` must each be clear with a `HEAD:` line naming the worktree's head. The two switch files that let a failing check through (`TEXT-DEFERRED.md`, `LEGACY-NO-FIRST-TRY`) are refused when present | It reads files. It cannot tell that the agent was fresh, or that a checker and not the Fixer wrote the file. The title and body files are not bound to the checked head: an edit after the checks is seen by no script, so the Coordinator compares their hashes by hand. The review line needs only the word APPROVE on line 1 and a `HEAD:` line of 7 or more characters of the sha |
@@ -81,7 +88,7 @@ history before it may block.
 | Publish only on the owner's go | Asked | Coordinator prompt | `new_pr.py` is a dry run without `--go`. Nothing ties `--go` to the owner's words |
 | Stop files block publishing: `HOLD.md`, `NOT-REPRODUCED.md`, `DECISION-NEEDED.md`, `PUSH-REFUSED.md`, `PREREQ.md`, `SECURITY-ROUTE.md`, `STALLED.md`, `NO-TRIGGER.md`, `DUPLICATE.md`, `ALREADY-RULED.md` | Script | `new_pr.py` (all ten); `prepost_check.py` (`HOLD.md` only) | The file's presence in the item folder is the refusal. A stop file under another name, or left outside the folder, is not seen. `new_pr.py --ci` does not look at stop files. `PUSH-REFUSED.md` is written by no v0.9 role |
 | Worktree clean and on the checked head; head merges with fresh `main`; scanner tests pass | Script | `new_pr.py`, `gates/presync_check.py` | "Clean" means tracked files: an untracked file is not seen |
-| Secret-shaped text refused; the scan fails closed when its binary is missing | Script | `gates/gates.py`: `secret_check.mjs` on added lines, then gitleaks from `$ROOT/tools/gitleaks/` with its recorded hash | The missing-binary case of the first scanner has a test. The second scanner (gitleaks: missing folder, missing hash file, changed hash) has no seeded test. Its refusal for a missing install prints the same `REFUSED: local gitleaks flags this tree` as a real hit, and no script installs or checks that folder ([first-run.md](first-run.md#the-publishers-secret-scanner)) |
+| Secret-shaped text refused; the scan fails closed when its binary is missing | Script | `gates/gates.py`: `secret_check.mjs` on added lines, then gitleaks from `$ROOT/tools/gitleaks/` with its recorded hash | The missing-binary case of the first scanner has a test. The gitleaks outcomes (missing folder, missing hash file, changed hash, a hit) are tested with a stand-in binary in `gates/test_other_repo.py`, and "could not run" and "flags this tree" are separate messages. Without the repository's own rules the kit's shape rules and gitleaks' default rules run, each with a WARN. No script installs or checks that folder ([first-run.md](first-run.md#the-publishers-secret-scanner)) |
 | Two files of the earlier pipeline are still read | Script | `new_pr.py` (`WAIT-FOR-PUSH` holds a publish until named pull requests were pushed by a driver that is not in this kit); `gates/gates.py` (`LOCAL-SUITE` turns on the old local suite check) | No v0.9 role writes either. If one is found in an item folder, tell the owner. Neither waives a check |
 | No `VERDICT:` line in anything posted | Script for a new PR's title, body and commit messages | `gates/prepost_check.py` check 13, run by `new_pr.py` on every publish; `scripts/publish/driver.py` in the v0.3.1 publisher | A line that starts with it, after spaces or `>` marks. No script in this kit posts a comment or an issue, so for those it stays asked |
 | Never push to a pull request the maintainer is reviewing | Not built in this kit | `gates.py` has the guard (`in_review_guard`) and its tests | No script in this kit calls it: `new_pr.py` only opens new branches, and the repair push script is not published here |
@@ -100,6 +107,7 @@ history before it may block.
 |---|---|---|---|
 | The Coach changes nothing | Asked | Coach prompt | It has more reach than any other role. `watch.py` starts it with the whole environment of whoever called the watch, which is usually the signed-in Coordinator, and nothing scrubs that environment as `loop.py run-role` does for other roles. Its placeholders are not filled in for it either: it finds the run from the session file |
 | The Coach is not the Coordinator's agent | Asked | Setting | |
+| The Coach reports before the run closes | Asked | Coordinator and Coach prompts | `watch.py end` only records that the Coordinator stopped. It does not signal the Coach, which sees `cooldown` at its next poll. The Coordinator waits for the report file for `COOLDOWN_MIN` plus 15 minutes |
 | A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | It sees a citation by PR number only. The old briefs folder has left the tree, so without `--prompts` it reads the v0.9 prompts too, unless `BRIEFS` names a folder of older briefs |
 | Eleven named phrases stay under their headings, outside comments and code blocks | Script | `scripts/check_kit.py` | It proves only that a phrase sits under a heading: three in README, two in the scorecard page, six in v0.3.1 pages. None of the fourteen rules of process section 3 and no v0.9 prompt is on its list. Those are kept by review |
 | No private path, name, phone number, address or house-style breach in the kit | Script | `scripts/check_kit.py` | Pattern checks. A person still reads each public change |
@@ -115,7 +123,7 @@ history before it may block.
 5. Tying `--go` to a recorded owner approval for that run.
 6. A repair push script that calls the in-review guard and puts the repaired text through
    `prepost_check.py`.
-7. Seeded tests and mutants for the eleven publisher refusals that have none
+7. Seeded tests and mutants for the six publisher refusals that have none (local suite, `WAIT-FOR-PUSH`, story checks as called from the publisher, generated-facts error, full-suite mention, branch already on `origin`)
    ([register](../gates/GATES.md)).
 8. The harm-class and `VERDICT:` check over the diff's own text (comments, test titles,
    story lines), after its own replay on history.
@@ -125,6 +133,8 @@ history before it may block.
 
        export GH_FORK_OWNER=<login> ROOT=<working root> SCRATCH=<scratch folder>
        export AGENT_NAME=<name> PUBLISH_LEDGER_DIR="$ROOT/state/publish"
+       # on a repository other than the first, also the profile's values:
+       export BASE_REF=<ref> NO_FETCH=<1 or unset> STORY_FILE=<path or none> SCANNER_TESTS=<list or none>
 
 10. Preflight checking the publisher's scanner folder (`$ROOT/tools/gitleaks/`), and a
     publisher refusal that says "scanner missing" when that is the cause.
@@ -138,6 +148,27 @@ history before it may block.
 15. Scrubbing the Coach's environment in `watch.py`, as `loop.py` does for roles.
 16. `session.py answer` accepting v0.9 item ids. Today the Coordinator writes `HR-`
     before the item id.
+
+17. `check_kit.py` saying in plain words that the kit is not a git checkout. Today it
+    stops with a traceback.
+18. Preflight reading the repo profile (or `NO_FETCH`), and sorting its problems into
+    "blocks every run" and "blocks publishing only". Today a repository with no remote
+    cannot reach `ready`.
+19. `loop.py run-role` starting a role detached, and taking a second attempt for a Hunter
+    id. Today the Coordinator starts it detached by hand and moves the first folder to
+    `hunt-superseded/`.
+20. `ledger.py rate-source` starting its raters through `loop.py run-role`, so both
+    rating paths pick models the same way and both are scrubbed (with item 13).
+21. `timeshift.py` on a test runner other than vitest, and a plain message when the
+    runner is not vitest.
+22. The complexity gate on shell and markup. Today the Fixer counts by hand and the
+    Reviewer recounts.
+23. `surfaces.py` listing commit bodies. Today a checker reads them by hand.
+24. `papercuts.py` skipping the Coach's folder.
+25. A script that writes or checks the repo profile, and one that checks every `N/A:`
+    line of a gate log against it.
+26. A script that counts Mapper leads in and leads resolved.
+27. `watch.py end` asking the Coach for its report. Today the Coordinator waits for it.
 
 Built in v0.9 and no longer on this list: the stop files `PREREQ.md`, `SECURITY-ROUTE.md`
 and `STALLED.md` in the publisher, the gate that refuses a harm class or a `VERDICT:`

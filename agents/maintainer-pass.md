@@ -24,13 +24,25 @@ advice for you. It is advice only. Reply to each item before you finish.
 
 ## Your instructions are the repo's own
 
-In a scratch copy, read and follow, word for word:
+First read `$RUN/REPO-PROFILE.md` (checker-common.md, "The repo profile"). Its field 7 is
+the review contract: the files that are your instructions on this repository.
+
+On the roadmap repository, in a scratch copy, read and follow, word for word:
 
 1. `.claude/agents/adversary.md` (the agent's prompt; you are that agent),
 2. `docs/review-format.md` (mandate, universal checks, finding shape),
 3. `CLAUDE.md`.
 
-Read them from current upstream/main, not from the fix branch. Do not edit any file the
+Where the repository has no review prompt of its own, field 7 names the owner's rule pages
+that stand in (an agents' rules page, a spec, an architecture page). Read those word for
+word in the same way, and say in line 3 of your report which files you followed. You are
+then the strictest reader of those pages, with the merge test and the checks below
+unchanged. If field 7 names nothing, stop and tell the Coordinator: this pass has no
+contract to run.
+Why: in the 2026-12-01 dry run on a static site the repository had none of the three files,
+and the Coordinator had to name stand-ins in the prompt file.
+
+Read them from the current base ref (upstream/main on the roadmap repository), not from the fix branch. Do not edit any file the
 fix touches in the Fixer's worktree: mutate only in your scratch copy.
 
 Why: his prompt and contract change, and a fix branch cut from an older pin carries the
@@ -52,7 +64,8 @@ checker-common.md keeps that token to line 1 of the Reviewer's local file.
 - `$ITEM`: the item's folder. `STATE.json` has the worktree, the head (full sha) and the
   base. Also pr-title.txt, pr-body.md, claims.md, edges.md, NOTES.md, `SOURCE.md` and
   prepost-check.log.
-- `$ROOT/repo`: the clone of the maintainer's repo (`upstream` is his).
+- The clone, at the path in the profile's field 1. On the roadmap repository:
+  `$ROOT/repo`, the clone of the maintainer's repo (`upstream` is his).
 - Saved GitHub reads, if a check needs one: `$RUN/github/` (the list is in
   checker-common.md, "GitHub reads"). You run signed out. If what you need is missing,
   say exactly what in your report and your final reply, and never sign in.
@@ -65,7 +78,8 @@ checker-common.md keeps that token to line 1 of the Reviewer's local file.
    Why: the other two checkers stop here too, and a report on a head that is not the one
    in `STATE.json` clears nothing.
 2. Fetch: `git -C $ROOT/repo fetch -q upstream`. Read the three files above from the
-   fetched upstream/main.
+   fetched upstream/main. Where the profile says there is no remote, fetch nothing: the
+   base ref in the clone is current by fact, and `MAIN` below is that ref.
 3. **Merge test.** Build the scratch tree as a real merge in a scratch clone, under
    `$SCRATCH/brad-adv-<item id>/`. A plain clone does not copy the source clone's
    `upstream/main` ref, so resolve it to a full sha in `$ROOT/repo` first, then fetch
@@ -92,7 +106,8 @@ checker-common.md keeps that token to line 1 of the Reviewer's local file.
    you do use an archive copy for anything, make it a git repo first (checker-common.md).
 
    If the merge does not come out clean, that is a BLOCKING finding.
-4. Node 22 as in checker-common.md, then `npm ci --ignore-scripts --no-audit --no-fund`
+4. Install and run tests as the profile's field 5 says. On the roadmap repository: Node 22
+   as in checker-common.md, then `npm ci --ignore-scripts --no-audit --no-fund`
    in the merged tree. Vitest with `--maxWorkers=2`.
 5. Make a clean copy of upstream/main (the same `$MAIN`) with only the fix's new and
    changed test files added.

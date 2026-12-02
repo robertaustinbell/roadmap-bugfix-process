@@ -55,7 +55,8 @@ too early: say so in your final reply and stop.
 
 | Input | Where | Notes |
 |---|---|---|
-| The repo clone | `$ROOT/repo` | Read only. `upstream` is the maintainer's repo. Run `git -C $ROOT/repo fetch -q upstream` first |
+| The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). Field 2 says whether the repository has a remote and names it. With no remote there are no open PRs or issues to scan, by fact: write that as the one row of `SCAN.md`, re-check the leads, and stop. If the file is missing, stop and say so |
+| The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is the maintainer's repo: run `git -C $ROOT/repo fetch -q upstream` first |
 | The owner's GitHub login | The setting `GH_FORK_OWNER` | The author to list by |
 | This run's records | `$RUN/items/*/STATE.json`, each item's `pr-body.md` | To match open PRs to items |
 | Whether the run's last item is settled | `$RUN/MANIFEST.json`, the key `last_item_settled` | Written by the Coordinator. See "When the sweep runs" |
@@ -178,8 +179,9 @@ his repo.
 
 A checker sometimes notices a defect in code a PR did not change. Those are leads, not
 findings. The Coordinator collects them in `$RUN/sweep/LEADS.md` (where it was seen, by
-which check, on which PR, the file and line), together with the leads the Mapper, the
-Hunters and the Repairs left. Private leads are there as a count only.
+which check, on which PR, the file and line), together with the leads the Hunters and
+the Repairs left. A Mapper lead was given to a Hunter in the same run, so it reaches you
+only when it ended that run with no outcome. Private leads are there as a count only.
 
 - For each lead, re-check it on current `main`: is the line still there, and can the
   input really carry the bad value? Say what you read and what you did not run.

@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def _load():
     src = open(os.path.join(HERE, 'prepost_check.py')).read()
-    s, e = src.index('_STORY_HEAD = re.compile('), src.index("main_story = sh(['git', 'show'")
+    s, e = src.index('_STORY_HEAD = re.compile('), src.index('# --- end of the story-label helpers')
     ns = {'re': re}
     exec(src[s:e], ns)  # noqa: S102  (our own file, fixed path)
     return ns

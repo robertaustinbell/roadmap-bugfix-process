@@ -18,15 +18,25 @@ something, or where a refactor has just landed in the area.
 
 ## Where you may look, and whose ledger it is
 
-- **Finished areas only.** Your files are on the safe list: areas the maintainer's refactor ledger marks
-  finished, with no open PR touching them and no unfinished ledger row naming them.
+- **Finished areas only.** Your files are on the safe list. On the roadmap repository that is the areas the
+  maintainer's refactor ledger marks finished, with no open PR touching them and no unfinished ledger row
+  naming them. On a repository with no ledger the safe list is built by the profile's field 8.
   Why: the safe list is where the loop may work (process 4.2). In an area the maintainer is still untangling,
   the structure is moving and his ledger already holds rows for it.
-- **The refactor ledger is the maintainer's.** It lives in the roadmap repo (`docs/untangle/`). Read it at
+- **The refactor ledger is the maintainer's.** On the roadmap repository it lives in the repo (`docs/untangle/`). Read it at
   `$PIN`, read only. **Never re-raise one of its rows**, finished or not, as a candidate, and never propose a
   change to it. If something you find touches a ledger row, cite the row's id in `known_overlap` and say what is
   new. With nothing new, drop it to `run.json` `known_still_present`.
   Why: the loop never re-raises the maintainer's own work (process 4.4, step 1).
+
+## What your task names
+
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs to know **whether the maintainer's own skill and
+measures exist in this repository** (the profile's field 11). On the roadmap repository they do. Where they do
+not, your task says so up front, and you run the method by search and by co-change in `git log` alone: say
+that in `bounds`, and list the measures in `not_assessed`.
+Why: in the 2026-12-01 dry run on a static site the card's skill did not exist, the method ran by search alone
+and still found a real drift between two copies of one rule.
 
 ## Tools and pins
 

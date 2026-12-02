@@ -1,76 +1,151 @@
 #!/usr/bin/env python3
-"""presync_check.py: run before dispatching an agent onto a worktree and before every push (2026-11-28).
+"""presync_check.py: run before dispatching an agent onto a worktree and before every push (2026-11-28; any
+repository since 2026-12-01).
 
 Lessons from the 2026-11-26/28 pipeline (Austin approved the loop changes 2026-11-28):
 - #1968: a repair agent found its worktree three commits behind the live PR head.
 - #2262: a push conflicted with a main that had moved an hour earlier (#2287), and CI then failed on
   tests/declared-dependencies.test.ts, a repo-wide scanner no checker had run.
 
-Checks, in order (each FAIL is printed; exit 1 if any):
-  1. fetch upstream; the worktree is clean (tracked files).
-  2. --state STATE.json: STATE head == worktree HEAD.
-  3. --pr N: the live PR head is an ancestor of HEAD (a fast-forward push), or equal to it.
-  4. HEAD merges with current upstream/main (git merge-tree); conflicting paths are listed.
-  5. unless --no-tests: the repo-wide scanner tests pass at HEAD (every tests/*.test.ts plus the ratchets in
-     scripts/), run with vitest --maxWorkers=2. A failure that also fails on upstream/main is reported as
-     KNOWN, not FAIL (checked only for the failing files).
+Checks, in order (each FAIL is printed; exit 1 if any). The general ones run first, on any repository:
+  1. the worktree is clean (tracked files).
+  2. --state STATE.json or --head SHA: that head == worktree HEAD.
+  3. the base is fetched (N/A under NO_FETCH=1; a fetch that should run and fails is a FAIL) and resolves.
+  4. HEAD merges with the base (git merge-tree); conflicting paths are listed.
+Then the ones written for one setup; each that does not apply prints a line starting "N/A: " with the reason:
+  5. --pr N: the live PR head is an ancestor of HEAD (a fast-forward push), or equal to it.
+  6. the import boundary of the first repository (widget-src/src never imports standalone/).
+  7. unless --no-tests or SCANNER_TESTS=none: the repo-wide scanner tests pass at HEAD, run with vitest
+     --maxWorkers=2. A failure that also fails on the base is reported as KNOWN, not FAIL (checked only for the
+     failing files).
+The last line is the summary "presync_check: N FAIL, M WARN, K N/A; HEAD <sha>; <base> <sha>", also when the script
+stops early (a bad argument, a failed git command): each of those prints its own FAIL line first.
 
-Usage: presync_check.py --worktree W [--state STATE.json] [--head SHA] [--pr N] [--no-tests] [--repo DrBradStanfield/roadmap]
+Settings (environment; unset keeps the first repository's value; GATES.md, "On another repository"): BASE_REF
+(default upstream/main), NO_FETCH (1: nothing is fetched), SCANNER_TESTS (comma-separated paths, * allowed, relative
+to the worktree; the word none when the repository has none), UPSTREAM_REPO (the default of --repo).
+
+Usage: presync_check.py --worktree W [--state STATE.json] [--head SHA] [--pr N] [--no-tests] [--repo OWNER/NAME]
 """
-import argparse, glob, json, os, re, subprocess, sys, tempfile
+import argparse, glob, json, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 NODE_BIN = os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
-RATCHETS = ['scripts/file-size-ratchet.test.ts', 'scripts/glossary-words-ratchet.test.ts', 'scripts/glossary-words.test.ts']
-
-ap = argparse.ArgumentParser()
-ap.add_argument('--worktree', required=True)
-ap.add_argument('--state')
-ap.add_argument('--head', help='expected head, used in place of the STATE.json head (a repair checks its new commit before it writes STATE.json last)')
-ap.add_argument('--pr', type=int, default=0)
-ap.add_argument('--no-tests', action='store_true')
-ap.add_argument('--repo', default='DrBradStanfield/roadmap')
-a = ap.parse_args()
-try:
-    W = G.safe_path(a.worktree)
-    STATE = G.safe_path(a.state) if a.state else None
-    REPO = G.checked(a.repo, G.REPO_RE, 'repo')
-    WANT = G.checked(a.head.lower(), G.SHA_RE, 'head') if a.head is not None else None
-except G.GateError as e:
-    raise SystemExit(f'presync_check: {e}')
-ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NODE_ENV')}
-ENV.update(PATH=f"{NODE_BIN}:{ENV.get('PATH', '')}", TZ='UTC', CI='1')
+BASE = G.BASE_REF
 out = []
+head = main = None
 
 
 def res(level, msg):
     out.append((level, msg))
 
 
+def report():
+    """Print every result, then the summary line; 1 when a FAIL was recorded. Every way out of this script ends here."""
+    for l, m in out:
+        print(f'{l}: {m}')
+    fails = sum(l == 'FAIL' for l, _ in out)
+    print(f'presync_check: {fails} FAIL, {sum(l == "WARN" for l, _ in out)} WARN, {sum(l == "N/A" for l, _ in out)} N/A; '
+          f'HEAD {(head or "unknown")[:12]}; {BASE} {(main or "unresolved")[:12]}')
+    sys.stdout.flush()
+    return 1 if fails else 0
+
+
+def stop(msg, code=1):
+    """A stop this script chooses (bad argument, failed git or gh command): a FAIL line, the summary line, exit 1."""
+    res('FAIL', f'presync_check could not run to the end, so this is not a pass: {msg}')
+    report()
+    sys.exit(code)
+
+
+def _crash(kind, err, tb):
+    """An error nothing handles (a STATE.json that is not JSON): the traceback, a FAIL line, the summary line."""
+    import traceback
+    traceback.print_exception(kind, err, tb)
+    res('FAIL', f'presync_check stopped on an error it does not handle ({kind.__name__}: {err}), so this is not a pass')
+    report()
+
+
+sys.excepthook = _crash
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        stop(f'bad arguments: {message}', 2)
+
+
+ap = _Parser()
+ap.add_argument('--worktree', required=True)
+ap.add_argument('--state')
+ap.add_argument('--head', help='expected head, used in place of the STATE.json head (a repair checks its new commit before it writes STATE.json last)')
+ap.add_argument('--pr', type=int, default=0)
+ap.add_argument('--no-tests', action='store_true')
+ap.add_argument('--repo', default=G.UP, help='the GitHub repository (default: the UPSTREAM_REPO setting)')
+a = ap.parse_args()
+try:
+    G.check_settings()
+    W = G.safe_path(a.worktree)
+    STATE = G.safe_path(a.state) if a.state else None
+    REPO = G.checked(a.repo, G.REPO_RE, 'repo')
+    WANT = G.checked(a.head.lower(), G.SHA_RE, 'head') if a.head is not None else None
+except G.GateError as e:
+    stop(str(e))
+ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NODE_ENV')}
+ENV.update(PATH=f"{NODE_BIN}:{ENV.get('PATH', '')}", TZ='UTC', CI='1')
+
+
 def sh(args, cwd=W, check=True):
-    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=ENV)
+    try:
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=ENV)
+    except OSError as e:
+        stop(f'command did not start: {" ".join(args[:3])}: {e}')
     if check and p.returncode:
-        raise SystemExit(f'command failed: {" ".join(args)}: {p.stderr.strip()[:300]}')
+        stop(f'command failed: {" ".join(args)}: {p.stderr.strip()[:300]}')
     return p
 
 
-sh(['git', 'fetch', '-q', 'upstream'])
+# ===== General checks: they read only the worktree, so they run on any repository and before any fetch.
 head = sh(['git', 'rev-parse', 'HEAD']).stdout.strip()
-main = sh(['git', 'rev-parse', 'upstream/main']).stdout.strip()
 if sh(['git', 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
     res('FAIL', 'worktree has uncommitted changes to tracked files')
 
 if WANT:   # 2026-11-30: full or short sha; it must name the worktree HEAD
     if not head.startswith(WANT):
         res('FAIL', f'--head {WANT[:12]} != worktree HEAD {head[:12]}')
-    if STATE: print('INFO: STATE.json head not compared (--head given)')
+    if STATE: res('INFO', 'STATE.json head not compared (--head given)')
 elif STATE:
     st = json.load(open(STATE))
     if st.get('head') != head:
         res('FAIL', f'STATE head {str(st.get("head"))[:12]} != worktree HEAD {head[:12]}')
 
+# ===== The base: fetched unless NO_FETCH=1, then resolved. A fetch that should run and cannot is a FAIL, and the
+# ===== base is then read as it stands locally so the merge check below still runs.
+plan = G.fetch_plan(BASE)
+if plan[0] == 'na':
+    res('N/A', plan[1])
+elif plan[0] == 'error':
+    res('FAIL', f'the base was not fetched: {plan[1]}')
+else:
+    f = sh(['git', 'fetch', '-q', plan[1]], check=False)
+    if f.returncode:
+        res('FAIL', f'the base was not fetched (git fetch -q {plan[1]}: {f.stderr.strip()[:200]}), so {BASE} may be stale or '
+                    'missing. Set BASE_REF to the ref the fix was cut from, and NO_FETCH=1 when this repository has no remote')
+main = G.resolve(W, BASE)
+if main is None:
+    res('FAIL', f'the base {BASE} does not name a commit in {W}, so the merge check, the import boundary and the scanner '
+                'tests did not run and this is not a pass. Set BASE_REF to the ref or sha the fix was cut from')
+    sys.exit(report())
+
+mt = sh(['git', 'merge-tree', '--write-tree', '--name-only', main, head], check=False)
+if mt.returncode:
+    paths = [l for l in mt.stdout.splitlines()[1:] if l and not l.startswith(('Auto-merging', 'CONFLICT'))]
+    res('FAIL', f'HEAD conflicts with {BASE} {main[:12]} in: {", ".join(paths[:10]) or mt.stdout[-300:]} '
+                f'(merge {BASE} into the branch as a normal merge commit, then rerun the touched tests)')
+
+# ===== Checks written for one setup. Each that does not apply prints an N/A line with the reason.
 if a.pr:
     live = sh(['gh', 'pr', 'view', str(a.pr), '-R', REPO, '--json', 'headRefOid', '-q', '.headRefOid']).stdout.strip()
     if live == head:
@@ -83,15 +158,9 @@ if a.pr:
         res('FAIL', f'live PR head {live[:12]} is not an ancestor of HEAD {head[:12]}: the push would not be a fast-forward '
                     '(rebuild on the live head; never force-push)')
 
-mt = sh(['git', 'merge-tree', '--write-tree', '--name-only', 'upstream/main', head], check=False)
-if mt.returncode:
-    paths = [l for l in mt.stdout.splitlines()[1:] if l and not l.startswith(('Auto-merging', 'CONFLICT'))]
-    res('FAIL', f'HEAD conflicts with upstream/main {main[:12]} in: {", ".join(paths[:10]) or mt.stdout[-300:]} '
-                '(merge upstream/main into the branch as a normal merge commit, then rerun the touched tests)')
-
 # 4b. Import boundary (2026-11-28, lazyskills backtest: #2262's first head had widget-src/src importing
 # widget-src/standalone, which the repo says never happens; Brad sent it back). A src import of standalone that
-# is new against upstream/main fails.
+# is new against the base fails.
 BOUNDARY = r"""from ['"](\.\./)+standalone/|import\(['"](\.\./)+standalone/|require\(['"](\.\./)+standalone/"""
 
 
@@ -101,9 +170,12 @@ def boundary_hits(rev):
     return {l.split(':', 1)[1].split(':', 1)[0] + ':' + l.rsplit(':', 1)[-1].strip() for l in g.stdout.splitlines() if l}
 
 
-new_hits = sorted(boundary_hits(head) - boundary_hits(main))
-if new_hits:
-    res('FAIL', f'new widget-src/src import of standalone/ (src must not import standalone): {"; ".join(new_hits[:5])}')
+if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returncode:
+    res('N/A', 'this repository has no widget-src/src at HEAD, so the import boundary (src never imports standalone/) does not apply')
+else:
+    new_hits = sorted(boundary_hits(head) - boundary_hits(main))
+    if new_hits:
+        res('FAIL', f'new widget-src/src import of standalone/ (src must not import standalone): {"; ".join(new_hits[:5])}')
 
 
 def vitest(cwd, files):
@@ -118,13 +190,37 @@ def vitest(cwd, files):
     return failed, ''
 
 
-if not a.no_tests:
-    files = sorted(os.path.relpath(f, W) for f in glob.glob(f'{W}/tests/*.test.ts')) + [f for f in RATCHETS if os.path.exists(f'{W}/{f}')]
+def scanner_files():
+    """The files the SCANNER_TESTS setting names that exist in the worktree, in the order given; a name with * is a
+    glob. Each path must stay inside the worktree."""
+    found = []
+    for t in G.SCANNER_TESTS:
+        hits = sorted(glob.glob(os.path.join(W, t))) if '*' in t else ([os.path.join(W, t)] if os.path.exists(os.path.join(W, t)) else [])
+        for h in hits:
+            rel = os.path.relpath(G.safe_path(h, [W]), W)
+            if rel not in found:
+                found.append(rel)
+    return found
+
+
+if a.no_tests:
+    res('N/A', 'scanner tests not run (--no-tests)')
+elif G.NO_SCANNER_TESTS:
+    res('N/A', 'no repo-wide scanner tests on this repository (SCANNER_TESTS=none)')
+else:
+    try:
+        files = scanner_files()
+    except G.GateError as e:
+        stop(str(e))
+    if G.SCANNER_TESTS_SET and not files:
+        res('FAIL', f'SCANNER_TESTS names no file in this worktree ({", ".join(G.SCANNER_TESTS)}), so no scanner test ran; '
+                    'name the files, or set SCANNER_TESTS=none when this repository has none')
+        sys.exit(report())
     failed, err = vitest(W, files)
     if failed is None:
         res('FAIL', f'scanner tests did not run: {err}')
     elif failed:
-        # Same files on upstream/main, in a temporary detached worktree that shares node_modules.
+        # Same files on the base, in a temporary detached worktree that shares node_modules.
         tmp = tempfile.mkdtemp(prefix='presync-main-')
         sh(['git', 'worktree', 'add', '-q', '--detach', tmp, main])
         try:
@@ -134,14 +230,10 @@ if not a.no_tests:
             sh(['git', 'worktree', 'remove', '--force', tmp], check=False)
         for f in failed:
             if base_failed and f in base_failed:
-                res('KNOWN', f'{f} fails at HEAD and on upstream/main {main[:12]} too (not this change)')
+                res('KNOWN', f'{f} fails at HEAD and on {BASE} {main[:12]} too (not this change)')
             else:
-                res('FAIL', f'{f} fails at HEAD and passes on upstream/main: this change breaks a repo-wide scanner')
+                res('FAIL', f'{f} fails at HEAD and passes on {BASE}: this change breaks a repo-wide scanner')
     else:
         res('INFO', f'{len(files)} scanner test files pass at HEAD')
 
-for l, m in out:
-    print(f'{l}: {m}')
-fails = sum(l == 'FAIL' for l, _ in out)
-print(f'presync_check: {fails} FAIL; HEAD {head[:12]}; upstream/main {main[:12]}')
-sys.exit(1 if fails else 0)
+sys.exit(report())

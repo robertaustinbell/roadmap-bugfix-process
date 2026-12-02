@@ -7,7 +7,7 @@ What a script enforces, as against what a prompt only asks, is in
 
 | Stage | Role | Prompt |
 |---|---|---|
-| 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md) |
+| 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md), with [coordinator-publish.md](coordinator-publish.md) for stage 7 |
 | 3 Hunt | Hunter, one per method and area | [hunter.md](hunter.md), with one method card from [methods/](methods/README.md) |
 | 6 Fix and check | Fixer | [fixer.md](fixer.md) |
 | 6 | Adversary | [adversary.md](adversary.md), with [checker-common.md](checker-common.md) |
@@ -29,7 +29,17 @@ checklist-audit method card, and where one differs from [hunter.md](hunter.md), 
 
 A Hunter also gets `$METHOD` (its method card), `$AREA` (its area from the map) and `$OUT`
 (its private output folder). The launcher moves that folder to `$RUN/hunt/<method>-<area>/`
-when the Hunter exits, and every reader looks there.
+when the Hunter exits, and every reader looks there. Its task file also names what its card
+needs: the leads for the area, the trigger, the lenses, the tools and the budget
+([the slots](coordinator.md#the-hunters-task-file)).
+
+**Every role reads the repo profile first.** `$RUN/REPO-PROFILE.md` states the facts of the
+repository the run works on: the clone, the base, where expected behaviour is written, the
+test commands, what never to run, which gates apply ([repo-profile.md](../docs/repo-profile.md)).
+The prompts were written on the roadmap repository and name its facts in places. Such a
+sentence is marked "on the roadmap repository", and the profile says what holds elsewhere.
+Why: in the 2026-12-01 dry run on a static site the prompts stated roadmap facts as universal,
+and 16 workarounds followed.
 
 Roles are started with
 `python3 $KIT/scripts/loop.py run-role <role> --run <run> --prompt-file <file> [--id ID] [--cwd DIR]`.
@@ -41,10 +51,11 @@ The role names it takes and what `--id` does are in
 | Name | Meaning |
 |---|---|
 | `$KIT` | This repository, checked out at the release the owner approved |
-| `$ROOT` | The working root: `$ROOT/repo` is the clone of the maintainer's repo (`upstream` is his, `origin` is the fork), `$ROOT/worktrees/` holds one worktree per item |
+| `$ROOT` | The working root. On the roadmap repository `$ROOT/repo` is the clone of the maintainer's repo (`upstream` is his, `origin` is the fork). On any repository the clone is the path in the profile's field 1: where a prompt writes `$ROOT/repo`, use that path. `$ROOT/worktrees/` holds one worktree per item |
 | `$RUN` | This run's folder under `$STATE_DIR/runs/`. `$STATE_DIR` sits under `$ROOT`, outside every repo, because the gate scripts accept paths only inside `$ROOT`, `$SCRATCH` or the system temp folder |
 | `$ITEM` | The item's folder, `$RUN/items/<id>/` |
-| `$PIN` | The full commit of the maintainer's `main` this run cut from |
+| `$PIN` | The full commit of the base ref this run cut from. The base ref is the profile's `BASE_REF`: the maintainer's `main` on the roadmap repository |
+| `$RUN/REPO-PROFILE.md` | The repo profile. Not a placeholder to fill in: a file every role reads first ([repo-profile.md](../docs/repo-profile.md)) |
 | `$SCRATCH` | A scratch folder outside every repo. Never the system temp folder |
 | `$AGENT_NAME` | The name in the PR's "Prepared by" line |
 

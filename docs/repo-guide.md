@@ -6,6 +6,10 @@ an issue there: the repo's two lanes, the bar a contribution must clear, how to 
 (Brad) reviews and merges, and what he wants to receive. The role prompts in [agents/](../agents/) link
 here by heading.
 
+This page is the roadmap repository's. Its facts that roles need on every run are also in
+the roadmap's [repo profile](repo-profile.md#worked-example-the-roadmap-repository). On
+another repository the profile stands in for this page, and no role reads this one.
+
 The live repo wins on its own conventions. Where this page differs from the repo's own `CLAUDE.md`,
 `docs/review-format.md` or `.github/workflows/` on how to test, where files go, the story format or the review
 contract, follow the repo and say so in your notes. The repo moves fast, so re-read those three at the pin at
@@ -447,7 +451,7 @@ The `VERDICT:` line lives in the local review file only. It never goes into anyt
 Sweep's and the process page. No script in this kit does any of it ([enforced.md](enforced.md)). The repaired
 head stops at Ready once all three checks clear the same new head. On the owner's go for that PR the
 Coordinator checks the in-review rule and the other hand checks in
-[its prompt](../agents/coordinator.md#follow-up), with `gates/prepost_check.py` and `gates/presync_check.py`
+[its prompt](../agents/coordinator-publish.md#follow-up), with `gates/prepost_check.py` and `gates/presync_check.py`
 on the repaired head (each with `--pr N`); pushes the fast-forward by hand; reads the PR back; and watches
 the maintainer's CI on the new head with `gh pr checks <n> --watch` (`new_pr.py --ci` does not serve a
 repair). Only on green it answers the ask once and sends one line to his agent naming the PR and the new

@@ -60,7 +60,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 
 | Folder | What is in it |
 |---|---|
-| [docs/](docs/process.md) | The v0.9 spine: [process.md](docs/process.md) (the loop), [enforced.md](docs/enforced.md) (what a script holds), [first-run.md](docs/first-run.md) (a first pass), [repo-guide.md](docs/repo-guide.md) (working in the maintainer's repo). Reference pages the roles read: the code standard, the quality gates, the PR description, the triage notes, coordination with the maintainer's agent, the scorecard and test set, the security route |
+| [docs/](docs/process.md) | The v0.9 spine: [process.md](docs/process.md) (the loop), [enforced.md](docs/enforced.md) (what a script holds), [first-run.md](docs/first-run.md) (a first pass), [repo-profile.md](docs/repo-profile.md) (the facts of the repository a run works on), [repo-guide.md](docs/repo-guide.md) (working in the maintainer's repo). Reference pages the roles read: the code standard, the quality gates, the PR description, the triage notes, coordination with the maintainer's agent, the scorecard and test set, the security route |
 | [agents/](agents/README.md) | One prompt per role, the hunting method cards in `agents/methods/`, and the outside finder prompts in `agents/finders/` |
 | [gates/](gates/GATES.md) | The publish gates, their tests and the gate register |
 | [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go` |
@@ -79,10 +79,27 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 
 ## Picking this up
 
+Clone this repository. Do not copy it: the kit must be a git checkout at the release the owner
+approved, and `scripts/check_kit.py` stops with a traceback in a plain copy.
+
 Start with [docs/first-run.md](docs/first-run.md). It takes a fresh clone to one small manual pass
 with publishing off, and it marks every step that is done by hand because its script is not built.
-Then read [docs/process.md](docs/process.md), and the prompt of each role you will start
+
+**A first run needs these pages and no others:** first-run.md, [docs/process.md](docs/process.md),
+[docs/repo-profile.md](docs/repo-profile.md), [docs/enforced.md](docs/enforced.md),
+[agents/coordinator.md](agents/coordinator.md), and the prompt of each role as it is started
 ([agents/README.md](agents/README.md)).
+
+**Reference for later stages, not for a first run:**
+[agents/coordinator-publish.md](agents/coordinator-publish.md) (publishing and follow-up), the
+question, sweep and rater prompts, coordination with the maintainer's agent, the ledger's reports,
+the scorecard and test set, `evidence/` and `data/`. For the v0.3.1 loop and history only:
+`docs/v0.3.1/`, `agents/v0.3.1/`, `agents/finders/`, `schedules/`, `skills/`, `diagrams/`.
+[The table](docs/first-run.md#which-pages-a-first-run-needs) says when each is needed.
+
+**On a repository other than the roadmap,** the Coordinator writes a
+[repo profile](docs/repo-profile.md) before any role starts, and every role takes repository facts
+from it. On the roadmap repository it writes one too, from the worked example on that page.
 
 If the maintainer's agent takes the loop over, "the owner" in these pages is whoever starts and
 stops it. Nothing here needs the first owner's accounts. Two scripts fall back to the first owner's
@@ -116,7 +133,7 @@ v0.9 has not run end to end. This table claims only what the files in `evidence/
 | Prove, class and route | The harm rubric and the two raters, on 377 items: 80.4% exact agreement against a bar of 80% ([the comparison](evidence/lessons/MEDGRADE-2026-12-01.md)) | The Decider's two passes as written |
 | Decision packets | | The Question writer prompt, end to end |
 | Coordinator and Coach | The v0.3.1 Coordinator and Coach | The v0.9 Coordinator and Coach prompts |
-| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)) | A dry run of v0.9 on a static site. It is planned |
+| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)). v0.9 once, as a dry run with publishing off, on a static site with five planted defects (2026-12-01): 3 proved, 2 fixed to Ready, one lost after the Mapper had seen it, 16 workarounds, and the run closed as partial | The same run after the changes it led to: the repo profile, the route for Mapper leads, the Hunter's task file, the Coach reporting before close. The gates had not yet run on a repository with no story file or no remote |
 | Platforms | macOS, Python 3, `gh`, `git`, `gitleaks` | Linux and Windows |
 
 If you run this somewhere new, please send a
@@ -151,6 +168,10 @@ python3 run_mutants.py                   # delete each blocking check: its seede
 cd ../ledger
 python3 -m unittest test_ledger
 ```
+
+Run these, and the tests above, in a shell without a run's exports (`AGENT_NAME` above all): the
+tests expect their own defaults, and in the 2026-12-01 dry run on a static site an exported
+`AGENT_NAME` showed as 88 failures that said nothing about the gates.
 
 The gates run reports 6 expected failures, for story-file shapes that do not occur today.
 `gates/test_gates.py` is left out of the list: one of its tests depends on the machine it runs on

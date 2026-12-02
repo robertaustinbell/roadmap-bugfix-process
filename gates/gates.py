@@ -8,7 +8,7 @@ Callers run with python3 -I, so they add this folder to sys.path explicitly.
 """
 import glob, json, os, re, subprocess as sp, tempfile, time
 
-UP = 'DrBradStanfield/roadmap'
+DEFAULT_UP = 'DrBradStanfield/roadmap'
 # The GitHub login that owns the fork: the PR author and head owner the read-back must see. The setting
 # GH_FORK_OWNER (loop.env, exported) names it; unset or empty keeps the login this pipeline first ran under.
 DEFAULT_FORK_OWNER = 'robertaustinbell'
@@ -18,8 +18,38 @@ ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributio
 # The agent's name in the sign-off line every PR body ends with: "Prepared by <AGENT_NAME>, Austin's AI agent."
 AGENT_NAME = os.environ.get('AGENT_NAME', '')
 NODE_BIN = os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
-HTML = 'docs/user-stories.html'
-MD = 'docs/user-stories.md'
+# ---------- settings that name the repository (2026-12-01: the gates ran on one repository only) ----------
+# Read from the environment under the names loop.env uses, so one export line serves the loop scripts and the gates.
+# Unset or empty keeps the value of the repository these gates were written for. GATES.md, "On another repository".
+SETTING_ERRORS = []                      # a setting that is not a plain name; check_settings() refuses while it is not empty
+_PATH_RE = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}')        # a story file: a plain relative path
+_GLOB_RE = re.compile(r'[A-Za-z0-9._*][A-Za-z0-9._/*-]{0,254}')      # a scanner test: a relative path, * allowed
+
+
+def _setting(name, default, rx):
+    v = os.environ.get(name) or default
+    if not rx.fullmatch(v) or '..' in v or v.startswith('/'):
+        SETTING_ERRORS.append(f'setting {name}={v!r} is not a plain {"repository name (owner/name)" if name == "UPSTREAM_REPO" else "name"}')
+        return default
+    return v
+
+
+DEFAULT_SCANNER_TESTS = 'tests/*.test.ts,scripts/file-size-ratchet.test.ts,scripts/glossary-words-ratchet.test.ts,scripts/glossary-words.test.ts'
+UP = _setting('UPSTREAM_REPO', DEFAULT_UP, re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+'))   # the GitHub repository a PR is opened on
+BASE_REF = _setting('BASE_REF', 'upstream/main', re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}'))   # the ref a fix is cut from and compared with
+NO_FETCH = os.environ.get('NO_FETCH') == '1'          # no script fetches; BASE_REF is used as it stands locally
+STORY_FILE = _setting('STORY_FILE', 'docs/user-stories.md', _PATH_RE)
+NO_STORY = STORY_FILE == 'none'                       # the repository has no story file: story-id checks print N/A
+NA_STORY = 'no story file on this repository (STORY_FILE=none)'   # the start of every such N/A line
+SCANNER_TESTS = [x for x in (t.strip() for t in (os.environ.get('SCANNER_TESTS') or DEFAULT_SCANNER_TESTS).split(',')) if x]
+SCANNER_TESTS_SET = bool(os.environ.get('SCANNER_TESTS'))    # False: the default list of the first repository
+NO_SCANNER_TESTS = SCANNER_TESTS == ['none']
+if not NO_SCANNER_TESTS:
+    for _t in SCANNER_TESTS:
+        if not _GLOB_RE.fullmatch(_t) or '..' in _t or _t.startswith('/'):
+            SETTING_ERRORS.append(f'setting SCANNER_TESTS holds {_t!r}, which is not a plain relative path')
+MD = None if NO_STORY else STORY_FILE
+HTML = None if NO_STORY else os.path.splitext(STORY_FILE)[0] + '.html'   # the generated page beside the story file
 IN_REVIEW_HEADS = ('claude/batch-', 'claude/group-')
 GREEN = {'success', 'skipped', 'neutral'}
 REQUIRED_WORKFLOWS = ('CI',)          # a head is not green until this workflow has a run and it finished
@@ -49,6 +79,38 @@ LOGIN_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}')   # a GitHub login (GH_F
 def allowed_roots():
     """$ROOT (worktrees, fix folders, the shared clone), $SCRATCH and the system temp folder (tests)."""
     return [r for r in (ROOT, os.environ.get('SCRATCH'), tempfile.gettempdir()) if r]
+
+
+def check_settings():
+    """GateError when a setting read above is not a plain name. Each script calls this where its arguments enter."""
+    if SETTING_ERRORS:
+        raise GateError('; '.join(SETTING_ERRORS))
+
+
+def base_branch(base_ref=None):
+    """The branch a PR is opened against: BASE_REF without its remote ('upstream/main' gives 'main')."""
+    b = base_ref or BASE_REF
+    return b.split('/', 1)[1] if '/' in b else b
+
+
+def fetch_plan(base_ref=None, no_fetch=None):
+    """What to do about fetching the base before it is read: ('na', why) under NO_FETCH=1, ('fetch', remote, branch)
+    for a base of the form <remote>/<branch>, ('error', why) for a base that names no remote while NO_FETCH is unset
+    (a local ref or a sha cannot be fetched, and using it unfetched without being told to would hide a stale base)."""
+    b = base_ref or BASE_REF
+    if NO_FETCH if no_fetch is None else no_fetch:
+        return ('na', f'fetch not run (NO_FETCH=1): the base {b} is used as it stands locally')
+    if '/' not in b:
+        return ('error', f'the base {b!r} is not <remote>/<branch>, so there is nothing to fetch it from; '
+                         'set NO_FETCH=1 to use it as it stands locally')
+    remote, branch = b.split('/', 1)
+    return ('fetch', remote, branch)
+
+
+def resolve(wt, rev):
+    """The full sha of rev in the repository at wt; None when it does not name a commit there."""
+    r = sp.run(['git', 'rev-parse', '--verify', '-q', '--end-of-options', f'{rev}^{{commit}}'], cwd=wt, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
 
 
 def safe_path(p, roots=None):
@@ -190,8 +252,74 @@ def in_review_guard(sha, open_prs=None):
 
 # ---------- secret-shaped fixtures (gate 8) ----------
 
-def secret_check(wt, head, base='upstream/main'):
+RULES_FILE = 'tools/secret-rules.mjs'    # the repository's own secret rules, read at the base (secret_check.mjs)
+# The kit's own shape rules, used when the repository has no rules file: seven token shapes, each anchored so that an
+# ordinary word or class name does not match. No generic high-entropy rule: gitleaks' default rules carry that.
+KIT_SHAPES = (
+    ('github_token', re.compile(r'(?<![A-Za-z0-9_])gh[pousr]_[A-Za-z0-9]{36,}')),
+    ('github_pat', re.compile(r'(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{22,}')),
+    ('sk_key', re.compile(r'(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}')),
+    ('aws_key_id', re.compile(r'(?<![A-Z0-9])A[KS]IA[0-9A-Z]{16}(?![0-9A-Z])')),
+    ('slack_token', re.compile(r'(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}')),
+    ('jwt', re.compile(r'(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}[.][A-Za-z0-9_-]{8,}[.][A-Za-z0-9_-]{8,}')),
+    ('private_key', re.compile(r'-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----')),
+)
+
+
+def kit_shape_rules(line):
+    """Names of the kit's shape rules that one line of text trips. 'sk_key' needs a digit, a lower-case and an
+    upper-case letter in the match, so a long hyphenated word ('sk-' at the start of a class name) is not a key."""
+    hits = []
+    for name, rx in KIT_SHAPES:
+        for m in rx.finditer(line):
+            t = m.group(0)
+            if name == 'sk_key' and not (any(c.isdigit() for c in t) and any(c.islower() for c in t) and any(c.isupper() for c in t)):
+                continue
+            hits.append(name)
+            break
+    return hits
+
+
+def kit_shape_hits(wt, base, head):
+    """(['file:line rule', ...], added lines read) for the lines head adds since its merge base with base. The value
+    is never printed. GateError when the diff cannot be read or the rules miss their own canary."""
+    canary = 'gh' + 'p_' + 'A1b2C3d4' * 4 + 'E5f6'     # assembled here so this file is not itself token-shaped
+    if kit_shape_rules(f"const t = '{canary}';") != ['github_token'] or kit_shape_rules("const t = 'test-token-good';"):
+        raise GateError('secret check could not run: the kit shape rules miss their own canary; refusing')
+    r = sp.run(['git', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',
+                '--end-of-options', f'{base}...{head}'], cwd=wt, capture_output=True)
+    if r.returncode:
+        raise GateError('secret check could not run (git diff failed); refusing:\n' + r.stderr.decode('utf-8', 'replace')[-600:])
+    hits, path, n, read = [], '?', 0, 0
+    for line in r.stdout.decode('utf-8', 'replace').splitlines():
+        if line.startswith('+++ '):
+            path = line[6:] if line[4:6] == 'b/' else line[4:]
+        elif line.startswith('@@'):
+            m = re.match(r'@@ -\S+ \+(\d+)', line)
+            n = int(m.group(1)) if m else 0
+        elif line.startswith('+'):
+            read += 1
+            hits += [f'{path}:{n} {rule}' for rule in kit_shape_rules(line[1:])]
+            n += 1
+    return hits, read
+
+
+def secret_check(wt, head, base=None):
+    """The secret scan of the lines the branch adds. With the repository's own rules file at the base
+    (tools/secret-rules.mjs): those rules through secret_check.mjs, failing closed on any error, as before. Without it:
+    the kit's shape rules on the same lines, and a first line starting 'WARN: ' that says the repository's own rules
+    were not found. The scan is never skipped: a base or a head that cannot be read is a GateError."""
+    base = base or BASE_REF
     checked(head, SHA_RE, 'sha'); checked(base, REF_RE, 'ref')
+    if resolve(wt, base) is None or resolve(wt, head) is None:
+        raise GateError(f'secret check could not run (base {base} or head {head[:12]} is not a commit in this repository); refusing')
+    if blob(wt, base, RULES_FILE) is None:
+        hits, read = kit_shape_hits(wt, base, head)
+        if hits:
+            raise GateError("SECRET-SHAPED text on added lines (the kit's shape rules; gate 8):\n" + '\n'.join(hits))
+        return (f"WARN: the repository's own secret rules were not found ({RULES_FILE} is not on {base}): the kit's "
+                f'{len(KIT_SHAPES)} shape rules ran on the added lines in their place\n'
+                f"secret check ok (kit shape rules): no secret-shaped text on {read} added lines")
     env = dict(os.environ, PATH=NODE_BIN + ':' + os.environ.get('PATH', ''))
     r = sp.run(['node', os.path.join(HERE, 'secret_check.mjs'), wt, base, head], capture_output=True, text=True, env=env)
     out = (r.stdout + r.stderr).strip()
@@ -270,11 +398,14 @@ def git_show(wt, rev, path):
     return r.stdout if r.returncode == 0 else ''
 
 
-def story_checks(wt, head, base='upstream/main', since=None):
+def story_checks(wt, head, base=None, since=None):
     """Gate 9 + gate 7 on the head. `since`: for a returned PR, the GitHub head we push over; the HTML at the head must
     equal its copy there (left alone) or main's (absent, after a clean merge of main). For a new PR it must equal the
     merge base's or main's, i.e. never appear in the diff. Then: no story of the merge base dropped; no new AC label
     that main already uses for another criterion or that appears twice."""
+    base = base or BASE_REF
+    if NO_STORY:
+        raise GateError('story_checks called with STORY_FILE=none: the caller prints the N/A line and does not call it')
     mbase = run(['git', 'merge-base', base, head], wt)
     h, m = blob(wt, head, HTML), blob(wt, base, HTML)
     if since:
@@ -440,9 +571,10 @@ def parse_ci_jobs(text):
     return names, ((agg[-1]['name'] or agg[-1]['key']) if agg else None)
 
 
-def ci_required_jobs(repo=REPO, ref='upstream/main'):
+def ci_required_jobs(repo=REPO, ref=None):
     """(names, aggregate, source): every job of ci.yml at upstream/main (what a PR's CI run uses unless the PR edits
     ci.yml); the 2026-11-04 fallback (checks, unit (1..6), test) when it cannot be read or parsed."""
+    ref = ref or BASE_REF
     try:
         r = sp.run(['git', 'show', f'{ref}:{CI_YML}'], cwd=repo, capture_output=True, text=True, timeout=20)
         got = parse_ci_jobs(r.stdout) if r.returncode == 0 else None
@@ -973,20 +1105,40 @@ def append_outbox(path, pr, sha):
     return line
 
 
-def gitleaks_if_present(wt):
-    """Local gitleaks before any push (2026-11-29, loop-lessons A4, Austin approved): fails CLOSED.
-    The old version read a binary from pruned scratch and returned True when it was missing, so a daily prune silently
-    turned the local secret scan off. The binary now lives in tools/gitleaks with a recorded sha256 (SOURCE.txt);
-    a missing binary or a changed hash is a failure, not a pass. CI still runs gitleaks on every push."""
+def gitleaks_scan(wt):
+    """(ok, lines) for the local gitleaks run over the worktree, before any push. It fails CLOSED and is never skipped:
+    a missing binary, a missing or changed hash, or a run that ends with anything but exit 0 is ok=False, and the first
+    line says which ('gitleaks could not run: ...' or 'gitleaks flags this tree'). The binary lives in
+    $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once turned the scan off).
+    Rules: the repository's own .gitleaks.toml when the worktree has one, else gitleaks' default rules and a line
+    starting 'WARN: ' that says the repository's own rules were not found."""
     import hashlib
     d = os.path.join(ROOT, 'tools/gitleaks')
     g = os.path.join(d, 'gitleaks')
     if not os.path.exists(g) or not os.path.exists(os.path.join(d, 'gitleaks.sha256')):
-        print(f'gitleaks: binary or gitleaks.sha256 missing in {d}; reinstall it (see SOURCE.txt) before pushing')
-        return False
-    want = open(os.path.join(d, 'gitleaks.sha256')).read().split()[0]
+        return False, [f'gitleaks could not run: binary or gitleaks.sha256 missing in {d}; reinstall it (see SOURCE.txt) before pushing']
+    want = (open(os.path.join(d, 'gitleaks.sha256')).read().split() or [''])[0]
     if hashlib.sha256(open(g, 'rb').read()).hexdigest() != want:
-        print('gitleaks: binary hash does not match gitleaks.sha256; refusing to trust it')
-        return False
-    r = sp.run([g, 'dir', '.', '--redact', '--no-banner', '--config', '.gitleaks.toml', '--exit-code', '1'], cwd=wt, capture_output=True, text=True)
-    return r.returncode == 0
+        return False, ['gitleaks could not run: binary hash does not match gitleaks.sha256; refusing to trust it']
+    own = os.path.exists(os.path.join(wt, '.gitleaks.toml'))
+    args = [g, 'dir', '.', '--redact', '--no-banner', '--exit-code', '1'] + (['--config', '.gitleaks.toml'] if own else [])
+    try:
+        r = sp.run(args, cwd=wt, capture_output=True, text=True)
+    except OSError as e:
+        return False, [f'gitleaks could not run: {e}']
+    notes = [] if own else ["WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml in the worktree): "
+                            "gitleaks ran with its default rules"]
+    if r.returncode == 0:
+        return True, notes + ['gitleaks ok: no finding in the worktree (' + ('.gitleaks.toml' if own else 'default rules') + ')']
+    tail = (r.stdout + r.stderr).strip()[-1200:]
+    if r.returncode == 1:
+        return False, ['gitleaks flags this tree (values redacted):\n' + tail] + notes
+    return False, [f'gitleaks could not run (exit {r.returncode}):\n' + tail] + notes
+
+
+def gitleaks_if_present(wt):
+    """True when gitleaks_scan(wt) is clean. Kept for callers of the earlier name; it prints the scan's lines."""
+    ok, lines = gitleaks_scan(wt)
+    for l in lines:
+        print(l if l.startswith(('WARN: ', 'gitleaks')) else 'gitleaks: ' + l)
+    return ok

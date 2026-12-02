@@ -4,13 +4,15 @@ One card per method. A Hunter is given [hunter.md](../hunter.md), which holds th
 exactly one card from this folder. The card says what the method checks the code against and how. The stage
 these cards serve is [process.md, section 4.3](../../docs/process.md#43-hunt).
 
-**New in v0.9, untested.** The cards are written from the hunts and trials named on each one. None has yet been
-run from its card.
+**New in v0.9.** The cards are written from the hunts and trials named on each one. Four have been run from
+their cards, once, in the 2026-12-01 dry run on a static site: break-it, unwritten-rules, clock-shift and
+structure. None has been run from its card on the roadmap repository.
 
 ## The methods
 
 Standing and evidence are copied from the table in process.md, section 4.3. That table is the source: when it
-changes, this one follows.
+changes, this one follows. Both are about the roadmap repository. On any other repository every standing is
+unknown until the method has been run there, and the profile's field 11 says which cards have their tools.
 
 | Method | Card | Checks the code against | Standing | What it has found here |
 |---|---|---|---|---|
@@ -49,6 +51,27 @@ Spec against code has no row in the process's shape table. Its card proposes whe
 
 A file can have several shapes, and then several methods fit it. Each method and area is its own Hunter run.
 
+## What each card needs before it can start
+
+The Coordinator fills these in the Hunter's task file
+([the slots](../coordinator.md#the-hunters-task-file)). Each card repeats its own under "What your task names".
+
+| Card | Needs a tool of its own | Needs from the task, beyond the area, leads and budget |
+|---|---|---|
+| break-it | A browser driver; a local build of the app | The lens or lenses; how the app is built and served here |
+| checklist-audit | The audit skill, pinned | Which skill, its source and pin |
+| siblings | No. `git grep` is enough | The fixed item: so it cannot be a first-run method |
+| unwritten-rules | The repo's test runner; a property-testing library | The trigger |
+| clock-shift | `timeshift.py`, which runs vitest only | The runner; on another runner, the shifter to use, or not started |
+| structure | The maintainer's skill and measures, where the repository has them | Whether they exist here. Without them it runs by search and co-change |
+| test-strength | A mutation tool for the language | The tool, or hand mutants only; the time cap |
+| spec-against-code | The test runner; a property-testing library | The spec to read; the blind roles' outputs |
+| twin-against-twin | The test runner for each side | The pairs; each side's runner |
+| step-order-model | The model checker | That it installs here; the time cap |
+
+Why: in the 2026-12-01 dry run on a static site four of the eleven methods could not run as their cards were
+written, and the Coordinator found that out card by card.
+
 ## How a method earns or loses standing
 
 Standing is earned, not assigned.
@@ -69,7 +92,7 @@ A Hunter never changes a standing, and neither does the Coordinator. The Coach p
 
 ## What every card holds
 
-What the method checks the code against; which shapes it fits; the tools it needs and how to pin them; the
+What the method checks the code against; which shapes it fits; what its task names; the tools it needs and how to pin them; the
 procedure, step by step; what counts as a candidate and what never does; how to plant a violation that shows the
 method can fail; its bounds and what to record as coverage; its evidence so far; and, for a trial, its bar.
 

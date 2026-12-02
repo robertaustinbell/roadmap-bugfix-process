@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""prepost_check.py: mechanical first-try checks for a roadmap fix before push (2026-11-11).
+"""prepost_check.py: mechanical first-try checks for a fix before push (2026-11-11; any repository since 2026-12-01).
 
 Catches the return reasons a script can see (REVISION-DIAGNOSIS.md): AC ids that disagree
 across title/story/tests, AC ids already taken on main, in open PRs or in Brad's recent
@@ -11,11 +11,21 @@ Usage: prepost_check.py --worktree W --title-file T --body-file B [--base upstre
 --github-dir DIR: read the open PRs and the maintainer's recent branches from files the Coordinator saved (shapes in
 GATES.md) and start no gh process and no git read of GitHub. A role that runs signed out of GitHub uses this.
 Exit 0 = no FAIL (WARN lines still need a look). Exit 1 = at least one FAIL. Every way out prints the summary line
-"prepost_check: N FAIL, ..." last on stdout: a log without that line means the gate could not run, never a pass.
+"prepost_check: N FAIL, M WARN, K N/A; ..." last on stdout: a log without that line means the gate could not run,
+never a pass.
+
+Order (GATES.md, "On another repository"): the general checks run first, and all of them run on any repository.
+  1. from the fix folder and the PR text alone: hold and pause files, house prose, the sign-off line, the generated
+     block, claims.md, the "Not tested" section, and no 'VERDICT:' line or harm class in the title or the body;
+  2. from the diff against the base: universal claims, "untouched" claims, size, stated net prod-LOC, and the same
+     two refusals in every commit message;
+  3. the checks written for one repository: the story ids (check 1, 2 and 4) and the shared health logic rule.
+A check of group 3 that does not apply prints a line starting "N/A: " with the reason; it is counted in the summary.
+Settings (environment; unset keeps the first repository's value): BASE_REF (the default of --base), STORY_FILE
+(a path, or the word none), UPSTREAM_REPO (the default of --repo), NO_FETCH (1: the maintainer's branches are not
+fetched).
 """
 import argparse, json, os, re, subprocess, sys, time, traceback
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
-import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 
 out = []
 files, add, ac_ids_story, ac_in_title = [], 0, [], []   # the summary line prints these, also when the run stops early
@@ -25,7 +35,8 @@ def report():
     """Print every result, then the summary line; 1 when a FAIL was recorded. Every way out of this script ends here."""
     for l, m in out: print(f'{l}: {m}')
     n = sum(l == 'FAIL' for l, _ in out)
-    print(f'prepost_check: {n} FAIL, {sum(l == "WARN" for l, _ in out)} WARN; files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
+    print(f'prepost_check: {n} FAIL, {sum(l == "WARN" for l, _ in out)} WARN, {sum(l == "N/A" for l, _ in out)} N/A; '
+          f'files={len(files)} added={add} AC(story)={ac_ids_story} title AC={ac_in_title}')
     sys.stdout.flush()
     return 1 if n else 0
 
@@ -42,6 +53,11 @@ def _crash(kind, err, tb):
     report()
 sys.excepthook = _crash
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
+import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+import pr_facts as _PF  # noqa: E402
+import netloc as _NL  # noqa: E402
+
 def sh(args, cwd=None, check=True):
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
     if check and p.returncode:
@@ -57,65 +73,227 @@ ap = _Parser()
 ap.add_argument('--worktree', required=True)
 ap.add_argument('--title-file', required=True)
 ap.add_argument('--body-file', required=True)
-ap.add_argument('--base', default='upstream/main')
+ap.add_argument('--base', default=G.BASE_REF, help='the ref the fix is compared with (default: the BASE_REF setting, else upstream/main)')
 ap.add_argument('--pr', type=int, default=0, help='this PR number, if it already exists')
-ap.add_argument('--repo', default='DrBradStanfield/roadmap')
+ap.add_argument('--repo', default=G.UP, help='the GitHub repository (default: the UPSTREAM_REPO setting)')
 ap.add_argument('--github-dir', help='folder of saved GitHub reads (open-prs.json, pr-diffs/, branches.json); no gh call is made')
 ap.add_argument('--github-max-age-min', type=int, default=240, help='WARN when a saved read is older than this many minutes')
 a = ap.parse_args()
 if a.github_dir == '': ap.error('--github-dir needs a folder')
 if a.github_max_age_min < 1: ap.error('--github-max-age-min must be 1 or more')
 try:
+    G.check_settings()
     W, title_file, body_file = G.safe_path(a.worktree), G.safe_path(a.title_file), G.safe_path(a.body_file)
     BASE, REPO = G.checked(a.base, G.REF_RE, 'ref'), G.REPO_RE.fullmatch(G.checked(a.repo, G.REPO_RE, 'repo')).group(0)   # the text the pattern matched
     GH_DIR = G.safe_path(a.github_dir) if a.github_dir is not None else None
 except G.GateError as e:
     stop(str(e))
+STORY = G.MD                 # the story file's path; None when the repository has none (STORY_FILE=none)
+REPO_URL = f'https://github.com/{REPO}.git'
 title = open(title_file).read().strip()
 body = open(body_file).read()
+_slug_dir = os.path.dirname(title_file)
+_batch_dir = os.path.dirname(_slug_dir)
+claims_p = os.path.join(_slug_dir, 'claims.md')
+hand = _PF.outside_block(body)
+
+# ===== 1. General checks that read only the fix folder and the PR text. They run on any repository, before any git
+# ===== read, so a base ref that is not there cannot keep them from running.
 
 # --- coordination guards (2026-11-13): a pause file or a HOLD.md beside the PR text blocks posting
-import os as _os
-_slug_dir = _os.path.dirname(title_file)
-_batch_dir = _os.path.dirname(_slug_dir)
-if _os.path.exists(_os.path.join(_slug_dir, 'HOLD.md')):
+if os.path.exists(os.path.join(_slug_dir, 'HOLD.md')):
     res('FAIL', f'HOLD.md in {_slug_dir}: this fix is held; read it before posting')
-if _os.path.exists(_os.path.join(_batch_dir, 'POSTING-PAUSED.md')) and not _os.path.exists(_os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')):
+if os.path.exists(os.path.join(_batch_dir, 'POSTING-PAUSED.md')) and not os.path.exists(os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')):
     res('FAIL', f'POSTING-PAUSED.md in {_batch_dir} and no DIRECTIVES-ACK.md: read the directives file there and write the ack first')
 
-base = sh(['git', 'merge-base', BASE, 'HEAD'], cwd=W).strip()
-files = [f for f in sh(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=W).split() if f]
-diff = sh(['git', 'diff', '-U0', f'{base}...HEAD'], cwd=W)
+# 7. house prose (the title and the body here; the added story lines once the diff is read)
+def prose(name, text):
+    if '\u2014' in text: res('FAIL', f'{name} contains an em dash')
+    if re.search(r'load-bearing', text, re.I): res('FAIL', f'{name} says "load-bearing"')
+prose('title', title); prose('body', body)
+# Sign-off line: the agent's name is a setting in the public kit (AGENT_NAME); unset fails closed.
+_agent = os.environ.get('AGENT_NAME', '')
+if not _agent: res('FAIL', 'AGENT_NAME is not set, so the "Prepared by" attribution line cannot be checked')
+elif f'Prepared by {_agent}' not in body: res('FAIL', f'body lacks the "Prepared by {_agent}" attribution line')
 
-# --- added AC lines in the story
-STORY = 'docs/user-stories.md'
-story_diff = sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', STORY], cwd=W)
-added_ac = [l[1:] for l in story_diff.splitlines() if l.startswith('+') and not l.startswith('+++') and re.search(r'\bAC\d+[a-z]?\b', l)]
-ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
-us_in_title = re.findall(r'\bUS-(\d+)\b', title)
-ac_in_title = re.findall(r'\bAC(\d+[a-z]?)\b', title)
+# 8. facts that go stale are generated, not hand-written (2026-11-19: about a third of review blocks in the Nov 17-19
+# batches were overlap sentences, open-PR counts or test totals that had gone false by publish time).
+if _PF.MARKER not in body and _PF.START not in body:
+    res('FAIL', f'body has no "{_PF.MARKER}" line; put it where the overlap / files / test-count facts go (new_pr.py fills it)')
+for pat, what in ((r'\b(?:\d+|no|none of the|no other|one|two|three) (?:other )?open (?:pull requests?|PRs?)\b', 'an open-PR count or overlap claim'),
+                  (r'\bopen PRs? (?:also )?(?:edits?|touch(?:es)?|lists?|changes?)\b', 'an overlap claim'),
+                  (r'\b\d+ commits? behind\b', 'a behind-main count')):
+    m = re.search(pat, hand, re.I)
+    if m: res('FAIL', f'body states {what} by hand ("{m.group(0)}"); the generated block says it at posting time')
+m = re.search(r'\b\d+ (?:test )?files?\W{1,3}\d+ tests\b', hand, re.I)
+if m: res('WARN', f'body states a test total by hand ("{m.group(0)}"); keep it only if it is the new tests, not a suite total')
 
-# 1. title, story, tests and comments agree on the AC id
-if not ac_in_title:
-    res('WARN', 'title names no AC id')
-for ac in ac_in_title:
-    if added_ac and ac not in ac_ids_story:
-        res('FAIL', f'title says AC{ac} but the story diff adds {["AC"+x for x in ac_ids_story]}')
+# 9. claims first: claims.md beside the body, and an untested section
+if not os.path.exists(claims_p):
+    res('FAIL', 'no claims.md beside the PR text: write claims (input -> result -> test) before the body')
+if not re.search(r'^#+\s*(not tested|further testing needed)', body, re.I | re.M):
+    res('FAIL', 'body has no "Not tested" (or "Further testing needed") section; what no test shows goes there')
+
+# 13. nothing posted carries a 'VERDICT:' line or the loop's private harm class (v0.9, process.md rules 8 and 11).
+# What is posted: the title, the body file as given (new_pr.py passes the final one) and the message of every commit
+# the branch adds to its base, merge commits included (their messages are pushed too). The title and the body are
+# read here; the commit messages once the base is resolved.
+def posted(what, text):
+    for _l in G.verdict_lines(text):
+        res('FAIL', f'{what} has a line starting "VERDICT:" (the auto-ship workflow reacts to one; never post it): {_l[:60]!r}')
+    for _hit in G.harm_class_hits(text):
+        res('FAIL', f'{what} names the private harm class ({_hit!r}); it is the loop\'s own estimate and is never posted')
+posted('title', title); posted('body', body)
+
+# ===== 2. General checks that read the diff against the base. The base is a setting (BASE_REF, or --base): when it
+# ===== does not resolve, that is one FAIL which names what did not run, and the script still ends with its summary.
+_mb = subprocess.run(['git', 'merge-base', BASE, 'HEAD'], cwd=W, capture_output=True, text=True)
+base = _mb.stdout.strip() if _mb.returncode == 0 and _mb.stdout.strip() else None
+if base is None:
+    res('FAIL', f'prepost_check could not run to the end, so this is not a pass: the base {BASE} and HEAD have no merge base in '
+                f'{W} ({_mb.stderr.strip()[:200] or "git merge-base printed nothing"}). Set BASE_REF (or --base) to the ref or '
+                'sha the fix was cut from. The checks above ran; the checks that read the diff did not: untouched claims, '
+                'size, stated net prod-LOC, the commit messages, the added story lines and every story-id check')
+added_ac, story_diff, diff = [], '', ''
+if base is not None:
+    files = [f for f in sh(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=W).split() if f]
+    diff = sh(['git', 'diff', '-U0', f'{base}...HEAD'], cwd=W)
+    if STORY:   # the added AC lines in the story: house prose and universal claims read them too
+        story_diff = sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', STORY], cwd=W)
+        added_ac = [l[1:] for l in story_diff.splitlines() if l.startswith('+') and not l.startswith('+++') and re.search(r'\bAC\d+[a-z]?\b', l)]
+        ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
+        prose('story', '\n'.join(added_ac))
+
+# 10. universal claims (2026-11-28, Austin approved): the commonest send-back was a claim broader than its test
+# (#2262 "any import form" took five rounds; #2255 "as on main"). Each sentence in the body or the added story lines
+# that says any/every/all <forms|inputs|cases|...>, never/always, or "as on main" must be listed in claims.md under
+# "## Universal claims" with the test or enumeration that proves it, or be narrowed.
+def _sents(t):
+    t = re.sub(r'```.*?```', '', t, flags=re.S); t = re.sub(r'`[^`]*`', '', t)
+    t = re.sub(re.escape(_PF.START) + r'.*?' + re.escape(getattr(_PF, 'END', _PF.START)), '', t, flags=re.S) if _PF.START in t else t
+    t = ' '.join(l for l in t.splitlines() if not l.lstrip().startswith('>'))
+    return [x.strip() for x in re.split(r'(?<=[.!?])\s+', t) if x.strip()]
+_UNIV = re.compile(r"\b(any|every|all)\b[^.;:]{0,40}?\b(forms?|inputs?|cases?|ways?|paths?|variants?|shapes?|values?)\b"
+                   r"|\b(never|always)\b|\b(as on main|same as (?:on )?main|unchanged from main|as main does)\b", re.I)
+_SKIP = re.compile(r'invented|made-up|mutant|never opened as a PR', re.I)
+_univ = [x for x in _sents(body + '\n' + '\n'.join(added_ac)) if _UNIV.search(x) and not _SKIP.search(x)]
+if _univ:
+    _ct = open(claims_p, errors='ignore').read() if os.path.exists(claims_p) else ''
+    if not re.search(r'^#+\s*universal claims\b', _ct, re.I | re.M):
+        res('FAIL', f'{len(_univ)} universal claim(s) in the body/story and claims.md has no "## Universal claims" section '
+                    'listing each with its proof (test, enumeration or probe), e.g. "' + _univ[0][:90] + '"')
+    for x in _univ:
+        res('WARN', f'universal claim, check it is proven or narrowed: "{x[:140]}"')
+
 test_files = [f for f in files if re.search(r'\.test\.(t|j)sx?$', f)]
-for ac in ac_in_title:
-    hits = [f for f in test_files if re.search(rf'\bAC{ac}\b', open(f'{W}/{f}', errors='ignore').read())]
-    if test_files and not hits:
-        res('FAIL', f'no changed test file names AC{ac}')
-stale = set(re.findall(r'\bAC(\d+[a-z]?)\b', diff)) - set(ac_in_title) - set(ac_ids_story)
-for f in files:
-    if f == STORY: continue
-    for l in sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', f], cwd=W).splitlines():
-        if l.startswith('+') and not l.startswith('+++'):
-            for ac in re.findall(r'\b(?:US-\d+ )?AC(\d+[a-z]?)\b', l):
-                if ac_in_title and ac not in ac_in_title and ac not in ac_ids_story:
-                    res('WARN', f'{f} adds a line naming AC{ac}, not the title AC (check it is a reference, not a stale id): {l[1:80].strip()}')
+if base is not None:
+    # 3. body calls a changed file untouched
+    for m in re.finditer(r'`([\w./-]+\.\w+)`((?:(?!\.\s)[^\n]){0,80}?)\b(untouched|unchanged|not touched|not changed|no change)', body, re.I):
+        path = m.group(1)
+        if any(f.endswith(path) for f in files):
+            res('FAIL', f'body says `{path}` is {m.group(3)}, but the diff changes it')
+        for extra in re.findall(r'`([\w./-]+\.\w+)`', m.group(2)):
+            if any(f.endswith(extra) for f in files):
+                res('FAIL', f'body says `{extra}` is {m.group(3)}, but the diff changes it')
+    for m in re.finditer(r'\b(untouched|unchanged|not touched|no change)[^.\n]{0,40}`([\w./-]+\.\w+)`', body, re.I):
+        path = m.group(2)
+        if any(f.endswith(path) for f in files):
+            res('FAIL', f'body says `{path}` is {m.group(1)}, but the diff changes it')
 
-# 2. AC id free on main, open PRs, recent claude/* branches
+    # 5. size budget
+    # Golden files regenerated by the repo's own golden test (*.golden.json) are generated data: they are counted and
+    # reported, but not against the budget, since they must move in the same commit as the behaviour (2026-11-18, Austin's
+    # session; the body must still explain them).
+    _num = [x.split('\t') for x in sh(['git', 'diff', '--numstat', f'{base}...HEAD'], cwd=W).splitlines() if x]
+    gen = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1].endswith('.golden.json'))
+    add = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1] != STORY and not n[-1].endswith('.golden.json'))
+    if gen: res('WARN', f'{gen} added lines in regenerated *.golden.json, outside the budget; the body must say why it moved')
+    if add > 250: res('FAIL', f'{add} added lines outside the story (budget 150; over 250 is split)')
+    elif add > 150:
+        # 2026-11-30 (Austin approved: a warning that forces a stated reason, not a hard stop): 151 to 250 lines pass only when the
+        # body has a line starting 'Size:' that gives the count and why the change is not split.
+        # Only text a reader sees counts: no code fences, HTML comments or generated block. Any 'Size:' line may qualify.
+        # It must give the count as '<count> added lines' or '<count> lines' and a reason after 'because' (not the
+        # '<why ...>' placeholder from the message below).
+        _seen = re.sub(r'```.*?```|<!--.*?-->', '', hand, flags=re.S)
+        _size = [l for l in re.findall(r'^Size:.*$', _seen, re.M)
+                 if re.search(r'(?<![\w.,#])' + str(int(add)) + r'\s+(?:added\s+)?lines\b', l)
+                 and re.search(r'\bbecause\s+(?!<)\S', l)]
+        if _size:
+            res('WARN', f'{add} added lines outside the story (budget 150); the body explains: "{_size[0].strip()[:120]}"')
+        else:
+            res('FAIL', f'{add} added lines outside the story (budget 150): add a body line "Size: {add} added lines outside '
+                        f'the story, over the 150 aim, because <why it is not split>"')
+
+    # 6. retyped string lists that already exist on base
+    for l in diff.splitlines():
+        if not l.startswith('+') or l.startswith('+++'): continue
+        strs = re.findall(r"'([^'\n]{2,30})'|\"([^\"\n]{2,30})\"", l)
+        strs = [next(x for x in s if x) for s in strs]
+        if len(strs) >= 3:
+            pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
+            hit = sh(['git', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
+            if hit:
+                res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
+
+    # 11. self-mock (2026-11-29, loop-lessons A1, Austin approved): a changed test that vi.mock()s a module this diff
+    # changes cannot see the change (#1968: the pin test mocked ./reminders with its own copy of the sentence; Brad asked
+    # for an assertion on the real class). Let through when another changed test imports the module unmocked.
+    _MOCK = re.compile(r"""vi\.(?:do)?[mM]ock\(\s*['"](\.[^'"]+)['"]""")
+    _prod = {f for f in files if not re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', f)}
+    _tsrc = {t: open(f'{W}/{t}', errors='ignore').read() for t in files
+             if re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', t) and os.path.exists(f'{W}/{t}')}
+    def _mock_target(t, spec):
+        p = os.path.normpath(os.path.join(os.path.dirname(t), spec))
+        return next((p + e for e in ('', '.ts', '.tsx', '.js', '.mjs', '.jsx', '/index.ts', '/index.tsx') if p + e in _prod), None)
+    for _t, _s in _tsrc.items():
+        for _spec in _MOCK.findall(_s):
+            _hit = _mock_target(_t, _spec)
+            if not _hit:
+                continue
+            _stem = re.escape(os.path.splitext(os.path.basename(_hit))[0])
+            _real = any(re.search(rf"""(from\s*|import\(\s*)['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
+                        and not re.search(rf"""vi\.(?:do)?[mM]ock\(\s*['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
+                        for _u, _o in _tsrc.items() if _u != _t)
+            if not _real:
+                res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
+                            'or say in NOTES why the mock is enough (#1968)')
+
+    # 12. net prod-LOC by script (2026-11-29, Meta catching-tests paper re-read, Austin approved). The maintainer sent
+    # back #2235, #2244, #2255 and #2257 for a wrong or missing net prod-LOC; three of the four were raised by none of our
+    # checkers, and hand counts kept folding comment lines in. netloc.py counts code lines only (CLAUDE.md: tests and
+    # comments never count). The newest commit's whole-branch number, and every number in the body's own text, must match;
+    # '(netloc.py +N: reason)' in that message turns a difference into a WARN with the reason shown.
+    _nl = _NL.count(W, BASE, 'HEAD')
+    _msgs = [m for m in sh(['git', 'log', '--no-merges', '--format=%B%x00', f'{base}..HEAD'], cwd=W).split('\0') if m.strip()]   # merges bring in the maintainer's messages
+    _newest = _msgs[0] if _msgs else ''
+    _net = _nl['net']
+    _said = _NL.branch_number(_newest)   # the newest commit only: an older commit's number is stale by definition
+    _dataf = ', '.join(_nl['data_files'])
+    res('INFO', f'netloc.py net prod-LOC {_NL.fmt(_nl)}' + (f'; data files not counted: {_dataf}' if _dataf else ''))
+    if _nl['files'] and _said is None:
+        res('WARN', f'the newest commit message states no net prod-LOC for the whole branch (CLAUDE.md: every change states it); '
+                    f'netloc.py counts {_NL.fmt(_nl)}')
+    elif _said is not None and _said != _nl['net']:
+        if _NL.override(_newest) == _nl['net']:
+            res('WARN', f'newest commit message states net prod-LOC {_said:+d} and explains the netloc.py count {_nl["net"]:+d}; '
+                        'check the reason holds')
+        else:
+            res('FAIL', f'newest commit message states net prod-LOC {_said:+d}; netloc.py counts {_NL.fmt(_nl)} '
+                        '(comments, tests, blank lines and docs never count). Write the script\'s number, or keep yours and add '
+                        f'"(netloc.py {_nl["net"]:+d}: <why a line counts differently>)"')
+    for _n in _NL.stated_numbers(hand):
+        if _n != _nl['net']:
+            res('FAIL', f'body states net prod-LOC {_n:+d} by hand; netloc.py counts {_NL.fmt(_nl)}. The generated block prints it')
+
+    # 13, the commit messages
+    for _c in sh(['git', 'log', '--format=%h%x01%B%x00', f'{base}..HEAD'], cwd=W).split('\0'):
+        _h, _sep, _m = _c.strip().partition('\x01')
+        if _sep: posted(f'commit message {_h}', _m)
+
+# ===== 3. Checks written for one repository. Each one that does not apply prints an N/A line with the reason; one
+# ===== that should apply and cannot run is a FAIL. Nothing here runs before the general checks above.
+
 _STORY_HEAD = re.compile(r'(#+)\s*US-(\d+)\b')
 _ANY_HEAD = re.compile(r'(#+)\s')
 # A criterion is defined by a line indented at most 3 spaces that starts with its label, unless a plain word follows
@@ -177,12 +355,8 @@ def taken_labels(story_diff, head_story, base_story, main_story):
     """New criterion ids that the story already defines on main."""
     return [(us, ac) for us, ac in new_labels(story_diff, head_story, base_story) if story_has(main_story, us, ac)]
 
-main_story = sh(['git', 'show', f'{BASE}:{STORY}'], cwd=W)
-us = us_in_title[0] if us_in_title else None
-_head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''
-_base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
-for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
-    res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
+# --- end of the story-label helpers (test_story_labels.py and replay_story_has.py load the lines above)
+
 # GitHub reads. Live (the publisher, signed in): gh for the open PRs, git for the maintainer's claude/* branches. With
 # --github-dir: the files the Coordinator saved, and no gh process and no git read of GitHub. Either way a read that
 # cannot be made is a FAIL, because a check that did not run must not look like a check that passed.
@@ -291,224 +465,115 @@ def branch_clash(name, btext, added):
             if us and re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(i) == us:
                 res('FAIL', f"Brad's branch {name} adds US-{us} AC{ac} in the story; it will take the id first")
 
-_LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']
-if GH_DIR:
-    prs = saved_json('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
+
+us_in_title = re.findall(r'\bUS-(\d+)\b', title)
+us = us_in_title[0] if us_in_title else None
+_story_on = bool(STORY) and base is not None
+main_story = None
+if base is None:
+    pass                                # the one FAIL above names the story-id checks among what did not run
+elif not STORY:
+    for _which in ('check 1, the title, the story and the tests agree on the AC id',
+                   'check 2, the AC id is free on the base, in the open PRs and in the maintainer\'s recent branches',
+                   'check 4, each AC example appears in a changed test'):
+        res('N/A', f'{G.NA_STORY}: {_which}')
 else:
-    _raw = gh_read(_LIST)
-    prs = as_json(_raw) if _raw is not None else None
-    if _raw is not None and not prs_shape(prs):
-        prs = github_unread('gh pr list', 'its output is not the JSON list of number and files that was asked for')
-for p in prs or []:
-    if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
-    d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(int(p['number'])), '-R', REPO])
-    if d is not None: pr_clash(p['number'], d)
-if GH_DIR:
-    for b in saved_json('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
-        if b['committed'] < time.time() - 7 * 86400 or b['story_diff'] is None: continue
-        d = saved_story_diff(b['story_diff'])
-        parts = whole_file(b['story_diff'], d) if d is not None else None
-        if parts: branch_clash(f'brad/{b["name"]} (saved at {b["sha"][:9]})', *parts)
-    if _read_at:
-        _oldest = min(_read_at, key=_read_at.get)
-        _age = int((time.time() - _read_at[_oldest]) / 60)
-        if _age > a.github_max_age_min:
-            res('WARN', f'the saved GitHub reads are {_age} min old ({_oldest}; limit {a.github_max_age_min} min): an AC id may '
-                        'have been taken since. Ask the Coordinator for fresh reads if that matters for this fix')
-else:
-    refs = sh(['git', 'ls-remote', 'https://github.com/DrBradStanfield/roadmap.git', 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
-    br = [r.split('\t')[1] for r in refs if '\t' in r]
-    if br:
-        sh(['git', 'fetch', '-q', 'https://github.com/DrBradStanfield/roadmap.git'] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
-        for b in br:
-            name = 'brad/' + b[len('refs/heads/'):]
-            age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
-            if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
-            d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
-            if not d.strip(): continue
-            btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
-            for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
-                start = int(hunk.group(1)) - 1
-                added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]
-                branch_clash(name, btext, [(start + k, line) for k, line in enumerate(added)])
-
-# 3. body calls a changed file untouched
-for m in re.finditer(r'`([\w./-]+\.\w+)`((?:(?!\.\s)[^\n]){0,80}?)\b(untouched|unchanged|not touched|not changed|no change)', body, re.I):
-    path = m.group(1)
-    if any(f.endswith(path) for f in files):
-        res('FAIL', f'body says `{path}` is {m.group(3)}, but the diff changes it')
-    for extra in re.findall(r'`([\w./-]+\.\w+)`', m.group(2)):
-        if any(f.endswith(extra) for f in files):
-            res('FAIL', f'body says `{extra}` is {m.group(3)}, but the diff changes it')
-for m in re.finditer(r'\b(untouched|unchanged|not touched|no change)[^.\n]{0,40}`([\w./-]+\.\w+)`', body, re.I):
-    path = m.group(2)
-    if any(f.endswith(path) for f in files):
-        res('FAIL', f'body says `{path}` is {m.group(1)}, but the diff changes it')
-
-# 4. AC examples appear in a test
-tests_text = '\n'.join(open(f'{W}/{f}', errors='ignore').read() for f in test_files)
-for l in added_ac:
-    for ex in re.findall(r'`([^`]{2,30})`|"([^"]{2,30})"', l):
-        ex = next(x for x in ex if x)
-        if re.search(r'\.(tsx?|jsx?|mjs|md|json|swift)$', ex): continue
-        if ex.lower() not in tests_text.lower():
-            res('WARN', f'AC example "{ex}" does not appear in any changed test file')
-
-# 5. size budget
-# Golden files regenerated by the repo's own golden test (*.golden.json) are generated data: they are counted and
-# reported, but not against the budget, since they must move in the same commit as the behaviour (2026-11-18, Austin's
-# session; the body must still explain them).
-_num = [x.split('\t') for x in sh(['git', 'diff', '--numstat', f'{base}...HEAD'], cwd=W).splitlines() if x]
-gen = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1].endswith('.golden.json'))
-add = sum(int(n[0]) for n in _num if n[0].isdigit() and n[-1] != STORY and not n[-1].endswith('.golden.json'))
-if gen: res('WARN', f'{gen} added lines in regenerated *.golden.json, outside the budget; the body must say why it moved')
-if add > 250: res('FAIL', f'{add} added lines outside the story (budget 150; over 250 is split)')
-elif add > 150:
-    # 2026-11-30 (Austin approved: a warning that forces a stated reason, not a hard stop): 151 to 250 lines pass only when the
-    # body has a line starting 'Size:' that gives the count and why the change is not split.
-    # Only text a reader sees counts: no code fences, HTML comments or generated block. Any 'Size:' line may qualify.
-    # It must give the count as '<count> added lines' or '<count> lines' and a reason after 'because' (not the
-    # '<why ...>' placeholder from the message below).
-    import pr_facts as _PF0
-    _seen = re.sub(r'```.*?```|<!--.*?-->', '', _PF0.outside_block(body), flags=re.S)
-    _size = [l for l in re.findall(r'^Size:.*$', _seen, re.M)
-             if re.search(r'(?<![\w.,#])' + str(int(add)) + r'\s+(?:added\s+)?lines\b', l)
-             and re.search(r'\bbecause\s+(?!<)\S', l)]
-    if _size:
-        res('WARN', f'{add} added lines outside the story (budget 150); the body explains: "{_size[0].strip()[:120]}"')
+    _ms = subprocess.run(['git', 'show', f'{BASE}:{STORY}'], cwd=W, capture_output=True, text=True)
+    if _ms.returncode:
+        _story_on = False
+        res('FAIL', f'the story file {STORY} is not on {BASE} ({_ms.stderr.strip()[:160]}), so the story-id checks (1, 2 and 4) '
+                    'did not run and this is not a pass. Set STORY_FILE to its path, or to the word none when this repository '
+                    'has no story file')
     else:
-        res('FAIL', f'{add} added lines outside the story (budget 150): add a body line "Size: {add} added lines outside '
-                    f'the story, over the 150 aim, because <why it is not split>"')
+        main_story = _ms.stdout
 
-# 6. retyped string lists that already exist on base
-for l in diff.splitlines():
-    if not l.startswith('+') or l.startswith('+++'): continue
-    strs = re.findall(r"'([^'\n]{2,30})'|\"([^\"\n]{2,30})\"", l)
-    strs = [next(x for x in s if x) for s in strs]
-    if len(strs) >= 3:
-        pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
-        hit = sh(['git', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
-        if hit:
-            res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
+if _story_on:
+    ac_in_title = re.findall(r'\bAC(\d+[a-z]?)\b', title)
+    # 1. title, story, tests and comments agree on the AC id
+    if not ac_in_title:
+        res('WARN', 'title names no AC id')
+    for ac in ac_in_title:
+        if added_ac and ac not in ac_ids_story:
+            res('FAIL', f'title says AC{ac} but the story diff adds {["AC"+x for x in ac_ids_story]}')
+    for ac in ac_in_title:
+        hits = [f for f in test_files if re.search(rf'\bAC{ac}\b', open(f'{W}/{f}', errors='ignore').read())]
+        if test_files and not hits:
+            res('FAIL', f'no changed test file names AC{ac}')
+    for f in files:
+        if f == STORY: continue
+        for l in sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', f], cwd=W).splitlines():
+            if l.startswith('+') and not l.startswith('+++'):
+                for ac in re.findall(r'\b(?:US-\d+ )?AC(\d+[a-z]?)\b', l):
+                    if ac_in_title and ac not in ac_in_title and ac not in ac_ids_story:
+                        res('WARN', f'{f} adds a line naming AC{ac}, not the title AC (check it is a reference, not a stale id): {l[1:80].strip()}')
 
-# 7. house prose
-for name, text in (('title', title), ('body', body), ('story', '\n'.join(added_ac))):
-    if '\u2014' in text: res('FAIL', f'{name} contains an em dash')
-    if re.search(r'load-bearing', text, re.I): res('FAIL', f'{name} says "load-bearing"')
-# Sign-off line: the agent's name is a setting in the public kit (AGENT_NAME); unset fails closed.
-_agent = _os.environ.get('AGENT_NAME', '')
-if not _agent: res('FAIL', 'AGENT_NAME is not set, so the "Prepared by" attribution line cannot be checked')
-elif f'Prepared by {_agent}' not in body: res('FAIL', f'body lacks the "Prepared by {_agent}" attribution line')
-
-# 8. facts that go stale are generated, not hand-written (2026-11-19: about a third of review blocks in the Nov 17-19
-# batches were overlap sentences, open-PR counts or test totals that had gone false by publish time).
-import pr_facts as _PF
-if _PF.MARKER not in body and _PF.START not in body:
-    res('FAIL', f'body has no "{_PF.MARKER}" line; put it where the overlap / files / test-count facts go (new_pr.py fills it)')
-hand = _PF.outside_block(body)
-for pat, what in ((r'\b(?:\d+|no|none of the|no other|one|two|three) (?:other )?open (?:pull requests?|PRs?)\b', 'an open-PR count or overlap claim'),
-                  (r'\bopen PRs? (?:also )?(?:edits?|touch(?:es)?|lists?|changes?)\b', 'an overlap claim'),
-                  (r'\b\d+ commits? behind\b', 'a behind-main count')):
-    m = re.search(pat, hand, re.I)
-    if m: res('FAIL', f'body states {what} by hand ("{m.group(0)}"); the generated block says it at posting time')
-m = re.search(r'\b\d+ (?:test )?files?\W{1,3}\d+ tests\b', hand, re.I)
-if m: res('WARN', f'body states a test total by hand ("{m.group(0)}"); keep it only if it is the new tests, not a suite total')
-
-# 9. claims first: claims.md beside the body, an untested section, and readers of a changed shared rule
-claims_p = _os.path.join(_slug_dir, 'claims.md')
-if not _os.path.exists(claims_p):
-    res('FAIL', 'no claims.md beside the PR text: write claims (input -> result -> test) before the body')
-if not re.search(r'^#+\s*(not tested|further testing needed)', body, re.I | re.M):
-    res('FAIL', 'body has no "Not tested" (or "Further testing needed") section; what no test shows goes there')
-if any(f.startswith('packages/health-core/src/') and not re.search(r'\.test\.tsx?$', f) for f in files):
-    ct = open(claims_p, errors='ignore').read() if _os.path.exists(claims_p) else ''
-    if not re.search(r'^#+\s*readers\b', ct, re.I | re.M):
-        res('FAIL', 'shared health logic changed: claims.md needs a "## Readers" section listing every reader of the '
-                    'changed rule (plan, reminders, form, upload, iPhone engine, MCP/CLI) and the test that makes them agree')
-
-# 10. universal claims (2026-11-28, Austin approved): the commonest send-back was a claim broader than its test
-# (#2262 "any import form" took five rounds; #2255 "as on main"). Each sentence in the body or the added story lines
-# that says any/every/all <forms|inputs|cases|...>, never/always, or "as on main" must be listed in claims.md under
-# "## Universal claims" with the test or enumeration that proves it, or be narrowed.
-def _sents(t):
-    t = re.sub(r'```.*?```', '', t, flags=re.S); t = re.sub(r'`[^`]*`', '', t)
-    t = re.sub(re.escape(_PF.START) + r'.*?' + re.escape(getattr(_PF, 'END', _PF.START)), '', t, flags=re.S) if _PF.START in t else t
-    t = ' '.join(l for l in t.splitlines() if not l.lstrip().startswith('>'))
-    return [x.strip() for x in re.split(r'(?<=[.!?])\s+', t) if x.strip()]
-_UNIV = re.compile(r"\b(any|every|all)\b[^.;:]{0,40}?\b(forms?|inputs?|cases?|ways?|paths?|variants?|shapes?|values?)\b"
-                   r"|\b(never|always)\b|\b(as on main|same as (?:on )?main|unchanged from main|as main does)\b", re.I)
-_SKIP = re.compile(r'invented|made-up|mutant|never opened as a PR', re.I)
-_univ = [x for x in _sents(body + '\n' + '\n'.join(added_ac)) if _UNIV.search(x) and not _SKIP.search(x)]
-if _univ:
-    _ct = open(claims_p, errors='ignore').read() if _os.path.exists(claims_p) else ''
-    if not re.search(r'^#+\s*universal claims\b', _ct, re.I | re.M):
-        res('FAIL', f'{len(_univ)} universal claim(s) in the body/story and claims.md has no "## Universal claims" section '
-                    'listing each with its proof (test, enumeration or probe), e.g. "' + _univ[0][:90] + '"')
-    for x in _univ:
-        res('WARN', f'universal claim, check it is proven or narrowed: "{x[:140]}"')
-
-# 11. self-mock (2026-11-29, loop-lessons A1, Austin approved): a changed test that vi.mock()s a module this diff
-# changes cannot see the change (#1968: the pin test mocked ./reminders with its own copy of the sentence; Brad asked
-# for an assertion on the real class). Let through when another changed test imports the module unmocked.
-_MOCK = re.compile(r"""vi\.(?:do)?[mM]ock\(\s*['"](\.[^'"]+)['"]""")
-_prod = {f for f in files if not re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', f)}
-_tsrc = {t: open(f'{W}/{t}', errors='ignore').read() for t in files
-         if re.search(r'\.(test|spec)\.[cm]?[jt]sx?$', t) and _os.path.exists(f'{W}/{t}')}
-def _mock_target(t, spec):
-    p = _os.path.normpath(_os.path.join(_os.path.dirname(t), spec))
-    return next((p + e for e in ('', '.ts', '.tsx', '.js', '.mjs', '.jsx', '/index.ts', '/index.tsx') if p + e in _prod), None)
-for _t, _s in _tsrc.items():
-    for _spec in _MOCK.findall(_s):
-        _hit = _mock_target(_t, _spec)
-        if not _hit:
-            continue
-        _stem = re.escape(_os.path.splitext(_os.path.basename(_hit))[0])
-        _real = any(re.search(rf"""(from\s*|import\(\s*)['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
-                    and not re.search(rf"""vi\.(?:do)?[mM]ock\(\s*['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
-                    for _u, _o in _tsrc.items() if _u != _t)
-        if not _real:
-            res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
-                        'or say in NOTES why the mock is enough (#1968)')
-
-# 12. net prod-LOC by script (2026-11-29, Meta catching-tests paper re-read, Austin approved). The maintainer sent
-# back #2235, #2244, #2255 and #2257 for a wrong or missing net prod-LOC; three of the four were raised by none of our
-# checkers, and hand counts kept folding comment lines in. netloc.py counts code lines only (CLAUDE.md: tests and
-# comments never count). The newest commit's whole-branch number, and every number in the body's own text, must match;
-# '(netloc.py +N: reason)' in that message turns a difference into a WARN with the reason shown.
-import netloc as _NL
-_nl = _NL.count(W, BASE, 'HEAD')
-_msgs = [m for m in sh(['git', 'log', '--no-merges', '--format=%B%x00', f'{base}..HEAD'], cwd=W).split('\0') if m.strip()]   # merges bring in the maintainer's messages
-_newest = _msgs[0] if _msgs else ''
-_net = _nl['net']
-_said = _NL.branch_number(_newest)   # the newest commit only: an older commit's number is stale by definition
-_dataf = ', '.join(_nl['data_files'])
-res('INFO', f'netloc.py net prod-LOC {_NL.fmt(_nl)}' + (f'; data files not counted: {_dataf}' if _dataf else ''))
-if _nl['files'] and _said is None:
-    res('WARN', f'the newest commit message states no net prod-LOC for the whole branch (CLAUDE.md: every change states it); '
-                f'netloc.py counts {_NL.fmt(_nl)}')
-elif _said is not None and _said != _nl['net']:
-    if _NL.override(_newest) == _nl['net']:
-        res('WARN', f'newest commit message states net prod-LOC {_said:+d} and explains the netloc.py count {_nl["net"]:+d}; '
-                    'check the reason holds')
+    # 2. AC id free on main, open PRs, recent claude/* branches
+    _head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''
+    _base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
+    for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
+        res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
+    _LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', '100', '--json', 'number,files']
+    if GH_DIR:
+        prs = saved_json('open-prs.json', prs_shape, 'a JSON list of objects with an integer "number" and "files" (a list of objects with a "path")')
     else:
-        res('FAIL', f'newest commit message states net prod-LOC {_said:+d}; netloc.py counts {_NL.fmt(_nl)} '
-                    '(comments, tests, blank lines and docs never count). Write the script\'s number, or keep yours and add '
-                    f'"(netloc.py {_nl["net"]:+d}: <why a line counts differently>)"')
-for _n in _NL.stated_numbers(hand):
-    if _n != _nl['net']:
-        res('FAIL', f'body states net prod-LOC {_n:+d} by hand; netloc.py counts {_NL.fmt(_nl)}. The generated block prints it')
+        _raw = gh_read(_LIST)
+        prs = as_json(_raw) if _raw is not None else None
+        if _raw is not None and not prs_shape(prs):
+            prs = github_unread('gh pr list', 'its output is not the JSON list of number and files that was asked for')
+    for p in prs or []:
+        if p['number'] == a.pr or not any(x['path'] == STORY for x in p['files']): continue
+        d = saved_story_diff(f'pr-diffs/{p["number"]}.diff') if GH_DIR else gh_read(['pr', 'diff', str(int(p['number'])), '-R', REPO])
+        if d is not None: pr_clash(p['number'], d)
+    if GH_DIR:
+        for b in saved_json('branches.json', branches_shape, 'a JSON list of objects with "name", "sha", "committed" (integer Unix seconds) and "story_diff" (null or a path inside the folder)') or []:
+            if b['committed'] < time.time() - 7 * 86400 or b['story_diff'] is None: continue
+            d = saved_story_diff(b['story_diff'])
+            parts = whole_file(b['story_diff'], d) if d is not None else None
+            if parts: branch_clash(f'brad/{b["name"]} (saved at {b["sha"][:9]})', *parts)
+        if _read_at:
+            _oldest = min(_read_at, key=_read_at.get)
+            _age = int((time.time() - _read_at[_oldest]) / 60)
+            if _age > a.github_max_age_min:
+                res('WARN', f'the saved GitHub reads are {_age} min old ({_oldest}; limit {a.github_max_age_min} min): an AC id may '
+                            'have been taken since. Ask the Coordinator for fresh reads if that matters for this fix')
+    elif G.NO_FETCH:
+        res('N/A', "fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, so check 2 "
+                   'covers the base and the open PRs only')
+    else:
+        refs = sh(['git', 'ls-remote', REPO_URL, 'refs/heads/claude/*'], cwd=W, check=False).split('\n')
+        br = [r.split('\t')[1] for r in refs if '\t' in r]
+        if br:
+            sh(['git', 'fetch', '-q', REPO_URL] + [f'+{b}:refs/remotes/brad/{b[len("refs/heads/"):]}' for b in br], cwd=W, check=False)
+            for b in br:
+                name = 'brad/' + b[len('refs/heads/'):]
+                age = sh(['git', 'log', '-1', '--format=%ct', name], cwd=W, check=False).strip()
+                if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
+                d = sh(['git', 'diff', '-U0', f'{BASE}...{name}', '--', STORY], cwd=W, check=False)
+                if not d.strip(): continue
+                btext = sh(['git', 'show', f'{name}:{STORY}'], cwd=W, check=False).split('\n')
+                for hunk in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@.*\n((?:[-+].*\n?)*)', d, re.M):
+                    start = int(hunk.group(1)) - 1
+                    added = [l[1:] for l in hunk.group(3).split('\n') if l.startswith('+')]
+                    branch_clash(name, btext, [(start + k, line) for k, line in enumerate(added)])
 
-# 13. nothing posted carries a 'VERDICT:' line or the loop's private harm class (v0.9, process.md rules 8 and 11).
-# What is posted: the title, the body file as given (new_pr.py passes the final one) and the message of every commit
-# the branch adds to its base, merge commits included (their messages are pushed too).
-_posted = [('title', title), ('body', body)]
-for _c in sh(['git', 'log', '--format=%h%x01%B%x00', f'{base}..HEAD'], cwd=W).split('\0'):
-    _h, _sep, _m = _c.strip().partition('\x01')
-    if _sep: _posted.append((f'commit message {_h}', _m))
-for _what, _text in _posted:
-    for _l in G.verdict_lines(_text):
-        res('FAIL', f'{_what} has a line starting "VERDICT:" (the auto-ship workflow reacts to one; never post it): {_l[:60]!r}')
-    for _hit in G.harm_class_hits(_text):
-        res('FAIL', f'{_what} names the private harm class ({_hit!r}); it is the loop\'s own estimate and is never posted')
+    # 4. AC examples appear in a test
+    tests_text = '\n'.join(open(f'{W}/{f}', errors='ignore').read() for f in test_files)
+    for l in added_ac:
+        for ex in re.findall(r'`([^`]{2,30})`|"([^"]{2,30})"', l):
+            ex = next(x for x in ex if x)
+            if re.search(r'\.(tsx?|jsx?|mjs|md|json|swift)$', ex): continue
+            if ex.lower() not in tests_text.lower():
+                res('WARN', f'AC example "{ex}" does not appear in any changed test file')
+
+# 9b. readers of a changed shared rule (the first repository's shared health logic, by its path)
+_SHARED = 'packages/health-core/src'
+if base is not None:
+    if any(f.startswith(_SHARED + '/') and not re.search(r'\.test\.tsx?$', f) for f in files):
+        ct = open(claims_p, errors='ignore').read() if os.path.exists(claims_p) else ''
+        if not re.search(r'^#+\s*readers\b', ct, re.I | re.M):
+            res('FAIL', 'shared health logic changed: claims.md needs a "## Readers" section listing every reader of the '
+                        'changed rule (plan, reminders, form, upload, iPhone engine, MCP/CLI) and the test that makes them agree')
+    elif subprocess.run(['git', 'cat-file', '-e', f'{base}:{_SHARED}'], cwd=W, capture_output=True).returncode:
+        res('N/A', f'this repository has no {_SHARED} on the base, so the "## Readers" rule for a change to shared health logic does not apply')
 
 sys.exit(report())

@@ -22,8 +22,8 @@ hunt away from the code that can hurt someone. So you write what you read, name 
 
 You touch nothing. You read the maintainer's repo and the loop's state, and you write only `$RUN/map/`.
 
-**New in v0.9.** This role has not run under this prompt. The v0.8 design described a Scout that a script would
-feed; no such script exists in this kit. [enforced.md](../docs/enforced.md) lists the safe-list script as Not
+**New in v0.9.** This role has run once under this prompt, in the 2026-12-01 dry run on a static site. The v0.8
+design described a Scout that a script would feed; no such script exists in this kit. [enforced.md](../docs/enforced.md) lists the safe-list script as Not
 built, and no script counts churn or past bugs either. You do all of it by hand, from the steps below.
 
 ## What you may not do
@@ -54,10 +54,11 @@ built, and no script counts churn or past bugs either. You do all of it by hand,
 
 | Input | Where | Notes |
 |---|---|---|
+| The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone (field 1), the base ref and whether there is a remote (field 2), the safe list rule (field 8) and what a person sees and what counts as high harm here (field 13). Where this page states a roadmap fact, use the profile's value. If the file is missing, stop and say so |
 | The run plan | The path the Coordinator gives you; the run's options are in `$RUN/MANIFEST.json` | The areas and methods the plan names, in the owner's or the Coordinator's words |
-| The repo clone | `$ROOT/repo` | Read only. `upstream` is DrBradStanfield/roadmap. Run `git -C $ROOT/repo fetch -q upstream` first |
-| The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from. Every file you read, you read at `$PIN` |
-| The maintainer's refactor ledger | `docs/untangle/` in his repo, at `$PIN` | CSV files under `leads/` and `state-leads/` |
+| The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is DrBradStanfield/roadmap: run `git -C $ROOT/repo fetch -q upstream` first. Where the profile says there is no remote, fetch nothing |
+| The pin | `$PIN` | The full commit of the base ref this run cut from. Every file you read, you read at `$PIN` |
+| The maintainer's refactor ledger | The path in the profile's field 8. On the roadmap repository: `docs/untangle/` in his repo, at `$PIN` | CSV files under `leads/` and `state-leads/`. Where the profile says there is no ledger, see [No ledger](#no-ledger) |
 | His open PRs, with their files | `gh pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,author,files` | You run signed out: read `$RUN/github/open-prs.json`, saved by the Coordinator, and copy it to `$RUN/map/inputs/open-prs.json` |
 | The files of each PR a ledger row cites | `gh pr view <n> -R DrBradStanfield/roadmap --json state,files,mergedAt` | You run signed out: read `$RUN/github/pr/<n>.json`. The Coordinator saved one for every number in the `pr` column of the ledger files before it started you. Write what you used to `$RUN/map/inputs/pr-files.json`. A PR with no saved file is a list you could not read whole: name it in `NOTES.md` and your final reply, and see "A list you could not fetch whole" below |
 | The harm rubric | [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md) | The classes you use for harm reach |
@@ -79,12 +80,15 @@ from that file.
 
 ## The steps
 
-1. **Fix the pin and the plan.** Fetch, confirm `$PIN` is a commit on `upstream/main`, and write the plan's areas
-   and methods at the top of `NOTES.md` in the plan's own words.
+1. **Fix the pin and the plan.** Read the profile. Fetch where there is a remote, confirm `$PIN` is a commit on
+   the base ref (`upstream/main` on the roadmap repository), and write the plan's areas and methods at the top
+   of `NOTES.md` in the plan's own words.
    *Done when* `NOTES.md` names the pin (full sha), the plan's areas and its methods.
 2. **Build the safe list by hand.** See [The safe list](#the-safe-list).
    *Done when* `safe-list.json` exists, every entry is `safe` or `blocked` with a reason, and `NOTES.md` has the
    counts: ledger rows read, groups finished, mixed and not started, open PRs read, files safe, files blocked.
+   With no ledger the counts are: files tracked, files left out as not production code, files in flight, open
+   PRs read, files safe, files blocked.
 3. **Group the safe files into areas.** See [Areas](#areas).
    *Done when* every safe file is in exactly one area, and every area the plan names has an entry, even when none
    of its files is safe.
@@ -110,6 +114,9 @@ The safe list is the files the loop may work in: files in areas the maintainer's
 with no open PR touching them and no unfinished ledger row naming them. Everything else is blocked.
 Why: the maintainer is partway through his own refactor. A fix in a file he is still changing collides with his
 work, and a finding there is often something his ledger already lists.
+
+Which rule builds the list is the profile's field 8. Where the repository has a refactor ledger, as the roadmap
+repository does, use the method below. Where it has none, use [No ledger](#no-ledger).
 
 The safe-list script is Not built ([enforced.md](../docs/enforced.md)), so this is done by hand. Do it in this
 order and save each intermediate list.
@@ -157,6 +164,29 @@ order and save each intermediate list.
 - **A list you could not fetch whole is a stop, not a guess.** If the ledger, the open PRs or a PR's files could
   not be read, write which one in `NOTES.md` and tell the Coordinator. Do not publish a safe list built on a
   partial input.
+
+#### No ledger
+
+Only where the profile's field 8 says the repository has no refactor ledger. A ledger the profile names and you
+cannot find is still a stop.
+
+1. **List every tracked file at the pin:** `git -C <clone> ls-tree -r --name-only $PIN`. Save it as
+   `inputs/tracked-files.json`.
+2. **Drop what is not production code,** by the profile's own list (tests, fixtures, generated folders, docs).
+   What is left is the candidate list.
+3. **Block each candidate that fails a check,** and record every reason that applies:
+   - **The owner named it as in flight** (the profile's field 8). Reason: `in flight, named by the owner`.
+   - **An open PR touches it,** where the repository has a remote. Reason: `open PR #<n>`. Where it has none,
+     there are no open PRs, by fact: say so in `NOTES.md`.
+   - **It is gone.** `git cat-file -e $PIN:<path>` fails. Reason: `gone at pin`.
+4. **Everything that passes is `safe`,** with the reason `no refactor ledger: tracked production file`, and its
+   line count at the pin.
+5. In `safe-list.json` write `"method": "by hand, no ledger, from agents/mapper.md"` and
+   `"default": "any file not listed here is blocked: not a tracked production file"`.
+
+Why: in the 2026-12-01 dry run on a static site the repository had no ledger, this page said to stop, and the
+Coordinator had to give this rule in the prompt file. With it the Mapper built a full map and every final check
+passed. The rule is wider than the ledger's, so the owner is asked which files are in flight before it is used.
 
 ### Areas
 
@@ -229,6 +259,8 @@ plausibly reach.
   depends on, and give that code the outcome's class.
 - **Use the rubric's own outcomes:** clinical advice, stored health values, safety content, privacy, erase and
   consent, reminders, sync. Rate the worst credible outcome. Do not lower the class because the case looks rare.
+  The profile's field 13 says what a person sees on this repository and what counts as high harm here. It
+  helps you find the paths. It never lowers a class the rubric gives.
 - **When you could not finish the trace,** take the higher of the classes you are between, set `path_complete`
   to `false`, and say which step is missing.
   Why: the rubric's tie rule takes the higher class, and an unfinished trace must not push an area down the order.
@@ -257,7 +289,8 @@ plausibly reach.
 
 No script counts these today. Count them with git and the known list, and write down the window.
 
-- **Churn** is the number of commits on `upstream/main` that touched the area's files inside the window:
+- **Churn** is the number of commits on the base ref (`upstream/main` on the roadmap repository) that touched
+  the area's files inside the window:
   `git -C $ROOT/repo log --oneline <from>..$PIN -- <files> | wc -l`. `<from>` is the pin of the area's newest
   full look in any method. If the area was never looked at, use the 90 days before the pin (`--since`). The 90
   days is a starting guess, new in v0.9. Record the window in the entry either way.
@@ -290,6 +323,9 @@ Coverage has three states for each area and method. They are the only three.
   statuses, `timeout` and `empty_invalid`, are in that run's `MANIFEST.json` and not in `run.json`: a Hunter
   it stopped left `error` or a missing file behind, which reads the same way. Do not
   infer a look from the folder existing or from an empty candidate list.
+- **A `hunt/leads-<area>/` folder is not a look at the area.** That Hunter checked the Mapper's leads and
+  nothing else. Its candidates can give a `finding` row. It never gives a `looked-at` row. Folders under
+  `hunt-superseded/` are failed runs that were started again: read none of them.
 - **A look needs proof: the files read, N of M, and the checks that ran.** Take N from the entries of `files`
   marked `full`, never from a total the run states. If the record does not name the files it read, the state is
   `not-looked-at`. When N is less than M, list the unread files in `files_not_read`.
@@ -307,12 +343,23 @@ Coverage has three states for each area and method. They are the only three.
 
 ### Leads
 
-- Something that looks like a bug goes in `NOTES.md` under `## Leads`: file, line, one sentence. You do not test it.
-- Anything near sign-in, sessions, tokens, keys or one person's data reaching another goes instead in
-  `$RUN/map/private/LEADS.md` (make the folder with mode 700). Your final reply says only how many private leads
-  there are.
+A lead is something that looks wrong while you map. You prove nothing about it, and you do not lose it.
+
+- **Each lead is one line in `$RUN/map/LEADS.md`:** `<file>:<line> | <area> | <why it looks wrong, in one
+  sentence>`. Write the line when you see the thing, not at the end. You do not test it and you do not weigh it.
+- **Anything near sign-in, sessions, tokens, keys or one person's data reaching another goes instead in
+  `$RUN/map/private/LEADS.md`** (make the folder with mode 700), in the same one-line form. Your final reply
+  says only how many private leads there are.
   Why: security findings never appear in public (process rule 6), and the other map files are read by every
   Hunter.
+- **A lead in a blocked file is still written,** with `blocked` in place of the area.
+- **With no lead, write the file with the one line `none`.** A missing file reads as a Mapper that did not look.
+- The Coordinator gives every line to a Hunter in this run, and counts leads in and leads resolved at close
+  ([coordinator.md](coordinator.md#leads)). A Hunter ends each one as a candidate or as "looked wrong and is
+  fine".
+
+Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image that the build does
+not ship. The note sat in `NOTES.md`, no Hunter was given it, and it was a planted defect the run then missed.
 
 ### Final checks
 
@@ -324,6 +371,8 @@ Check these in code, not by eye, and paste the commands and their output into `N
 - Every area the plan names is in `areas.json`, and has a `coverage.json` row for every method the plan names.
 - No row in `coverage.json` has a state outside the three, and every `looked-at` row has all of its fields.
 - The four JSON files parse.
+- `LEADS.md` exists, and every line in it and in `private/LEADS.md` has a file, a line and a reason, or the file
+  holds the one line `none`.
 - `grep -rniE "clean|verified|no bugs" $RUN/map/*.json $RUN/map/MAP.md` returns nothing you wrote as a result.
 
 ## The exact output
@@ -337,9 +386,10 @@ Everything goes in `$RUN/map/`. These are all the files.
 | `twins.json` | One entry per pair, with whether a script could compare their outputs |
 | `coverage.json` | One row per area and method, in one of the three states |
 | `MAP.md` | One page for the Coordinator. Written last |
-| `NOTES.md` | Your working notes, per step: counts, commands, `## Possibly over-blocked`, `## Leads` |
-| `inputs/` | The lists the safe list was computed from: `ledger-rows.json`, `open-prs.json`, `pr-files.json` |
-| `private/LEADS.md` | Only if any. Folder mode 700 |
+| `NOTES.md` | Your working notes, per step: counts, commands, `## Possibly over-blocked` |
+| `LEADS.md` | One line per lead: file and line, area, why it looks wrong. Or the one line `none` |
+| `inputs/` | The lists the safe list was computed from: `ledger-rows.json`, `open-prs.json`, `pr-files.json`. With no ledger: `tracked-files.json` |
+| `private/LEADS.md` | Security-flavoured leads, in the same form. Only if any. Folder mode 700 |
 
 `areas.json`:
 
@@ -438,6 +488,7 @@ Everything goes in `$RUN/map/`. These are all the files.
     SAFE: <n> files safe, <n> blocked
     AREAS: <n>, of which <n> named by the plan and <n> with no safe file
     COVERAGE: <n> not-looked-at, <n> looked-at, <n> finding
+    LEADS: <n> in LEADS.md, <n> private
 
 If you had to stop, the first line is `MAP: PARTIAL` and the second says what could not be read. Below those
 lines: the areas ordered by harm reach, then by coverage state (not looked at first), then by churn, one line

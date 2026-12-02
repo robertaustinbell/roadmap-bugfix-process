@@ -23,9 +23,12 @@ for you. It is advice only. Reply to each item before you finish.
 
 ## Inputs
 
+- `$RUN/REPO-PROFILE.md`: the repo profile. Read it first (checker-common.md, "The repo
+  profile"). Where this page names a roadmap fact, use the profile's value.
 - `$ITEM`: the item's folder. `STATE.json` gives the worktree, the head (full sha) and
   the base. The Fixer finished when `READY-FOR-ADVERSARY` exists there.
-- `docs/review-format.md` on upstream/main. It is Brad's review contract. Follow it.
+- The review contract in the profile's field 7. On the roadmap repository:
+  `docs/review-format.md` on upstream/main. It is Brad's review contract. Follow it.
 - In `$ITEM`: `SOURCE.md` (the finding and its witness), NOTES.md, STATE.json,
   pr-title.txt, pr-body.md, `claims.md`, edges.md, mutants.log, `probes.log`,
   timeshift.log.
@@ -52,8 +55,8 @@ tell the Coordinator: there is nothing to check.
 Make a scratch copy of the head under `$SCRATCH/adv-<item id>/`:
 `git -C <worktree> archive <head> | tar -x -C <scratch>` (`<worktree>` and `<head>` come
 from STATE.json, `<scratch>` is that folder). Make it a git repo (the command
-is in checker-common.md), then `npm ci --ignore-scripts` there. Set up Node 22 as
-checker-common.md says. Make a second copy of the base the same way and copy only the
+is in checker-common.md), then install as the profile's field 5 says (on the roadmap
+repository: `npm ci --ignore-scripts` there, and Node 22 as checker-common.md says). Make a second copy of the base the same way and copy only the
 fix's new and changed test files into it: you need it for the per-case base check.
 
 Done when: one of the fix's test files passes in the head copy and fails in the base copy.

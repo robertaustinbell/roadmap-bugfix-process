@@ -20,7 +20,7 @@ commit message keeps its own number and adds '(netloc.py +M: why)', which check 
 Agreement on the 200 newest upstream commits that state a number: 159/200; all 9 of our mismatches were our own
 statements counting comments, and the sampled maintainer mismatches were hand counts or whole-PR numbers.
 
-Usage: netloc.py --worktree W [--base upstream/main] [--head HEAD]
+Usage: netloc.py --worktree W [--base upstream/main] [--head HEAD]     (--base defaults to the BASE_REF setting)
 """
 import argparse, os, re, subprocess as sp
 
@@ -163,7 +163,8 @@ def count_revs(wt, old, new):
     return {'add': add, 'dele': dele, 'net': add - dele, 'files': files, 'data_files': sorted(data_files)}
 
 
-def count(wt, base='upstream/main', head='HEAD'):
+def count(wt, base=None, head='HEAD'):
+    base = base or os.environ.get('BASE_REF') or 'upstream/main'   # the BASE_REF setting (GATES.md, "On another repository")
     mb = sp.run(['git', 'merge-base', '--end-of-options', _rev(base), _rev(head)], cwd=wt, capture_output=True, text=True,
                 check=True).stdout.strip()
     return count_revs(wt, mb, head)
@@ -226,7 +227,7 @@ def stated_numbers(text):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--worktree', required=True)
-    ap.add_argument('--base', default='upstream/main')
+    ap.add_argument('--base', default=os.environ.get('BASE_REF') or 'upstream/main')
     ap.add_argument('--head', default='HEAD')
     a = ap.parse_args()
     import sys

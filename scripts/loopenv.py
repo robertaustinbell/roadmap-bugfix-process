@@ -38,7 +38,7 @@ KEYS = {
     'REPAIR_CAP': (False, '2 or 3 maintainer-requested repair rounds (default 3)'),
     'SESSION_MAX_DAYS': (False, 'an automated session ends after this many days (default 14)'),
     'SESSION_MAX_ROUNDS': (False, 'an automated session ends after this many rounds (default 10)'),
-    'UPSTREAM_REPO': (False, 'default DrBradStanfield/roadmap'),
+    'UPSTREAM_REPO': (False, 'GitHub repository pull requests are opened on; the gates, the publisher and the loop scripts read it (default DrBradStanfield/roadmap)'),
     'UPSTREAM_REMOTE': (False, 'default upstream'),
     'PUSH_REMOTE': (False, 'default origin'),
     'KNOWN_FLAKY': (False, 'comma-separated test files known to be flaky'),
@@ -71,6 +71,11 @@ KEYS = {
     'AGENT_NAME': (False, 'agent name in the "Prepared by" line of every PR body; the publisher refuses while it is unset'),
     'PUBLISH_LEDGER_DIR': (False, 'where the publisher keeps published.jsonl, ci.jsonl and outbox.txt (default: beside publisher/new_pr.py, inside the kit)'),
     'LEDGER_STATE': (False, 'problem-ledger state folder of ledger/ledger.py and ledger/weekly_report.py (default $ROOT/local-audits/problem-ledger)'),
+    # The repository the gates run on (gates/GATES.md, "On another repository"). Unset keeps the first repository's values.
+    'BASE_REF': (False, 'ref a fix is cut from and compared with by the gates and the publisher; a local ref or a sha on a repository with no remote (default upstream/main)'),
+    'NO_FETCH': (False, '1: the gates and the publisher fetch nothing and use BASE_REF as it stands locally; the publisher then only does a dry run (default unset)'),
+    'STORY_FILE': (False, 'path of the story file the story-id checks read, or the word none when the repository has no story file (default docs/user-stories.md)'),
+    'SCANNER_TESTS': (False, "comma-separated repo-wide scanner test files presync_check.py runs with vitest, * allowed, or the word none (default: the first repository's tests/*.test.ts and three ratchet tests)"),
 }
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
 # Read by scripts but never from the file: set per process, not per installation.

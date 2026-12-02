@@ -34,14 +34,20 @@ you. It is advice only. Reply to each item before you finish.
 
 ## Inputs
 
+- `$RUN/REPO-PROFILE.md`: the repo profile. Read it first (checker-common.md, "The repo
+  profile"). Where this page names a roadmap fact, use the profile's value.
 - `$ITEM`: the item's folder, with NOTES.md, STATE.json, pr-title.txt, pr-body.md,
   `claims.md`, edges.md, the red, green and gates logs, prepost-check.log, surfaces.md,
   probes.log, mutants.log and timeshift.log. `STATE.json` gives the worktree, the head
   (full sha) and the base.
 - `git -C <worktree> diff <base>...<head>`: the change.
-- `CLAUDE.md` and `docs/review-format.md` from the maintainer's repo.
+- The review contract in the profile's field 7. On the roadmap repository: `CLAUDE.md` and
+  `docs/review-format.md` from the maintainer's repo.
   `docs/review-format.md` is Brad's review contract. Follow it.
-- The cited story in `docs/user-stories.md`.
+- The cited story in `docs/user-stories.md`. Where the profile's `STORY_FILE` is `none`:
+  the spec line or the test intent the fix says it restores, by file and line (field 4).
+  Check 4 is then made against that line: it exists at the base, it says what the fix
+  claims, and the fix invents no id.
 - The original finding in the item's `SOURCE.md` (the finding and its witness).
 - [fixer.md](fixer.md) in this folder: the rules the Fixer followed.
 - Saved GitHub reads: `$RUN/github/` (the list is in checker-common.md, "GitHub reads").
@@ -60,12 +66,14 @@ the Coordinator.
 Run anything that writes files in your own scratch copy under `$SCRATCH/rv-<item id>/`:
 `git -C <worktree> archive <head> | tar -x -C <scratch>` (`<worktree>` and `<head>` come
 from STATE.json, `<scratch>` is that folder). Make it a git repo (the command is in
-checker-common.md), then `npm ci --ignore-scripts --no-audit --no-fund` there. Make
+checker-common.md), then install as the profile's field 5 says (on the roadmap repository:
+`npm ci --ignore-scripts --no-audit --no-fund` there). Make
 a second copy at the base and copy only the fix's new and changed test files into it.
 Restore anything you touch and confirm `git -C <worktree> status --porcelain` is empty at
 the end.
 
-Run vitest as `node node_modules/vitest/vitest.mjs run <files> --maxWorkers=2`. A terminal
+Run the tests with the command in the profile's field 5. On the roadmap repository: run
+vitest as `node node_modules/vitest/vitest.mjs run <files> --maxWorkers=2`. A terminal
 guard may refuse commands that mention vite. If so, put long commands in a script file.
 
 Done when: one of the fix's test files passes in your head copy.
@@ -199,8 +207,9 @@ recent branches from the Coordinator's saved reads, because you run signed out. 
 `--pr N` when the item is a repair on a published PR, or the gate fails on the fix's own
 PR.
 
-Any FAIL is CHANGES. Check that NOTES.md answers every WARN. The run counts only when its
-last line starts `prepost_check:`. A run that died before that line is could-not-run,
+Any FAIL is CHANGES. Check that NOTES.md answers every WARN. Every line that starts `N/A:`
+must be one the profile lists: one it does not list is a BLOCKING [test] finding, because a
+check the fix needed did not run. The run counts only when its last line starts `prepost_check:`. A run that died before that line is could-not-run,
 never zero FAIL. So is a FAIL line that says a saved GitHub read is missing, unreadable
 or of the wrong shape: that is not a finding against the fix. Write either as "could not
 run" with what was missing, in your report and your final reply, and do not approve on
@@ -257,6 +266,13 @@ row does.
 
 Why: the publisher does not require these logs, so you are the check that they exist and
 describe this head and not an earlier one.
+
+Recount by hand. Where `gates.md` shows a hand count of complexity, because the tool cannot
+read the file type, count the changed function yourself on base and on head before you read
+the Fixer's working, and compare. A count that differs is [test]. Where `gates.md` marks a
+gate N/A, the profile must list that gate as not applying, and the stand-in check's result
+must be there. Why: in the 2026-12-01 dry run on a static site a hand count was the only
+complexity evidence for a shell fix, and nobody was asked to recount it.
 
 Done when: each of the four has its time against the head commit's time in your report.
 

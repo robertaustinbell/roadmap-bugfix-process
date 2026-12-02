@@ -49,6 +49,7 @@ which apply to both.
 
 | Input | Where | Notes |
 |---|---|---|
+| The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone, the base ref and whether there is a remote, where expected behaviour is written, the test commands, what must never be run, the review contract and which gates apply. Where this page states a roadmap fact, use the profile's value. It never widens the repair. If the file is missing, stop and say so |
 | The item folder | `$ITEM` | One slug, one folder. Work on one item at a time |
 | `STATE.json` | `$ITEM/STATE.json` | `worktree`, `branch`, `head`, `base`, `changed_files`, `model` |
 | The finding | `$ITEM/SOURCE.md` | The finding, its proof and the private harm line |
@@ -65,7 +66,8 @@ Work in the item's own worktree, the path in STATE.json `worktree`
 (`$ROOT/worktrees/<item id>`), on its branch. `$ROOT/repo` is the clone it was cut from:
 never edit there.
 
-Node 22 and the environment, the same as the fixer used:
+The runtime, the environment and the test command are the profile's field 5, the same as
+the fixer used. On the roadmap repository, Node 22:
 
 ```
 export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV
@@ -76,7 +78,17 @@ node node_modules/vitest/vitest.mjs run <files> --maxWorkers=2
 that folder is not on your machine, put a Node that matches the repo's CI first on `PATH`
 another way, check `node -v`, and say so in NOTES.md.
 
-You run signed out, so `gh` reads nothing for you. `git fetch` is fine. Read the saved
+Before you run a gate script, export the profile's repository settings in that shell
+(`BASE_REF`, `STORY_FILE`, `SCANNER_TESTS`, `UPSTREAM_REPO`, and `NO_FETCH=1` where there
+is no remote). A gate log is good when it shows zero FAIL and every `N/A:` line is one the
+profile lists. An N/A is never a FAIL for you to clear and never a pass you claim. A gate
+the profile lists as not applying is written in `gates.md` as N/A with the profile's
+reason and the stand-in check's result, as [the Fixer's rule](fixer.md#gates) says.
+Why: in the 2026-12-01 dry run on a static site the text gate and the presync gate could
+not run for want of a story file and a remote, and no page said what a role writes then.
+
+You run signed out, so `gh` reads nothing for you. `git fetch` is fine where the profile
+says there is a remote. Read the saved
 files under `$RUN/github/` first. If what you need is missing (the PR's state, its head,
 its checks, a fresher read), say exactly what in NOTES.md and in your final reply, and
 never sign in. The text gate reads the same folder when you give it `--github-dir`
@@ -490,12 +502,13 @@ code or tests. It is not fixed by rewording a Limit.
 ## Runs and tools
 
 - **No whole-suite run by default, and one full run per head at most.** As for the
-  fixer: CI runs the full suite on the pushed head. Run it only when the Coordinator's
+  fixer: where the profile's field 5 names a full local check a role may run, run it as
+  the profile says. On the roadmap repository CI runs the full suite on the pushed head. Run it only when the Coordinator's
   task for this item says a full run is wanted, and then at most once per head. Check
   `uptime` first and skip it when the 1-minute load is above 24. After that, rerun only
   the failing file. Never mention a local full suite in the PR body.
   Why: the suite is heavy and several roles share one machine.
-- **`tools/loop-push.test.ts` is not a local gate where the machine's system git config
+- **On the roadmap repository, `tools/loop-push.test.ts` is not a local gate where the machine's system git config
   sets `credential.helper` or `init.defaultbranch`.** There it fails on every tree, the
   pin included, and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that
   off. Check once that it fails at the

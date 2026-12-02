@@ -40,6 +40,9 @@ function. Where a section below says receipt, read `gates.md` and its logs.
 1. **Three outcomes.** Each gate ends as `pass`, `fail` or `could_not_run`.
    `could_not_run` counts as `fail`. A missing tool, a crashed run, an empty test
    selection or a report that cannot be parsed is `could_not_run`, never `pass`.
+   A gate the [repo profile](repo-profile.md#gates-that-do-not-apply) lists as not
+   applying on this repository is none of the three: it is recorded `N/A` with the
+   profile's reason, and the repository's own check stands in with its result beside it.
    Report `could_not_run` as its own count: a broken tool is not broken code, and it
    does not use up a repair round.
 2. **Bound to one head.** A gate result names the base commit and the head commit
@@ -145,6 +148,13 @@ Pass rule:
 
 CRAP combines cyclomatic complexity and test coverage. At 100% coverage, CRAP
 equals complexity. Tool: `crapper` (Robert C. Martin), pinned by commit.
+
+The tool reads some file types and not others, and the repo profile says which. On a
+file it cannot read (shell, markup) it prints "No source files to analyze." and exits 0.
+That is not a result. For a changed function in such a file the Fixer counts the
+complexity by hand on base and on head and shows the count, and the Reviewer recounts.
+Why: in the 2026-12-01 dry run on a static site one Fixer held a one-line shell fix for
+this and another handed over a markup fix as "nothing in scope".
 
 ### Coverage scope
 

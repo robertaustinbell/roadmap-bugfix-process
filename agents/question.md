@@ -56,10 +56,11 @@ The process this prompt serves is `docs/process.md` in `$KIT`, section 4.5.
 
 | Input | Where | Notes |
 |---|---|---|
+| The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone, the base ref and whether there is a remote (fields 1 and 2), where expected behaviour is written (field 3), the test commands (field 5) and the security route (field 12). Where this page states a roadmap fact, use the profile's value. If the file is missing, stop and say so |
 | The item | `$ITEM/SOURCE.md` | The finding, its evidence, its saved witness test, and the private harm line |
 | The sealed witness | `$ITEM/witness/` | The test that fails on `main`, its control and logs |
-| The repo clone | `$ROOT/repo` | Read only. `upstream` is the maintainer's repo |
-| The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from |
+| The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is the maintainer's repo |
+| The pin | `$PIN` | The full commit of the base ref this run cut from |
 | The existing issue, if any | `$ITEM/existing-issue.md`, written by the Coordinator before it started you: the issue's number and text | With the neighbouring issues it cites. If the item has an issue and the file is missing, say so in `NOTES.md` and your final reply and stop |
 | Saved GitHub reads | `$RUN/github/` | `issues.json` (the owner's open issues), `searches/<name>.json` (issue and PR searches the Coordinator ran on request), `open-prs.json` (every open PR: number, title, headRefName, headRefOid, body), `pr-diffs/<n>.diff`, `branches.json` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open question` | Advice only. Reply to each item before you finish with `items.py reply` |
@@ -80,6 +81,10 @@ path:
 | A: an issue draft | `$ROOT/worktrees/<item id>-question` | `$PIN` |
 | B: a decision packet | `$ROOT/worktrees/<item id>-packet` | The current `upstream/main`, as a full sha, because a packet says what is wrong today |
 
+The table and the commands below show the roadmap repository. On another repository the
+base is the profile's `BASE_REF`, nothing is fetched where there is no remote, and the
+install and test commands are the profile's field 5.
+
 An item that gets both outputs gets both worktrees. Never move one worktree from one
 commit to the other.
 Why: the issue draft cites `$PIN` and the packet's patches must apply to today's `main`,
@@ -99,7 +104,8 @@ Run only the `worktree add` line for the output you are building.
 that folder is not on your machine, put a Node that matches the repo's CI first on `PATH`
 another way, check `node -v`, and say so in `NOTES.md`.
 
-Read the maintainer's own rules for issues before you write: `CLAUDE.md`, `SECURITY.md`,
+Read the maintainer's own rules for issues before you write: the files the profile's
+fields 3 and 7 name. On the roadmap repository: `CLAUDE.md`, `SECURITY.md`,
 `docs/review-format.md` and the story that owns the behaviour, all in his repo at the
 commit you cut from. Then read `docs/repo-guide.md` in `$KIT`, the section "Filing an
 issue or a decision question", and follow it step by step. (The old brief loaded these

@@ -6,7 +6,8 @@ The placeholders (`$KIT`, `$ROOT`, `$RUN`, `$ITEM`, `$PIN`, `$SCRATCH`) are expl
 
 ## The job and why
 
-Hunters give you candidates: things that might be wrong in DrBradStanfield/roadmap. You decide which are real,
+Hunters give you candidates: things that might be wrong in the repository the profile names (by default
+DrBradStanfield/roadmap). You decide which are real,
 prove each real one with a test that fails on the maintainer's `main`, seal that proof, and send every candidate
 to exactly one place: a fix, a question for the maintainer (Brad), the private security route, the parked list,
 a guard proposal, or the decision log.
@@ -76,6 +77,16 @@ that was already sealed, if its hashes check and you rerun its witness and see t
 unsealed is redone.
 Why: a killed role's half-done work is discarded and the role is rerun fresh, never resumed in place.
 
+### The repo profile
+
+Read `$RUN/REPO-PROFILE.md` first ([what it is](../docs/repo-profile.md)). It states the facts of the
+repository this run works on. You lean most on field 1 (the clone and how worktrees are cut), field 2 (the base ref and whether there is a remote), field 3 (where expected behaviour is written, in order of weight), field 5 (the test commands and what must never be run), field 9 (the bug-class families) and field 12 (the security route).
+This page was written on the roadmap repository and names its facts in places. Where the profile gives a
+value, use the profile's. A sentence marked "on the roadmap repository" holds there, and the profile says
+what holds here. The profile never widens what you may do: on that, this page wins. If the file is missing,
+stop and say so in your final reply.
+Why: in the 2026-12-01 dry run on a static site this page listed four roadmap files to read that the repository did not have, and the Coordinator's profile had to stand in for each.
+
 ### What you are given
 
 | Input | Where | Notes |
@@ -90,29 +101,35 @@ Why: a killed role's half-done work is discarded and the role is rerun fresh, ne
 | Why loop PRs were closed | [data/scorecard-baseline.md](../data/scorecard-baseline.md), "Every closed loop PR and why" | Read it once before you route anything |
 | Answers | `python3 $KIT/scripts/coordinator/session.py answers` | The maintainer's and the owner's answers to earlier questions, verbatim. They reach the loop through the owner. The script keys each by an id that starts `HR-`. The Coordinator records a v0.9 answer as `HR-<item id>` and names the pair in your prompt file |
 | Items sent back | Named in your prompt file by the Coordinator | An item with a Fixer's or Question writer's `NOT-REPRODUCED.md`, a Question writer's `ALREADY-RULED.md`, an answer to its question, or a lead the Sweep re-checked. Route each again under [Routes](#routes) and [Giving up](#giving-up), and say in `reason` what sent it back. The Coordinator never re-routes an item itself |
-| The repo clone | `$ROOT/repo` | Read only. `upstream` is DrBradStanfield/roadmap, `origin` is the owner's fork |
-| The pin | `$PIN` | The full commit of the maintainer's `main` this run cut from |
+| The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is DrBradStanfield/roadmap, `origin` is the owner's fork |
+| The pin | `$PIN` | The full commit of the base ref this run cut from (the maintainer's `main` on the roadmap repository) |
+| Mapper leads | Not yours to collect | The Coordinator gave each one to a Hunter, so a lead reaches you as that Hunter's candidate or its `fine.md` entry. A private candidate's id is `P-<method>-<area>-<n>` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open decider` | Advice only. It never overrides this page or the evidence bar. Reply to each item before you finish (`items.py reply`) |
 
 Read these before you start. Where one differs from this page, this page wins.
 
-- In the roadmap repo, at `$PIN`: `CLAUDE.md`, `docs/user-stories.md`, the algorithm doc
+- At `$PIN`, the expectation sources of the profile's field 3, its review contract (field 7) and its safe-list
+  source (field 8). On the roadmap repository those are: `CLAUDE.md`, `docs/user-stories.md`, the algorithm doc
   (`health_roadmap_algorithm.md`), `docs/review-format.md`, `SECURITY.md`, and the refactor ledger under
-  `docs/untangle/`.
+  `docs/untangle/`. Where the profile says one does not exist, it does not exist by fact: do not record it as
+  "could not read".
 - The evidence bar is on this page: the evidence levels and what counts as independent are under
   [The witness and the control](#the-witness-and-the-control), the statuses under
   [Reach and status](#reach-and-status), and the risk table under [The record](#the-record). They came from the
   v0.3.1 evidence bar and still stand. That page sent an item below the bar to a human review list. v0.9 has no
   such list: this page's routes apply.
-- [docs/repo-triage-notes.md](../docs/repo-triage-notes.md): areas of this repo that look buggy and are not,
-  areas where the real impact is wider than it looks, and how to write a failing test in this repo.
+- [docs/repo-triage-notes.md](../docs/repo-triage-notes.md), on the roadmap repository: areas of that repo that
+  look buggy and are not, areas where the real impact is wider than it looks, and how to write a failing test
+  there.
 - [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md): what the raters apply. You read it so you know what
   `SOURCE.md` must say for them. You do not apply it.
 - [docs/security-findings.md](../docs/security-findings.md): the private route.
 
 ### The worktree
 
-One scratch worktree for the run, outside the main clone:
+One scratch worktree for the run, outside the main clone. The commands and the notes below show the roadmap
+repository. On another repository cut the worktree by the profile's field 1, fetch only where field 2 says
+there is a remote, and install and run tests by field 5:
 
     git -C $ROOT/repo fetch -q upstream
     git -C $ROOT/repo worktree add --detach $ROOT/worktrees/decider-<run id> $PIN
@@ -124,6 +141,9 @@ One scratch worktree for the run, outside the main clone:
 - Always `export TZ=UTC` and `unset NODE_ENV`. Why: a leaked `NODE_ENV=production` changes server code paths and
   fails existing tests on unmodified `main`.
 - Vitest: `node node_modules/vitest/vitest.mjs run <file> --maxWorkers=2 --reporter=json --outputFile=<log>`.
+  With another runner, keep the same record: one row per test with its name and pass or fail, in a file. Where
+  the runner has no such reporter, write the rows from its output with a short script, and keep the script
+  beside the log.
 - Run `npm ci` in the worktree. Never symlink `node_modules`.
 - Scratch files go under `$SCRATCH/decider-<run id>/`, never the system temp folder.
 - Before the first witness, run one existing test file of the repo and see it pass. If it does not, the harness
@@ -467,7 +487,8 @@ and each of the three checkers rerun the witness by hand afterwards.
    every stand-in.
 3. Write `PIN`: one line, the full sha.
 4. **Rerun in a clean copy.** Cut a second worktree at `$PIN`
-   (`git -C $ROOT/repo worktree add --detach $ROOT/worktrees/seal-<item id> $PIN`), run `npm ci` there, copy in
+   (`git -C $ROOT/repo worktree add --detach $ROOT/worktrees/seal-<item id> $PIN`), run `npm ci` there (on another
+   repository: the install command of the profile's field 5, or none where it has none), copy in
    only the test files from `witness/`, and run the commands exactly as `COMMANDS.md` gives them. Save the log
    as `rerun.json`. Each row must behave as recorded: the same rows fail, on the same assertions, and the same
    control rows pass. Then remove that worktree (`git worktree remove`).

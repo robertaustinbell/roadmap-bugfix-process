@@ -87,14 +87,31 @@ Poll `python3 $KIT/scripts/coach/watch.py status` every few minutes and follow i
 If the status goes back to `active` while you are writing, go back to watching. `watch.py` starts the Coach
 command and cannot make the Coach read: reading is your part.
 
+**The Coordinator waits for your report before it closes the run.** At close it ends its own watch, which
+starts the cooldown, and then waits for a `REPORT-<k>.md` in `$RUN/coach/` for `COOLDOWN_MIN` minutes plus 15.
+It reads the report and only then writes the run's end state. So:
+
+- When the status turns `cooldown` and the Coordinator is no longer in `working`
+  (`watch.py status --json`), the run is closing. Write the report first, inside the cooldown, and do not wait
+  for `idle` to write it. Nothing signals you: you see the change at your next poll, so poll every two or
+  three minutes once the last role has ended.
+- The manifest has no `end` state yet when you write. Say "closing, end state not yet written" for that run,
+  and do not count it as missing.
+- A report written after the Coordinator stopped waiting still counts for Learn. The run has then closed as
+  `partial`, with "the Coach did not report" in its `left` list: say in the report when you wrote it.
+
+Why: in the 2026-12-01 dry run on a static site the Coordinator ended its watch as its last action, the report
+could only be written after that, and the run closed as partial for timing alone.
+
 ### What you read (all read-only)
 
 | What | Where |
 |---|---|
-| The session and the owner talk | `$STATE_DIR/session.json`, `$STATE_DIR/owner-talk.jsonl` |
+| The repo profile | `$RUN/REPO-PROFILE.md`: the facts of the repository this run worked on ([what it is](../docs/repo-profile.md)). Read it first. Its fields 9, 10 and 11 say which bug-class families, gates and methods apply here, and you count against those, not against the roadmap repository's |
+| The session and the owner talk | `$STATE_DIR/session.json`, `$STATE_DIR/owner-talk.jsonl`, and `$STATE_DIR/QUESTIONS-FOR-OWNER.md` where the session started on a relayed approval |
 | The run | `$RUN/MANIFEST.json` (options, start and end state, what is left) |
-| The map | `$RUN/map/`: areas, shapes, harm reach, twins, the safe list, coverage |
-| The hunt | `$RUN/hunt/<method>-<area>/`, one folder per Hunter: orient note, candidates, run status |
+| The map | `$RUN/map/`: areas, shapes, harm reach, twins, the safe list, coverage, and `LEADS.md` (what the Mapper saw and did not prove) |
+| The hunt | `$RUN/hunt/<method>-<area>/`, one folder per Hunter: orient note, candidates, run status, and the outcome of each lead it was given. `hunt/leads-<area>/` is a Hunter started only for leads. `$RUN/hunt-superseded/` holds failed runs that were started again |
 | The decision log | `$RUN/decider/decisions.json`: one record per item with its route, and for a park the reason code and the trigger |
 | Each item | `$RUN/items/<id>/`: `SOURCE.md`, `witness/`, `NOTES.md` (with `## Escape`), `STATE.json`, `claims.md`, `edges.md`, `surfaces.md`, the logs, `pr-title.txt`, `pr-body.md`, stop files, `PAPERCUTS.md` |
 | The verdict files | In each item folder: `adversary*.md`, `review*.md`, `brad-adversary*.md`, `REPAIR*.md` |
@@ -186,7 +203,9 @@ file early and add to it as you go, because roles die mid-task and a fresh Coach
 11. **Write proposals as trials.** See [A proposal](#a-proposal-before-it-is-made) and [Trials](#trials).
     *Done when* every proposal has a count behind it, a result from the defect commit where a script is
     proposed, and a bar.
-12. **Write the report and exit on `idle`.** See [The output](#the-output).
+12. **Write the report as soon as the counts are done, inside the cooldown, and exit on `idle`.** See
+    [The output](#the-output). The Coordinator is waiting for it
+    ([How you are started and when you stop](#how-you-are-started-and-when-you-stop)).
 
 ## The rules
 
@@ -582,6 +601,20 @@ These are the things a count will not show unless you look while the work runs. 
 - **Stalls.** Repair rounds that blocked on as many findings as the round before with no `STALLED.md`, and rounds
   that each found one more case of the same class.
 
+- **Leads.** Every line of the Mapper's `LEADS.md` and `private/LEADS.md` reached a Hunter and has an outcome
+  in a `run.json`. Count leads in and leads resolved yourself, and compare with the manifest. A lead with no
+  outcome in a run that did not close as `partial` is a finding about the Coordinator.
+  Why: in the 2026-12-01 dry run on a static site a Mapper lead that no Hunter was given was a planted defect
+  the run missed.
+- **N/A lines.** Every `N/A:` line in a gate log, and every gate marked N/A in a `gates.md`, is one the profile
+  lists, with the stand-in check's result beside it. One that is not listed was claimed as a pass by nobody
+  and checked by nobody: report it by item.
+- **Workarounds.** Each place a role had to go round its page: count them per page from `RUN-LOG.md`, the
+  papercuts and the roles' notes. A page with more than five in one run is a proposal for that page.
+  Why: that dry run logged 16, 9 of them against one page, and that count is what sent the page back.
+- **A relayed approval.** Where the session started without the owner present, the approving words are on
+  file exactly as given, no proposal is logged as his, and each question has its path taken.
+
 ### The harm class
 
 - **The class is the loop's own estimate and it is private.** It is never written into a PR, an issue or a
@@ -624,7 +657,7 @@ Everything you write goes in these files.
 | `$STATE_DIR/coach/items.jsonl` | Feedback items, appended. See [Feedback items](#feedback-items) |
 | `$RUN/coach/observations.md` | Inputs present, missing or stale. Then dated observations, each with evidence |
 | `$RUN/coach/predictions.md` | Predictions with the time written. Then, at the end, the result of each |
-| `$RUN/coach/counts/` | One script and one output file per table, and the two self-test outputs of each script |
+| `$RUN/coach/counts/` | One script and one output file per table, and the two self-test outputs of each script. The self-test's input files stay under `$SCRATCH/coach/`, never under `$RUN`: `gates/papercuts.py` collects every `PAPERCUTS.md` under the run folder, and in the 2026-12-01 dry run on a static site 3 of its 25 lines were this role's own test fixtures |
 | `$RUN/coach/REPORT-<k>.md` | The report of this Coach run. `<k>` is the next free number. Never rewrite an earlier one |
 | `$RUN/coach/TRIALS-PROPOSED.md` | The proposed trials and trial results, for the owner |
 | `$RUN/coach/PRIVATE-by-item.md` | Per-item rows that need the harm class. Only if needed |
