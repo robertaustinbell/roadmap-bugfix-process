@@ -44,8 +44,8 @@
         $STATE_DIR/rounds/R/ (v0.3.1); --run RUN records it under $STATE_DIR/runs/RUN/ (v0.9).
 
 What run-role enforces, and what it does not:
-- The role's environment holds only ROLE_KEEP, the loop's settings and the names in ROLE_PASS
-  (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
+- The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
+  names in ROLE_PASS (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
 - gh sees an empty config folder, so it is signed out. git has every credential helper turned
   off and every github.com push URL rewritten to an address that fails, so `git push` cannot work.
 - Finders and Hunters write to a fresh private folder outside STATE_DIR with their own copy of
@@ -406,6 +406,7 @@ def role_env(sd, ghdir):
     cfg = [('credential.helper', '')]  # an empty value clears every helper set elsewhere
     cfg += [('url.https://push-disabled-by-loop.invalid/.pushInsteadOf', u)
             for u in ('https://github.com/', ssh_user + 'github.com:', 'ssh://' + ssh_user + 'github.com/')]
+    keep['KIT'] = LE.ROOT   # the kit's own folder, so a role's shell can run `$KIT/gates/...` as its prompt writes it
     keep.update(GH_CONFIG_DIR=ghdir, GH_PROMPT_DISABLED='1', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_NOSYSTEM='1',
                 GIT_CONFIG_COUNT=str(len(cfg)), LOOP_CONFIG=LE.path() if os.path.exists(LE.path()) else os.devnull)
     for i, (k, v) in enumerate(cfg):

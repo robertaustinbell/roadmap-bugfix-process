@@ -370,6 +370,7 @@ class RunRoleV09(RoleBase):
                 for k in ('GH_TOKEN', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'OPENAI_API_KEY'):
                     self.assertNotIn(k, e)
                 self.assertEqual(os.listdir(e['GH_CONFIG_DIR']), [], 'gh is signed out')
+                self.assertEqual(e.get('KIT'), ROOT, 'the role shell knows the kit folder its prompt names as $KIT')
                 self.assertTrue(os.path.exists(os.path.join(run, 'logs', f'{role}-{role}-1.log')))
         with open(os.path.join(run, 'dispatch.json')) as f:
             d = json.load(f)
