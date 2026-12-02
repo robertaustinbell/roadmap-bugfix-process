@@ -442,9 +442,17 @@ script does not print it: read it with `git log --format=%B <base>..<head>` and 
 sentence as a surface. Why: in the 2026-12-01 dry run on a static site the Adversary
 blocked on a sentence in a commit body that no list named. Read each message to its last
 line against the repository's commit rules (the profile's field 14, "Commit messages"): a
-trailer or a line those rules forbid is a breach of a written rule, and it blocks. Check 14
-of `prepost_check.py` refuses an AI tool's trailer before you start. It knows a list of
-names and three line shapes, so read the messages all the same.
+trailer or a line those rules forbid is a breach of a written rule, and it blocks. Read the
+author and the committer too (`git log --format='%an <%ae> | %cn <%ce>' <base>..<head>`):
+on the roadmap repository a contributor's commit carries the contributor's own identity and
+never an AI tool's trailer, session line, link or address, which is a fact of that
+repository and not a question for the maintainer
+([repo-profile.md](../docs/repo-profile.md#commit-attribution-on-the-roadmap-repository)).
+An AI tool's name or address as author or committer blocks like a trailer. Check 14
+of `prepost_check.py` prints a WARN for an AI tool's trailer before you start. It does not
+fail the gate until it has been replayed on real history (the setting `AI_TRAILER_CHECK`),
+so a gate log with `0 FAIL` can still hold such a line: read the WARN lines. It knows a
+list of names and three line shapes, so read the messages all the same.
 Lines it marks `[U]` hold a universal
 word. Report every copy of a wide sentence in one pass. A wide sentence found in a later
 round that was already in the first round's diff is a first-round miss.

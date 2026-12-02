@@ -333,7 +333,8 @@ Why: the pages once said the repository settings were environment-only, while `l
 `run-role` handed them to roles. In the second dry run the Coordinator set them in both places by hand.
 
 **The repository settings.** `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS`, `UPSTREAM_REPO` and
-`ALLOW_AI_TRAILER` tell the gate scripts and the publisher which repository they are on. The repo profile states each value. Leave one
+`ALLOW_AI_TRAILER` tell the gate scripts and the publisher which repository they are on (`AI_TRAILER_CHECK`
+is the owner's, not the repository's: it says whether one check may block yet). The repo profile states each value. Leave one
 unset only where the profile's value is the default.
 
 A check that does not apply prints a line that starts `N/A:` with its reason, and the summary line counts it.
@@ -642,7 +643,9 @@ The steps, in order:
    saved reads: `prepost_check.py ... --github-dir <run folder>/github`. Its `prepost-check.log` must end with
    a line that starts `prepost_check:` and says `0 FAIL`, and every line that starts `N/A:` must be one the
    profile lists. A log without the summary line is a run that could not run. It is never zero FAIL.
-   The same gate refuses a commit message that carries an AI tool's trailer (check 14). The launcher starts
+   The same gate prints a WARN for a commit message that carries an AI tool's trailer (check 14; a FAIL
+   only under `AI_TRAILER_CHECK=block`), so read its WARN lines too: such a line is the Fixer's to clear
+   before any checker starts. The launcher starts
    the agent with attribution off, and the Fixer reads its own commit messages back before it hands over
    ([fixer.md](../agents/fixer.md#commit-messages)).
 6. **Run the presync gate signed in.** The Coordinator, in its own shell:
@@ -781,8 +784,14 @@ shown yet that the changes help: a Mapper that stopped at a fifth of its budget 
 for the two); two of three Hunters that did not finish, one stopping at 21% of its budget and one given 7
 files with a 6-minute cap per tool run inside 20 minutes (the Hunter now reads the clock before it stops
 for time, and the task file sizes the budget from the card); and a fix held over one line of a commit
-message (the launcher now starts the agent with attribution off, and the text gate refuses the line before
-any checker runs).
+message (the launcher now starts the agent with attribution off, and the text gate names the line before
+any checker runs: a warning, until its replay).
+
+**Leave room for one restart of a Hunter.** A Hunter that is cut short is restarted once where the budget
+allows, so the Hunt stage is planned at the sum of the Hunters' budgets plus the largest of them once
+more. From the table: three Hunters at 20 minutes each are planned at 80 minutes, not 60. Where the run's
+time cannot hold that, hunt one area fewer
+([coordinator-hunt.md, step 6](../agents/coordinator-hunt.md#steps-5-and-6)).
 
 The kit's own tests: about 4 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
 `run_mutants.py` ([section 4](#4-the-checks-to-run)).

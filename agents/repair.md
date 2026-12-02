@@ -148,7 +148,10 @@ stop" ends a repair that is not converging.
 ### A commit message defect before publication
 
 A remedy entry can name a commit message: a trailer the repository's rules forbid, a line
-that names an AI tool, a harm class, a `VERDICT:` line. A commit on top cannot take a line
+that names an AI tool, a harm class, a `VERDICT:` line. On the roadmap repository the rule
+is a fact: a contributor's commit carries the contributor's own identity and never an AI
+tool's trailer, session line, link or address
+([repo-profile.md](../docs/repo-profile.md#commit-attribution-on-the-roadmap-repository)). A commit on top cannot take a line
 out of an older message, and the publisher pushes the branch's commits as they are. In
 Case 1 nothing has been published, so you replace the commit, without the owner's word.
 You do it only for a message, and only like this:
@@ -182,7 +185,9 @@ You do it only for a message, and only like this:
    `surfaces.py --head`, presync with `--head`, then STATE.json and the marker.
 
 *Done when* `REPAIR-<k>.md` names the old head and the new one, the three results of step 4
-are in it, and the newest prepost log says `0 FAIL` on the new head.
+are in it, and the newest prepost log says `0 FAIL` on the new head and holds no WARN line
+about a commit message (check 14 warns about an AI tool's trailer and fails only under
+`AI_TRAILER_CHECK=block`).
 
 All three checks then run again on the new head, as after any repair.
 Why: in the third dry run (2026-12-02) the one finding left on the furthest item was a

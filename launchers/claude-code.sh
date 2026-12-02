@@ -36,8 +36,9 @@
 #     "Generated with" line in a pull request text. The setting `attribution`, with an empty
 #     `commit` and an empty `pr`, is handed over with --settings. A repository's own rules can
 #     forbid such a line, and a role's commit is read by three checkers before anyone could
-#     take the line out again. gates/prepost_check.py (check 14) refuses a commit message that
-#     carries one all the same, so a version that reads the setting another way is caught.
+#     take the line out again. gates/prepost_check.py (check 14) names a commit message that
+#     carries one all the same (a WARN, or a FAIL under AI_TRAILER_CHECK=block), so a version
+#     that reads the setting another way is seen.
 #
 # Exit code: the agent's own. 2: refused before starting. 127: `claude` is not on PATH.
 #

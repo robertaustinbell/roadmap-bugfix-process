@@ -81,8 +81,10 @@ default ends a commit message with a `Co-Authored-By:` trailer that names it, an
 - On another version, look for `--settings` in `claude --help` and for `attribution` in that version's
   settings reference before the first role. The older setting `includeCoAuthoredBy` is marked deprecated in
   2.1.331, and the launcher does not use it.
-- The wall behind it is the text gate: check 14 of `gates/prepost_check.py` refuses a commit message between
-  the base and `HEAD` that carries an AI tool's trailer, unless the profile sets `ALLOW_AI_TRAILER=1`. And
+- The net behind it is the text gate: check 14 of `gates/prepost_check.py` names a commit message between
+  the base and `HEAD` that carries an AI tool's trailer, unless the profile sets `ALLOW_AI_TRAILER=1`. It is a
+  WARN line until the check has been replayed on real history, and a FAIL under `AI_TRAILER_CHECK=block`
+  ([GATES.md](../gates/GATES.md)). And
   the Fixer reads its own commit messages back before hand-over
   ([fixer.md](../agents/fixer.md#commit-messages)).
 

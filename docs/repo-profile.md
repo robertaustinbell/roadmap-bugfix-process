@@ -46,7 +46,7 @@ the values into that shell with `eval "$(python3 $KIT/scripts/loopenv.py export)
 | `STORY_FILE` | `docs/user-stories.md` | The file that holds the stories. The word `none` means there is no story file, and each story-id check prints an `N/A:` line |
 | `SCANNER_TESTS` | the scripts' own default | The repository's repo-wide scanner tests. `none` means there are none |
 | `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The maintainer's repository on GitHub, as `owner/name`. The scripts refuse any other form, the word `none` among them: with no remote, leave it unset. It is never read under `NO_FETCH=1` |
-| `ALLOW_AI_TRAILER` | unset | Unset: the text gate refuses a commit message between the base and `HEAD` that carries an AI tool's trailer (a `Co-Authored-By:` line naming one, a "Generated with" line, a session line). `ALLOW_AI_TRAILER=1`: this repository lets a commit carry one. Set it only from the repository's own written rule or the owner's answer, and say which in field 14 |
+| `ALLOW_AI_TRAILER` | unset | Unset: the text gate names a commit message between the base and `HEAD` that carries an AI tool's trailer (a `Co-Authored-By:` line naming one, a "Generated with" line, a session line): a WARN line, or a FAIL once the owner has set `AI_TRAILER_CHECK=block`. `ALLOW_AI_TRAILER=1`: this repository lets a commit carry one. Set it only from the repository's own written rule or the owner's answer, and say which in field 14 |
 
 Two more settings say what a run on this machine needs: `METHOD_TOOLS` (the tools of the method cards, from
 field 11) and `NEEDS_OPENSSL` (from field 5). `loop.py preflight` reads them
@@ -138,7 +138,7 @@ High harm here: <what a defect could do to a person on this repository>
 
 ## 14. Never do
 <The repository's own never-do list, each with its source line.>
-Commit messages: <the repository's own rules for a commit message, each with its source line: identity, trailers, sign-off | none written>
+Commit messages: <the repository's own rules for a commit: whose identity it carries as author and committer, trailers, sign-off, each with its source line | none written>
 ALLOW_AI_TRAILER: <unset: a commit message carries no AI tool's trailer | 1: the repository allows one, by <its rule, or the owner's answer>>
 ```
 
@@ -186,8 +186,10 @@ Field notes:
   ([Coordinator prompt](../agents/coordinator-hunt.md#the-hunters-task-file)).
 - **Field 14.** The commit-message rules are here because a role's commit ships as it is. The Fixer reads
   them before its first commit and reads each message back against them
-  ([fixer.md](../agents/fixer.md#commit-messages)). `ALLOW_AI_TRAILER` is a setting in `loop.env`, stated
-  here so a reader of the profile knows which way the text gate will rule.
+  ([fixer.md](../agents/fixer.md#commit-messages)). Say whose identity a commit carries, with the source.
+  On the roadmap repository that is settled
+  ([Commit attribution](#commit-attribution-on-the-roadmap-repository)). `ALLOW_AI_TRAILER` is a setting in
+  `loop.env`, stated here so a reader of the profile knows which way the text gate will rule.
 
 ## Gates that do not apply
 
@@ -324,10 +326,43 @@ High harm here: wrong clinical advice, a lost or wrong stored health value, safe
 
 ## 14. Never do
 The repo rules in repo-guide.md, "Repo rules that never change", and process.md section 3.
-Commit messages: CLAUDE.md at the pin, Development Rules: commits carry the maintainer's identity only, with
-  no co-author line naming an AI tool and no session line. Check the wording at the pin
+Commit messages: a contributor's commit carries the contributor's own identity as author and committer, and
+  never an AI tool's trailer, session line, link or address. Source: CLAUDE.md at the pin, Development Rules,
+  and the history check under "Commit attribution on the roadmap repository" below. Check the wording at the pin
 ALLOW_AI_TRAILER: unset
 ```
+
+### Commit attribution on the roadmap repository
+
+This is a fact of the repository, not a question for the maintainer.
+
+**A contributor's commits carry the contributor's own identity, and never an AI tool's trailer, session line,
+link or address.** The author and the committer of a fix are the person whose fork the pull request comes from.
+No commit message and no pull request text holds a `Co-Authored-By:` line naming an AI tool, a
+`Claude-Session:` line, a link to an AI tool's session, or an AI vendor's address.
+
+The evidence:
+
+- The maintainer's `CLAUDE.md` says: "Commits carry Brad's identity only (HARD, 2026-09-28): no
+  Co-Authored-By: Claude, Claude-Session:, claude.ai link or claude/anthropic address in any commit or PR".
+  It is written for his own agent, and it is read as written: his agent's commits carry his identity. The
+  part that binds everyone is the second half, "in any commit or PR".
+- A check of the history on 2026-12-02: 43 of the last 400 commits on his `main` are authored by the
+  contributor, under the contributor's own name. And 0 of the last 3,000 commit messages carry a
+  `Co-Authored-By` line.
+
+So the loop does not put the maintainer's identity on a commit, and does not ask him how to attribute one.
+What follows for the roles:
+
+- The Fixer and the Repair commit with the owner's name and address, passed on the command line
+  ([fixer.md](../agents/fixer.md#the-commit)), and add no line that names an AI tool
+  ([fixer.md](../agents/fixer.md#commit-messages)).
+- Each checker reads the author, the committer and every message of the branch against this rule, and a
+  breach blocks ([checker-common.md](../agents/checker-common.md)).
+- `ALLOW_AI_TRAILER` stays unset. Check 14 of the text gate names a trailer that slipped through, as a
+  warning until its replay ([GATES.md](../gates/GATES.md)).
+- The publisher's sign-off line in the pull request body ("Prepared by ...") names the owner's agent on
+  purpose. It is not a trailer, a session line, a link or an address, and it is the owner's to keep or drop.
 
 ## What the roles read from it
 

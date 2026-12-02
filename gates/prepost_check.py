@@ -21,14 +21,16 @@ Order (GATES.md, "On another repository"): the general checks run first, and all
   1. from the fix folder and the PR text alone: hold and pause files, house prose, the sign-off line, the generated
      block, claims.md, the "Not tested" section, and no 'VERDICT:' line or harm class in the title or the body;
   2. from the diff against the base: universal claims, "untouched" claims, size, stated net prod-LOC, and in every
-     commit message the same two refusals and no AI tool's trailer (check 14);
+     commit message the same two refusals, and an AI tool's trailer (check 14: a WARN, or a FAIL under
+     AI_TRAILER_CHECK=block);
   3. the checks written for one repository: the story ids (check 1, 2 and 4) and the shared health logic rule.
 A check of group 3 that does not apply prints a line starting "N/A: " with the reason; it is counted in the summary.
 Settings (environment; unset keeps the first repository's value): BASE_REF (the default of --base), STORY_FILE
 (a path, or the word none), UPSTREAM_REPO (the default of --repo), NO_FETCH (1: no gh process is started and nothing
 is fetched. Without --github-dir the open PRs and the maintainer's branches each print an N/A line. With --github-dir
 on the folder scripts/save_reads.py writes for a repository with no remote, NO-REMOTE.md and two empty lists each with
-a receipt of 0, they are read as none, by fact), ALLOW_AI_TRAILER (1: a commit message may carry an AI tool's trailer).
+a receipt of 0, they are read as none, by fact), ALLOW_AI_TRAILER (1: a commit message may carry an AI tool's trailer),
+AI_TRAILER_CHECK (warn, the default: check 14 prints a WARN; block: it prints a FAIL; anything else is refused).
 """
 import argparse, json, os, re, subprocess, sys, time, traceback
 
@@ -306,7 +308,9 @@ if base is not None:
     # 14. no AI tool's trailer in a commit message (2026-12-02; any repository). The agent runtime a role runs in
     # adds a 'Co-Authored-By:' or 'Generated with' line by default. In the third dry run that line blocked a fix in
     # round 1 (the repository's own rules forbid it), and taking it out meant rewriting a commit three checkers had
-    # read. It is refused here, before any checker runs. ALLOW_AI_TRAILER=1 (the repo profile) lets it through.
+    # read. It is named here, before any checker runs. ALLOW_AI_TRAILER=1 (the repo profile) lets it through.
+    # Austin decided 2026-12-02: it is a WARN until the check has been replayed on real history. AI_TRAILER_CHECK=block
+    # makes it the FAIL below; the default, warn, prints the same facts as a WARN line and fails nothing.
     for _c in sh(['git', 'log', '--format=%h%x01%B%x00', f'{base}..HEAD'], cwd=W).split('\0'):
         _h, _sep, _m = _c.strip().partition('\x01')
         if not _sep: continue
@@ -314,11 +318,17 @@ if base is not None:
         for _t in G.ai_trailer_hits(_m):
             if G.ALLOW_AI_TRAILER:
                 res('INFO', f'commit message {_h} carries an AI tool\'s trailer ({_t[:80]!r}); ALLOW_AI_TRAILER=1 lets it through')
-            else:
+            elif G.AI_TRAILER_BLOCKS:
                 res('FAIL', f'commit message {_h} carries an AI tool\'s trailer ({_t[:80]!r}). Nothing is published yet, so make a new '
                             'commit with the same tree and the message without that line, on a fresh branch head, and record '
                             'the old head (agents/fixer.md, "Commit messages"). A repository that allows such a line sets '
                             'ALLOW_AI_TRAILER=1')
+            else:
+                res('WARN', f'commit message {_h} carries an AI tool\'s trailer ({_t[:80]!r}). The check warns until it has been '
+                            'replayed on real history (AI_TRAILER_CHECK=block makes it a FAIL). The commit rule still holds: '
+                            'while nothing is published, make a new commit with the same tree and the message without that '
+                            'line, and record the old head (agents/fixer.md, "Commit messages"). A repository that allows '
+                            'such a line sets ALLOW_AI_TRAILER=1')
 
 # ===== 3. Checks written for one repository. Each one that does not apply prints an N/A line with the reason; one
 # ===== that should apply and cannot run is a FAIL. Nothing here runs before the general checks above.

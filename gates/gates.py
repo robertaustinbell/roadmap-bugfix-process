@@ -40,6 +40,13 @@ UP = _setting('UPSTREAM_REPO', DEFAULT_UP, re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-
 BASE_REF = _setting('BASE_REF', 'upstream/main', re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}'))   # the ref a fix is cut from and compared with
 NO_FETCH = os.environ.get('NO_FETCH') == '1'          # no script fetches or calls gh; BASE_REF is used as it stands locally
 ALLOW_AI_TRAILER = os.environ.get('ALLOW_AI_TRAILER') == '1'   # 1: this repository lets a commit carry an AI tool's trailer
+# AI_TRAILER_CHECK: what check 14 of prepost_check.py does with such a trailer. warn (the default, Austin decided
+# 2026-12-02): a WARN line. block: a FAIL. It stays warn until the check has been replayed on real history with 0 false
+# refusals and the owner has said so (GATES.md, "Check 14"). Any other value is refused by every script.
+_AI_TRAILER_CHECK = os.environ.get('AI_TRAILER_CHECK') or 'warn'
+if _AI_TRAILER_CHECK not in ('warn', 'block'):
+    SETTING_ERRORS.append('setting AI_TRAILER_CHECK is neither warn nor block')
+AI_TRAILER_BLOCKS = _AI_TRAILER_CHECK == 'block'
 STORY_FILE = _setting('STORY_FILE', 'docs/user-stories.md', _PATH_RE)
 NO_STORY = STORY_FILE == 'none'                       # the repository has no story file: story-id checks print N/A
 NA_STORY = 'no story file on this repository (STORY_FILE=none)'   # the start of every such N/A line
@@ -472,7 +479,7 @@ def harm_class_hits(text):
 # Checked by prepost_check.py over every commit message of the branch. An agent runtime adds such lines by default,
 # and a repository's own rules can forbid them: in the third dry run one fix was blocked on a co-author line the
 # runtime added, and removing it meant rewriting a commit three checkers had read. Line scans and word lists only,
-# no regex. Not yet replayed on the maintainer's history (GATES.md).
+# no regex. Not yet replayed on the maintainer's history, so it warns unless AI_TRAILER_CHECK=block (GATES.md).
 AI_TOOL_WORDS = frozenset(('claude', 'anthropic', 'copilot', 'openai', 'codex', 'cursor', 'cursoragent', 'gemini',
                            'devin', 'aider', 'codeium', 'windsurf'))
 AI_ALSO_A_PERSON = frozenset(('claude', 'devin', 'gemini'))    # tool names that are also first names
