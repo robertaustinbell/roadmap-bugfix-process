@@ -70,8 +70,9 @@ You run signed out, so `gh` reads nothing for you. Read the saved files under
 text), say exactly what in your `NOTES.md` and in your final reply: the exact words to
 search, or the issue number. Never sign in. A search you could not make is written as
 "not searched", never as "none found".
-On a repository with no remote, `$RUN/github/` holds `READ-AT.txt` and `NO-REMOTE.md` and
-nothing else: no issue and no pull request exists, by fact. Where a step asks for a search
+On a repository with no remote, `$RUN/github/` holds `READ-AT.txt`, `NO-REMOTE.md` and three
+empty lists with their receipts (`issues.json` among them), and no `searches/` folder: no issue
+and no pull request exists, by fact. Where a step asks for a search
 result or an issue list, write "no remote: none exist", and cite code as
 `<file>:<line>@<sha>` in place of a permalink.
 Why: in the second dry run this had to be said in each Question writer's prompt file.

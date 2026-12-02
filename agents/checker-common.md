@@ -163,6 +163,11 @@ usable while several roles run.
 Done when: one changed test file runs in your copy, with dependencies resolving from
 inside that copy.
 
+To read a time zone's offset on an old date, ask Node, not `zdump`: on macOS `zdump -v` prints
+"gmtime failed" for years before 1901. For example
+`node -e "console.log(new Date(Date.UTC(1900,0,1,12)).toLocaleString('en-US',{timeZone:'Africa/Abidjan',timeZoneName:'longOffset'}))"`.
+Why: in the third dry run a checker lost time on that tool while checking a date claim.
+
 ### Scratch copies must be git repos
 
 Right after `git archive ... | tar -x`, run in the scratch copy:
@@ -178,13 +183,15 @@ red scanner.
 
 ### The loop-push test is not a local gate
 
-On the roadmap repository, `tools/loop-push.test.ts` is not a local gate where the machine's system git config sets
-`credential.helper` or `init.defaultbranch`. There it fails on every tree, the pin
-included, and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that off. Check once that it fails at the base
+On the roadmap repository, `tools/loop-push.test.ts` is not a local gate where any git config your shell carries sets
+`credential.helper` or `init.defaultbranch`. Inside a role that is the launcher's own setting (`GIT_CONFIG_*`
+variables, which git reads as command-line config), and on some machines the system config. There it fails on every
+tree, the pin included, and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that off. The profile's
+field 5 lists it under "Fails only inside a role". Check once that it fails at the base
 too. Then leave it out of every local run and say so in one line of your report. If the
 change touches `tools/loop-push*`, say CI is the only check for that file.
 
-Why: the cause is the machine's own git config, not the change, and each role that met it
+Why: the cause is the shell's git config, not the change, and each role that met it
 spent time rediscovering it.
 
 ### Repo-wide scanners
@@ -200,13 +207,27 @@ only the files the change touches.
 
 Why: #2262 went red in CI after three CLEAR checks, on a scanner no checker had run.
 
+### A head that replaced another
+
+In a round after the first, `REPAIR-<k>.md` may hold `## Replaced head`: before publication
+a Repair may replace a commit whose message had a defect by a new commit with the same
+tree ([repair.md](repair.md#a-commit-message-defect-before-publication)). You check the
+head in `STATE.json`, as always. Also run `git diff <old head> <new head>` and compare
+`git rev-list --count <base>..<head>` for both: any difference in the trees, or in the
+number of commits, beyond the Repair's own new commit is a [defect] and blocks. On a
+published pull request (Case 2) a replaced head is always a [defect].
+Why: the exception is for a message only, and nothing but your check holds it to that.
+
 ### GitHub reads
 
 You run signed out, so `gh` reads nothing for you. Before the stage started, the
 Coordinator saved the reads under `$RUN/github/`. Read that folder first. Where the profile
-says the repository has no remote, the folder holds `NO-REMOTE.md` and no lists: open pull
-requests, branches and issues do not exist, by fact, and a check that reads them is written
-as "does not apply: no remote", never as clean and never as "could not read".
+says the repository has no remote, the folder holds `NO-REMOTE.md`, `READ-AT.txt` and three
+empty lists (`open-prs.json`, `branches.json`, `issues.json`), each with a receipt holding
+`0`. Open pull requests, branches and issues do not exist, by fact, and a check that reads
+them is written as "does not apply: no remote", never as clean and never as "could not
+read". `prepost_check.py --github-dir` reads that folder as "none, by fact" and starts no
+`gh` process.
 
 | File | Holds |
 |---|---|
@@ -411,7 +432,12 @@ it prints ships to Brad and is in scope: the PR title, commit subjects, test tit
 comments, code comments, story lines and the body. The commit body ships too, and the
 script does not print it: read it with `git log --format=%B <base>..<head>` and treat each
 sentence as a surface. Why: in the 2026-12-01 dry run on a static site the Adversary
-blocked on a sentence in a commit body that no list named. Lines it marks `[U]` hold a universal
+blocked on a sentence in a commit body that no list named. Read each message to its last
+line against the repository's commit rules (the profile's field 14, "Commit messages"): a
+trailer or a line those rules forbid is a breach of a written rule, and it blocks. Check 14
+of `prepost_check.py` refuses an AI tool's trailer before you start. It knows a list of
+names and three line shapes, so read the messages all the same.
+Lines it marks `[U]` hold a universal
 word. Report every copy of a wide sentence in one pass. A wide sentence found in a later
 round that was already in the first round's diff is a first-round miss.
 

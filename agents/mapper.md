@@ -55,12 +55,13 @@ built, and no script counts churn or past bugs either. You do all of it by hand,
 | Input | Where | Notes |
 |---|---|---|
 | The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone (field 1), the base ref and whether there is a remote (field 2), the safe list rule (field 8) and what a person sees and what counts as high harm here (field 13). Where this page states a roadmap fact, use the profile's value. If the file is missing, stop and say so |
-| The run plan | The path the Coordinator gives you; the run's options are in `$RUN/MANIFEST.json` | The areas and methods the plan names, in the owner's or the Coordinator's words |
+| The start scope, and the plan where one exists | Your prompt file; the run's options are in `$RUN/MANIFEST.json` | In a run that maps, the written plan comes after your map ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)), so there is none yet: your prompt file gives the session's start scope, word for word, and says whose words they are. Where this page says "the plan's areas" or "the plan's methods" and no plan exists, read "the start scope" and "the methods each area's shapes call for". Only a later run of a session whose plan is already written gives you a plan with areas and methods named |
+| The budget | Your prompt file | Wall time in minutes. See [The budget, and when a map is partial](#the-budget-and-when-a-map-is-partial) |
 | The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is DrBradStanfield/roadmap: run `git -C $ROOT/repo fetch -q upstream` first. Where the profile says there is no remote, fetch nothing |
 | The pin | `$PIN` | The full commit of the base ref this run cut from. Every file you read, you read at `$PIN` |
 | The maintainer's refactor ledger | The path in the profile's field 8. On the roadmap repository: `docs/untangle/` in his repo, at `$PIN` | CSV files under `leads/` and `state-leads/`. Where the profile says there is no ledger, see [No ledger](#no-ledger) |
 | His open PRs, with their files | `gh pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,author,files` | You run signed out: read `$RUN/github/open-prs.json`, saved by the Coordinator, and copy it to `$RUN/map/inputs/open-prs.json` |
-| The files of each PR a ledger row cites | `gh pr view <n> -R DrBradStanfield/roadmap --json state,files,mergedAt` | You run signed out: read `$RUN/github/pr/<n>.json`. The Coordinator saved one for every number in the `pr` column of the ledger files before it started you. Write what you used to `$RUN/map/inputs/pr-files.json`. A PR with no saved file is a list you could not read whole: name it in `NOTES.md` and your final reply, and see "A list you could not fetch whole" below |
+| The files of each PR a ledger row cites | `gh pr view <n> -R DrBradStanfield/roadmap --json state,files,mergedAt` | You run signed out: read `$RUN/github/pr/<n>.json`. The Coordinator saved one for every number in the `pr` column of the ledger files before it started you. Write what you used to `$RUN/map/inputs/pr-files.json`. A PR with no saved file is a list you could not read whole: name it in `NOTES.md` and your final reply, and see "A list you could not fetch whole" below. Where the profile says the repository has no remote (`$RUN/github/NO-REMOTE.md` is there), no such file exists, by fact, and that is not a list you could not read: take each cited pull request's files from its merge commit in the git history at the pin (`git diff --name-only <first parent> <merge>`), write "no remote: none exist" for the open pull requests, and name in `NOTES.md` each number with no merge commit at the pin |
 | The harm rubric | [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md) | The classes you use for harm reach |
 | What the loop already raised or fixed | `$STATE_DIR/memory/known.json` | For past bugs per area |
 | Earlier runs | `$STATE_DIR/runs/*/hunt/<method>-<area>/run.json` (each Hunter's run record, [hunter.md](hunter.md#the-output)), and each run's decision log (`decider/decisions.json`) and `items/` | For coverage. Read the run records, not an old `coverage.json` |
@@ -72,7 +73,8 @@ Read a file at the pin with `git -C $ROOT/repo show $PIN:<path>`, or cut one rea
     git -C $ROOT/repo worktree add --detach $ROOT/worktrees/map-<run id> $PIN
 
 Give `git worktree add` an absolute path. Scratch files go under `$SCRATCH/map-<run id>/`, never the system temp
-folder. Save every list you fetch (the ledger rows, the open PRs, the PR file lists) under `$RUN/map/inputs/`, so
+folder: where the setting `SCRATCH` is set the launcher puts your shell's temp folder under it, and either way
+you do not name `/tmp` or another system folder in a command. Save every list you fetch (the ledger rows, the open PRs, the PR file lists) under `$RUN/map/inputs/`, so
 the safe list can be recomputed from the same inputs.
 
 Write `$RUN/map/NOTES.md` early and add to it after every step. Why: roles die mid-task, and a fresh Mapper starts
@@ -80,10 +82,13 @@ from that file.
 
 ## The steps
 
-1. **Fix the pin and the plan.** Read the profile. Fetch where there is a remote, confirm `$PIN` is a commit on
-   the base ref (`upstream/main` on the roadmap repository), and write the plan's areas and methods at the top
-   of `NOTES.md` in the plan's own words.
-   *Done when* `NOTES.md` names the pin (full sha), the plan's areas and its methods.
+1. **Fix the pin, the scope and the clock.** Read the profile. Fetch where there is a remote, confirm `$PIN`
+   is a commit on the base ref (`upstream/main` on the roadmap repository), and write at the top of `NOTES.md`:
+   the start scope word for word, or the plan's areas and methods in the plan's own words where a plan
+   exists; the budget from your prompt file; and the time you started, from the clock
+   (`date -u +%Y-%m-%dT%H:%M:%SZ`).
+   *Done when* `NOTES.md` names the pin (full sha), the start scope or the plan's areas and methods, the
+   budget and the start time.
 2. **Build the safe list by hand.** See [The safe list](#the-safe-list).
    *Done when* `safe-list.json` exists, every entry is `safe` or `blocked` with a reason, and `NOTES.md` has the
    counts: ledger rows read, groups finished, mixed and not started, open PRs read, files safe, files blocked.
@@ -188,8 +193,33 @@ Why: in the 2026-12-01 dry run on a static site the repository had no ledger, th
 Coordinator had to give this rule in the prompt file. With it the Mapper built a full map and every final check
 passed. The rule is wider than the ledger's, so the owner is asked which files are in flight before it is used.
 
+### The budget, and when a map is partial
+
+- **`MAP: PARTIAL` is for a map you could not finish, never for one you chose not to finish.** There are two
+  reasons to write it. An input you need is missing or unreadable, and you say exactly which. Or the budget
+  in your prompt file ran out: the clock, read just before you stop (`date -u`), shows less than a fifth of
+  it left since the start time in `NOTES.md`.
+- **With more than a fifth of the budget left, do the work `MAP.md` would list as missing.** Read the files
+  you sorted by their header, run the twin search you skipped, count what you did not count. A map with a
+  step left out "for time" and most of the time unused is not partial: it is unfinished, and you finish it.
+- **When you do stop on the budget,** `NOTES.md` says, per step, what is done and what is not, so a fresh
+  Mapper starts from it and repeats nothing.
+
+Why: in the third dry run the first Mapper wrote `MAP: PARTIAL` after 6 of its 30 minutes, with 6 files of
+the start scope not read whole and the co-change search not run. A second Mapper did both in under 4 minutes.
+
 ### Areas
 
+- **A start scope that names what the code does is settled by reading, not by a header.** A scope such as
+  "the files that grade, target or show a saved value" does not say which files it means. For every safe
+  file under the folders the scope names, read the file whole at the pin before you sort it in or out, and
+  write one line in `NOTES.md` for each file you sort out: the path and what it does instead. A file sorted
+  out from its header comment, its exports or a search for call names is not sorted: it is a file you have
+  not read, and it stays on your list until you have. Where there are too many such files for your budget,
+  read the doubtful ones first (a file that writes, stores, converts or formats what the scope names) and
+  say in `MAP.md`, under what the map does not know, how many you sorted without a whole read.
+  Why: in the third dry run the start scope named behaviour, the first Mapper sorted 42 files out by header
+  and export lines, and five of the six it was unsure of turned out to belong to an area.
 - **An area is a set of files that serve one outcome for a person or one job for the maintainer.** Start from the
   ledger groups, because the maintainer drew them. Split a group when its files feed different outcomes (see
   [Harm reach](#harm-reach)), and say why in the area's `note`.
@@ -508,7 +538,9 @@ Everything goes in `$RUN/map/`. These are all the files.
     COVERAGE: <n> not-looked-at, <n> looked-at, <n> finding
     LEADS: <n> in LEADS.md, <n> private
 
-If you had to stop, the first line is `MAP: PARTIAL` and the second says what could not be read. Below those
+If you had to stop ([The budget, and when a map is partial](#the-budget-and-when-a-map-is-partial)), the first
+line is `MAP: PARTIAL` and the second says what could not be read, and which of the two reasons stopped you:
+the input that is missing, or the minutes used of the minutes given. Below those
 lines: the areas ordered by harm reach, then by coverage state (not looked at first), then by churn, one line
 each; the methods each area's shapes call for; the twins with comparable outputs; and what the map does not know.
 A partial map is never handed on as a map: the Coordinator decides what to do with it.

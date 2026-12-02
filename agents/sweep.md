@@ -48,7 +48,7 @@ item is published or parked:
     "last_item_settled": {"at": "<ISO 8601>", "state": "published | parked"}
 
 Read it first. If the key is missing or `null`, or any entry of the manifest's `items`
-list is still `queued`, `fixing`, `checking` or `repairing`, the Coordinator started you
+list is still `queued`, `fixing`, `ready-for-checks`, `checking` or `repairing`, the Coordinator started you
 too early: say so in your final reply and stop.
 
 ## Inputs and setup

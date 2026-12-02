@@ -34,7 +34,11 @@ which apply to both.
 - Write `TEXT-DEFERRED.md` or `LEGACY-NO-FIRST-TRY` in any folder.
   Why: in the earlier pipeline these two switches published past a check. v0.9 does
   not use them, and the publisher now refuses a folder that holds either.
-- Rewrite, squash, rebase or force a commit a checker has read or that is published.
+- Rewrite, squash, rebase or force a commit that is published. Never, in either case.
+- Rewrite, squash, rebase or force a commit a checker has read, with one exception in Case 1 only: a commit
+  whose message has a defect is replaced by a new commit with the same tree, by the steps of
+  [A commit message defect before publication](#a-commit-message-defect-before-publication). Nothing else
+  about a read commit changes: not its tree, not its order, not how many commits there are.
 - Edit, delete, skip or loosen a test that existed at the base, or the item's sealed
   witness. Add tests only. If the repair seems to need a weaker test, stop with `HOLD.md`.
 - Change a gate threshold, a tier list, a baseline or a gate config, or refactor old
@@ -140,6 +144,57 @@ the newest file of each check and its `HEAD:` line against the head in STATE.jso
 
 **When it ends.** There is no fixed number of rounds here. The stop rule in "When to
 stop" ends a repair that is not converging.
+
+### A commit message defect before publication
+
+A remedy entry can name a commit message: a trailer the repository's rules forbid, a line
+that names an AI tool, a harm class, a `VERDICT:` line. A commit on top cannot take a line
+out of an older message, and the publisher pushes the branch's commits as they are. In
+Case 1 nothing has been published, so you replace the commit, without the owner's word.
+You do it only for a message, and only like this:
+
+1. **Record the old head first.** In `REPAIR-<k>.md` under `## Replaced head`: the full sha
+   of the head the checks read, each commit whose message changes, and the line that goes.
+2. **Finish the rest of the remedy first,** as steps 3 to 7 below say, so the old history
+   ends with your repair commit. Its own message follows the same rules.
+3. **Make the new commits, one for each old one, in the same order.** Each has the old
+   commit's tree, the new parent, and the old message without the defect, written from a
+   file that holds only that text (`<base>` is the `base` in STATE.json, `<old head>` the
+   tip after step 2):
+
+       parent=<base>
+       for c in $(git -C W rev-list --reverse <base>..<old head>); do
+         git -C W log -1 --format=%B "$c" > "$SCRATCH/<item id>/msg.txt"
+         # edit msg.txt: take out the line the remedy names, and nothing else
+         parent=$(git -C W -c user.name=... -c user.email=... commit-tree "$c^{tree}" -p "$parent" -F "$SCRATCH/<item id>/msg.txt")
+       done
+       git -C W update-ref refs/heads/<branch> "$parent" <old head>
+
+   The last line moves the branch only if it still points at the old head. The worktree
+   needs no checkout, because the trees are the same.
+4. **Show that only messages changed.** `git -C W diff <old head> HEAD` prints nothing,
+   `git -C W status --porcelain` prints nothing, and `git -C W rev-list --count <base>..HEAD`
+   equals the count before. Paste the three results into `REPAIR-<k>.md`.
+5. **Keep the old head readable.** `git -C W branch replaced/<item id>-<k> <old head>`. It
+   is local, and the publisher pushes only the item's own branch.
+6. **Go on with the new head** from step 7 of [Steps](#steps): the tests, the gate files,
+   `prepost_check.py` (its check 14 reads every message between the base and `HEAD`),
+   `surfaces.py --head`, presync with `--head`, then STATE.json and the marker.
+
+*Done when* `REPAIR-<k>.md` names the old head and the new one, the three results of step 4
+are in it, and the newest prepost log says `0 FAIL` on the new head.
+
+All three checks then run again on the new head, as after any repair.
+Why: in the third dry run (2026-12-02) the one finding left on the furthest item was a
+co-author line the agent runtime had added to the first commit. The Repair could not take
+it out without rewriting a commit three checkers had read, so the item went on hold for
+the owner, with nothing else open. No approval is lost by replacing the commit: a new head
+voids every earlier result anyway (process rule 9), and no reader outside the loop has
+the old one.
+
+**In Case 2 this section does not apply.** A published commit is never rewritten. A
+message defect on a published branch goes to the owner as `DECISION-NEEDED.md`, with the
+options the maintainer has (squash on merge, or a new pull request).
 
 ## Case 2: a repair on a published PR
 
@@ -278,7 +333,14 @@ Why: a context loss then does not send you back to the three reports.
    *Done when* every one passes and both logs are saved.
 6. **Commit once.** One new commit on top, a fast-forward of the reviewed commit. The
    message says what changed and why, with the finding ids, and states the whole
-   branch's net prod-LOC (see "Counts").
+   branch's net prod-LOC (see "Counts"). Write it from a file that holds only your text
+   (`git commit -F <file>`), with no line that names an AI tool, and read it back
+   (`git log -1 --format=%B`) against the repository's commit rules in the profile's
+   field 14 ([fixer.md](fixer.md#commit-messages)).
+   Where the remedy names a commit message, this commit comes first and
+   [A commit message defect before publication](#a-commit-message-defect-before-publication)
+   follows it: the reviewed commit is then replaced, and the *Done when* below reads
+   "the same trees in the same order, with the old head recorded".
    A remedy that changes only `pr-title.txt`, `pr-body.md` or `claims.md` changes no
    tracked file, so there is nothing to commit: make no empty commit. The head stays
    the reviewed commit. Say "no new commit: text only" in `REPAIR-<k>.md` and in your
@@ -313,8 +375,12 @@ Why: a context loss then does not send you back to the three reports.
    `HOLD.md`, and do not hand over.
    Why: a log with no FAIL line because nothing ran reads as a pass.
 9. **Check the surfaces, the claims and the clock.** Rerun
-   `python3 -I $KIT/gates/surfaces.py $ITEM --out $ITEM/surfaces.md` and the checks in
-   "Every copy of a sentence". Rerun the clock-shift if a test file changed.
+   `python3 -I $KIT/gates/surfaces.py $ITEM --head $(git -C W rev-parse HEAD) --out $ITEM/surfaces.md`
+   and the checks in "Every copy of a sentence". Give `--head`: without it the script takes
+   the head from STATE.json, which still names the old head until step 11, and lists the
+   old commits. Rerun the clock-shift if a test file changed.
+   Why: in the third dry run the Repair's `surfaces.md` listed the old wording for that
+   reason.
    *Done when* every changed sentence reads the same on every surface.
 10. **Check the merge.** Run `git merge-tree --write-tree` for your head against every
     sibling head that has a STATE.json (every one: do not first judge which siblings
@@ -517,13 +583,15 @@ code or tests. It is not fixed by rewording a Limit.
   `uptime` first and skip it when the 1-minute load is above 24. After that, rerun only
   the failing file. Never mention a local full suite in the PR body.
   Why: the suite is heavy and several roles share one machine.
-- **On the roadmap repository, `tools/loop-push.test.ts` is not a local gate where the machine's system git config
-  sets `credential.helper` or `init.defaultbranch`.** There it fails on every tree, the
+- **On the roadmap repository, `tools/loop-push.test.ts` is not a local gate where any git config your shell
+  carries sets `credential.helper` or `init.defaultbranch`.** Inside a role that is the
+  launcher's own setting (`GIT_CONFIG_*` variables, which git reads as command-line
+  config), and on some machines the system config. There it fails on every tree, the
   pin included, and neither `GIT_CONFIG_GLOBAL` nor `GIT_CONFIG_NOSYSTEM` switches that
   off. Check once that it fails at the
   pin too. Then leave it out of every local run and say so in one line. If the change
   touches `tools/loop-push*`, say CI is the only check for that file.
-  Why: the cause is the machine's own git config, not the change.
+  Why: the cause is the shell's git config, not the change.
 - **Look up library and browser behaviour before relying on it** (React, Vitest, Testing
   Library, Zod, Playwright, esbuild, DOM, dialog and focus APIs): read the library's
   documentation for the version in `package.json`. The look-up is required. A

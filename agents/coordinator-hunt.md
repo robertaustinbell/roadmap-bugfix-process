@@ -17,11 +17,25 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    On the roadmap repository those are the numbers in the `pr` column of the `.csv` files under
    `docs/untangle/leads/` and `docs/untangle/state-leads/` at `$PIN`:
    `python3 $KIT/scripts/save_reads.py --run <run id> --pin $PIN --ledger-csv 'docs/untangle/leads/*.csv' --ledger-csv 'docs/untangle/state-leads/*.csv'`.
-   The Mapper runs signed out and cannot ask GitHub for them. Then start the Mapper. If it says a list may be
-   cut short, save it again and start it again fresh.
+   The Mapper runs signed out and cannot ask GitHub for them. On a repository with no remote (`NO_FETCH=1`)
+   the script reads nothing, `--ledger-csv` included, and no `pr/<n>.json` exists: say in the Mapper's
+   prompt file that a ledger row which cites a pull request is judged from the row and the git history at
+   the pin. Then start the Mapper. If it says a list may be cut short, save it again and start it again
+   fresh.
+   **The Mapper's prompt file** names, beside the placeholders: the session's start scope, word for word,
+   with whose words they are (the plan does not exist yet, so name no areas and no methods, and say so);
+   where the saved reads are; and the budget in minutes of wall time. Do not tell it to write `MAP: PARTIAL`
+   when it cannot finish every file: its own page says when a map is partial, and that is at the end of
+   the budget or on a missing input, never before.
    Read the first line of `$RUN/map/MAP.md`: `MAP: BUILT` lets the plan be written. `MAP: PARTIAL` means the
-   map could not be finished: read what it names, fix the input, and start a fresh Mapper. Never plan or hunt
-   on a partial map.
+   map could not be finished: read what it names in `MAP.md` and `map/NOTES.md`, fix the input, and start a
+   fresh Mapper under the id `mapper-2` (then `mapper-3`), which starts from those notes. Record the first
+   one with `manifest.py role-end mapper --id mapper --status truncated --budget-minutes <n>`. Never plan
+   or hunt on a partial map.
+   Why: in the third dry run the first Mapper ended `MAP: PARTIAL` after 6 of its 30 minutes. Its prompt
+   file had told it to write PARTIAL rather than guess when it could not finish every file, the start scope
+   named what the code does and not where it is, and the Mapper sorted 42 files out by their header
+   comments. A second Mapper read the six doubtful files whole and built the map in under 4 minutes.
    The safe-list script is not built: the Mapper builds the safe list by hand, by the rule in the profile's
    field 8.
    *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`.
@@ -30,20 +44,25 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    reason each; the method for each area, by the shapes of its files; the budget; the most fixers at once; and
    what is left out. Every area of the map that the plan does not hunt is named as not looked at. The plan
    stays inside the session's start scope and never widens it. See [Order](coordinator.md#order-harm-first).
-   Record the areas with `session.py plan-areas <area ids> [--exclude <ids>] [--agreed "<the plan in plain words>"]`,
+   Record the areas with `session.py plan-areas <id>,<id>,<id> [--exclude <ids>] [--agreed "<the plan in plain words>"]`
+   (the ids with commas between them, or with spaces),
    and put the plan in the manifest's `options`. In manual mode the owner agrees to the written plan before
    the first Hunter starts. On a relayed approval the plan is logged as a `proposal`, it keeps to the words of
    the approval, and your choice of areas goes into `QUESTIONS-FOR-OWNER.md`. In automated mode the plan
    follows [coordinator-automated.md](coordinator-automated.md).
    Why: in both dry runs this page asked for the plan before the map, and the Coordinator wrote one area,
    "the whole site", and chose the Hunters afterwards.
-   Then give every Mapper lead to a Hunter ([Leads](#leads)), and start one fresh Hunter per method and area,
+   Then prepare the Hunters' reading copy, once for all of them
+   ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), give every Mapper lead to a
+   Hunter ([Leads](#leads)), and start one fresh Hunter per method and area,
    each with only the areas the plan gives it, each with the `--id` `<method>-<area>` and a full task file
    ([The Hunter's task file](#the-hunters-task-file)). Hunters may run side by side. See
    [Honest coverage](coordinator.md#honest-coverage).
    Record each Hunter with `manifest.py role-start hunter --id <method>-<area>` right before it starts and
-   `manifest.py role-end hunter --id <method>-<area>` when it returns: the script reads the Hunter's own
-   status from `run_status` in its `run.json`. When the last Hunter has returned, run, in this order:
+   `manifest.py role-end hunter --id <method>-<area> --budget-minutes <the budget in its task file>` when it
+   returns: the script reads the Hunter's own status from `run_status` in its `run.json`, and prints a line
+   that starts `WARN:` for a Hunter that stopped early on less than 80% of its budget
+   ([Honest coverage](coordinator.md#honest-coverage)). When the last Hunter has returned, run, in this order:
    1. `python3 $KIT/scripts/manifest.py coverage`. It marks the rows of `$RUN/map/coverage.json` that a full
       run covers, from each `run.json`: the files read N of M, the bounds, the pin. A run that was not full
       leaves its row as it was, and the output names it. Where a Hunter ran on an area the map gave no row for
@@ -83,6 +102,32 @@ Why: a Hunter never overwrites another run, and a folder under any other name is
 2026-12-01 dry run on a static site a stopped Hunter could not be started again until its folder was moved,
 and no page named where.
 
+### One reading copy for all Hunters
+
+Before the first Hunter starts, you prepare one read-only worktree with the dependencies installed, and every
+Hunter of the run reads from it:
+
+1. Cut it at the pin, with an absolute path:
+   `git -C <clone> worktree add --detach $ROOT/worktrees/hunt-<run id> $PIN`.
+2. Install by the profile's field 6 recipe, inside it (on the roadmap repository
+   `npm ci --ignore-scripts --no-audit --no-fund`, with CI's Node first on `PATH`).
+3. Run the profile's one small test there, send the command and its output to
+   `$RUN/logs/harness-self-test.log`, and write its line in `$RUN/instruments.md`
+   ([Instruments and the harness](coordinator.md#instruments-and-the-harness)).
+4. Name the path in every Hunter's task file, in the slot "The reading copy".
+
+A Hunter reads there and changes no file in it. To run a test, and for anything that changes a file, it
+makes its own scratch copy as a plain copy of this folder, installed dependencies included
+([hunter.md](hunter.md#your-workspace)). No Hunter cuts a worktree or installs dependencies of its
+own. When the last Hunter has returned, check `git -C <that worktree> status --porcelain` prints nothing. If
+it prints a line, a Hunter wrote in the shared copy: tell the owner, and count no result of that Hunt until
+you know which.
+Why: in every dry run so far each Hunter cut its own worktree, and each one that ran tests installed the
+repository's dependencies itself, inside its own budget. In the third dry run that install took seconds, and
+it was not what cut two of three Hunters short (their budgets and their own early stops were:
+[The Hunter's task file](#the-hunters-task-file)). It is still setup paid once per Hunter for nothing, it
+grows with the repository, and a copy you prepared is one the harness self-test has covered.
+
 ### The Hunter's task file
 
 A Hunter's prompt file gives `$METHOD` (the card's file name without `.md`) and `$AREA` (the area id), and
@@ -93,15 +138,18 @@ cannot fill it, do not start that Hunter: record the method as not run for that 
 | Slot | What you write |
 |---|---|
 | The method card | Its path, `$KIT/agents/methods/$METHOD.md` |
+| The reading copy | The path of the one worktree you prepared for every Hunter of this run, with dependencies installed ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), and the words "read here, change nothing here, copy it to run a test or change a file" |
 | The area and its files | The area id and its file list, copied from `$RUN/map/areas.json` |
 | The leads for that area | Each line of the Mapper's lead file whose file is in the area ([Leads](#leads)), or "none". A private lead is named only by its line number in `$RUN/map/private/LEADS.md` |
 | The trigger | For a method that runs only on a trigger: which trigger fired, and the fact that shows it. For the unwritten-rules trigger "the file set is new" on a state folder with no sweep on record, write the trigger as `first sweep` and follow [the card](methods/unwritten-rules.md#a-first-sweep): at most the plan's areas, and say so in the plan. For siblings: the fixed item, with the copies its card asks for |
 | The lens or lenses | For break-it: named by you from the shapes of the area's files, using the card's lens table |
 | The tools | Each tool the card names and whether it exists here, from the profile's field 11. For a missing tool: what to do instead. Where the method cannot run without it, the Hunter is not started. A tool that has to be installed (a property-testing library) is installed by you, before the Hunter starts, under `$ROOT/tools/<name>/`, pinned to an exact version, with install scripts off, and never into the repository. Write the path and the version here, in the profile's field 11 and in `METHOD_TOOLS` |
-| The budget | Wall time, and turns where the runtime counts them |
+| The budget | Wall time in minutes, and turns where the runtime counts them. Size it from the card's own costs before you write it: for test-strength, the number of files times the time cap of one mutation run, plus the reading; for a card with one property per rule, the number of files. Where the plan's time cannot hold that, raise the budget, or leave that method out for that area and name the area in the plan as not looked at. A budget you know to be too small is not given: the Hunter would end `out_of_budget`, and the area would stay not looked at all the same. Say in the same slot: "Read the clock when you start and before you stop for time. Stop for the budget only when less than a tenth of it is left" |
 
 Why: in the 2026-12-01 dry run on a static site two of seven Hunter runs were shaped by a missing slot. One
-stopped after a minute because no trigger was named, and two chose their own lenses.
+stopped after a minute because no trigger was named, and two chose their own lenses. In the third dry run a
+test-strength Hunter was given 7 files, a 6-minute cap per mutation run and a 20-minute budget, which no order
+of work could fit.
 
 ### Leads
 

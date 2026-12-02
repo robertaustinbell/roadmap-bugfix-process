@@ -56,6 +56,14 @@ each Hunter's `run.json` (`leads_outside_area` and `not_reachable_today`); each 
   count only: "2 private leads, see the private route".
 - A lead the Sweep says still holds is named in the prompt file of the next run's Decider as a candidate.
 - In a run that ends before the Sweep, write the same file and name it in the manifest's `left`.
+- **With publishing off, or with no remote, the file is still written and no Sweep starts.** It holds the
+  same lines: the `leads_outside_area` and `not_reachable_today` rows of each Hunter's `run.json`, each
+  Repair's `pre-existing/` notes, each line a checker's report marks as a lead (for example a sibling copy of
+  the fixed rule in a file the fix did not touch), and each Mapper lead with no outcome. A run with none
+  writes the one line `no leads in this run`, so the next run can tell "none" from "not collected". No
+  script collects them: `papercuts.py` reads papercuts only.
+  Why: in the third dry run two checker leads stayed in one checker's report, and the file was not written
+  because the page did not say what it holds when nothing is published.
 
 Why: a lead nobody collects is a finding the loop made and then lost.
 
@@ -98,11 +106,19 @@ every gate, and says the push step is not available. Stop after point 4: the fix
    loop's private estimate (rule 11). The script refuses the plain forms in a new pull request. Your look is
    for the forms it cannot see and the texts it never reads.
 4. **The text gate, signed in, then the dry run.** First run the text gate once more in your own signed-in
-   shell, without `--github-dir`, so it reads GitHub as it is now. On a repository with no remote
-   (`NO_FETCH=1`) there is nothing to sign in to: run it without `--github-dir` all the same, signed in or
-   not, and its GitHub checks print `N/A:` lines the profile lists:
+   shell, without `--github-dir`, so it reads GitHub as it is now:
    `python3 -I $KIT/gates/prepost_check.py --worktree <worktree> --title-file $ITEM/pr-title.txt --body-file $ITEM/pr-body.md`,
-   saved as `$ITEM/prepost-check.coordinator.log`. Its last line must start `prepost_check:` and say `0 FAIL`,
+   saved as `$ITEM/prepost-check.coordinator.log`.
+   On a repository with no remote (`NO_FETCH=1`) there is nothing to sign in to and nothing newer to read. Run
+   it with `--github-dir $RUN/github`, the folder `save_reads.py` wrote: it starts no `gh` process and prints
+   an `INFO:` line that the open pull requests and the maintainer's branches are none, by fact. The
+   publisher's dry run does the same by itself: under `NO_FETCH=1` it hands the text gate `$RUN/github` when
+   that folder holds `open-prs.json`, and says so in a line that starts `NO_FETCH=1: the text gate read`.
+   Under `NO_FETCH=1` no script under `gates/` or `publisher/` starts `gh` or fetches. A gate run without the
+   saved reads prints an `N/A:` line for each read it did not make, and the profile lists those lines.
+   Why: in the third dry run the gate started `gh pr list` twice on a copy with no remote, once from the
+   Coordinator's shell and once inside the publisher. `gh` was signed out, both runs ended in a FAIL, and no
+   fix could have passed the publisher's dry run there. Its last line must start `prepost_check:` and say `0 FAIL`,
    and every `N/A:` line must be one the profile lists. A run that died before that line, or whose FAIL says
    GitHub could not be read, is could-not-run, never zero FAIL: fix what it could not read and run it again.
    Then the dry run:

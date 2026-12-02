@@ -93,7 +93,14 @@ Record every pin in `run.json`.
    with its own verdict.
    Why: a rule reworded after the check always passes.
 5. **Work the rules harm first:** lost or wrong data a person saved, erase and privacy, money and
-   subscriptions, time and day boundaries, dedup and locks, then the rest.
+   subscriptions, time and day boundaries, dedup and locks, then the rest. Write each rule's row, and each
+   broken rule's candidate, as you settle it, not at the end. Where the budget cannot hold a check for every
+   rule, the rules highest on that list get their property or their exhaustive run first. A rule left Argued
+   or Open for time is a line in `not_assessed` with what would settle it, a function you read and wrote no
+   rule for is a line there too, and the run is then `truncated`: the ledger is complete only when every
+   function of every file has its rules.
+   Why: in the third dry run one sweep read all three files, checked the first rules and stopped with two
+   files' comparator paths holding no rule at all, with most of its budget left.
 6. **Give each rule one verdict:**
 
    | Verdict | What it needs |

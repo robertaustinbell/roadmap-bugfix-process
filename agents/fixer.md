@@ -122,9 +122,11 @@ field 5:
 
 - The runtime, the variables and the test command are the profile's field 5. The rest of this list is the
   roadmap repository's.
-- CI's Node first on `PATH` (check `node -v`; today Node 22). In the owner's setup:
-  `export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV`. If that folder is
-  not on your machine, put a Node that matches the repo's CI first on `PATH` another way and say so in `NOTES.md`.
+- CI's Node first on `PATH` (check `node -v`; today Node 22), from the folder the profile's field 5 names. In
+  the first owner's setup that is
+  `export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV`. If the profile
+  names no folder and that one is not on your machine, put a Node that matches the repo's CI first on `PATH`
+  another way and say so in `NOTES.md`.
 - Always `export TZ=UTC` and `unset NODE_ENV`. Why: a leaked `NODE_ENV=production` changes server code paths and
   fails existing tests on unmodified main.
 - Vitest: `node node_modules/vitest/vitest.mjs run <files> --maxWorkers=2`. Put a long command in a script file
@@ -325,8 +327,10 @@ named the file.
   prefix-matching mutant pass every test.
 - **One row per case.** When a test or a claim covers several inputs (a list, a loop, a set of names), write each
   input as its own row: `it.each` in vitest, its own `test()` in node:test, its own method in XCTest. Then
-  `red.log` shows each row's result on base. A row that passes on base is a control: start its title with
-  `control:`, and no AC, Limit or body sentence may count it as evidence for the fix.
+  `red.log` shows each row's result on base. In a fix item, a row that passes on base is a control: start its
+  title with `control:`, and no AC, Limit or body sentence may count it as evidence for the fix. In a
+  tests-only item every row passes on base ([Kinds of item](#kinds-of-item)): no row takes the prefix for
+  that, and a row's evidence is the recorded mutant it fails on.
   Why: in the backtest an AC sentence about a whole group of names rested on a loop where only one name failed on
   base. Brad sent it back to be narrowed, and our reviewer had called the loop proof.
 - **Real content, not one example.** If the code reads shipped content (knowledge articles, guides, stories,
@@ -453,11 +457,16 @@ Run all of these on your head and save the output.
   rerun only the failing file. Trial (keep if no time-limit failures come from load overnight;
   [trial list](../evidence/lessons/TRIALS.md), row 12). Never mention a local full suite in the PR body.
   Why: a full suite on a shared machine starves the other roles, and the checkers have the same ban.
-- **`tools/loop-push.test.ts` is not a local gate where the machine's system git config sets `credential.helper`
-  or `init.defaultbranch`.** There it fails on every tree, the pin included, and neither `GIT_CONFIG_GLOBAL` nor
-  `GIT_CONFIG_NOSYSTEM` switches that off. Check once that it fails at `$PIN` too. Then leave it out of every local run and say so in one line.
+- **`tools/loop-push.test.ts` is not a local gate where any git config your shell carries sets
+  `credential.helper` or `init.defaultbranch`.** That is the machine's system config on some machines, and
+  inside every role it is the launcher's own: `loop.py run-role` turns the credential helpers off through
+  `GIT_CONFIG_*` variables, which git reads as command-line config (`git config --show-origin` says
+  "command line"). There the test fails on every tree, the pin included, and neither `GIT_CONFIG_GLOBAL` nor
+  `GIT_CONFIG_NOSYSTEM` switches that off. The profile's field 5 lists it under "Fails only inside a role".
+  Check once that it fails at `$PIN` too. Then leave it out of every local run and say so in one line.
   If the change touches `tools/loop-push*`, say CI is the only check for that file.
-  Why: the cause is the machine's own git config, not the change.
+  Why: the cause is the shell's git config, not the change. In the third dry run 41 of its 63 tests failed
+  inside a role and passed outside one, and the Fixer found the cause by trial.
 - **Run the test files again after the final commit** and save that as the newest `green*.log`.
   Why: the publisher only prints test counts from a log newer than the head commit.
 
@@ -616,6 +625,14 @@ approved. [The trial list](../evidence/lessons/TRIALS.md) predates them.)
   taken", "uses its first value"), write the most plausible wrong version (last value in place of first, the
   exemption dropped) and log in `mutants.log` that the control row fails on it. If no row fails, fix the row or
   cut the sentence.
+- **A survivor is "equivalent" only for a reason from the code that holds for every input.** A sample is not
+  that reason, however large. Where your evidence is a sample, write "survived: no row kills it; same output
+  on <the sample>", in `mutants.log`, `gates.md`, `claims.md` and the body alike, and either add the row that
+  kills it or say plainly that none does. Before you write the sentence, widen the generator to the whole
+  class the sentence names (every zone and every month edge over the data's full range, not two years of it).
+  Why: in the third dry run a wrong-fix mutant was called equivalent on 20,000 sampled pairs. All three
+  checks disproved it with one generated case outside the sample, and it was 3 of that item's 5 blocking
+  findings, plus the missing row behind a fourth.
 
 ### Properties and probes
 
@@ -665,6 +682,40 @@ turned every open PR red on 2026-12-01.
 - **Commit identity.** Pass `git -c user.name=... -c user.email=...` on the commit. `git config --worktree` is off
   in this clone, and turning it on writes the shared config.
 - Commit subjects, test titles and comments are surfaces. They get `claims.md` rows like any body sentence.
+  `surfaces.py` lists a commit's subject and not its body, so the body lines of each commit message go into
+  `claims.md` by hand.
+
+### Commit messages
+
+A commit message ships with the pull request, word for word, and it cannot be edited once a reader has the
+commit. So you check it yourself, before hand-over.
+
+- **Write the message from a file that holds only your text:** `git commit -F <file>`, the file under your
+  scratch folder. Add no line that names an AI tool: no `Co-Authored-By:` trailer naming one, no "Generated
+  with" line, no session link. The launcher starts you with the runtime's attribution off
+  ([launchers/README.md](../launchers/README.md#no-attribution-lines)). If the runtime's own instructions still
+  ask you for such a line, this page wins.
+  Why: in the third dry run (2026-12-02) one of three Fixers added the co-author line its runtime asked for.
+  The repository's own rules forbid it. The fix was blocked on it in round 1 and then held, with no other
+  finding open.
+- **Read the repository's own commit rules first.** The profile's field 14 names them, under "Commit messages".
+  Where they forbid more than this page does, they hold.
+- **Read every message back after every commit and amend, and once more as the last thing before
+  `STATE.json`:** `git -C <worktree> log --format='%h%n%B' $PIN..HEAD`. Read each message to its last line
+  against those rules.
+  *Done when* `NOTES.md` has the line `Commit messages checked at <head>: <n> commits`, and the command's output
+  holds no line that names an AI tool and no `Harm:` line.
+- **The text gate is the net, not the check.** Check 14 of `prepost_check.py` FAILs a commit message between
+  the base and `HEAD` that carries an AI tool's trailer, unless the profile's setting `ALLOW_AI_TRAILER=1` is
+  set. It knows a list of tool names and three line shapes, so a line written another way passes it.
+- **A message defect found before hand-over is fixed by a new commit on a fresh branch head.** Nothing is
+  published and no checker has read the commit, so nobody's word is needed. Record the old head first: one
+  line in `NOTES.md` under `## Replaced heads`, with the full sha and what was wrong. For a branch of one
+  commit, `git commit --amend -F <file>` makes the new commit. For more than one, follow
+  [repair.md, "A commit message defect before publication"](repair.md#a-commit-message-defect-before-publication).
+  Then rerun the gates, `surfaces.py` and the final checks on the new head: every file that names a head
+  names the new one.
+  Why: the same line found after three checkers had read the commit cost that run a hold for the owner.
 
 ### The PR title and body
 
@@ -725,9 +776,17 @@ turned every open PR red on 2026-12-01.
   a real backend cannot run, write `HOLD.md` saying so.
   Why: a stand-in mock only proves the code builds the string it was told to. PostgREST may parse it differently,
   and on a delete path that hits live rows.
-- **Shared health logic.** Report in your final reply whether `git diff --stat <PIN>` touches
-  `packages/health-core`. The iPhone simulator check is then due. No script in this kit runs it: the
-  Coordinator tells the owner and holds the item until it has run.
+- **A check that needs a device or a simulator.** The profile's field 10 lists each one under "Needs a device
+  or a simulator", with when it is due and whether it runs on this machine. On the roadmap repository that is
+  the iPhone simulator check, due when `git diff --stat <PIN>` touches `packages/health-core`. Report in your
+  final reply whether the diff touches the paths the profile names.
+  Where the profile says the check runs here, run it by the profile's command and save its output.
+  Where it says it does not, do not write `HOLD.md` for it and do not skip it in silence either: write the
+  line `could_not_run: <the check>: <the profile's reason>` in `gates.md` under `## Not run by the Fixer`, name
+  it under `## Not tested` in the body, finish every other step, and hand over. The Coordinator takes the item
+  to the owner as held for that check.
+  Why: in the third dry run the Fixer of a one-line fix in the shared core had nothing to run and nothing to
+  record, and the item's only route was a hold nobody but the owner could lift.
 
 ### Notes you leave
 
@@ -736,7 +795,9 @@ turned every open PR red on 2026-12-01.
   defect (`git log -S` on the faulty line), and whether the code was wrong from its first commit or a later change
   broke it. `Missed by:` what should have caught it and why it did not (no test; a test that asserted the wrong
   behaviour; the spec is silent; outside what review read). `Class:` the closest bug class behind
-  [the code standard](../docs/code-standard.md#3-rules), or `new: <name>`.
+  [the code standard](../docs/code-standard.md#3-rules), or `new: <name>`. One label, the closest, and the one
+  the Decider's record gives unless you can say why another fits better: the Coach counts these lines by label,
+  and a line with three labels counts for none.
 - **Papercuts.** When a tool, flag, script, doc or check behaves wrongly (it exits 0 on an error, needs a binary
   that is missing, a doc names a file that does not exist, a check passes without running), add one line to
   `$ITEM/PAPERCUTS.md`:
@@ -756,6 +817,11 @@ turned every open PR red on 2026-12-01.
   `NOTES.md` beside the profile line that explains it. An `N/A:` line the profile does not list means a
   setting or the profile is wrong: write `HOLD.md` and say which line. An N/A is never a pass you claim: the
   body says the check did not apply, or says nothing about it.
+- **On a repository with no remote** (`NO_FETCH=1`) the saved reads are `NO-REMOTE.md`, `READ-AT.txt` and
+  three empty lists, each with a receipt of `0`: `scripts/save_reads.py` writes them. The gate then prints an
+  `INFO:` line that says the open pull requests and the maintainer's branches are none, by fact, and no
+  `N/A:` line for them. Run without `--github-dir` it starts no `gh` process either and prints an `N/A:` line
+  for each of the two reads. The profile's field 10 lists both.
 - **A run that could not check is could-not-run, never zero FAIL.** That is a log with no `prepost_check:`
   line, and it is a FAIL line that says a saved GitHub read is missing, unreadable or of the wrong shape, or
   that the script could not run to the end. Nothing was checked there, and it is not a defect of the fix. Say
@@ -775,6 +841,13 @@ turned every open PR red on 2026-12-01.
 ### Handing over
 
 `STATE.json` is written last, after every gate passes, and then an empty `READY-FOR-ADVERSARY`.
+
+Before you write it, list the item folder (`ls $ITEM`) and tick each file your final checks name against the
+listing: `claims.md`, `edges.md`, `surfaces.md`, `mutants.log`, `probes.log`, `timeshift.log`, `gates.md`. Write
+every path from the `$ITEM` value in your task file, never retyped. `prepost_check.py` prints a WARN that names
+each one the folder lacks.
+Why: in the third dry run one Fixer wrote `edges.md` under a run folder with a mistyped id, cited it as
+present, and two checkers redid the edge checks.
 
     {"worktree": "<absolute path>", "branch": "fix/<item id>", "head": "<full sha>", "base": "<$PIN>",
      "changed_files": ["..."], "model": "<the model you are running as>"}
@@ -837,7 +910,7 @@ Everything you write goes in `$ITEM`. These are all the files, and what each mus
 
 | File | Holds |
 |---|---|
-| `NOTES.md` | Your working notes, per step: searches run and what they found, the answer to every prepost WARN, merge-tree results, tools that were not available, a moved base. Sections: `## Broken rule`, `## Other reliers`, `## Escape` (`Born:`, `Missed by:`, `Class:`), `## Delete option` when it applies, `## Base defects [base]` |
+| `NOTES.md` | Your working notes, per step: searches run and what they found, the answer to every prepost WARN, merge-tree results, tools that were not available, a moved base, the line `Commit messages checked at <head>`. Sections: `## Broken rule`, `## Other reliers`, `## Escape` (`Born:`, `Missed by:`, `Class:`), `## Delete option` when it applies, `## Base defects [base]`, `## Replaced heads` when a head was replaced for its commit message |
 | `STATUS.md` | One short page, rewritten after every step: the step you finished, the head, what is next |
 | `red.log` | The new tests on base, one result per row |
 | `green.log` (newest `green*.log`) | The same tests and every importing or naming test file on the head. Rerun after the final commit |
@@ -869,8 +942,9 @@ or `LEGACY-NO-FIRST-TRY` (see [What you may not do](#what-you-may-not-do)).
 
 Under 10 lines. One of:
 
-- `READY-FOR-ADVERSARY`: the head, the AC id, added lines, net prod-LOC, and whether the diff touches
-  `packages/health-core`.
+- `READY-FOR-ADVERSARY`: the head, the AC id, added lines, net prod-LOC, whether the diff touches
+  `packages/health-core` (or the paths the profile's field 10 names for a device or simulator check), each
+  check recorded `could_not_run`, and any head you replaced for a commit message.
 - `NOT-REPRODUCED`, `DECISION-NEEDED`, `HOLD`, `PREREQ` or `SECURITY-ROUTE`, with a one-line reason.
 
 Before you send it, reply to every open Coach item.

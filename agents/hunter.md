@@ -94,22 +94,37 @@ files that repository does not have.
 
 ### Your workspace
 
-    git -C $ROOT/repo worktree add --detach $ROOT/worktrees/hunt-$METHOD-$AREA $PIN
-
-- This worktree is your reading copy. It stays byte-equal to `$PIN`. In the shared clone (`$ROOT/repo`) that is
-  the only command you run that writes anything: after it, only reads (`git log`, `git show`, `git rev-parse`).
-  Use an absolute path for the worktree.
+- **Your reading copy is the worktree your task names** under "The reading copy". The Coordinator cut it at
+  `$PIN` once for every Hunter of this run, installed the dependencies in it and ran one test there. You read
+  in it and you change no file in it: it stays byte-equal to `$PIN`, and other Hunters are reading it while
+  you work. You run tests in your scratch copy (below), never here, because a test run writes caches. You run
+  no `git worktree add` and no install.
+  Check once that it is at the pin (`git -C <the reading copy> rev-parse HEAD`). If it is not, stop and say
+  so.
+  Why: your budget is for the hunt. In the dry runs so far each Hunter cut its own worktree and installed
+  the dependencies itself, once per Hunter, inside its budget, in a copy no self-test had covered.
+- Only where your task names no reading copy, cut your own, with an absolute path:
+  `git -C $ROOT/repo worktree add --detach $ROOT/worktrees/hunt-$METHOD-$AREA $PIN`. In the shared clone
+  (`$ROOT/repo`) that is the only command you run that writes anything: after it, only reads (`git log`,
+  `git show`, `git rev-parse`). Say in `run.json` `bounds` that you prepared your own copy and how long the
+  install took.
   Why: a relative path is resolved against the repo and leaves the worktree inside `repo/`.
 - Anything that changes a file (a planted violation, a mutant, a probe test, a build) happens in a scratch copy
   under `$SCRATCH/hunt-$METHOD-$AREA/`, never in the reading copy and never in the system temp folder. Make the
-  scratch copy without writing to the shared clone: `git -C $ROOT/repo archive $PIN | tar -x -C <the scratch
-  folder>`, or a plain copy of your reading worktree. Never a second `git worktree add`.
+  scratch copy as a plain copy of the reading copy, installed dependencies included (`cp -R`; on macOS
+  `cp -Rc` is faster), or without them from the clone: `git -C $ROOT/repo archive $PIN | tar -x -C <the scratch
+  folder>`. Never a second `git worktree add`. Where the setting `SCRATCH` is set, the launcher puts your shell's temp
+  folder under it. Either way, do not name `/tmp` or another system folder in a command.
   Why: in the first run on the roadmap repository one of three Hunters made its scratch copy as a second
-  worktree, because this page did not say how to make one.
-- If you run tests, use the install and test commands and the environment in the profile's field 5, in the
-  scratch copy. On the roadmap repository: `npm ci --ignore-scripts --no-audit --no-fund`, CI's Node first on
-  `PATH`, `export TZ=UTC`, `unset NODE_ENV`. Never symlink `node_modules`. Name the test files you run. Do not
-  run the whole suite unless your card says so.
+  worktree, because this page did not say how to make one. In the third a Hunter's backup helper wrote to the
+  system temp folder by its path.
+- If you run tests, use the test commands and the environment in the profile's field 5. On the roadmap
+  repository: CI's Node first on `PATH`, `export TZ=UTC`, `unset NODE_ENV`. Install only in a scratch copy
+  that came without dependencies (the profile's install command; on the roadmap repository
+  `npm ci --ignore-scripts --no-audit --no-fund`). Never symlink `node_modules`. Name the test files you run.
+  Do not run the whole suite unless your card says so. A probe's output, and the log of a tool you run in
+  the background, go to a file under `$OUT/probes/` or your scratch folder: a test runner may swallow what a
+  probe prints, and the system temp folder is not yours to write.
   Why: a leaked `NODE_ENV=production` changes server code paths and fails existing tests on unchanged `main`.
 - A tool your card needs is pinned to an exact version or commit and installed outside the repo, with
   install scripts off. The card says how. Record the pin in `run.json`.
@@ -125,10 +140,11 @@ files that repository does not have.
 ## The steps
 
 1. **Open your run record.** Before anything else, write `$OUT/run.json` with `"run_status": "error"` and the
-   start time, and write `$OUT/candidates.json` with an empty `candidates` list and the same status. Rewrite
+   start time from the clock (`date -u +%Y-%m-%dT%H:%M:%SZ`, under `started`), and write
+   `$OUT/candidates.json` with an empty `candidates` list and the same status. Rewrite
    both after every file you finish and every candidate you add.
    Why: roles die mid-task. A run that was killed must read as not finished, and what it found must survive.
-   *Done when* both files exist and parse.
+   *Done when* both files exist and parse, and `started` is the clock's time.
 2. **Orient.** Read the map rows for `$AREA`, then the area itself, and write `$OUT/orient.md` (format below):
    what the area is for, its entry points, how data flows through it, the story criteria that apply, and what
    changed recently (`git -C $ROOT/repo log --oneline -15 $PIN -- <files>`). Do this before you look for
@@ -152,9 +168,16 @@ files that repository does not have.
    is cut off should have spent its time where that harm is highest.
    *Done when* every file in `$AREA` is marked `full`, `partial` or `not` in `run.json`, with a reason for each
    that is not `full`.
-5. **Write each candidate as you find it.** See [Candidates](#candidates). Then end every lead your task
-   gave you. See [Leads from the Mapper](#leads-from-the-mapper).
-   *Done when* `run.json` `leads` has one row per lead in your task, each with an outcome.
+5. **Write each candidate as you find it,** into `$OUT/candidates.json`, before you open the next file. A
+   candidate you hold only in your head, in a scratch note or in a tool's report is lost when the run is cut
+   off. The same goes for what a slow tool gives you: after each file, write its results where your card
+   says (a survivor table, a rule ledger), and never wait for the last file. See [Candidates](#candidates).
+   Then end every lead your task gave you. See [Leads from the Mapper](#leads-from-the-mapper).
+   Why: a run that ends `out_of_budget` or `truncated`, or is stopped by the Coordinator, still hands the
+   Decider every candidate it had written. In the third dry run two of three Hunters did not finish, and the
+   9 candidates they and the third had written by then were all the Decider had.
+   *Done when* `candidates.json` on disk holds every candidate you have found so far, at every moment after
+   your first one, and `run.json` `leads` has one row per lead in your task, each with an outcome.
 6. **Check the known lists, after your own pass.** For each candidate, search the known list by file, symbol and
    mechanism, and fill `known_overlap`. See [The known lists](#the-known-lists).
    *Done when* every candidate has `known_overlap` (an empty list means you searched and found nothing).
@@ -342,8 +365,8 @@ Every run records a status. Only a full run counts as looked at.
 |---|---|
 | `ok` | Every file in `$AREA` was read fully, every check on your card ran, every instrument was shown to fail, every lead in your task has an outcome, and there is at least one candidate |
 | `empty_valid` | The same, with no candidate |
-| `out_of_budget` | You stopped because the budget in your task ran out |
-| `truncated` | You stopped early for any other reason (a limit you set yourself is one), or at least one file is `partial` or `not` |
+| `out_of_budget` | You stopped because the budget in your task ran out: the clock, read just before you stopped, shows less than a tenth of the budget left since `started` |
+| `truncated` | You stopped early for any other reason (a limit you set yourself is one, and so is stopping for time with more than a tenth of the budget left), or at least one file is `partial` or `not` |
 | `error` | A tool, a build or a harness failed so that a check on your card could not run. A card tool that does not exist here, and that your task file did not cover, is this row. Also the value you write at step 1 |
 
 Two more statuses are the Coordinator's: `timeout` (it stopped you) and `empty_invalid` (no output, or output
@@ -355,6 +378,14 @@ more where the plan's budget allows, on what you did not reach
 ([coordinator.md](coordinator.md#honest-coverage)).
 Why: in the second dry run two of five Hunters ended `truncated`, and nothing said what a second run would
 need.
+
+**Read the clock before you stop for time.** Run `date -u` and compare it with `started` in your `run.json`
+and with the budget in your task. With more than a tenth of the budget left, go on to what you have not
+reached: the next file, the rules with no property yet, the hand mutants a capped tool run left open. Stop
+early only for a reason you can name, and write that reason, never the budget. Write the clock's time under
+`ended`.
+Why: in the third dry run one Hunter wrote "stopped at the 20-minute budget" after 256 seconds, 21% of it, and
+another wrote `out_of_budget` at 69%. Neither area counted as looked at, and the run closed partial for it.
 
 - **Partial is never clean.** A run that errored, timed out, ran out of budget or was cut off has not looked at
   the area, and the area keeps its coverage state. Do not round up: 12 of 40 files read is 12 files, not the area.

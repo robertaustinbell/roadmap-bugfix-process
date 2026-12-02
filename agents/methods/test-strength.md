@@ -36,20 +36,37 @@ mutant is a hand mutant by steps 5 and 6: say that in `bounds`.
 ## Procedure
 
 1. **Find every test file that imports each target file,** not only its namesake test. Check the list is not
-   empty before you pass it to the runner.
+   empty before you pass it to the runner. Direct importers go into the tool's test command. Tests that reach
+   the file through another module (a component test that renders what the file feeds) are too many for
+   that command on most files: list them, by the runner's related-files mode or an import search one level
+   up, and keep the list for step 7.
    Why: an empty file list runs the whole suite. In the one hunt, widening the test command to every importing
-   test killed more mutants that the first run had left alive.
+   test killed more mutants that the first run had left alive. In the third dry run one file had 4 direct
+   importers and 48 tests that reached it another way.
 2. **Run the unmutated tests first.** They must pass. If they fail, every mutant looks killed.
 3. Plant the violation (below).
-4. **Run the tool on each file,** all mutation sites, with that test command. Keep each run under the time cap
-   in your task.
+4. **Run the tool on each file,** all mutation sites, with that test command, one file at a time, highest
+   harm first. Keep each run under the time cap in your task, and have the tool write its report as it goes
+   (an incremental or per-mutant report) where it can. After each file, write that file's survivors into
+   `$OUT/survivors.json` and its candidates into `candidates.json` before you start the next. A run that hits
+   the cap and leaves no report gave no result for that file: hand-mutate its highest-harm clauses by steps
+   5 and 6, or mark the file `not` with the reason. Do not spend a second cap on the same command.
+   Why: in the third dry run two capped runs of 6 minutes each left no report, in a 20-minute budget, and
+   three of seven files got no result at all.
 5. **Hand-mutate where the tool has no operator:** regex literals, ternary arms, plain truthiness checks,
    assignments, markup attributes, and anything in YAML, shell or JSON config. Zero sites on a line is not a
    pass. One clause per mutant: a mutant that drops two clauses hides a survivor in the one the tests miss.
 6. **Keep hand mutants clean.** Write each as an exact replacement that matches once. Restore the file from
    git before each one, and confirm the copy is unchanged at the end. Never copy a tree while a mutant is
    applied. A mutant that makes the tests hang is "detected by timeout", not killed.
-7. **Sort every survivor** into one of three:
+7. **Rerun each survivor by hand before you sort it.** Apply that one mutant in your scratch copy, as the
+   tool's report gives it (file, line and column, old text to new text), and run the tests of your command
+   plus the tests of step 1 that reach the file another way and any test file named after the mutated file.
+   Put the command and its pass or fail line in the candidate's `trace`. A survivor the rerun kills is not a
+   survivor. A survivor you did not rerun is a line in `not_assessed`, never a candidate.
+   Why: in the third dry run one candidate came from the tool's report alone, in a run where two mutants had
+   timed out. The Decider reran that mutant with the Hunter's own test files and four tests failed.
+   Then **sort every survivor** into one of three:
    - *Equivalent:* the mutant cannot change behaviour. Give the one-line reason.
    - *No effect on a person:* behaviour changes, and nothing a person or caller sees does (a log line, an
      internal label). Give the reason.

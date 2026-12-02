@@ -502,7 +502,12 @@ misses ([process 4.8](../docs/process.md#48-learn)).
 - **How to plant.** Each plant is a known bug with a known witness. The simplest source is a real fix the
   maintainer merged: the snapshot is cut before that fix (or the fix is reversed in it) and the fix's tests are
   left out. Use a fresh clone at the snapshot commit with no later refs and no remote, so the answer is not in
-  the history. Spread the plants across shapes and across harm reach, so each method has plants in the kind of
+  the history. Where a plant is a line changed by hand and not a real fix left out, the copy is squashed to
+  one root commit, or the plants are spread into a rebuilt history: a copy that carries its plants as one
+  commit on top of a clean history is not blind after Hunt, because the planted lines are that commit's diff
+  ([scorecard-and-test-set.md](../docs/scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)).
+  The plan says which of the two was done, and you void the run where a Hunter's command read the snapshot's
+  parent or its diff. Spread the plants across shapes and across harm reach, so each method has plants in the kind of
   code it is meant for. Include areas with no plant as controls.
 - **Hunters never see the plants described.** A Hunter's task says what to scan, as in any run. It never says
   that bugs were planted, how many, which kind or in which file. No plant uses a case a prompt cites or

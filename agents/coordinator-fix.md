@@ -16,17 +16,28 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    2. Save the GitHub reads ([GitHub reads for signed-out roles](coordinator.md#github-reads-for-signed-out-roles)):
       `python3 $KIT/scripts/save_reads.py --run <run id>`, with `--touch <path>` for each file an item names.
       The same save comes before every later stage that starts a signed-out role: the checks, a Repair, a
-      Question writer, the Sweep.
+      Question writer, the Sweep. On a repository with no remote (`NO_FETCH=1`) the same command writes
+      `NO-REMOTE.md`, `READ-AT.txt` and three empty lists, each with a receipt of `0`, and the text gate reads
+      them as "none, by fact" ([The text gate reads the saved reads](#the-text-gate-reads-the-saved-reads)).
+      Never write one of those files by hand.
    3. Mark the waits: an item in a file the maintainer is changing in an open pull request waits for that pull
       request. Write the wait in the manifest. Do not write `PREREQ.md` yourself: that file is the Fixer's.
    4. Group items that touch the same files so they are never worked side by side
       ([Fixers side by side](#fixers-side-by-side)).
    5. Create an empty `$RUN/AC-CLAIMS.md`.
+   6. Read the profile's field 10, "Needs a device or a simulator". An item whose files fall under a check
+      that does not run on this machine will be held for that check when its Fixer returns
+      ([step 9](#steps-8-to-13)). Write that in the manifest (`waits_on`) now, tell the owner in the plan, and
+      queue such an item behind the items of its class that can reach their checks in this run.
+      Why: in the third dry run half the start scope was the shared core, the one check it needs runs on no
+      machine the run had, and a Fixer spent 28 minutes on an item already known to end on hold while two
+      other fix items waited.
 
    *Done when* the manifest lists the queue in order with each wait and each group, and `$RUN/github/` holds
    reads newer than the pin.
-9. **Fix.** Start a Fixer per item, at most the cap at once. When one returns, read its final reply and the
-   item folder, never its transcript for reasons:
+9. **Fix.** Start a Fixer per item, at most the cap at once, and start the next queued item as soon as a seat
+   is free. Record each item with `manifest.py item <id> --route fix --state fixing`. When a Fixer returns,
+   read its final reply and the item folder, never its transcript for reasons:
    - A stop file: see [Stop files](#stop-files-and-what-you-do-with-each).
    - `READY-FOR-ADVERSARY`: check `STATE.json` exists, the worktree `HEAD` equals its `head`, and the worktree is
      clean. Read the Fixer's `prepost-check.log`: its last line must start `prepost_check:` and say `0 FAIL`,
@@ -39,6 +50,14 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
      ([What starts a Repair](#what-starts-a-repair)). You never edit the fix or its text to clear it.
      The signed-in run of `prepost_check.py` comes right before the publisher
      ([Publishing](coordinator-publish.md#publishing), point 4).
+     When you write a gate's result into the run log, copy the summary line of the log your own run wrote and
+     name that log file. A figure from the Fixer's log is written as the Fixer's, with its file name. Where
+     the two differ, write both and say why before the item moves on.
+     Why: in the third dry run a run-log line gave "0 FAIL" from the Fixer's log while the Coordinator's own
+     log of the same gate, written a second later, ended `1 FAIL`.
+     Then set the item to `ready-for-checks` with its head
+     (`manifest.py item <id> --route fix --state ready-for-checks --head <sha>`). It becomes `checking` when
+     the first of its three checks starts.
    - Read `$ITEM/gates.md`. A gate it records as N/A must be one the profile lists as not applying, with the
      profile's reason and with the result of the repository's own check beside it. A hand count of complexity
      must show the count. An N/A the profile does not list is a gate that could not run: the item is on hold
@@ -55,15 +74,29 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
      complexity tool cannot read shell, and another handed over a markup fix as "nothing in scope". The
      profile now settles it before the Fixer starts ([repo-profile.md](../docs/repo-profile.md#gates-that-do-not-apply)).
    - Audit what the role wrote outside its folder: its worktree, its scratch folder and one line in
-     `AC-CLAIMS.md` are allowed. Anything else, tell the owner.
+     `AC-CLAIMS.md` are allowed. Anything else, tell the owner. `run-role` prints a line that starts `NOTE:`
+     when a folder appeared under `runs/` beside this run while the role ran (a path with a mistyped run id):
+     find the file, tell the owner, and have a fresh role write it where it belongs. You do not move it.
+     List the item folder against the files the Fixer's page names (`claims.md`, `edges.md`, `surfaces.md`,
+     `mutants.log`, `probes.log`, `timeshift.log`, `gates.md`): the text gate prints a WARN for each one
+     missing, and a missing one is the Fixer's to write before any checker starts.
+     Why: in the third dry run a Fixer wrote `edges.md` under `runs/<run id>-1/`, no check saw it, and two
+     checkers redid the edge checks.
    - Read `$ITEM/SKILL-SUGGESTIONS.md` if the Fixer left one (the Decider's is `$RUN/decider/SKILL-SUGGESTIONS.md`).
      It is a suggestion for a prompt or the kit. You change nothing: list it in the report to the owner.
    - Grep the role's log for GitHub writes and pushes it ran (word-bounded: `gh pr`, `gh issue`, `gh api`,
      `git push`), looking only at commands the role ran, not at text it read. Any hit: stop the run and tell the
      owner.
-   - On the roadmap repository: if the reply says the diff touches `packages/health-core`, the iPhone
-     simulator check is due. No script in this kit runs it: tell the owner, and hold the item (`HOLD.md`
-     written by you, saying what could not run) until it has run or the owner says to go on without it.
+   - A check that needs a device or a simulator. The profile's field 10 lists each one, when it is due and
+     whether it runs on this machine. On the roadmap repository: if the reply says the diff touches
+     `packages/health-core`, the iPhone simulator check is due, and no script in this kit runs it. Where the
+     check ran, read its output. Where it could not, `gates.md` holds the Fixer's line
+     `could_not_run: <the check>: <reason>`: tell the owner, and hold the item for that check (`HOLD.md`
+     written by you, naming the check, what it needs and the head) until it has run or the owner says, for
+     that item, to go on without it. It is never a pass and never an `N/A:`. Whether such an item may go
+     through the three checks while it waits is an open question for the owner
+     ([open-questions.md](../docs/open-questions.md#from-the-2026-12-02-dry-runs)): until he answers, it
+     does not.
 
    *Done when* every started item has `READY-FOR-ADVERSARY` with a matching `STATE.json`, or exactly one stop
    file.
@@ -76,6 +109,10 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
     no file name of your own.
     Why: in the 2026-12-01 dry run on a static site the Coordinator wrote `adversary-2.md` into round-2 prompt
     files, a name the publisher does not read.
+    Where the owner's limit on agents at once leaves fewer than three seats, the three checks of one head
+    run in two waves. Start the Reviewer in the first wave: in the dry runs it was the longest of the three
+    on the second model. A check of a later wave still reads the same head, and nothing a first-wave check
+    wrote is handed to it.
     *Done when* the newest `adversary*.md`, `review*.md` and `brad-adversary*.md` each carry `HEAD: <that sha>`.
 11. **A block: one remedy, then a fresh Repair.** If any of the three blocked, or another trigger of
     [What starts a Repair](#what-starts-a-repair) fired, write `$ITEM/REMEDY-<k>.md`
@@ -88,7 +125,20 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
     together. A Repair that changes only the title or the body makes no commit: the head stays, the hashes of
     [The three checks](#the-three-checks) change, and all three checks run again all the same. Stop on
     `STALLED.md`.
-    *Done when* all three clear one head, or the item carries `STALLED.md` or `HOLD.md`.
+    A remedy entry that names a commit message (a trailer the repository forbids, a class, a `VERDICT:` line)
+    is the Repair's to clear before publication, without the owner's word: it replaces the commit by one with
+    the same tree and records the old head
+    ([repair.md](repair.md#a-commit-message-defect-before-publication)). When it returns, check in your own
+    shell that `git -C <worktree> diff <old head> <new head>` prints nothing beyond the Repair's own new
+    commit, write both heads in the run log, and set the item's head in the manifest. A published commit is
+    never rewritten: on a published pull request the same finding goes to the owner.
+    Why: in the third dry run the last open finding on the furthest item was such a line, and the page gave
+    the Repair no way to clear it.
+    A Repair that returns after the run's time cap, or a Fixer that hands over then, leaves its item
+    `ready-for-checks` with the new head in the manifest, and `left` says the checks did not run. The next
+    run starts that item at step 10, after a fresh save of the GitHub reads and a rerun of your presync gate.
+    *Done when* all three clear one head, or the item carries `STALLED.md` or `HOLD.md`, or the manifest
+    shows it `ready-for-checks` with what it waits on.
 12. **Before the batch publishes: merge the neighbours.** Fixes in this run that touch the same files are merged
     in a scratch copy under `$SCRATCH` and their new tests are run on the merged tree. You run the merge and the
     tests. A failure starts a Repair (Case 1) for the later item, with the failing rows quoted in its
@@ -126,6 +176,12 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 
 - **At most 3 fixers at once.** This is the owner's machine limit, not a rule of the method: record it as
   `max_fixers` in the manifest's options, and change it only with the owner's word. `loop.env` has no key for it.
+  The owner's number is a ceiling. You may run fewer than it at any time, and go back up to it, without
+  asking: write the number you are running and why in the run log. You never run more than it. On a relayed
+  approval the ceiling is the number in the approval, or in the setup the approval covers. Where neither
+  names one, it is 1, and a higher number is a question in `QUESTIONS-FOR-OWNER.md` that you do not act on.
+  Why: in the third dry run the Coordinator planned 1, ran 2 inside a setup limit of 3, and no page said
+  whether that needed the owner.
   Checker suites compete for the same machine, so count running checkers against the same limit when the machine
   is slow. The Coach is started by the watch, runs for the whole session and is not a Fixer: it does not count
   against `max_fixers`. Where the owner limits all agents at once, the Coach holds one seat of that limit, and
@@ -162,7 +218,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
   local and are never posted.
 - **Zero findings is a fine result.** Do not send a checker back for more.
 - **A checker's note about the class** ("looks too low", "looks too high") comes to you, as one line in its
-  report and its final reply. Record it in `RUN-LOG.md`, with the `Harm:` and `Why:` lines as they stand. Then
+  report and its final reply. Record in `RUN-LOG.md` that the checker asked for a second rating, by item and
+  check, and afterwards that the raters were rerun and whether the estimate stood or changed. Write no class,
+  no `Harm:` line and no `Why:` line into the run log: they stay at the top of the item's `SOURCE.md`, and the
+  old and the new class go to the owner in your report
+  ([The run log](coordinator.md#the-run-log)). Then
   rerun the raters: remove those two lines from the top of the item's `SOURCE.md` (the script refuses a file
   that already has a `Harm:` line) and run `python3 -I $KIT/ledger/ledger.py rate-source $ITEM` again, or the
   fallback in [Raters without the script](coordinator.md#raters-without-the-script). If the class changes, tell the owner,
@@ -268,6 +328,14 @@ not list is a wrong setting or a wrong profile: stop and find which
   old: save again rather than explain the warning away. The gate trusts what the files say, which is one more
   reason never to write an empty list for a read that failed. The same script runs once more signed in,
   without the flag, right before the publisher.
+- **On a repository with no remote** (`NO_FETCH=1`) `save_reads.py` writes `NO-REMOTE.md`, `READ-AT.txt` and
+  `open-prs.json`, `branches.json` and `issues.json` as empty lists, each with a receipt of `0`. With
+  `--github-dir` on that folder the gate prints one `INFO:` line: the open pull requests and the
+  maintainer's branches are none, by fact. A list that holds an entry beside `NO-REMOTE.md` is a FAIL. Under
+  `NO_FETCH=1` no script under `gates/` or `publisher/` starts `gh` or fetches, with the flag or without it.
+  Without it the gate prints an `N/A:` line for each of the two reads, and the profile's field 10 lists both.
+  Why: in the third dry run the script wrote two files and no list, the gate failed on the missing lists, a
+  Fixer held an item with nothing wrong in it, and the Coordinator wrote the lists and receipts by hand.
 
 ### Stop files and what you do with each
 
@@ -339,5 +407,5 @@ Beside the files the Coordinator page lists under [Outputs](coordinator.md#outpu
 | `$RUN/AC-CLAIMS.md` | Created empty. Fixers append |
 | `$RUN/merge-checks/` | Logs of the merged-tree test runs |
 | `$ITEM/REMEDY-<k>.md` | One remedy per blocked sentence or test row, or the script's lines for a trigger that is not a checker's report |
-| `$ITEM/prepost-check.coordinator.log`, `$ITEM/presync-check.coordinator.log` | Your signed-in runs of the two gates |
+| `$ITEM/prepost-check.coordinator.log`, `$ITEM/presync-check.coordinator.log` | Your own runs of the two gates: signed in where the repository has a remote |
 | `$ITEM/HOLD.md`, `$ITEM/STALLED.md`, `$ITEM/SECURITY-ROUTE.md` | Only in the cases this page names. The last one only when a checker found a security finding |

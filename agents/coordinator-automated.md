@@ -46,6 +46,14 @@ The owner may approve a run and not be here when it starts (a scheduled or a del
   name of whoever wrote it. Where nothing you may read names the writer, log it with `--who coordinator --name
   relayed` and start the words with "writer not named". Never log a proposal as the owner's words, and never
   treat your own proposal as his agreement to anything it adds.
+- **The start scope on a relayed approval.** `session.py start --scope` holds the start scope. Where the
+  owner's own words name one, pass those words. Where the only scope narrower than his words was written by
+  someone else, it is a proposal: log it as one (the rule above), and pass it as `--scope` with its label in
+  front, `proposal by <who wrote it>: <the scope>` or `proposal, writer not named: <the scope>`. A proposed
+  scope may only narrow what his words allow, never widen it. Write the question in
+  `QUESTIONS-FOR-OWNER.md`.
+  Why: in the third dry run the owner's words were one sentence and the narrower scope came from the person
+  who set the run up. The script asks for "the start scope, in their words", and no page said what to pass.
 - Record `"approval": "relayed"` in the manifest's `session` entry, and say in every report that the session
   started on a relayed approval.
 - Each question you would have asked goes into `$STATE_DIR/QUESTIONS-FOR-OWNER.md`: the question, the page and
