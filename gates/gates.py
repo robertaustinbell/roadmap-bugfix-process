@@ -17,7 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 # The agent's name in the sign-off line every PR body ends with: "Prepared by <AGENT_NAME>, Austin's AI agent."
 AGENT_NAME = os.environ.get('AGENT_NAME', '')
-NODE_BIN = os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
+# The folder of CI's Node: NODE_BIN_DIR from loop.env when set, else the owner's layout under $ROOT/tools/node22.
+# 2026-12-02, dry run R20261202-1: the gates looked only at $ROOT/tools/node22, which that machine did not have, and ran
+# only because a Node 22 happened to be first on PATH.
+NODE_BIN = os.environ.get('NODE_BIN_DIR') or os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
 # ---------- settings that name the repository (2026-12-01: the gates ran on one repository only) ----------
 # Read from the environment under the names loop.env uses, so one export line serves the loop scripts and the gates.
 # Unset or empty keeps the value of the repository these gates were written for. GATES.md, "On another repository".

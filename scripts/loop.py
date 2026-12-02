@@ -302,8 +302,8 @@ def preflight(finders, offline):
     for k in ('STATE_DIR', 'WORKDIR', 'OWNERS', 'MAINTAINER_LOGINS', 'GH_FORK_OWNER', 'COACH_CMD', 'ROLE_CMD'):
         if not env(k):
             probs.append(f'{k} is not set (loop.env)')
-    if not env('ATTRIBUTION'):
-        notes.append('ATTRIBUTION is not set: PR bodies will carry no sign-off line')
+    # ATTRIBUTION is read only by the v0.3.1 publish driver (scripts/publish/driver.py); a v0.9 run's sign-off line
+    # is AGENT_NAME's. Preflight no longer notes it (2026-12-02, dry run R20261202-1: a NOTE about a key no page listed).
     if not env('PUBLISH_LEDGER_DIR'):
         notes.append('PUBLISH_LEDGER_DIR is not set: the publisher keeps published.jsonl, ci.jsonl and outbox.txt beside '
                      'its own script, inside the kit. Set it to a folder under the state folder (docs/first-run.md, section 3)')

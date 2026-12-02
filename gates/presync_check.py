@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run p
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
-NODE_BIN = os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
+NODE_BIN = G.NODE_BIN   # NODE_BIN_DIR when set, else $ROOT/tools/node22 (gates.py)
 BASE = G.BASE_REF
 out = []
 head = main = None

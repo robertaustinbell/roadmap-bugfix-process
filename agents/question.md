@@ -101,12 +101,12 @@ git -C $ROOT/repo fetch -q upstream
 git -C $ROOT/repo worktree add --detach $ROOT/worktrees/<item id>-question $PIN
 git -C $ROOT/repo worktree add --detach $ROOT/worktrees/<item id>-packet $(git -C $ROOT/repo rev-parse upstream/main)
 cd <the worktree> && npm ci --ignore-scripts --no-audit --no-fund
-export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV
+export PATH=${NODE_BIN_DIR:-$ROOT/tools/node22/node_modules/node/bin}:$PATH TZ=UTC CI=1; unset NODE_ENV
 node node_modules/vitest/vitest.mjs run <file> --maxWorkers=2
 ```
 
 Run only the `worktree add` line for the output you are building.
-`$ROOT/tools/node22` is where the owner's setup keeps the Node the repo's CI uses. If
+`NODE_BIN_DIR`, where `loop.env` sets it, or else `$ROOT/tools/node22`, is where the owner's setup keeps the Node the repo's CI uses. If
 that folder is not on your machine, put a Node that matches the repo's CI first on `PATH`
 another way, check `node -v`, and say so in `NOTES.md`.
 

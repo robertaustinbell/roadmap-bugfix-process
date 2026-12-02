@@ -265,9 +265,12 @@ Type checks: four at the 2026-12-02 pin: widget-src, health-core, tsconfig.serve
   runs them as npm run typecheck:all). Check the list in package.json at the pin
 Known failures at the pin: check at the self-test. Seen at the 2026-12-02 pin under machine load: one
   timing test in mcp-tools.test.ts (its "linear time" case), which passes on a quiet machine
-Fails only inside a role: tools/loop-push.test.ts (41 of 63 tests at the 2026-12-02 pin). The launcher's
-  git settings reach it as command-line config (credential.helper, init.defaultbranch). Left out of every
-  local run; CI is the only check for a change to tools/loop-push*
+Fails only inside a role: tools/loop-push.test.ts (41 of 63 tests at the 2026-12-02 pin). It fails wherever
+  git config holds a key the script refuses (credential.helper, init.defaultbranch): inside a role always,
+  because the launcher's git settings reach it as command-line config, and in the Coordinator's shell too
+  where the global or system git config sets one of them. Check both ways at the self-test; where it fails
+  in both, list it under "Known failures" as well. Left out of every local run; CI is the only check for a
+  change to tools/loop-push*
 Installs from the network: not allowed for a role. The coverage package the CRAP recipe needs
   (@vitest/coverage-v8, at the vitest version) is not in the lockfile: npm i --no-save --ignore-scripts
   --offline from the npm cache, into scratch copies only

@@ -164,8 +164,8 @@ The runtime, the install command and the test command are the profile's field 5.
 the roadmap repository's.
 
 Use Node 22 and a fixed environment in every shell:
-`export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV`.
-`$ROOT/tools/node22` is where the owner's setup keeps the Node the repo's CI uses. If
+`export PATH=${NODE_BIN_DIR:-$ROOT/tools/node22/node_modules/node/bin}:$PATH TZ=UTC CI=1; unset NODE_ENV`.
+`NODE_BIN_DIR`, where `loop.env` sets it, or else `$ROOT/tools/node22`, is where the owner's setup keeps the Node the repo's CI uses. If
 that folder is not on your machine, put a Node that matches the repo's CI first on `PATH`
 another way, check `node -v`, and say so in your report.
 Install in your scratch copy with `npm ci --ignore-scripts --no-audit --no-fund` (the

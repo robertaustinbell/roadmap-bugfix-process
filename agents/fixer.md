@@ -124,7 +124,7 @@ field 5:
   roadmap repository's.
 - CI's Node first on `PATH` (check `node -v`; today Node 22), from the folder the profile's field 5 names. In
   the first owner's setup that is
-  `export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV`. If the profile
+  `export PATH=${NODE_BIN_DIR:-$ROOT/tools/node22/node_modules/node/bin}:$PATH TZ=UTC CI=1; unset NODE_ENV`. If the profile
   names no folder and that one is not on your machine, put a Node that matches the repo's CI first on `PATH`
   another way and say so in `NOTES.md`.
 - Always `export TZ=UTC` and `unset NODE_ENV`. Why: a leaked `NODE_ENV=production` changes server code paths and

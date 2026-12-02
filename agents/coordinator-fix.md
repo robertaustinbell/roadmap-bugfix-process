@@ -35,6 +35,17 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
       machine the run had, and a Fixer spent 28 minutes on an item already known to end on hold while two
       other fix items waited.
 
+   7. Mark the released items. A fix item whose folder holds `RELEASED-AWAITING-OWNER.md` cannot be Ready
+      until the owner has read it and his word for it is logged
+      ([Stop files](#stop-files-and-what-you-do-with-each)). When he is away (a relayed approval, or an
+      automated session he is not watching), such an item can go through the Fixer and the three checks
+      but cannot reach Ready in this run. Where the plan wants a Ready fix in this run, the queue takes the
+      fix items that carry neither that hold nor a wait of point 6 first, harm first and then age among them,
+      and the released items after; write that choice in the plan and the run log. Otherwise the queue stays
+      harm first, and the report names each released item as "waits for the owner's read".
+      Why: in dry run R20261202-1, with the owner away, the best-proved fix of the run was a released item, and
+      it could never have been Ready there.
+
    *Done when* the manifest lists the queue in order with each wait and each group, and `$RUN/github/` holds
    reads newer than the pin.
 9. **Fix.** Start a Fixer per item, at most the cap at once, and start the next queued item as soon as a seat
@@ -209,8 +220,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
   whether that needed the owner.
   Checker suites compete for the same machine, so count running checkers against the same limit when the machine
   is slow. The Coach is started by the watch, runs for the whole session and is not a Fixer: it does not count
-  against `max_fixers`. Where the owner limits all agents at once, the Coach holds one seat of that limit, and
-  the plan says so.
+  against `max_fixers`. Where a limit on all agents at once is set, the Coach holds one seat of it, and the plan
+  says so. That holds whoever set the limit: the owner, or a setup someone else wrote. A limit from a setup is
+  a proposal that narrows the run, so you keep to it, and counting the Coach is the narrower reading.
+  Why: in dry run R20261202-1 the limit of 3 agents at once came from the setup brief, this page named only the
+  owner's limit, and the Coach was not counted.
 - **Items that touch the same files are not worked side by side.** The second starts once the first is ready,
   and both publish together so the maintainer can merge them as one group. Use each item's `SOURCE.md` file list
   to group them before starting, and each `STATE.json` `changed_files` to check after.

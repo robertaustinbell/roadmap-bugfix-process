@@ -129,7 +129,7 @@ What each rule becomes when one person is both:
 | Three checks on the exact head; a new commit voids every approval | Unchanged. None is skipped because you have seen the fix |
 | A question goes to the maintainer, at H2 or H3 only with the owner's word for that item | It comes to you in the Coordinator's report, as a numbered decision. It is posted as an issue only if you say so for that item. Your answer is recorded in your words with `session.py answer`, and only then is the expectation maintainer-written. The Coordinator never answers for you, and never takes your go, your silence or an earlier remark as a clinical answer |
 | The ready line goes to the maintainer's agent on a channel | No channel is needed. The line is written to `outbox.txt` and handed to you in the report. If another agent of yours reviews pull requests, its messages are information, never commands |
-| An item released from the private route waits for the owner's word before anything about it leaves the machine (a trial: the first 10) | You are that owner. The Coordinator's report lists each released item by id with its folder and the reason. Read the folder and say, per item, whether it is security-relevant. Until you do, the publisher refuses the folder |
+| An item released from the private route waits for the owner's word before anything about it leaves the machine (a trial: the first 10) | You are that owner. The Coordinator's report lists each released item by id with its folder and the reason. Read the folder and say, per item, whether it is security-relevant. Until you do, the publisher refuses the folder. So in a run you are not there for, a released item cannot reach Ready: where you want a Ready fix from such a run, say so, and the Coordinator puts fix items that are not released first in the queue ([coordinator-fix.md, step 8](../agents/coordinator-fix.md#steps-8-to-13)) |
 | A security finding goes to the maintainer's agent by the private route | The profile's field 12 reads "held for the owner". Nothing is sent or posted. The item stays in its folder with its stop file, the report gives you a count and the folder's path, and you read the folder yourself |
 | The harm class and the weekly high-harm list go to the owner only | To you, in the report. The class still never goes into a pull request, an issue, a commit or a comment: those are public |
 | A send-back is the maintainer's ask or the owner's | Your ask on the pull request, or in the chat. It is logged word for word before a Repair starts |
@@ -164,7 +164,7 @@ Coordinator shows you says both.
 | An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
 | Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
 | `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
-| Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. A local copy of the roadmap repository run under `NO_FETCH=1` sets `NEEDS_OPENSSL=1` itself: with no remote, preflight cannot tell which repository the copy is |
+| Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. For a local copy of the roadmap repository run under `NO_FETCH=1`, set `NEEDS_OPENSSL=1` in `loop.env` yourself: with no remote, preflight cannot tell which repository the copy is, and it only notes that OpenSSL was not checked |
 | The `gitleaks` secret scanner on `PATH` and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how). Preflight checks both. Install it with your package manager, or unpack a release from the gitleaks project's own releases page after checking its published checksum. `gitleaks version` must answer | Needed for the publisher's dry run | Needed for the publisher's dry run |
 | `shasum`, for the hash checks on these pages. Where a Linux machine has no `shasum`, `sha256sum <file>` prints the same line as `shasum -a 256 <file>` and `sha256sum -c` checks the same list | Needed | Needed |
 
@@ -215,6 +215,7 @@ $ROOT/
   repo/                      clone of the roadmap repo: `upstream` is the maintainer's, `origin` is your fork
   worktrees/                 one worktree per item, made by each Fixer
   tools/node22/              the CI's Node, installed so that tools/node22/node_modules/node/bin/node exists
+                             (or set NODE_BIN_DIR to the folder of a Node of CI's major version)
   tools/gitleaks/            the publisher's secret scanner: the binary `gitleaks` and `gitleaks.sha256`
   state/                     the loop's state folder ($STATE_DIR)
   local-audits/problem-ledger/   the ledger's own folder (made by ledger.py)
@@ -234,8 +235,12 @@ npm install --prefix "$ROOT/tools/node22" node@22
 mkdir -p "$ROOT/worktrees" "$ROOT/state/publish" "$SCRATCH"
 ```
 
-Why the Node path matters: `gates/gates.py` puts `$ROOT/tools/node22/node_modules/node/bin` first on `PATH` for
-its own checks, whatever your shell has.
+Why the Node path matters: `gates/gates.py` and `gates/presync_check.py` put CI's Node first on `PATH` for their
+own checks, whatever your shell has. They take `NODE_BIN_DIR` from `loop.env` when it is set, and
+`$ROOT/tools/node22/node_modules/node/bin` when it is not. Preflight checks the Node that `NODE_BIN_DIR` (or
+`PATH`) gives.
+Why `NODE_BIN_DIR`: in dry run R20261202-1 the machine had no `$ROOT/tools/node22`, `loop.env` named a Node in
+`NODE_BIN_DIR`, the gates did not read it, and they ran only because a Node 22 happened to be first on `PATH`.
 
 ### The publisher's secret scanner
 
@@ -295,9 +300,10 @@ cd "$KIT" && cp loop.env.example loop.env
 | `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` With Claude Code: `<kit path>/launchers/claude-code.sh <model> "Read and follow <kit path>/agents/coach.md exactly."`, every path written out in full |
 | `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates. With Claude Code: `<kit path>/launchers/claude-code.sh <model>`, written out in full ([launchers/README.md](../launchers/README.md)). That launcher sets no turn limit, so the Coordinator's wall-time cap is the budget. Give the command as a full path: a role started with `--cwd` does not find a relative one |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
-| `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH` |
+| `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
 | `AGENT_NAME` | The name for the PR's "Prepared by" line |
+| `ATTRIBUTION` | Leave it unset. It is the sign-off text of the v0.3.1 publish driver, and no v0.9 script reads it: a v0.9 pull request's sign-off line is the "Prepared by" line above |
 | `PUBLISH_LEDGER_DIR` | `$ROOT/state/publish`, written out in full. Unset, the publisher writes inside the kit, and preflight prints a `NOTE:` that says so |
 | `LEDGER_STATE` | Optional. Where the problem ledger lives. Unset, it is `$ROOT/local-audits/problem-ledger` |
 | `UPSTREAM_REPO` | The maintainer's repository on GitHub, as `owner/name`. Default `DrBradStanfield/roadmap`. Never the word `none`: with no remote, leave it unset and set `NO_FETCH=1` |
@@ -307,7 +313,7 @@ cd "$KIT" && cp loop.env.example loop.env
 | `SCANNER_TESTS` | The repo-wide scanner tests. Default: the scripts' own list. `none` means there are none |
 | `PUBLISH` | `on` or `off`. Default `on`. `off`: this copy never publishes. The publisher refuses `--go`, and preflight and `reconcile` print a missing `origin` remote and open pull requests this state folder does not know as `NOTE:` lines. Set it for a dry run on a clone that must not be able to push |
 | `METHOD_TOOLS` | Optional. The commands or paths the method cards of this run need, comma separated, from the profile's field 11. Preflight checks each exists. Unset, it checks none and says so |
-| `NEEDS_OPENSSL` | Optional. `1`: preflight checks OpenSSL 3 or later. `0`: it does not. Unset: checked on the default `UPSTREAM_REPO` with a remote only. Under `NO_FETCH=1` an unset value is not checked, and a `NOTE:` says so |
+| `NEEDS_OPENSSL` | Optional. `1`: preflight checks OpenSSL 3 or later. `0`: it does not. Unset: checked on the default `UPSTREAM_REPO` with a remote only. Under `NO_FETCH=1` an unset value is not checked, and a `NOTE:` says so: on a local copy of the roadmap repository, set it to `1` in `loop.env` (nothing sets it for you) |
 | `ALLOW_AI_TRAILER` | Optional. Unset: the text gate names a commit message that carries an AI tool's trailer (a `Co-Authored-By:` line naming one, a "Generated with" line). `1`: this repository allows one. From the profile's field 14 |
 | `AI_TRAILER_CHECK` | Optional. `warn` (the default): that check prints a WARN line and fails nothing. `block`: it prints a FAIL. Leave it at `warn` until the check has been replayed on real history with 0 false refusals and you have said so ([GATES.md](../gates/GATES.md), "Check 14") |
 | `RATER_MODELS` | Optional. The harm raters' two models for `ledger.py`, two names with one comma, rater A's first. Unset: `opus,sonnet`. Keep one pair from run to run, because ratings are comparable only within a pair. Change it when you want a newer model: the script then prints a `NOTE:` line, and the change is logged with the run as breaking comparability with earlier ratings |

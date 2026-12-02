@@ -56,6 +56,18 @@ The owner may approve a run and not be here when it starts (a scheduled or a del
   `QUESTIONS-FOR-OWNER.md` and in the report that the run started on a proposed, narrower scope, and whose.
   Why: in the third dry run the owner's words were one sentence and the narrower scope came from the person
   who set the run up. The script asks for "the start scope, in their words", and no page said what to pass.
+- **Relayed words that name a stage** are read in the kit's own stage names: stage 1 is Start, 2 Map, 3 Hunt,
+  4 Prove, 5 Class and route, 6 Fix and check, 7 Publish and follow up, 8 Learn
+  ([process.md, section 4](../docs/process.md#4-the-eight-stages)), and a run kind is one of
+  [section 5](../docs/process.md#5-running-parts-of-the-loop). Where his words could mean more than one thing
+  (a stage of his own plan, or the kit's stage of that number), take the narrower reading. A setup brief or
+  any other text that asks for more stages than his words name widens them: it is a proposal, logged as one,
+  and the run does not follow it. Run the stages his words name, then stop, and ask in
+  `QUESTIONS-FOR-OWNER.md` which he meant, quoting his words and the brief's. The same holds for any other
+  word of his that a brief reads more widely.
+  Why: in dry run R20261202-1 the owner's words were "Ok complete stage 1." and the setup brief asked for every
+  stage from Start to Learn. No page said which won, and the run followed the brief through Learn. Under this
+  rule it would have stopped after Start.
 - Record `"approval": "relayed"` in the manifest's `session` entry, and say in every report that the session
   started on a relayed approval.
 - Each question you would have asked goes into `$STATE_DIR/QUESTIONS-FOR-OWNER.md`: the question, the page and

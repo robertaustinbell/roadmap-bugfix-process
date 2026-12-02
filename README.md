@@ -197,7 +197,7 @@ python3 -m unittest test_ledger
 How long to expect, measured 2026-12-02 on the machine the kit is written on: the unit tests
 (`unittest discover -s tests`) 1 to 2 minutes, the gate tests about 4 minutes, and `run_mutants.py`
 about 6 minutes. `run_mutants.py` ends with one line: how many mutants were killed, how many
-survived, and the count per script (95 in all: 44, 17, 32 and 2). [gates/GATES.md](gates/GATES.md)
+survived, and the count per script (96 in all: 44, 17, 33 and 2). [gates/GATES.md](gates/GATES.md)
 gives the same counts per script, so the totals can be matched.
 
 Run these, and the tests above, in a shell without a run's exports (`AGENT_NAME` above all): the

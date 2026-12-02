@@ -179,6 +179,11 @@ class PreflightV09(ReadyBase):
         r, missing, _ = self.pre(NO_FETCH='1', UPSTREAM_REPO='', NEEDS_OPENSSL='1')     # a local copy that says it needs it
         self.assertTrue(any('OpenSSL 3 or later' in m for m in missing), r.stdout)
 
+    def test_attribution_is_not_a_v09_note(self):
+        # 2026-12-02, dry run R20261202-1: preflight noted ATTRIBUTION, a key only the v0.3.1 driver reads
+        r, _, notes = self.pre(ATTRIBUTION='')
+        self.assertFalse(any('ATTRIBUTION' in n for n in notes), r.stdout)
+
     def test_a_publish_ledger_inside_the_kit_is_a_note(self):
         _, _, notes = self.pre()
         self.assertTrue(any(n.startswith('NOTE: PUBLISH_LEDGER_DIR is not set') for n in notes), notes)

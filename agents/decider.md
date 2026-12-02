@@ -134,7 +134,7 @@ there is a remote, and install and run tests by field 5:
     git -C $ROOT/repo fetch -q upstream
     git -C $ROOT/repo worktree add --detach $ROOT/worktrees/decider-<run id> $PIN
     cd $ROOT/worktrees/decider-<run id> && npm ci --ignore-scripts --no-audit --no-fund
-    export PATH=$ROOT/tools/node22/node_modules/node/bin:$PATH TZ=UTC CI=1; unset NODE_ENV
+    export PATH=${NODE_BIN_DIR:-$ROOT/tools/node22/node_modules/node/bin}:$PATH TZ=UTC CI=1; unset NODE_ENV
 
 - Give `git worktree add` an absolute path. In the shared clone you run only the fetch and that one command.
 - Check `node -v` against the repo's CI (today Node 22). The `PATH` line is the owner's setup.

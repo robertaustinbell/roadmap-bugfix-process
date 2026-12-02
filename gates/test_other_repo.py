@@ -316,6 +316,24 @@ class Presync(Base):
         rc, out = f.presync(SCANNER_TESTS='/etc/passwd')
         self.assertIn("FAIL: presync_check could not run to the end, so this is not a pass: setting SCANNER_TESTS holds '/etc/passwd'", out)
 
+    def test_the_node_of_node_bin_dir_runs_the_scanner_tests(self):
+        # 2026-12-02, dry run R20261202-1: the gates looked only at $ROOT/tools/node22, and loop.env's NODE_BIN_DIR
+        # was not read. A stand-in node in NODE_BIN_DIR records each call and hands it to the real one.
+        import shutil
+        real = shutil.which('node')
+        if not real:
+            self.skipTest('needs node')
+        f = Plain(files={'checks/scan.test.ts': "it('ok', () => {});\n", 'node_modules/vitest/vitest.mjs': TS.FAKE_VITEST})
+        d, log = f'{f.t}/node-bin', f'{f.t}/node-calls.log'
+        TP.write(f'{d}/node', f'#!/bin/sh\necho called >> "{log}"\nexec "{real}" "$@"\n'); os.chmod(f'{d}/node', 0o755)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertTrue(os.path.exists(log), 'the node in NODE_BIN_DIR ran')
+        os.remove(log)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=None)     # the control: unset, not that one
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.exists(log))
+
     def test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line(self):
         f = Plain()
         rc, out = f._run([TS.SCRIPT, '--worktree', '/etc'], {})
@@ -604,6 +622,14 @@ class NoGhUnderNoFetch(Base):
 
 # ---------------------------------------------------------------- gates.py: the pieces the scripts share
 class Shared(unittest.TestCase):
+    def test_node_bin_is_node_bin_dir_when_set(self):
+        code = 'import sys; sys.path.insert(0, sys.argv[1]); import gates; print(gates.NODE_BIN)'
+        for over, want in (({'NODE_BIN_DIR': '/opt/ci-node/bin'}, '/opt/ci-node/bin'),
+                           ({'NODE_BIN_DIR': ''}, '/r/tools/node22/node_modules/node/bin')):
+            env = dict(os.environ, ROOT='/r', **over)
+            got = sp.run([sys.executable, '-I', '-c', code, HERE], capture_output=True, text=True, env=env).stdout.strip()
+            self.assertEqual(got, want)
+
     def test_fetch_plan(self):
         self.assertEqual(G.fetch_plan('upstream/main', no_fetch=False), ('fetch', 'upstream', 'main'))
         self.assertEqual(G.fetch_plan('origin/release/2', no_fetch=False), ('fetch', 'origin', 'release/2'))
