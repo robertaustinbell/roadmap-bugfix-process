@@ -44,15 +44,27 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    reason each; the method for each area, by the shapes of its files; the budget; the most fixers at once; and
    what is left out. Every area of the map that the plan does not hunt is named as not looked at. The plan
    stays inside the session's start scope and never widens it.
-   **The Hunt budget leaves room for one restart.** Add the Hunters' budgets, then add the largest one once
-   more, and plan the Hunt stage at that sum. A Hunter that is cut short is restarted once where the budget
-   allows ([Honest coverage](coordinator.md#honest-coverage)), and a plan with no room makes "where the
-   budget allows" always no. Where the plan caps the Hunters, write whether the cap counts starts or areas,
-   and leave one start free under a cap on starts. Where the run's time cannot hold the reserve, hunt one
-   area fewer and name it as not looked at: do not give the reserve away. Write the reserve in the plan as
-   its own line, and say in the report whether it was used (Austin decided 2026-12-02).
+   **Which areas first, when the start scope does not narrow them.** Rank by the harm a defect there can do to
+   a person first, then by reach ([Order](coordinator.md#order-harm-first), where the rule is written).
+   **Each Hunter gets a file list it can read.** Size every list from the card's cost per file
+   ([The Hunter's task file](#the-hunters-task-file), the budget slot). An area whose files do not fit one
+   Hunter's budget is split into parts, each its own Hunter, and never handed whole to one Hunter that cannot
+   read it.
+   **The Hunt budget keeps a restart reserve: one restart for every three Hunters, rounded up** (one for 1 to
+   3 Hunters, two for 4 to 6). Add the Hunters' budgets, then add the largest one once for each restart in
+   the reserve, and plan the Hunt stage at that sum. A Hunter that is cut short is restarted once where the
+   budget allows ([Honest coverage](coordinator.md#honest-coverage)), and a plan with no room makes "where the
+   budget allows" always no. A Hunter sized to fit its budget should rarely need its restart; a reserve that is
+   used up in a run says the sizing was wrong, and the report says so. Where the plan caps the Hunters, write
+   whether the cap counts starts or areas, and leave the reserve's starts free under a cap on starts. Where
+   the run's time cannot hold the reserve, hunt one area fewer and name it as not looked at: do not give the
+   reserve away. Write the reserve in the plan as its own line, and say in the report how much of it was used
+   (Austin decided 2026-12-02 that the plan keeps room for a restart; the size of the reserve is from dry run
+   R20261202-1).
    Why: in the second and third dry runs four Hunters ended `truncated` or `out_of_budget` and none was
-   restarted, for the time budget, and in the third two of three areas stayed not looked at. See [Order](coordinator.md#order-harm-first).
+   restarted, for the time budget, and in the third two of three areas stayed not looked at. In dry run
+   R20261202-1 two of five Hunters stopped themselves at 53% and 72% of their budgets with 66 and 160 files to
+   read, the one restart went to the first, and the second area stayed not looked at.
    Record the areas with `session.py plan-areas <id>,<id>,<id> [--exclude <ids>] [--agreed "<the plan in plain words>"]`
    (the ids with commas between them, or with spaces),
    and put the plan in the manifest's `options`. In manual mode the owner agrees to the written plan before
@@ -74,11 +86,14 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    ([Honest coverage](coordinator.md#honest-coverage)). When the last Hunter has returned, run, in this order:
    1. `python3 $KIT/scripts/manifest.py coverage`. It marks the rows of `$RUN/map/coverage.json` that a full
       run covers, from each `run.json`: the files read N of M, the bounds, the pin. A run that was not full
-      leaves its row as it was, and the output names it. Where a Hunter ran on an area the map gave no row for
+      leaves its row as it was, and the output names it. A restart is read with the run it replaced, and the
+      parts of a split area together: the row is a look only when they cover the area's files, and a line
+      that names the files missing is copied into the run log. Where a Hunter ran on an area the map gave no row for
       that method, the script adds the row and says so: copy that line into the run log. Run it again after
       the Decider's `route` pass, when a row can become `finding`.
    2. `python3 $KIT/scripts/manifest.py leads --count` ([Leads](#leads)).
-   3. `python3 $KIT/scripts/save_reads.py --run <run id> --only searches --searches-for hunt`, so the Decider
+   3. `python3 $KIT/scripts/save_reads.py --run <run id> --only searches --searches-for hunt` (add
+      `--searches-for hunt-superseded` when that folder exists), so the Decider
       has an issue search for every candidate before its `prove` pass
       ([GitHub reads](coordinator.md#github-reads-for-signed-out-roles)). A candidate it prints under
       `held for the owner:` cites a file with a `Boundary` part and gets no search while the owner's guard
@@ -103,8 +118,19 @@ the prompt file with that folder and that copy. When the Hunter exits, the launc
 area id from the map. Every reader (the Decider, the next Mapper, the Coach) looks in
 `$RUN/hunt/<method>-<area>/`. The launcher refuses to start a Hunter whose folder already holds output.
 To start a Hunter again after a failed run, first move its folder to `$RUN/hunt-superseded/<id>-attempt<n>/`,
-then start it under the same id. Nothing reads `hunt-superseded/` as a look, and the failed run keeps its own
-status in the manifest.
+then start it under the same id. The failed run keeps its own status in the manifest, and it is not a look by
+itself. Two things still read that folder:
+- **Its candidates reach the Decider.** Name the folder in the Decider's prompt file beside `$RUN/hunt/`
+  ([decider.md](decider.md#what-you-are-given)), and add `--searches-for hunt-superseded` when you save the
+  searches (step 6). A candidate a Hunter wrote is never lost because its run was cut short.
+  Why: in dry run R20261202-1 the only run cut short and started again had written 3 real candidates, and all 3
+  became proved items only because the Coordinator named the folder by hand.
+- **`manifest.py coverage` reads its `files` list with the restart's.** A run cut short and its restart on
+  the files it did not reach are a look only when, together, they cover the area. The restart's task file
+  says which files it takes over, and its first candidate number (the slot "Candidate ids").
+**The parts of a split area** are started under `<method>-<area>-part<n>`, with `$AREA` still the map's area
+id, and each part's file list is its own. `manifest.py coverage` marks the area looked at only when every
+part's run is full and the parts together cover the area's files.
 One card has no map area. The area of clock-shift is the test suite: its `--id` is `clock-shift-test-suite`,
 its `$AREA` is `test-suite`, and its file list is the test files the profile's field 5 names, not a list from
 `areas.json`. The safe list does not apply to that list: the suite is run, not changed, and its coverage row
@@ -156,12 +182,15 @@ cannot fill it, do not start that Hunter: record the method as not run for that 
 | The trigger | For a method that runs only on a trigger: which trigger fired, and the fact that shows it. The unwritten-rules sweep may also run with no trigger on a plan area never swept, as a trial (Austin decided 2026-12-02): check that no `run.json` of that method in this state folder with the status `ok` or `empty_valid` covers the area's files, write the trigger as `none: never swept (trial)` with that fact, and say so in the plan ([the card](methods/unwritten-rules.md#a-sweep-with-no-trigger-on-an-area-never-swept)). An area swept before reruns only on a trigger. If the Coach's count puts the trial under its bar (1 proved bug of its own per 2 such sweeps), start that card on a trigger only. For siblings: the fixed item, with the copies its card asks for |
 | The lens or lenses | For break-it: named by you from the shapes of the area's files, using the card's lens table |
 | The tools | Each tool the card names and whether it exists here, from the profile's field 11. For a missing tool: what to do instead. Where the method cannot run without it, the Hunter is not started. A tool that has to be installed (a property-testing library) is installed by you, before the Hunter starts, under `$ROOT/tools/<name>/`, pinned to an exact version, with install scripts off, and never into the repository. Write the path and the version here, in the profile's field 11 and in `METHOD_TOOLS` |
-| The budget | Wall time in minutes, and turns where the runtime counts them. Size it from the card's own costs before you write it: for test-strength, the number of files times the time cap of one mutation run, plus the reading; for a card with one property per rule, the number of files. Where the plan's time cannot hold that, raise the budget, or leave that method out for that area and name the area in the plan as not looked at. A budget you know to be too small is not given: the Hunter would end `out_of_budget`, and the area would stay not looked at all the same. Say in the same slot: "Read the clock when you start and before you stop for time. Stop for the budget only when less than a tenth of it is left" |
+| The budget | Wall time in minutes, and turns where the runtime counts them. Size the file list and the budget together from the card's section "Cost per file", before you write either: the card's fixed part plus the files times the cost per file must fit in three quarters of the budget, which leaves a quarter as margin. For test-strength, the cost per file is the time cap of one mutation run plus the reading. A card that gives no measured cost yet: take 1.5 minutes per file, the highest measured, and say so in the plan. An area whose files do not fit: split it into parts of whole files, each part a Hunter of its own (`<method>-<area>-part<n>`), ordered by the harm rank, and give every part the same budget; or, where the plan's time cannot hold every part, hunt the first parts and name the rest as not looked at. Never hand one Hunter a list larger than its budget holds: it would stop early or end `out_of_budget`, and the area would stay not looked at all the same. Say in the same slot: "Read the clock when you start and before you stop for time. Stop for the budget only when less than a tenth of it is left" |
+| Candidate ids | The prefix and the first number. Normally `<method>-<area>-1`. For a part of a split area, `<method>-<area>-part<n>-1`. For a restart, the first run's prefix and one more than the highest number the run in `hunt-superseded/` used, so no two candidates share an id ([hunter.md](hunter.md#the-output)) |
 
 Why: in the 2026-12-01 dry run on a static site two of seven Hunter runs were shaped by a missing slot. One
 stopped after a minute because no trigger was named, and two chose their own lenses. In the third dry run a
 test-strength Hunter was given 7 files, a 6-minute cap per mutation run and a 20-minute budget, which no order
-of work could fit.
+of work could fit. In dry run R20261202-1 an unwritten-rules Hunter was given 66 files in 30 minutes and a
+break-it Hunter 160 files in 35 minutes: both stopped themselves early, and the second judged its list needed 3
+to 4 hours.
 
 ### Leads
 

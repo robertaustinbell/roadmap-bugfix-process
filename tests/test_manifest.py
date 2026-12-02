@@ -394,6 +394,86 @@ class Coverage(Base):
         os.remove(os.path.join(self.run_dir, 'map', 'coverage.json'))
         self.assertEqual(self.do('coverage')[0], 2)
 
+    # 2026-12-02, dry run R20261202-1: a restart on the 11 files a cut-short run did not reach marked the whole area of 66
+    # looked at from its own list. A cut-short run and its restart now count together, and only when they cover the area.
+    def superseded(self, hid, n, status, files, **more):
+        data = {'method': hid.rsplit('-', 1)[0], 'area': hid.rsplit('-', 1)[1], 'pin': PIN, 'ended': '2026-12-02T05:20:00Z',
+                'run_status': status, 'bounds': 'attempt 1', 'files': files}
+        data.update(more)
+        self.put(f'hunt-superseded/{hid}-attempt{n}/run.json', data)
+
+    def area(self, name, paths):
+        self.put('map/areas.json', {'pin': PIN, 'areas': [{'area': name, 'files': [{'path': p} for p in paths]}]})
+
+    def test_a_restart_on_the_rest_and_the_cut_short_run_together_are_a_look(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts', 'src/c.ts'])
+        self.superseded('break-it-forms', 1, 'truncated', [{'path': 'src/a.ts', 'read': 'full'},
+                                                          {'path': 'src/b.ts', 'read': 'full'}, {'path': 'src/c.ts', 'read': 'not'}])
+        self.hunter('break-it-forms', 'empty_valid', files=[{'path': 'src/c.ts', 'read': 'full'}], bounds='the rest')
+        out = self.ok('coverage')
+        row = self.rows()[('forms', 'Break-it personas')]
+        self.assertEqual((row['state'], row['files_read'], row['files_not_read'], row['combined']),
+                         ('looked-at', {'n': 3, 'of': 3}, [], ['break-it-forms', 'break-it-forms-attempt1']))
+        self.assertEqual(row['bounds'], 'break-it-forms: the rest | break-it-forms-attempt1: attempt 1')
+        self.assertIn('forms / Break-it personas is looked-at (read with break-it-forms-attempt1)', out)
+
+    def test_a_restart_alone_is_not_a_look_at_the_area(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts', 'src/c.ts'])
+        self.hunter('break-it-forms', 'empty_valid', files=[{'path': 'src/c.ts', 'read': 'full'}])     # attempt 1 not kept
+        out = self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at')
+        self.assertIn('break-it-forms: forms: 2 of its 3 files are in no full run of break-it, first src/a.ts; its row keeps its state', out)
+
+    def test_files_the_cut_short_run_read_only_in_part_do_not_count(self):
+        self.superseded('break-it-forms', 1, 'truncated', [{'path': 'src/a.ts', 'read': 'full'}, {'path': 'src/b.ts', 'read': 'partial'},
+                                                          {'path': 'src/c.ts', 'read': 'not'}])
+        self.hunter('break-it-forms', 'ok', files=[{'path': 'src/c.ts', 'read': 'full'}])    # the map lists no area: the runs' lists
+        out = self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at')
+        self.assertIn('1 of its 3 files are in no full run of break-it (read with break-it-forms-attempt1), first src/b.ts', out)
+
+    def test_a_cut_short_run_of_another_pin_or_method_is_not_combined(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts'])
+        self.superseded('break-it-forms', 1, 'truncated', [{'path': 'src/a.ts', 'read': 'full'}], pin='b' * 40)
+        self.put('hunt-superseded/unwritten-rules-forms-attempt1/run.json', {
+            'method': 'unwritten-rules', 'area': 'forms', 'pin': PIN, 'run_status': 'truncated', 'files': [{'path': 'src/a.ts', 'read': 'full'}]})
+        self.hunter('break-it-forms', 'ok', files=[{'path': 'src/b.ts', 'read': 'full'}])
+        self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at')
+
+    def test_the_parts_of_a_split_area_count_only_together(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts'])
+        self.put('hunt/break-it-forms-part1/run.json', {'method': 'break-it', 'area': 'forms', 'pin': PIN, 'run_status': 'ok',
+                                                       'files': [{'path': 'src/a.ts', 'read': 'full'}]})
+        out = self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at')
+        self.assertIn('break-it-forms-part1: forms: 1 of its 2 files are in no full run of break-it, first src/b.ts', out)
+        self.put('hunt/break-it-forms-part2/run.json', {'method': 'break-it', 'area': 'forms', 'pin': PIN, 'run_status': 'truncated',
+                                                       'files': [{'path': 'src/b.ts', 'read': 'not'}]})
+        self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at', 'part 2 was cut short')
+        self.put('hunt/break-it-forms-part2/run.json', {'method': 'break-it', 'area': 'forms', 'pin': PIN, 'run_status': 'empty_valid',
+                                                       'files': [{'path': 'src/b.ts', 'read': 'full'}]})
+        self.ok('coverage')
+        row = self.rows()[('forms', 'Break-it personas')]
+        self.assertEqual((row['state'], row['files_read'], row['combined']), ('looked-at', {'n': 2, 'of': 2}, ['break-it-forms-part1', 'break-it-forms-part2']))
+
+    def test_a_candidate_of_the_superseded_run_makes_the_row_a_finding(self):
+        self.superseded('unwritten-rules-forms', 1, 'truncated', [{'path': 'src/a.ts', 'read': 'full'}])
+        self.hunter('unwritten-rules-forms', 'empty_valid', files=[{'path': 'src/b.ts', 'read': 'full'}])
+        self.put('decider/decisions.json', [{'id': 'D-R1-6', 'route': 'question', 'merged_from': ['unwritten-rules-forms-1']}])
+        self.put('items/D-R1-6/SOURCE.md', '# made up\n')
+        self.ok('coverage')
+        row = self.rows()[('forms', 'Unwritten rules, whole sweep')]
+        self.assertEqual((row['state'], row['item_ids']), ('finding', ['D-R1-6']))
+
+    def test_a_full_run_that_misses_area_files_of_the_map_is_not_a_look(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts', 'src/z.ts'])
+        self.hunter('break-it-forms')
+        out = self.ok('coverage')
+        self.assertEqual(self.rows()[('forms', 'Break-it personas')]['state'], 'not-looked-at')
+        self.assertIn('1 of its 3 files are in no full run of break-it, first src/z.ts', out)
+
     def test_every_card_of_the_kit_has_a_name_the_rows_can_carry(self):
         names = M.method_names()
         cards = sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, 'agents', 'methods')) if f.endswith('.md') and f != 'README.md')

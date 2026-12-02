@@ -91,7 +91,7 @@ Why: in the 2026-12-01 dry run on a static site this page listed four roadmap fi
 
 | Input | Where | Notes |
 |---|---|---|
-| Candidates | `$RUN/hunt/<method>-<area>/`, one folder per Hunter | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), and `private/<id>.md` for each private candidate |
+| Candidates | `$RUN/hunt/<method>-<area>/`, one folder per Hunter, and `$RUN/hunt-superseded/<id>-attempt<n>/`, a Hunter run that was cut short and started again | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), and `private/<id>.md` for each private candidate. A cut-short run's candidates are candidates like any other: its status says the area was not looked at in full, not that what it wrote is wrong. Why: in dry run R20261202-1 such a run had written 3 candidates, and all 3 became proved items |
 | The map | `$RUN/map/`: `areas.json`, `safe-list.json`, `twins.json`, `coverage.json` | Shapes, harm reach, the files the loop may work in. Harm reach is a ceiling for ordering, never an item's class |
 | The run plan | `$RUN/MANIFEST.json`, or the path the Coordinator gives | Scope, and for a manual pass the kinds of finding asked for |
 | The known list | `$STATE_DIR/memory/known.json` | Everything the loop raised or fixed |
@@ -771,7 +771,7 @@ Check in code, and paste the commands and output into `NOTES.md`.
   [the schema](../templates/decision.schema.json), with no field the schema does not have. The schema is looser
   than this page in one place: it lets a `fix` carry the evidence level `traced-path`. This page rules, so
   passing the schema is not enough: see the `fix` check below.
-- Every candidate id in `$RUN/hunt/` is in exactly one `merged_from`, and no `merged_from` holds an id that is
+- Every candidate id in `$RUN/hunt/` and `$RUN/hunt-superseded/` is in exactly one `merged_from`, and no `merged_from` holds an id that is
   not a candidate (the `prevent` record's item ids excepted).
 - Every record has exactly one route, and its status may take that route by the table in
   [Reach and status](#reach-and-status). A private record's `reason` says `see the item folder`.

@@ -447,6 +447,13 @@ which.
 
 ### candidates.json
 
+Number your candidates from the prefix and first number your task file gives under "Candidate ids". With none,
+the prefix is `<$METHOD>-<$AREA>` and the first number 1. A restart, or one part of an area split between
+Hunters, is given another prefix or a later first number, so no two candidates of a run share an id; a private
+candidate puts `P-` in front of the same id.
+Why: in dry run R20261202-1 a run that was cut short had written 3 candidates, its restart ran under the same
+id, and a restart that also found something would have numbered from 1 again.
+
 Use the schema's fields and add no field of your own. The v0.9 facts go into them like this:
 
     {

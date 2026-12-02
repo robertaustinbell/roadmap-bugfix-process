@@ -95,7 +95,7 @@ A Hunter never changes a standing, and neither does the Coordinator. The Coach p
 ## What every card holds
 
 What the method checks the code against; which shapes it fits; what its task names; the tools it needs and how to pin them; the
-procedure, step by step; what counts as a candidate and what never does; how to plant a violation that shows the
+procedure, step by step; its cost per file, with where the number came from (where it has been measured); what counts as a candidate and what never does; how to plant a violation that shows the
 method can fail; its bounds and what to record as coverage; its evidence so far; and, for a trial, its bar.
 
 A card does not repeat the rules in [hunter.md](../hunter.md): the candidate fields, private candidates, the

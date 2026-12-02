@@ -52,7 +52,9 @@ What it writes, and from which command:
                                   line. Each is searched as written, one phrase, and saved as searches/<ID>-<n>.json,
                                   n counting on from the files that id already has.
         --searches-for FOLDER     searches derived from what a stage wrote. FOLDER is inside the run folder and is
-                                  $RUN/hunt (each hunt/*/candidates.json) or $RUN/items (each items/<id>/SOURCE.md).
+                                  $RUN/hunt (each hunt/*/candidates.json), $RUN/hunt-superseded (the candidates of a
+                                  Hunter run that was cut short and started again: they still reach the Decider,
+                                  2026-12-02) or $RUN/items (each items/<id>/SOURCE.md).
                                   A path that is not written out in full is taken from the run folder: `hunt`.
                                   For each candidate or item: one search per symbol it names (at most three: text
                                   in backticks, and words with an inner capital or an underscore, from the title
@@ -642,7 +644,8 @@ def main(argv, runner=run_cmd, environ=None):
                     help='also save the diff of each open pull request that changes this file (repeatable)')
     ap.add_argument('--search', action='append', default=[], metavar='NAME=WORDS', help='save one issue search (repeatable)')
     ap.add_argument('--searches-for', action='append', default=[], metavar='FOLDER',
-                    help='derive and save searches for each candidate under $RUN/hunt or each item under $RUN/items (repeatable)')
+                    help='derive and save searches for each candidate under $RUN/hunt or $RUN/hunt-superseded, or each item under '
+                         '$RUN/items (repeatable)')
     ap.add_argument('--phrases', action='append', default=[], metavar='ID=FILE',
                     help='save one search per line of FILE (inside the run folder) as searches/<ID>-<n>.json (repeatable)')
     ap.add_argument('--owner-read', action='append', default=[], metavar='ID',
@@ -681,8 +684,8 @@ def main(argv, runner=run_cmd, environ=None):
         folders = []
         for f in a.searches_for:
             real = inside(f if os.path.isabs(f) else os.path.join(run_dir, f), run_dir)   # only a folder of this run
-            if not os.path.isdir(real) or os.path.basename(real) not in ('hunt', 'items'):
-                raise BadInput(f'--searches-for {f!r} is not the hunt or the items folder of this run')
+            if not os.path.isdir(real) or os.path.basename(real) not in ('hunt', 'hunt-superseded', 'items'):
+                raise BadInput(f'--searches-for {f!r} is not the hunt, hunt-superseded or items folder of this run')
             folders.append(real)
         phrase_files = []
         for s in a.phrases:

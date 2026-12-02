@@ -214,8 +214,12 @@ their ids in the map, the method for each, the budget and what is left out, and 
 stays inside the session's start scope. In manual mode the owner agrees to it.
 Why: in both dry runs the plan was asked for before the map, and the Coordinator had to
 invent an area and choose the Hunters afterwards.
-The plan picks areas by harm reach first, then by coverage state (not looked at before
-looked at), then by churn. It picks the method by shape. A Hunter never confirms its own
+The plan picks areas by harm first, then by reach, then by coverage state (not looked at
+before looked at), then by churn. Harm is the area's harm reach, and inside one class an
+area whose code decides what a person is told comes before one that only shows it: on a
+health app, lab values and plan logic before display-only screens. It picks the method by
+shape, and sizes each Hunter's file list from the method's cost per file, splitting an
+area that does not fit one Hunter's budget into parts. A Hunter never confirms its own
 finding, writes a fix, or touches GitHub.
 
 **Every Mapper lead goes to a Hunter.** The Coordinator adds each lead to the task file
@@ -285,8 +289,10 @@ and the area keeps its coverage state. "Looked at" needs proof: the files read (
 and the checks that ran. A run folder with any such run closes as `partial`. A Hunter
 that stopped at its budget, or cut itself short, is started once more where the plan's
 budget allows, on what it did not reach, and never a second time. The plan's Hunt budget
-leaves room for one such restart: the Hunters' budgets, plus the largest of them once more
-(Austin decided 2026-12-02).
+leaves room for such restarts: the Hunters' budgets, plus the largest of them once for every
+three Hunters (Austin decided 2026-12-02 that it leaves room; the size is from dry run
+R20261202-1). The cut-short run's candidates still go to the Decider, and it counts as a look
+only together with its restart, when the two cover the area.
 
 **A first finding from a new instrument is checked against the instrument first.**
 Retell the finding in the code's own words and check it against the code before
@@ -714,7 +720,8 @@ $STATE_DIR/
     hunt/<method>-<area>/            # 4.3: one folder per Hunter: orient note, candidates, run status,
                                      #   and the outcome of each lead it was given
     hunt/leads-<area>/               # 4.3: a Hunter started only for the leads of an area with no planned Hunter
-    hunt-superseded/                 # 4.3: the folder of a failed Hunter run that was started again
+    hunt-superseded/                 # 4.3: the folder of a failed Hunter run that was started again; its
+                                     #   candidates still go to the Decider
     items/<id>/                      # 4.4 to 4.7: the item's one folder
       SOURCE.md                      #   the finding, its proof, its harm line (private)
       witness/                       #   sealed witness, control, logs, hashes

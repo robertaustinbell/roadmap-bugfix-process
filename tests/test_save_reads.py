@@ -392,6 +392,15 @@ class Searches(Base):
         self.assertIn('1 candidate(s) or item(s) read, 3 search(es) made, 0 left out as private', out)
         self.assertFalse(os.path.exists(os.path.join(self.out, 'READ-AT.txt')), '--only searches reads none of the four parts')
 
+    def test_the_candidates_of_a_superseded_hunter_run_are_searched_too(self):
+        # 2026-12-02, dry run R20261202-1: three candidates of a run cut short and started again became proved items
+        self.put('hunt-superseded/break-it-forms-attempt1/candidates.json', {'candidates': [
+            {'id': 'break-it-forms-1', 'title': 'The merge compares `savedAt` stamps as text', 'locations': [{'path': 'src/forms/day.ts', 'line': 4}]}]})
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt-superseded')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c[2:c.index('--repo')] for c in self.searches()][0], ['savedAt'])
+        self.assertIn('searches for hunt-superseded: 1 candidate(s) or item(s) read', out)
+
     def test_nothing_of_a_private_candidate_or_item_is_sent_to_a_search(self):
         self.put('map/areas.json', {'areas': [{'area': 'forms', 'files': [
             {'path': 'src/forms/session.ts', 'shapes': [{'shape': 'Boundary', 'lines': 'L1-L9'}]},

@@ -155,6 +155,16 @@ it), and put the plant inside the band before you count the property's result.
 Why: in the first run on the roadmap repository a default number generator rarely drew a value inside the band
 one rule was about, and that property missed its plant until the generator was changed (1 of 23 instruments).
 
+## Cost per file
+
+About 0.3 to 0.5 minutes per file read whole, with its properties run, plus about 2 minutes to copy the reading
+copy and plant the violation. The Coordinator sizes your file list at 0.5
+([the budget slot](../coordinator-hunt.md#the-hunters-task-file)).
+Where the number comes from: dry run R20261202-1, on the roadmap repository, one model. One Hunter read 55 files
+whole in 15 minutes (0.28 a file), another 25 in 7 minutes (0.27), and a restart read 11 in 9 minutes (0.8, the
+copy and the plant spread over fewer files). Both first runs stopped themselves early, so the figure is from what
+they read, not from what they were given.
+
 ## Bounds and coverage
 
 Record in `run.json`: files read fully and files not; the count of rules per verdict; for broken rules, the

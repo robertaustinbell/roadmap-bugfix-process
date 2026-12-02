@@ -674,9 +674,12 @@ own comments), so you can say that no outside write happened.
 - **A Hunter that reports `truncated` or `out_of_budget` did not finish, and is restarted once too**
   (Austin decided 2026-12-02: once, where the budget allows). Give the
   second run what the first lacked: a larger budget, or the same budget and the part of the file list the
-  first did not reach, and say which in its task file. The plan keeps room for one such restart
-  ([coordinator-hunt.md, step 6](coordinator-hunt.md#steps-5-and-6)): use it for the first Hunter that is
-  cut short. Where the reserve is spent and the plan's budget cannot hold another run, do
+  first did not reach, and say which in its task file, with its first candidate number. The plan keeps a
+  reserve of one restart for every three Hunters
+  ([coordinator-hunt.md, step 6](coordinator-hunt.md#steps-5-and-6)): use it in the order Hunters are cut
+  short. The cut-short run's candidates still go to the Decider, and `manifest.py coverage` reads its files
+  with the restart's ([The Hunter's id and folder](coordinator-hunt.md#the-hunters-id-and-folder)). Where the
+  reserve is spent and the plan's budget cannot hold another run, do
   not restart: keep the run as it is and say so in the report, as a choice the owner can make for the next
   run. A Hunter is never restarted a second time. Where the plan caps the number of Hunters, write in the plan whether the cap counts starts or areas,
   so that a restart is not left to a reading. Where the plan does not say, the cap counts starts.
@@ -701,8 +704,22 @@ own comments), so you can say that no outside write happened.
   Ahead of all of them: the loop's own miss (a merged loop change that was reverted or needed a fix forward).
   Why: the app can change what a person is told about their health, so the loop orders its work by the harm a
   defect could do ([process.md, section 4.5](../docs/process.md#45-class-and-route)).
-- **Hunt areas by harm reach first,** then coverage state (not looked at before looked at), then churn. Pick the
-  method by shape. A method's standing is in [process.md, section 4.3](../docs/process.md#43-hunt): a trial runs
+- **Hunt areas by harm first, then by reach,** then coverage state (not looked at before looked at), then
+  churn. This is the order whenever the start scope does not name the areas.
+  - *Harm:* the area's harm reach in the map, H3 before H2 before H1 before H0. Inside one class, an area
+    whose own code decides what a person is told, sent or has stored (it computes, converts, compares,
+    chooses or saves the value, the threshold, the plan step, the reminder) comes before an area that only
+    shows what other code decided (a screen, a layout, a list). The map's `decides` field says which
+    ([mapper.md](mapper.md#harm-reach)).
+  - *Reach:* how ordinary the path from the code to the person is, in the rubric's words (common, then
+    unusual, then contrived), and how many people pass through it.
+  - On a health app this puts the code that changes what a person is told about their health, such as lab
+    values and their units, and the plan logic that picks a screening or a follow-up, ahead of the screens that
+    display those results. The repo profile's field 13 says what counts as high harm on the repository at hand.
+  Why: in dry run R20261202-1, 20 of 21 areas had the top two classes of harm reach, so the class alone did not
+  order them; the plan took display and storage areas, and 4 of the 5 planted defects sat in areas no Hunter
+  reached.
+  Pick the method by shape. A method's standing is in [process.md, section 4.3](../docs/process.md#43-hunt): a trial runs
   only with its bar written in `memory/trials.md` first.
 - **The class is private, and it only orders and adds.** It lives at the top of `SOURCE.md`, and in the ledger
   once the item is an issue or a pull request. No class removes a check or a checker.
@@ -972,7 +989,7 @@ role.
 | `$RUN/REPO-PROFILE.md` | The repo profile, written in step 2 before the first role ([repo-profile.md](../docs/repo-profile.md)) |
 | `$RUN/prompts/<id>.md` | One prompt file per role start |
 | `$RUN/github/` | The saved GitHub reads: `open-prs.json`, `pr-diffs/`, `branches.json`, `issues.json`, `searches/`, `pr/`, `READ-AT.txt`. With no remote: `READ-AT.txt`, `NO-REMOTE.md`, and the three lists empty, each with a receipt of `0`. All written by `save_reads.py` |
-| `$RUN/hunt-superseded/` | The folder of a Hunter run that failed and was started again. You only move it there |
+| `$RUN/hunt-superseded/` | The folder of a Hunter run that failed and was started again. You only move it there. Its candidates go to the Decider, and `manifest.py coverage` reads it with the restart |
 | `$RUN/instruments.md`, `$RUN/logs/harness-self-test.log` | Harness self-test and can-fail results, one line each; the commands and output of each self-test |
 | `$RUN/RUN-LOG.md` | Through `runlog.py add` only ([The run log](#the-run-log)). Workarounds, checker runs, block causes, the hash of the title and body at each check, hand checks before each publisher run and each repair push, raters started by hand, `HR-` ids, minutes on the high-harm steps, a head a Repair replaced. Never a harm class |
 | `$RUN/sweep/inbox.md`, `$RUN/sweep/LEADS.md` | His agent's messages, verbatim; leads collected from the Mapper, the Hunters, the Repairs and the checkers ([Leads](coordinator-hunt.md#leads)) |

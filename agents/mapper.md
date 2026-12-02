@@ -11,8 +11,9 @@ harm a defect in each area could reach, what kind of code each file is (its shap
 method), which files must agree with a copy elsewhere (twins), how much each area has changed, how many bugs the
 loop has confirmed there, and what has and has not been looked at (coverage).
 
-The Coordinator reads the map to choose where Hunters go: by harm reach first, then by coverage state (not looked
-at before looked at), then by churn. Each Hunter reads its area's entry to know what it is hunting in and how. The
+The Coordinator reads the map to choose where Hunters go: by harm first (the class of harm reach, then whether the
+area decides what a person is told), then by reach, then by coverage state (not looked at before looked at), then
+by churn ([Order](coordinator.md#order-harm-first)). Each Hunter reads its area's entry to know what it is hunting in and how. The
 Coach later checks your shapes and harm reach against where bugs were actually found.
 
 The app gives people a prevention plan, stores their health record and sends reminders. A map that calls an
@@ -311,6 +312,16 @@ plausibly reach.
   to `false`, and say which step is missing.
   Why: the rubric's tie rule takes the higher class, and an unfinished trace must not push an area down the order.
 - **If the files of one area reach different classes, split the area.** Then every file's harm reach is its area's.
+- **Say how ordinary the path is.** `reach` takes the rubric's words for the path from the area to the
+  person: `common` (an ordinary person on an ordinary path), `unusual` (odd but real input, timing or device) or
+  `contrived` (a hand-edited file, an attacker, a developer). Take the most common path the area has.
+- **Say whether the area decides or only shows.** `decides` is `true` when a line in the area's own files
+  computes, converts, compares, chooses, stores or erases what reaches the person (a value, its unit, a
+  threshold, a plan step, a reminder, a record), and `false` when the area only shows or passes on what another
+  area decided (a screen, a layout, a list). Where the area's files do both, split it, or write `true`.
+  Why: the plan ranks areas of one class by it, so that code that changes what a person is told comes before
+  display-only code ([Order](coordinator.md#order-harm-first)). In dry run R20261202-1, 20 of 21 areas were in
+  the top two classes, and the class alone did not order them.
 - **No clinical judgment.** You are tracing where a value goes, not whether a threshold is right.
   Why: a clinical expectation is never the loop's own (process rule 10).
 
@@ -376,7 +387,10 @@ Coverage has three states for each area and method. They are the only three.
   infer a look from the folder existing or from an empty candidate list.
 - **A `hunt/leads-<area>/` folder is not a look at the area.** That Hunter checked the Mapper's leads and
   nothing else. Its candidates can give a `finding` row. It never gives a `looked-at` row. Folders under
-  `hunt-superseded/` are failed runs that were started again: read none of them.
+  `hunt-superseded/` are runs that were cut short and started again. Never read one as a look by itself. It
+  counts only together with the run that replaced it, when the two `files` lists cover the area, as
+  `manifest.py coverage` reads them; the parts of a split area (`hunt/<method>-<area>-part<n>/`) count the same
+  way.
 - **A look needs proof: the files read, N of M, and the checks that ran.** Take N from the entries of `files`
   marked `full`, never from a total the run states. If the record does not name the files it read, the state is
   `not-looked-at`. When N is less than M, list the unread files in `files_not_read`.
@@ -421,7 +435,7 @@ Check these in code, not by eye, and paste the commands and their output into `N
 
 - Every file with `state: safe` in `safe-list.json` appears in exactly one area of `areas.json`, and the reverse.
 - Every safe file has at least one shape, and every shape has `lines` and `shows`.
-- Every area has `harm_reach.class`, a non-empty `path` and `person_sees`.
+- Every area has `harm_reach.class`, a non-empty `path`, `person_sees`, `decides` and `reach`.
 - Every area the plan names is in `areas.json`, and has a `coverage.json` row for every method the plan names.
 - No row in `coverage.json` has a state outside the three, and every `looked-at` row has all of its fields.
 - The four JSON files parse.
@@ -474,7 +488,9 @@ Everything goes in `$RUN/map/`. These are all the files.
         "axis": "clinical | privacy | security | data-integrity | availability | none",
         "path": ["<file>:<line> <what it passes on>", "<file>:<line> <what it passes on>"],
         "person_sees": "<the card, reminder, saved value or screen at the end of the path>",
-        "path_complete": true
+        "path_complete": true,
+        "decides": true,
+        "reach": "common | unusual | contrived"
       },
       "churn": {"commits": 0, "from": "<sha or date>", "to": "<$PIN>"},
       "past_bugs": {"count": 0, "ids": []}
@@ -549,7 +565,8 @@ Everything goes in `$RUN/map/`. These are all the files.
 If you had to stop ([The budget, and when a map is partial](#the-budget-and-when-a-map-is-partial)), the first
 line is `MAP: PARTIAL` and the second says what could not be read, and which of the two reasons stopped you:
 the input that is missing, or the minutes used of the minutes given. Below those
-lines: the areas ordered by harm reach, then by coverage state (not looked at first), then by churn, one line
+lines: the areas ordered by harm reach (the class, then `decides`), then by `reach`, then by coverage state (not
+looked at first), then by churn, one line
 each; the methods each area's shapes call for; the twins with comparable outputs; and what the map does not know.
 A partial map is never handed on as a map: the Coordinator decides what to do with it.
 

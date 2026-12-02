@@ -70,6 +70,12 @@ files read (N from the entries marked `full`), or `finding` with the item ids wh
 routes a candidate of that Hunter to an item that has a folder. A `hunt/leads-<area>/` run never gives `looked-at`.
 A run that is not full leaves its row as it was, and the output names it. Run it after Hunt, and again after the
 Decider's route pass. It reads nothing in a folder named `private`.
+A run is read together with every other run of its method on its area at its pin, under hunt/ and hunt-superseded/
+(2026-12-02): a run cut short and its restart on the files it did not reach, or the parts of an area the plan split.
+The row is `looked-at` only when they cover the area together: every file map/areas.json gives the area (for an area
+the map does not list, every file the runs list) is listed by a full run or read `full` by a run cut short. Otherwise
+the row keeps its state and the output names the count missing and the first of them. A combined row says which runs
+in `combined`, and a candidate of any of them can make the row a `finding`.
 
 What it does not check: that a status, a route or a state is true. It checks that each is one of the allowed
 words, and it copies a Hunter's own status. Nothing from the private route belongs in the manifest, and no harm
@@ -646,40 +652,92 @@ def item_ids(run, hid):
     return out
 
 
+def area_files(run, area):
+    """The paths map/areas.json lists for this area, or None when the map does not list it (the test suite)."""
+    data, _ = read_json(run.path('map', 'areas.json'))
+    for a in (data.get('areas') if isinstance(data, dict) else None) or []:
+        if isinstance(a, dict) and a.get('area') == area and isinstance(a.get('files'), list):
+            return {f['path'] for f in a['files'] if isinstance(f, dict) and isinstance(f.get('path'), str)}
+    return None
+
+
+def same_look(run, area, card, pin):
+    """Every run of this method on this area at this pin: hunt/ (not leads-) and hunt-superseded/, as
+    (folder name, run.json). A restart's cut-short run and the parts of a split area are read together."""
+    out = []
+    for sub in ('hunt', 'hunt-superseded'):
+        d = run.path(sub)
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if not NAME_RE.fullmatch(name) or name.startswith('leads-'):
+                continue
+            data, _ = read_json(os.path.join(d, name, 'run.json'))
+            if (isinstance(data, dict) and str(data.get('area', '')) == area and str(data.get('method', '')) == card
+                    and (data.get('pin') or pin) == pin):
+                out.append((name, data))
+    return out
+
+
+def listed(data, full_only):
+    return {f['path'] for f in data.get('files') or []
+            if isinstance(f, dict) and isinstance(f.get('path'), str) and (not full_only or f.get('read') == 'full')}
+
+
 def cover_one(run, hid, cov, names):
-    """Mark the row one Hunter run covers. Returns one line that says what was done."""
+    """Mark the row one Hunter run covers. Returns one line that says what was done.
+
+    The run is read together with every other run of its method on its area at its pin (same_look): a run cut short
+    and its restart on the rest, or the parts of an area the plan split. The row becomes `looked-at` only when one of
+    them is a full run and, together, they cover the area: the files a full run lists, and the files a run cut short
+    read `full`, hold every file map/areas.json gives the area (or, for an area the map does not list, every file the
+    runs list). 2026-12-02, dry run R20261202-1: a restart's 11 files alone marked an area of 66 looked at."""
     data, why = read_json(run.path('hunt', hid, 'run.json'))
     if not isinstance(data, dict):
         return f'{hid}: run.json {why or "is not an object"}; no row changed'
     status = data.get('run_status', data.get('status'))
     area, card = str(data.get('area', '')), str(data.get('method', ''))
     files = [f for f in data.get('files') or [] if isinstance(f, dict) and f.get('path')]
-    full = [f for f in files if f.get('read') == 'full']
-    found = item_ids(run, hid)
     leads_only = hid.startswith('leads-')
+    pin = data.get('pin') or cov.get('pin')
+    group = [(hid, data)] if leads_only else same_look(run, area, card, pin)
+    if all(n != hid for n, _ in group):
+        group.append((hid, data))
+    found = sorted({i for n, _ in group for i in item_ids(run, n)})
     if status not in FULL and not found:
         return f'{hid}: run_status {status!r} is not a full run; its row keeps its state'
     if not found and (leads_only or not files):
         return f'{hid}: ' + ('a leads-only run is not a look' if leads_only else 'run.json names no files read') + '; no row changed'
+    looked = set().union(*[listed(d, d.get('run_status', d.get('status')) not in FULL) for _, d in group])
+    wanted = area_files(run, area)
+    wanted = set().union(*[listed(d, False) for _, d in group]) if wanted is None else wanted
+    missing = sorted(wanted - looked)
+    others = [n for n, _ in group if n != hid]
+    if not found and missing:
+        return (f'{hid}: {area}: {len(missing)} of its {len(wanted)} files are in no full run of {card}'
+                + (f' (read with {", ".join(others)})' if others else '') + f', first {missing[0]}; its row keeps its state')
     rows = cov.setdefault('rows', [])
     row = next((r for r in rows if isinstance(r, dict) and r.get('area') == area and same_method(r.get('method'), card, names.get(card, []))), None)
     added = row is None
     if added:
         row = {'area': area, 'method': (names.get(card) or [card])[0]}
         rows.append(row)
-    pin = data.get('pin') or cov.get('pin')
     day = str(data.get('ended') or '')[:10] if re.match(r'\d{4}-\d\d-\d\d', str(data.get('ended') or '')) else stamp(run.now)[:10]
-    for k in ('bounds', 'files_read', 'files_not_read', 'changed_since_pin', 'item_ids'):
+    for k in ('bounds', 'files_read', 'files_not_read', 'changed_since_pin', 'item_ids', 'combined'):
         row.pop(k, None)
     if found:
         row.update(state='finding', item_ids=found, pin=pin, date=day, run=run.id)
     else:
-        row.update(state='looked-at', bounds=data.get('bounds', ''), pin=pin, date=day,
-                   files_read={'n': len(full), 'of': len(files)},
-                   files_not_read=[f['path'] for f in files if f.get('read') != 'full'], run=run.id)
+        read_full = set().union(*[listed(d, True) for _, d in group]) & wanted
+        bounds = data.get('bounds', '')
+        if others:
+            bounds = ' | '.join(f'{n}: {d.get("bounds", "")}' for n, d in group)
+            row['combined'] = [n for n, _ in group]
+        row.update(state='looked-at', bounds=bounds, pin=pin, date=day,
+                   files_read={'n': len(read_full), 'of': len(wanted)},
+                   files_not_read=sorted(wanted - read_full), run=run.id)
         if pin == cov.get('pin'):
             row['changed_since_pin'] = 0
-    return f'{hid}: {area} / {row["method"]} is {row["state"]}' + (' (row added: the map had none)' if added else '')
+    return (f'{hid}: {area} / {row["method"]} is {row["state"]}' + (' (row added: the map had none)' if added else '')
+            + (f' (read with {", ".join(others)})' if others else ''))
 
 
 def cmd_coverage(run, a):

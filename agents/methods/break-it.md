@@ -115,6 +115,18 @@ reports it. Then show the clean build passes the same check.
 
 A lens whose harness reports nothing on its plant has not run. Record it as `error`.
 
+## Cost per file
+
+Two parts. About 20 to 25 minutes per lens for the build, the server, the network-block plant and the lens's
+flows, whatever the file count. Then about 1.2 to 1.6 minutes per file read whole after the sessions (step 9 of the
+procedure). So a 35-minute break-it Hunter with one lens has room for about 5 to 8 files read whole: the
+Coordinator gives it the files the lens's flows run through, not a whole large area
+([the budget slot](../coordinator-hunt.md#the-hunters-task-file)).
+Where the numbers come from: dry run R20261202-1, one Hunter on one lens (chaos and timing) on the roadmap
+repository. Its flows took about 24 minutes over about 49 browser runs, it read 1 of the 160 files it was given,
+and it judged the other files would need 3 to 4 hours (1.2 to 1.6 minutes a file). The per-file figure is that
+Hunter's estimate, not a measured time.
+
 ## Bounds and coverage
 
 Record in `run.json`: the lenses run; the flows tried per lens and the number of cases; the viewports; the

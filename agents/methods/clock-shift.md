@@ -93,6 +93,15 @@ real clock: the script must report it as dated, with the first failing day on 1 
 and asserts the same: the script must not report it. Run the per-fix command on those two files, record both
 results, then delete them before the suite run.
 
+## Cost per file
+
+About 0.04 minutes per test file for the two passes (no shift, then the shift), plus about 15 minutes for the
+plant, a look at each new failure and a capped `--edges` pass. The Coordinator sizes your file list from it
+([the budget slot](../coordinator-hunt.md#the-hunters-task-file)).
+Where the numbers come from: dry run R20261202-1 on the roadmap repository. 438 test files, two passes of about
+8 minutes each with 7 workers while other roles held the machine (load average 90 to 120), and 31 minutes for
+the whole run. On a quiet machine a pass is faster; the figure is the slow case.
+
 ## Bounds and coverage
 
 Record in `run.json`: the shift in days; whether `--edges` ran and how many moments it tried; the count failing
