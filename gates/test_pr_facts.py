@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Tests for pr_facts.py and the 2026-11-19 prepost_check rules (generated facts, claims-first, readers).
-Local temp git repos only, no network. Run: python3 -I test_pr_facts.py"""
-import os, subprocess as sp, sys, tempfile, time, unittest
+Local temp git repos only, no network. Run: python3 -I test_pr_facts.py
+PR_FACTS=/path/to/copy.py points the tests at another copy of pr_facts.py (used by the mutation run)."""
+import importlib.util, json, os, subprocess as sp, sys, tempfile, time, unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import pr_facts as PF  # noqa: E402
+if os.environ.get('PR_FACTS'):
+    _spec = importlib.util.spec_from_file_location('pr_facts_copy', os.environ['PR_FACTS'])
+    PF = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(PF)
+else:
+    import pr_facts as PF  # noqa: E402
 
 PREPOST = os.path.join(HERE, 'prepost_check.py')
 SCRATCH = os.environ.get('SCRATCH') or tempfile.gettempdir()   # the agent's scratch folder; any temp dir works
@@ -81,6 +88,28 @@ class Facts(unittest.TestCase):
         self.assertIn('older than the head commit', PF.latest_green(r.folder, r.wt, r.head)[1])
         os.utime(log, (time.time(), time.time()))
         self.assertEqual(PF.latest_green(r.folder, r.wt, r.head)[0], 'test files 3 passed; tests 41 passed')
+
+
+class OpenPrs(unittest.TestCase):
+    """open_prs(): the live read behind the block's overlap lines. A fake gh on PATH prints the list."""
+    def read(self, prs):
+        t = tempfile.mkdtemp(prefix='prfacts-gh-', dir=SCRATCH)
+        write(f'{t}/list.json', json.dumps(prs))
+        write(f'{t}/bin/gh', f'#!/bin/sh\necho "$*" > "{t}/call"\ncat "{t}/list.json"\n'); os.chmod(f'{t}/bin/gh', 0o755)
+        with mock.patch.dict(os.environ, PATH=f'{t}/bin:' + os.environ['PATH']):
+            try:
+                return PF.open_prs()
+            finally:
+                with open(f'{t}/call') as fh:
+                    self.assertIn('--limit 200 ', fh.read())
+
+    def test_full_list_is_reported_and_never_read_as_the_whole_list(self):
+        many = [dict(number=n, title='t', headRefOid='0' * 40, files=[]) for n in range(1, 201)]
+        with self.assertRaises(RuntimeError) as cm:
+            self.read(many)
+        self.assertIn('gh pr list printed 200 open PRs, the number one read asks for (--limit 200)', str(cm.exception))
+        self.assertEqual(len(self.read(many[:199])), 199)
+        self.assertEqual(self.read([]), [])
 
 
 BODY_OK = f"""## What happens

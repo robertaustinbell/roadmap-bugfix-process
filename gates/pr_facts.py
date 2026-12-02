@@ -24,6 +24,7 @@ STORY = os.environ.get('STORY_FILE') or 'docs/user-stories.md'
 SHARED_DOCS = () if STORY == 'none' else (STORY,)   # in nearly every open PR; listing it as overlap is noise
 _REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+')
 _REF_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}')
+LIMIT = 200   # how many open PRs one read asks for
 
 
 def _base(base=None):
@@ -57,11 +58,15 @@ def code_files(rows):
 def open_prs():
     if not _REPO_RE.fullmatch(UP):
         raise RuntimeError(f'setting UPSTREAM_REPO={UP!r} is not a repository name (owner/name)')
-    out = sp.run(['gh', 'pr', 'list', '-R', UP, '--state', 'open', '--limit', '200',
+    out = sp.run(['gh', 'pr', 'list', '-R', UP, '--state', 'open', '--limit', str(LIMIT),
                   '--json', 'number,title,headRefOid,files'], capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError('gh pr list failed: ' + out.stderr.strip()[:300])
-    return json.loads(out.stdout)
+    prs = json.loads(out.stdout)
+    if isinstance(prs, list) and len(prs) == LIMIT:   # a full list may be cut short: the block must not say "none" from it
+        raise RuntimeError(f'gh pr list printed {LIMIT} open PRs, the number one read asks for (--limit {LIMIT}), so the list may be '
+                           'cut short and the overlap with open PRs cannot be stated')
+    return prs
 
 
 def merge_with(wt, head, pr):
