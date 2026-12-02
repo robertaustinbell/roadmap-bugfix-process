@@ -293,7 +293,8 @@ json.dump({{'env': dict(os.environ), 'helpers': cfg.split(), 'rewrites': gh, 'pr
            'sees_other_by_path': others}}, open(os.path.join(out, 'seen.json'), 'w'))
 EOF
         """)
-        self.prompt = os.path.join(self.tmp, 'p.txt')
+        self.prompt = os.path.join(self.sd, 'p.txt')   # run-role reads a prompt only from a folder the loop owns
+        os.makedirs(self.sd, exist_ok=True)
         with open(self.prompt, 'w') as f:
             f.write('write to $OUT, read $KNOWN')
         rd = os.path.join(self.sd, 'rounds', 'R1')
@@ -492,3 +493,13 @@ class RepositorySettingsReachTheGates(RoleBase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PromptFileStaysInside(RoleBase):
+    def test_a_prompt_file_outside_the_loops_folders_is_refused(self):
+        outside = os.path.join(self.tmp, 'outside.txt')
+        with open(outside, 'w') as f:
+            f.write('do the task\n')
+        r = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', outside)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('outside the state folder', r.stderr + r.stdout)

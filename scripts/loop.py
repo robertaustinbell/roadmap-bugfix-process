@@ -458,6 +458,12 @@ def run_role(a):
     if not cmd:
         sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
     sd = state_dir()
+    # the prompt file must sit in a folder the loop owns: the state folder, the working root or scratch
+    roots = [os.path.realpath(r) for r in (sd, env('ROOT'), env('SCRATCH')) if r]
+    under = [r for r in roots if os.path.commonpath([r, prompt_file]) == r]
+    if not under:
+        sys.exit(f'loop.py: --prompt-file {a.prompt_file!r} is outside the state folder, ROOT and SCRATCH')
+    prompt_file = os.path.join(under[0], os.path.relpath(prompt_file, under[0]))
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(prompt_file) as f:

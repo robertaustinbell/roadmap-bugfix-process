@@ -504,6 +504,9 @@ launcher with a prompt file that names the role's prompt and fills in the placeh
 python3 scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR]
 ```
 
+The prompt file must sit under the state folder, `ROOT` or `SCRATCH` (the Coordinator writes them under
+`$RUN/prompts/`). `run-role` refuses a file anywhere else.
+
 `<role>` is one of `mapper`, `hunter`, `decider`, `rater`, `fixer`, `adversary`, `reviewer`, `maintainer-pass`,
 `repair`, `question`, `sweep`. `--run` records the start in `runs/<run id>/dispatch.json` and the role's output
 in `runs/<run id>/logs/<role>-<id>.log`. `--id` names the start, and is the role name when left out. For a
