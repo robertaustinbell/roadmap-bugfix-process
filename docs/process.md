@@ -284,7 +284,9 @@ errored, timed out, ran out of budget or returned something that does not parse 
 and the area keeps its coverage state. "Looked at" needs proof: the files read (N of M)
 and the checks that ran. A run folder with any such run closes as `partial`. A Hunter
 that stopped at its budget, or cut itself short, is started once more where the plan's
-budget allows, on what it did not reach.
+budget allows, on what it did not reach, and never a second time. The plan's Hunt budget
+leaves room for one such restart: the Hunters' budgets, plus the largest of them once more
+(Austin decided 2026-12-02).
 
 **A first finding from a new instrument is checked against the instrument first.**
 Retell the finding in the code's own words and check it against the code before

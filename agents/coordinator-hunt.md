@@ -43,7 +43,16 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    read from the map. It names the run kinds; the areas, by their ids in `$RUN/map/areas.json`, with one
    reason each; the method for each area, by the shapes of its files; the budget; the most fixers at once; and
    what is left out. Every area of the map that the plan does not hunt is named as not looked at. The plan
-   stays inside the session's start scope and never widens it. See [Order](coordinator.md#order-harm-first).
+   stays inside the session's start scope and never widens it.
+   **The Hunt budget leaves room for one restart.** Add the Hunters' budgets, then add the largest one once
+   more, and plan the Hunt stage at that sum. A Hunter that is cut short is restarted once where the budget
+   allows ([Honest coverage](coordinator.md#honest-coverage)), and a plan with no room makes "where the
+   budget allows" always no. Where the plan caps the Hunters, write whether the cap counts starts or areas,
+   and leave one start free under a cap on starts. Where the run's time cannot hold the reserve, hunt one
+   area fewer and name it as not looked at: do not give the reserve away. Write the reserve in the plan as
+   its own line, and say in the report whether it was used (Austin decided 2026-12-02).
+   Why: in the second and third dry runs four Hunters ended `truncated` or `out_of_budget` and none was
+   restarted, for the time budget, and in the third two of three areas stayed not looked at. See [Order](coordinator.md#order-harm-first).
    Record the areas with `session.py plan-areas <id>,<id>,<id> [--exclude <ids>] [--agreed "<the plan in plain words>"]`
    (the ids with commas between them, or with spaces),
    and put the plan in the manifest's `options`. In manual mode the owner agrees to the written plan before

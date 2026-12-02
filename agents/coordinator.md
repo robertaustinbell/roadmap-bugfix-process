@@ -663,11 +663,14 @@ own comments), so you can say that no outside write happened.
 - **A role that fails is restarted once, fresh.** A second failure is recorded as not run, with the reason. The
   run goes on without it and closes as `partial`. For a Hunter, move the failed run's folder first
   ([Starting a role](#starting-a-role)).
-- **A Hunter that reports `truncated` or `out_of_budget` did not finish, and is restarted once too.** Give the
+- **A Hunter that reports `truncated` or `out_of_budget` did not finish, and is restarted once too**
+  (Austin decided 2026-12-02: once, where the budget allows). Give the
   second run what the first lacked: a larger budget, or the same budget and the part of the file list the
-  first did not reach, and say which in its task file. Where the plan's budget cannot hold a second run, do
+  first did not reach, and say which in its task file. The plan keeps room for one such restart
+  ([coordinator-hunt.md, step 6](coordinator-hunt.md#steps-5-and-6)): use it for the first Hunter that is
+  cut short. Where the reserve is spent and the plan's budget cannot hold another run, do
   not restart: keep the run as it is and say so in the report, as a choice the owner can make for the next
-  run. Where the plan caps the number of Hunters, write in the plan whether the cap counts starts or areas,
+  run. A Hunter is never restarted a second time. Where the plan caps the number of Hunters, write in the plan whether the cap counts starts or areas,
   so that a restart is not left to a reading. Where the plan does not say, the cap counts starts.
   Give `manifest.py role-end` the budget from the task file (`--budget-minutes <n>`), for a Hunter and for
   the Mapper. It prints a line that starts `WARN:` when the role ended `out_of_budget` or `truncated` on

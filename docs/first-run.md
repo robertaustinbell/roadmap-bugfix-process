@@ -612,7 +612,7 @@ The steps, in order:
    Its output is in `runs/<run id>/hunt/<method>-<area>/`. Record each run's status
    (`manifest.py role-end hunter --id <method>-<area> --budget-minutes <its budget>`). If it errored, timed
    out or was cut off, the area has not been looked at. A `WARN:` line from that command means the Hunter
-   stopped early with most of its budget unused: restart it once, fresh, where the plan allows. Then `manifest.py coverage`, `manifest.py leads --count`, and the searches for the
+   stopped early with most of its budget unused: restart it once, fresh, where the plan allows (the plan keeps room for one restart). Then `manifest.py coverage`, `manifest.py leads --count`, and the searches for the
    Decider: `python3 scripts/save_reads.py --run <run id> --only searches --searches-for hunt`.
 2. **Prove.** Start the Decider on the candidates. It keeps only what has a witness that fails on the pin for
    the claimed reason and a control that passes, and it records who wrote the expectation the witness checks.
