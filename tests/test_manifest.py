@@ -1,0 +1,338 @@
+"""manifest.py: the Coordinator's small edits to MANIFEST.json, each checked against the shape, and coverage rows
+marked from a finished Hunter's run.json. Every file here is made up for the test."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import unittest
+
+os.environ['LOOP_CONFIG'] = os.devnull  # never read a real loop.env in tests
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import manifest as M  # noqa: E402
+
+T0 = 1796188199          # 2026-12-02T05:09:59Z
+PIN = 'a' * 40
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.sd = tempfile.mkdtemp(prefix='manifest-state-')
+        self.addCleanup(shutil.rmtree, self.sd, True)
+        self.env = {'STATE_DIR': self.sd}
+        self.run_dir = os.path.join(os.path.realpath(self.sd), 'runs', 'R1')
+        self.clock = T0
+        rc, out = self.do('init', '--pin', PIN, '--kind', 'map', '--kind', 'hunt')
+        self.assertEqual(rc, 0, out)
+
+    def do(self, *argv, run='R1'):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = M.main([*argv, '--run', run], environ=self.env, now=lambda: self.clock)
+        return rc, out.getvalue()
+
+    def ok(self, *argv):
+        rc, out = self.do(*argv)
+        self.assertEqual(rc, 0, out)
+        return out
+
+    def manifest(self):
+        with open(os.path.join(self.run_dir, 'MANIFEST.json')) as f:
+            return json.load(f)
+
+    def put(self, rel, data):
+        p = os.path.join(self.run_dir, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'w') as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+
+    def hunter(self, hid, status='ok', key='run_status', **more):
+        method, _, area = hid.partition('-on-')
+        data = {'method': method, 'area': area, 'pin': PIN, 'ended': '2026-12-02T05:34:55Z', key: status,
+                'bounds': 'two lenses, one browser', 'files': [{'path': 'src/a.ts', 'read': 'full'}, {'path': 'src/b.ts', 'read': 'full'}]}
+        data.update(more)
+        self.put(f'hunt/{hid}/run.json', data)
+
+
+class Init(Base):
+    def test_the_first_manifest_has_every_key_of_the_template_and_fits_the_shape(self):
+        with open(os.path.join(ROOT, 'templates', 'manifest.json')) as f:
+            template = json.load(f)
+        m = self.manifest()
+        self.assertEqual(sorted(m), sorted(template))
+        self.assertEqual(sorted(M.KEYS), sorted(template), 'the shape the script checks is the template\'s')
+        self.assertEqual((m['run'], m['pin'], m['kinds'], m['start']['at'], m['end']), ('R1', PIN, ['map', 'hunt'], '2026-12-02T05:09:59Z', None))
+        self.assertEqual(self.do('check')[0], 0)
+
+    def test_it_never_writes_over_a_manifest(self):
+        rc, out = self.do('init', '--pin', PIN)
+        self.assertEqual(rc, 2)
+        self.assertIn('exists already', out)
+
+    def test_the_template_as_it_stands_is_not_a_filled_manifest(self):
+        shutil.copy(os.path.join(ROOT, 'templates', 'manifest.json'), os.path.join(self.run_dir, 'MANIFEST.json'))
+        rc, out = self.do('check')
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM: `run` is 'R20261201-1', and the folder is 'R1'", out)
+        self.assertIn('PROBLEM: roles[0].status', out)
+        self.assertIn('PROBLEM: `pin` is not a commit sha', out)
+
+
+class Roles(Base):
+    def test_a_role_gets_its_times_from_the_clock_at_start_and_at_end(self):
+        self.ok('role-start', 'mapper', '--id', 'mapper', '--model', 'opus')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['started'], r['ended'], r['status'], r['log']), ('2026-12-02T05:09:59Z', None, None, 'logs/mapper-mapper.log'))
+        self.put('logs/mapper-mapper.log', 'claude-code.sh: turns 63 | wall seconds 679 | ended as success\n')
+        self.clock = T0 + 750
+        out = self.ok('role-end', 'mapper', '--id', 'mapper', '--status', 'ok')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['ended'], r['status'], r['wall_minutes'], r['turns'], r['model']), ('2026-12-02T05:22:29Z', 'ok', 12.5, 63, 'opus'))
+        self.assertIn('status ok', out)
+
+    def test_a_hunters_status_is_read_from_run_status_in_its_run_json(self):
+        # the first dry run on the home repository: the Coordinator looked for `status` and the Hunters wrote `run_status`
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.hunter('break-it-on-forms', 'empty_valid')
+        out = self.ok('role-end', 'hunter', '--id', 'break-it-on-forms')
+        self.assertEqual(self.manifest()['roles'][0]['status'], 'empty_valid')
+        self.assertIn('read from hunt/break-it-on-forms/run.json', out)
+
+    def test_the_older_key_status_is_read_when_run_status_is_absent(self):
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.hunter('break-it-on-forms', 'truncated', key='status')
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms')
+        self.assertEqual(self.manifest()['roles'][0]['status'], 'truncated')
+
+    def test_the_coordinator_cannot_write_a_better_status_than_the_hunter_did(self):
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.hunter('break-it-on-forms', 'truncated')
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--status', 'ok')
+        self.assertEqual(rc, 2)
+        self.assertIn('not what the Hunter wrote (truncated)', out)
+        self.assertIsNone(self.manifest()['roles'][0]['ended'])
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms', '--status', 'timeout')    # its own two are allowed
+        self.assertEqual(self.manifest()['roles'][0]['status'], 'timeout')
+
+    def test_no_run_json_is_empty_invalid_and_never_ok(self):
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--status', 'ok')
+        self.assertEqual(rc, 2)
+        self.put('hunt/break-it-on-forms/run.json', '{broken')
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms')
+        self.assertEqual(self.manifest()['roles'][0]['status'], 'empty_invalid')
+
+    def test_never_two_copies_and_an_end_needs_a_start(self):
+        self.ok('role-start', 'fixer', '--id', 'fix-D-1', '--item', 'D-1')
+        rc, out = self.do('role-start', 'fixer', '--id', 'fix-D-1')
+        self.assertEqual(rc, 2)
+        self.assertIn('never two copies', out)
+        self.assertEqual(self.do('role-end', 'fixer', '--id', 'fix-D-2', '--status', 'ok')[0], 2)
+        self.assertEqual(self.do('role-end', 'fixer', '--id', 'fix-D-1')[0], 2, 'a role that is not a Hunter needs --status')
+        self.ok('role-end', 'fixer', '--id', 'fix-D-1', '--status', 'killed')
+        self.ok('role-start', 'fixer', '--id', 'fix-D-1', '--item', 'D-1')                     # the fresh restart
+        self.assertEqual([r['status'] for r in self.manifest()['roles']], ['killed', None])
+
+    def test_unknown_roles_and_names_that_are_not_plain_are_refused(self):
+        for argv in (['role-start', 'wizard', '--id', 'x'], ['role-start', 'mapper', '--id', '../x'],
+                     ['role-start', 'mapper', '--id', 'm', '--model', 'a b'], ['role-end', 'wizard', '--id', 'x', '--status', 'ok']):
+            self.assertEqual(self.do(*argv)[0], 2, argv)
+        self.assertEqual(self.manifest()['roles'], [])
+        self.assertEqual(self.do('check', run='../R1')[0], 2)
+
+
+class ItemsLeadsLimitsNext(Base):
+    def test_an_item_is_added_once_and_then_updated(self):
+        self.ok('item', 'D-R1-1', '--route', 'question', '--state', 'queued')
+        self.ok('item', 'D-R1-1', '--route', 'fix', '--state', 'ready', '--head', 'b' * 40, '--waits-on', 'the  owner\'s go')
+        self.ok('item', 'D-R1-2', '--route', 'security-private', '--state', 'on-hold', '--stop-file', 'SECURITY-ROUTE.md')
+        items = self.manifest()['items']
+        self.assertEqual([(i['id'], i['route'], i['state']) for i in items], [('D-R1-1', 'fix', 'ready'), ('D-R1-2', 'security-private', 'on-hold')])
+        self.assertEqual((items[0]['head'], items[0]['waits_on'], items[1]['stop_file']), ('b' * 40, "the owner's go", 'SECURITY-ROUTE.md'))
+        self.ok('held-private', '1')
+        self.assertEqual(self.manifest()['held_private'], 1)
+
+    def test_a_route_or_state_outside_the_lists_is_refused(self):
+        self.assertEqual(self.do('item', 'D-R1-1', '--route', 'fixed', '--state', 'queued')[0], 2)
+        self.assertEqual(self.do('item', 'D-R1-1', '--route', 'fix', '--state', 'done')[0], 2)
+        self.assertEqual(self.manifest()['items'], [])
+
+    def test_leads_limits_and_next(self):
+        self.ok('leads', '--in', '6', '--resolved', '5', '--open', 'src/a.ts:12')
+        self.assertEqual(self.manifest()['leads'], {'in': 6, 'resolved': 5, 'open': ['src/a.ts:12']})
+        rc, out = self.do('leads', '--in', '2', '--resolved', '3')
+        self.assertEqual(rc, 1)
+        self.assertIn('PROBLEM: `leads.resolved` is more than `leads.in`', out)
+        self.assertEqual(self.manifest()['leads']['in'], 6, 'an edit that breaks the shape is not written')
+        self.ok('limit', 'one vendor\'s models in every seat')
+        self.ok('limit', 'one vendor\'s models in every seat')
+        self.assertEqual(self.manifest()['limits'], ["one vendor's models in every seat"])
+        self.ok('next', 'start the Decider (prove)', 'run the raters')
+        self.ok('next', 'run the raters')
+        self.assertEqual(self.manifest()['next'], ['run the raters'])
+
+    def test_leads_are_counted_from_the_lead_files_and_the_run_records(self):
+        self.put('map/LEADS.md', 'src/a.ts:12 | forms | looks off\nsrc/b.ts:3 | forms | odd\nsrc/c.ts:9 | blocked | being changed\nsrc/d.ts:1 | lists | hm\n')
+        self.put('map/private/LEADS.md', 'x.ts:1 | forms | (made up)\n')
+        self.hunter('break-it-on-forms', leads=[{'lead': 'src/a.ts:12 | forms | looks off', 'outcome': 'candidate break-it-on-forms-1'},
+                                                 {'lead': 'src/b.ts:3 | forms | odd', 'outcome': 'fine'},
+                                                 {'lead': 'private lead 1', 'outcome': 'fine'},
+                                                 {'lead': 'never given', 'outcome': 'not checked'}])
+        out = self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 5, 'resolved': 4, 'open': ['src/d.ts:1']})
+        self.assertIn('leads in 5, resolved 4, open 1', out)
+        self.hunter('unwritten-rules-on-lists', leads=[{'lead': 'made up elsewhere', 'outcome': 'fine'}])
+        rc, out = self.do('leads', '--count')
+        self.assertEqual(rc, 2)
+        self.assertIn('the files disagree', out)
+
+    def test_an_open_private_lead_is_a_count_and_nothing_more(self):
+        self.put('map/LEADS.md', 'none\n')
+        self.put('map/private/LEADS.md', 'x.ts:1 | forms | (made up detail)\n')
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 1, 'resolved': 0, 'open': ['private: 1 without an outcome']})
+        self.assertNotIn('made up detail', json.dumps(self.manifest()))
+
+
+class End(Base):
+    def close_one_role(self, status='ok'):
+        self.ok('role-start', 'mapper', '--id', 'mapper')
+        self.ok('role-end', 'mapper', '--id', 'mapper', '--status', status)
+
+    def test_partial_is_never_clean(self):
+        self.close_one_role('error')
+        self.put('coach/REPORT-1.md', '# report\n')
+        rc, out = self.do('end', '--state', 'done', '--coach-report', 'REPORT-1.md')
+        self.assertEqual(rc, 1)
+        self.assertIn('PROBLEM: `end` is done, but mapper mapper ended error', out)
+        self.assertIsNone(self.manifest()['end'])
+        self.ok('end', '--state', 'partial', '--coach-report', 'REPORT-1.md', '--left', 'the map: Mapper errored')
+        m = self.manifest()
+        self.assertEqual((m['end'], m['left'], m['coach_report']), ({'at': '2026-12-02T05:09:59Z', 'state': 'partial'}, ['the map: Mapper errored'], 'coach/REPORT-1.md'))
+
+    def test_a_clean_end_needs_every_role_ended_every_lead_resolved_and_a_coach_report(self):
+        self.close_one_role()
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.ok('leads', '--in', '1', '--resolved', '0', '--open', 'src/a.ts:12')
+        rc, out = self.do('end', '--state', 'nothing_found')
+        self.assertEqual(rc, 1)
+        for why in ('hunter break-it-on-forms has no end', 'a Mapper lead has no outcome', 'no Coach report is named'):
+            self.assertIn(why, out)
+        self.hunter('break-it-on-forms', 'empty_valid')
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms')
+        self.ok('leads', '--in', '1', '--resolved', '1')
+        self.put('coach/REPORT-1.md', '# report\n')
+        self.ok('end', '--state', 'nothing_found', '--coach-report', 'REPORT-1.md')
+        self.assertEqual(self.manifest()['end']['state'], 'nothing_found')
+
+    def test_a_coach_report_that_is_not_there_and_an_unknown_state_are_refused(self):
+        self.assertEqual(self.do('end', '--state', 'partial', '--coach-report', 'REPORT-9.md')[0], 2)
+        self.assertEqual(self.do('end', '--state', 'finished')[0], 2)
+        self.assertIsNone(self.manifest()['end'])
+
+    def test_check_warns_on_a_value_that_looks_like_a_harm_class(self):
+        self.ok('limit', 'the H3 item waits')
+        self.assertIn('WARN: a value in `limits` looks like a harm class', self.do('check')[1])
+
+
+class Coverage(Base):
+    def setUp(self):
+        super().setUp()
+        self.put('map/coverage.json', {'pin': PIN, 'built': '2026-12-02T05:21Z', 'rows': [
+            {'area': 'forms', 'method': 'Break-it personas', 'state': 'not-looked-at'},
+            {'area': 'forms', 'method': 'Unwritten rules, whole sweep', 'state': 'not-looked-at'},
+            {'area': 'forms', 'method': 'Checklist audit skills', 'state': 'not-looked-at'},
+            {'area': 'lists', 'method': 'Break-it personas', 'state': 'not-looked-at'}]})
+
+    def rows(self):
+        with open(os.path.join(self.run_dir, 'map', 'coverage.json')) as f:
+            return {(r['area'], r['method']): r for r in json.load(f)['rows']}
+
+    def hunter(self, hid, status='ok', **more):        # ids here are <method>-<area> as the launcher has them
+        method = hid.rsplit('-', 1)[0]
+        data = {'method': method, 'area': hid.rsplit('-', 1)[1], 'pin': PIN, 'ended': '2026-12-02T05:34:55Z', 'run_status': status,
+                'bounds': 'two lenses, one browser', 'files': [{'path': 'src/a.ts', 'read': 'full'}, {'path': 'src/b.ts', 'read': 'full'}]}
+        data.update(more)
+        self.put(f'hunt/{hid}/run.json', data)
+
+    def test_a_full_run_marks_its_row_looked_at_with_the_proof_and_no_other_row(self):
+        # the first dry run on the home repository: every row still read not-looked-at after three full Hunter runs
+        self.hunter('break-it-forms')
+        out = self.ok('coverage')
+        r = self.rows()
+        row = r[('forms', 'Break-it personas')]
+        self.assertEqual((row['state'], row['files_read'], row['files_not_read'], row['run'], row['pin'], row['date'], row['bounds'], row['changed_since_pin']),
+                         ('looked-at', {'n': 2, 'of': 2}, [], 'R1', PIN, '2026-12-02', 'two lenses, one browser', 0))
+        self.assertEqual([x['state'] for k, x in r.items() if k != ('forms', 'Break-it personas')], ['not-looked-at'] * 3)
+        self.assertIn('break-it-forms: forms / Break-it personas is looked-at', out)
+        self.assertIn('coverage: 3 not-looked-at, 1 looked-at, 0 finding', out)
+
+    def test_a_run_that_is_not_full_changes_nothing(self):
+        self.hunter('break-it-forms', 'truncated')
+        self.hunter('unwritten-rules-forms', 'ok', files=[])
+        self.put('hunt/break-it-lists/run.json', '{broken')
+        out = self.ok('coverage')
+        self.assertEqual({x['state'] for x in self.rows().values()}, {'not-looked-at'})
+        self.assertIn("break-it-forms: run_status 'truncated' is not a full run", out)
+        self.assertIn('unwritten-rules-forms: run.json names no files read', out)
+        self.assertIn('break-it-lists: run.json does not parse', out)
+
+    def test_an_item_built_on_the_hunters_candidate_makes_the_row_a_finding(self):
+        self.hunter('unwritten-rules-forms')
+        self.hunter('break-it-forms')
+        self.put('decider/decisions.json', [
+            {'id': 'D-R1-1', 'route': 'question', 'merged_from': ['unwritten-rules-forms-2']},
+            {'id': 'D-R1-2', 'route': 'drop', 'merged_from': ['break-it-forms-1']},
+            {'id': 'D-R1-3', 'route': 'fix', 'merged_from': ['break-it-forms-2']}])       # no folder yet: not a finding
+        self.put('items/D-R1-1/SOURCE.md', '# made up\n')
+        self.ok('coverage')
+        r = self.rows()
+        self.assertEqual((r[('forms', 'Unwritten rules, whole sweep')]['state'], r[('forms', 'Unwritten rules, whole sweep')]['item_ids']), ('finding', ['D-R1-1']))
+        self.assertEqual(r[('forms', 'Break-it personas')]['state'], 'looked-at', 'all its candidates were dropped or have no folder')
+
+    def test_a_run_on_an_area_the_map_gave_no_row_gets_one_and_says_so(self):
+        self.hunter('unwritten-rules-lists')
+        out = self.ok('coverage', '--id', 'unwritten-rules-lists')
+        self.assertIn('(row added: the map had none)', out)
+        self.assertEqual(self.rows()[('lists', 'Unwritten rules, whole sweep')]['state'], 'looked-at')
+
+    def test_a_leads_only_run_is_never_a_look(self):
+        self.put('hunt/leads-lists/run.json', {'method': 'break-it', 'area': 'lists', 'run_status': 'ok', 'files': [{'path': 'a', 'read': 'full'}]})
+        out = self.ok('coverage')
+        self.assertIn('leads-lists: a leads-only run is not a look', out)
+        self.assertEqual(self.rows()[('lists', 'Break-it personas')]['state'], 'not-looked-at')
+
+    def test_unread_files_are_listed_and_a_missing_map_is_bad_input(self):
+        self.hunter('break-it-forms', files=[{'path': 'src/a.ts', 'read': 'full'}, {'path': 'src/b.ts', 'read': 'partial'}])
+        self.ok('coverage')
+        row = self.rows()[('forms', 'Break-it personas')]
+        self.assertEqual((row['files_read'], row['files_not_read']), ({'n': 1, 'of': 2}, ['src/b.ts']))
+        os.remove(os.path.join(self.run_dir, 'map', 'coverage.json'))
+        self.assertEqual(self.do('coverage')[0], 2)
+
+    def test_every_card_of_the_kit_has_a_name_the_rows_can_carry(self):
+        names = M.method_names()
+        cards = sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, 'agents', 'methods')) if f.endswith('.md') and f != 'README.md')
+        self.assertEqual(sorted(names), cards)
+        self.assertTrue(M.same_method('Checklist audit skills', 'checklist-audit', names['checklist-audit']))
+        self.assertFalse(M.same_method('Break-it personas', 'unwritten-rules', names['unwritten-rules']))
+
+
+class CommandLine(Base):
+    def test_the_command_takes_the_open_run_from_the_session_and_the_clock_from_the_machine(self):
+        with open(os.path.join(self.sd, 'session.json'), 'w') as f:
+            json.dump({'round_in_progress': 'R1'}, f)
+        env = {'PATH': os.environ['PATH'], 'STATE_DIR': self.sd, 'LOOP_CONFIG': os.devnull}
+        r = sp.run([sys.executable, '-I', os.path.join(ROOT, 'scripts', 'manifest.py'), 'role-start', 'mapper', '--id', 'mapper'],
+                   env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertRegex(self.manifest()['roles'][0]['started'], r'^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+
+
+if __name__ == '__main__':
+    unittest.main()

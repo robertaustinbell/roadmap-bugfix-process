@@ -1,0 +1,676 @@
+#!/usr/bin/env python3
+"""Small edits to a run's MANIFEST.json, each one checked against the manifest's shape. Standard library only.
+
+The Coordinator runs one command at each step, so the manifest is never typed by hand and never goes stale between
+the start and the close (agents/coordinator.md, "MANIFEST.json"). Every command takes --run RUN; left out, it is the
+run the session has open. Every time written is UTC, from the clock.
+
+    manifest.py init --pin SHA [--kind K]...      write $RUN/MANIFEST.json with the keys of templates/manifest.json,
+                                                  empty lists, and the start time. Refused when the file exists.
+                                                  The words in angle brackets it leaves are yours to fill, by hand
+    manifest.py check                             print every way the file differs from the shape; exit 1 if any
+    manifest.py role-start ROLE --id ID [--item ITEM] [--model NAME]
+                                                  add one entry to `roles`, with its start time and its log path.
+                                                  Refused while an entry of that role and id has no end
+    manifest.py role-end ROLE --id ID [--status S] [--turns N]
+                                                  close that entry: end time, minutes, status, turns. A Hunter's
+                                                  status is read from the key `run_status` at the top level of
+                                                  $RUN/hunt/<id>/run.json (agents/hunter.md; the older key `status`
+                                                  is read when that one is absent). --status may then only repeat
+                                                  it, or be one of the Coordinator's own two, `timeout` and
+                                                  `empty_invalid`. With no run.json that parses and no --status the
+                                                  status is `empty_invalid`. Every other role needs --status.
+                                                  Turns come from --turns, else from the launcher's line
+                                                  `turns N | wall seconds S` in the role's log, else stay null
+    manifest.py item ID --route R --state S [--head SHA] [--pr N] [--stop-file NAME] [--waits-on TEXT]
+                                                  add or update one entry of `items`
+    manifest.py held-private N                    the count of private items held for the owner
+    manifest.py leads --in N --resolved M [--open TEXT]...
+    manifest.py leads --count                     count them from the files: leads in are the lead lines of
+                                                  map/LEADS.md and map/private/LEADS.md (lines with ` | `); resolved
+                                                  are those with `blocked` as their area, and the `leads` rows of
+                                                  each hunt/*/run.json whose outcome starts `candidate` or `fine`.
+                                                  A public lead with no such row is listed in `open` by its
+                                                  file:line, a private one only as a count. More outcomes than
+                                                  leads is refused: the files disagree
+    manifest.py limit "<text>"                    add one line to `limits` (once)
+    manifest.py next "<step>" ["<step>"...]       replace the `next` list
+    manifest.py end --state S [--left TEXT]... [--coach-report NAME]
+                                                  set `end`. `done` and `nothing_found` are refused while a role has
+                                                  no end, a role's status is not `ok` (or `empty_valid` for a
+                                                  Hunter), a lead is open, or no Coach report is named: partial is
+                                                  never clean. NAME is a file in $RUN/coach/ and must exist
+    manifest.py coverage [--id HUNTER_ID]...      mark the rows of map/coverage.json that a finished Hunter run
+                                                  covers, from its run.json (default: every folder under hunt/)
+
+An edit is written only when the whole manifest then fits the shape; otherwise every problem is printed, nothing is
+written, and the exit status is 1. Bad input (a name that is not plain, a file outside the run folder) exits 2.
+
+coverage. A run counts only when its `run_status` is `ok` or `empty_valid` and its `files` list names what it read
+(agents/mapper.md, "Coverage"). Its row is the one whose `area` is the run's `area` and whose `method` is the run's
+`method`: the card's file name, or the method's name in agents/methods/README.md, or the start of that name. With
+no such row, one is added and the output says so. The row becomes `looked-at` with the run's bounds, pin, date and
+files read (N from the entries marked `full`), or `finding` with the item ids when $RUN/decider/decisions.json
+routes a candidate of that Hunter to an item that has a folder. A `hunt/leads-<area>/` run never gives `looked-at`.
+A run that is not full leaves its row as it was, and the output names it. Run it after Hunt, and again after the
+Decider's route pass. It reads nothing in a folder named `private`.
+
+What it does not check: that a status, a route or a state is true. It checks that each is one of the allowed
+words, and it copies a Hunter's own status. Nothing from the private route belongs in the manifest, and no harm
+class: a value that looks like a class is reported by `check` as a WARN line.
+
+Settings (loop.env, or the environment): STATE_DIR.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from save_reads import BadInput, checked, inside  # noqa: E402
+from runlog import open_run, run_dir  # noqa: E402
+
+NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
+SHA_RE = re.compile(r'[0-9a-f]{7,64}')
+MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
+ROLES = ('mapper', 'hunter', 'decider', 'rater', 'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'repair',
+         'question', 'sweep')
+STATUS = ('ok', 'error', 'timeout', 'out_of_budget', 'truncated', 'killed')
+HUNTER_STATUS = STATUS + ('empty_valid', 'empty_invalid')
+HUNTER_OWN = ('ok', 'empty_valid', 'out_of_budget', 'truncated', 'error')      # what a Hunter writes in run.json
+COORDINATOR_OWN = ('timeout', 'empty_invalid')                                  # what only the Coordinator writes
+FULL = ('ok', 'empty_valid')
+ROUTES = ('fix', 'question', 'security-private', 'park', 'prevent', 'drop')
+STATES = ('queued', 'fixing', 'checking', 'repairing', 'ready', 'published', 'merged', 'held', 'on-hold', 'stalled',
+          'closed')
+END_STATES = ('done', 'nothing_found', 'partial', 'stalled', 'out_of_budget', 'blocked', 'waiting_on_owner')
+CLEAN_ENDS = ('done', 'nothing_found')
+KEYS = ('run', 'kinds', 'session', 'profile', 'kit', 'pin', 'options', 'seats', 'start', 'dispatch', 'roles', 'items',
+        'go', 'last_item_settled', 'held_private', 'leads', 'coach_report', 'limits', 'next', 'end', 'left')
+DICTS = ('session', 'kit', 'options', 'seats', 'start', 'go', 'leads')
+LISTS = ('kinds', 'roles', 'items', 'limits', 'next', 'left')
+CLASS_RE = re.compile(r'\bHarm:|\bH[0-3]\b')
+TURNS_RE = re.compile(r'turns (\d+) \| wall seconds \d+')
+COV_STATES = ('not-looked-at', 'looked-at', 'finding')
+
+
+def _loop_settings():
+    """Fill unset settings from the kit's loop.env (scripts/loopenv.py)."""
+    import loopenv
+    loopenv.load()
+
+
+def stamp(now):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now))
+
+
+def seconds(text):
+    """Unix seconds of a time stamp() wrote, or None."""
+    try:
+        import calendar
+        return calendar.timegm(time.strptime(text, '%Y-%m-%dT%H:%M:%SZ'))
+    except (TypeError, ValueError):
+        return None
+
+
+def read_json(path):
+    """(data, problem): the parsed file, or None and why it could not be read."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f), ''
+    except OSError:
+        return None, 'is missing or cannot be read'
+    except ValueError:
+        return None, 'does not parse'
+
+
+def write_json(path, data):
+    with open(path + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1)
+        f.write('\n')
+    os.replace(path + '.tmp', path)
+
+
+# ---------------------------------------------------------------- the shape
+
+def role_problems(i, r):
+    out, where = [], f'roles[{i}]'
+    if not isinstance(r, dict):
+        return [f'{where} is not an object']
+    role, status = r.get('role'), r.get('status')
+    if role not in ROLES:
+        out.append(f'{where}.role {role!r} is not one of {", ".join(ROLES)}')
+    if not isinstance(r.get('id'), str) or not NAME_RE.fullmatch(r.get('id') or ''):
+        out.append(f'{where}.id is not a plain name')
+    if seconds(r.get('started')) is None:
+        out.append(f'{where}.started is not a UTC time like 2026-12-02T05:09:59Z')
+    if r.get('ended') is None:
+        if status is not None:
+            out.append(f'{where} has a status and no end time')
+    else:
+        if seconds(r.get('ended')) is None:
+            out.append(f'{where}.ended is not a UTC time, or null')
+        allowed = HUNTER_STATUS if role == 'hunter' else STATUS
+        if status not in allowed:
+            out.append(f'{where}.status {status!r} is not one of {", ".join(allowed)}')
+    return out
+
+
+def item_problems(i, it):
+    out, where = [], f'items[{i}]'
+    if not isinstance(it, dict):
+        return [f'{where} is not an object']
+    if not isinstance(it.get('id'), str) or not NAME_RE.fullmatch(it.get('id') or ''):
+        out.append(f'{where}.id is not a plain name')
+    if it.get('route') not in ROUTES:
+        out.append(f'{where}.route {it.get("route")!r} is not one of {", ".join(ROUTES)}')
+    if it.get('state') not in STATES:
+        out.append(f'{where}.state {it.get("state")!r} is not one of {", ".join(STATES)}')
+    return out
+
+
+def clean_end_problems(m):
+    """Why this manifest may not end `done` or `nothing_found`: partial is never clean."""
+    out = []
+    for r in m.get('roles') or []:
+        if not isinstance(r, dict):
+            continue
+        name = f'{r.get("role")} {r.get("id")}'
+        if r.get('ended') is None:
+            out.append(f'{name} has no end')
+        elif r.get('status') != 'ok' and not (r.get('role') == 'hunter' and r.get('status') == 'empty_valid'):
+            out.append(f'{name} ended {r.get("status")}')
+    leads = m.get('leads') if isinstance(m.get('leads'), dict) else {}
+    if leads.get('open') or (isinstance(leads.get('in'), int) and isinstance(leads.get('resolved'), int)
+                             and leads['resolved'] < leads['in']):
+        out.append('a Mapper lead has no outcome')
+    if not m.get('coach_report'):
+        out.append('no Coach report is named')
+    return out
+
+
+def problems(m, run):
+    """Every way the manifest differs from the shape of templates/manifest.json, as text."""
+    if not isinstance(m, dict):
+        return ['the manifest is not a JSON object']
+    out = [f'the key `{k}` is missing' for k in KEYS if k not in m]
+    out += [f'`{k}` is not an object' for k in DICTS if k in m and not isinstance(m[k], dict)
+            and not (k == 'go' and m[k] is None)]
+    out += [f'`{k}` is not a list' for k in LISTS if k in m and not isinstance(m[k], list)]
+    if 'run' in m and m['run'] != run:
+        out.append(f'`run` is {m["run"]!r}, and the folder is {run!r}')
+    if 'pin' in m and (not isinstance(m['pin'], str) or not SHA_RE.fullmatch(m['pin'])):
+        out.append('`pin` is not a commit sha')
+    for i, r in enumerate(m['roles'] if isinstance(m.get('roles'), list) else []):
+        out += role_problems(i, r)
+    for i, it in enumerate(m['items'] if isinstance(m.get('items'), list) else []):
+        out += item_problems(i, it)
+    hp = m.get('held_private')
+    if 'held_private' in m and (not isinstance(hp, int) or isinstance(hp, bool) or hp < 0):
+        out.append('`held_private` is not a count')
+    leads = m.get('leads')
+    if isinstance(leads, dict):
+        n, k = leads.get('in'), leads.get('resolved')
+        if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (n, k)):
+            out.append('`leads.in` and `leads.resolved` are not both counts')
+        elif k > n:
+            out.append('`leads.resolved` is more than `leads.in`')
+        if not isinstance(leads.get('open'), list):
+            out.append('`leads.open` is not a list')
+    end = m.get('end')
+    if end is not None:
+        if not isinstance(end, dict) or end.get('state') not in END_STATES or seconds(end.get('at')) is None:
+            out.append(f'`end` is not null and not {{"at": <UTC time>, "state": one of {", ".join(END_STATES)}}}')
+        elif end['state'] in CLEAN_ENDS:
+            out += [f'`end` is {end["state"]}, but {why}' for why in clean_end_problems(m)]
+    return out
+
+
+def class_warnings(m):
+    """Values that look like a harm class. The manifest carries none."""
+    return [f'WARN: a value in `{k}` looks like a harm class; the manifest carries none'
+            for k, v in (m.items() if isinstance(m, dict) else []) if CLASS_RE.search(json.dumps(v))]
+
+
+# ---------------------------------------------------------------- one run
+
+class Run:
+    def __init__(self, env, run, now):
+        self.id = checked(run, NAME_RE, 'the run id')
+        self.dir = run_dir(env, self.id)
+        self.now = now
+
+    def path(self, *parts):
+        """A path inside the run folder, checked to lie there (links followed)."""
+        return inside(os.path.join(self.dir, *parts), self.dir)
+
+    def load(self):
+        m, why = read_json(self.path('MANIFEST.json'))
+        if m is None:
+            raise BadInput(f'{self.id}/MANIFEST.json {why} (`manifest.py init` writes the first one)')
+        if not isinstance(m, dict):
+            raise BadInput(f'{self.id}/MANIFEST.json is not a JSON object')
+        return m
+
+    def save(self, m):
+        """Write the manifest when it fits the shape. Returns the exit status."""
+        bad = problems(m, self.id)
+        if bad:
+            for b in bad:
+                print('PROBLEM: ' + b)
+            print(f'manifest: {len(bad)} problem(s); nothing was written')
+            return 1
+        write_json(self.path('MANIFEST.json'), m)
+        return 0
+
+    def hunter_status(self, hid):
+        """(status, note). The Hunter's own status from its run.json, or '' and why there is none."""
+        data, why = read_json(self.path('hunt', hid, 'run.json'))
+        if not isinstance(data, dict):
+            return '', f'hunt/{hid}/run.json {why or "is not an object"}'
+        got = data.get('run_status', data.get('status'))
+        if got not in HUNTER_OWN:
+            return '', f'hunt/{hid}/run.json has no `run_status` a Hunter may write (found {got!r})'
+        return got, ''
+
+    def log_turns(self, role, rid):
+        try:
+            with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
+                found = TURNS_RE.findall(f.read())
+        except OSError:
+            return None
+        return int(found[-1]) if found else None
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_init(run, a):
+    path = run.path('MANIFEST.json')
+    if os.path.exists(path):
+        raise BadInput('MANIFEST.json exists already; it is edited, never written again')
+    os.makedirs(run.dir, exist_ok=True)
+    m = {'run': run.id, 'kinds': list(a.kind),
+         'session': {'mode': '<manual | automated>', 'request': "<the owner's words at start>", 'approval': '<live | relayed>'},
+         'profile': 'REPO-PROFILE.md',
+         'kit': {'commit': '<full sha>', 'approved': '<tag or sha the owner approved>'},
+         'pin': checked(a.pin, SHA_RE, '--pin'),
+         'options': {'areas': [], 'methods': [], 'max_fixers': 0, 'publish': False, 'budget': {'wall_clock_hours': 0},
+                     'left_out': []},
+         'seats': {'coordinator': '<agent, model>', 'coach': '<agent, model>', 'coordinator_inside_launcher': False},
+         'start': {'at': stamp(run.now), 'preflight': '<ready, or what it printed>', 'isolation_probe': 'pending',
+                   'harness_self_test': 'pending', 'instruments': 'instruments.md'},
+         'dispatch': 'dispatch.json', 'roles': [], 'items': [], 'go': {'words': None, 'at': None},
+         'last_item_settled': None, 'held_private': 0, 'leads': {'in': 0, 'resolved': 0, 'open': []},
+         'coach_report': None, 'limits': [], 'next': [], 'end': None, 'left': []}
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: {run.id}/MANIFEST.json written; fill in session, kit, options and seats')
+    return rc
+
+
+def cmd_check(run, a):
+    m = run.load()
+    bad = problems(m, run.id)
+    for b in bad:
+        print('PROBLEM: ' + b)
+    for w in class_warnings(m):
+        print(w)
+    open_roles = [f'{r.get("role")} {r.get("id")}' for r in m.get('roles') or [] if isinstance(r, dict) and r.get('ended') is None]
+    print(f'manifest: {len(bad)} problem(s); {len(m.get("roles") or [])} role start(s), {len(open_roles)} with no end'
+          + (f' ({", ".join(open_roles)})' if open_roles else ''))
+    return 1 if bad else 0
+
+
+def cmd_role_start(run, a):
+    m = run.load()
+    role = next((r for r in ROLES if r == a.role), '')     # the name from the list, never the argument itself
+    if not role:
+        raise BadInput(f'role {a.role!r} is not one of {", ".join(ROLES)}')
+    rid = checked(a.id, NAME_RE, '--id')
+    if any(isinstance(r, dict) and r.get('role') == role and r.get('id') == rid and r.get('ended') is None
+           for r in m.get('roles') or []):
+        raise BadInput(f'{role} {rid} is already started and has no end: never two copies of one role')
+    entry = {'role': role, 'id': rid, 'item': checked(a.item, NAME_RE, '--item') if a.item else None,
+             'model': checked(a.model, MODEL_RE, '--model') if a.model else None, 'started': stamp(run.now),
+             'ended': None, 'status': None, 'turns': None, 'wall_minutes': None, 'log': f'logs/{role}-{rid}.log'}
+    m.setdefault('roles', []).append(entry)
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: {role} {rid} started {entry["started"]}')
+    return rc
+
+
+def cmd_role_end(run, a):
+    m = run.load()
+    rid = checked(a.id, NAME_RE, '--id')
+    role = next((r for r in ROLES if r == a.role), '')     # the name from the list, never the argument itself
+    if not role:
+        raise BadInput(f'role {a.role!r} is not one of {", ".join(ROLES)}')
+    entry = next((r for r in reversed(m.get('roles') or []) if isinstance(r, dict) and r.get('role') == role
+                  and r.get('id') == rid and r.get('ended') is None), None)
+    if entry is None:
+        raise BadInput(f'no started {role} {rid} without an end is in the manifest (`role-start` comes first)')
+    status, note = a.status, ''
+    if role == 'hunter':
+        own, why = run.hunter_status(rid)
+        if status in COORDINATOR_OWN:
+            note = f'the Coordinator\'s own status; the Hunter wrote {own or "none"}'
+        elif own and status and status != own:
+            raise BadInput(f'--status {status} is not what the Hunter wrote ({own}): its status is copied, and only '
+                           f'{" and ".join(COORDINATOR_OWN)} are yours to give')
+        elif own:
+            status, note = own, f'read from hunt/{rid}/run.json'
+        elif status:
+            raise BadInput(f'{why}, so the only statuses to give are {" and ".join(COORDINATOR_OWN)}')
+        else:
+            status, note = 'empty_invalid', why
+    elif status not in STATUS:
+        raise BadInput(f'--status for a {role} is one of {", ".join(STATUS)}')
+    ended = stamp(run.now)
+    began = seconds(entry.get('started'))
+    entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
+                 wall_minutes=round((run.now - began) / 60, 1) if began is not None else None)
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: {role} {rid} ended {ended}, status {status}' + (f' ({note})' if note else ''))
+    return rc
+
+
+def cmd_item(run, a):
+    m = run.load()
+    iid = checked(a.item_id, NAME_RE, 'the item id')
+    if a.route not in ROUTES or a.state not in STATES:
+        raise BadInput(f'--route is one of {", ".join(ROUTES)}, and --state one of {", ".join(STATES)}')
+    items = m.setdefault('items', [])
+    entry = next((it for it in items if isinstance(it, dict) and it.get('id') == iid), None)
+    if entry is None:
+        entry = {'id': iid, 'route': a.route, 'state': a.state, 'head': None, 'pr': None, 'stop_file': None, 'waits_on': None}
+        items.append(entry)
+    entry.update(route=a.route, state=a.state)
+    if a.head:
+        entry['head'] = checked(a.head, SHA_RE, '--head')
+    if a.pr is not None:
+        entry['pr'] = a.pr
+    if a.stop_file:
+        entry['stop_file'] = checked(a.stop_file, NAME_RE, '--stop-file')
+    if a.waits_on:
+        entry['waits_on'] = ' '.join(a.waits_on.split())
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: item {iid}: route {a.route}, state {a.state}')
+    return rc
+
+
+def cmd_held_private(run, a):
+    m = run.load()
+    m['held_private'] = a.n
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: held_private {a.n}')
+    return rc
+
+
+def lead_lines(path):
+    """The lead lines of one lead file: every line with ` | ` in it. A missing file has none."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return [ln.strip() for ln in f if ' | ' in ln]
+    except OSError:
+        return []
+
+
+def count_leads(run):
+    """(leads in, leads resolved, open). Counted from the lead files and each Hunter's run.json."""
+    public = lead_lines(run.path('map', 'LEADS.md'))
+    private = len(lead_lines(run.path('map', 'private', 'LEADS.md')))     # counted, never copied
+    rows = []
+    hunt = run.path('hunt')
+    for hid in sorted(os.listdir(hunt)) if os.path.isdir(hunt) else []:
+        if not NAME_RE.fullmatch(hid):
+            continue
+        data, _ = read_json(run.path('hunt', hid, 'run.json'))
+        for row in (data.get('leads') if isinstance(data, dict) and isinstance(data.get('leads'), list) else []):
+            if isinstance(row, dict) and str(row.get('outcome', '')).startswith(('candidate', 'fine')):
+                rows.append(str(row.get('lead', '')))
+    open_, used = [], 0
+    for line in public:
+        site, area = (line.split(' | ') + [''])[:2]
+        site = site.lstrip('-* ').strip()
+        hit = next((r for r in rows if r.lstrip('-* ').startswith(site)), None)
+        if area.strip() == 'blocked':
+            continue
+        if hit is None:
+            open_.append(site)
+        else:
+            rows.remove(hit)
+            used += 1
+    blocked = sum(1 for line in public if (line.split(' | ') + [''])[1].strip() == 'blocked')
+    if len(rows) > private:
+        raise BadInput(f'{len(rows)} lead outcome(s) in the run.json files match no lead line, and there are {private} '
+                       'private lead(s): the files disagree, so nothing was counted')
+    if private - len(rows):
+        open_.append(f'private: {private - len(rows)} without an outcome')
+    return len(public) + private, used + blocked + len(rows), open_
+
+
+def cmd_leads(run, a):
+    m = run.load()
+    if a.count:
+        n, k, open_ = count_leads(run)
+    elif a.leads_in is None or a.resolved is None:
+        raise BadInput('give --count, or both --in and --resolved')
+    else:
+        n, k, open_ = a.leads_in, a.resolved, [' '.join(t.split()) for t in a.open]
+    m['leads'] = {'in': n, 'resolved': k, 'open': open_}
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: leads in {n}, resolved {k}, open {len(open_)}')
+    return rc
+
+
+def cmd_limit(run, a):
+    m = run.load()
+    text = ' '.join(a.text.split())
+    if not text:
+        raise BadInput('the text is empty')
+    if text not in m.setdefault('limits', []):
+        m['limits'].append(text)
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: {len(m["limits"])} limit(s)')
+    return rc
+
+
+def cmd_next(run, a):
+    m = run.load()
+    m['next'] = [' '.join(t.split()) for t in a.steps if t.strip()]
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: next has {len(m["next"])} step(s)')
+    return rc
+
+
+def cmd_end(run, a):
+    m = run.load()
+    if a.state not in END_STATES:
+        raise BadInput(f'--state is one of {", ".join(END_STATES)}')
+    if a.coach_report:
+        name = checked(a.coach_report, NAME_RE, '--coach-report')
+        if not os.path.isfile(run.path('coach', name)):
+            raise BadInput(f'coach/{name} is not a file in the run folder')
+        m['coach_report'] = f'coach/{name}'
+    m['end'] = {'at': stamp(run.now), 'state': a.state}
+    m['left'] = [' '.join(t.split()) for t in a.left]
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: end {a.state} at {m["end"]["at"]}; {len(m["left"])} left')
+    return rc
+
+
+# ---------------------------------------------------------------- coverage
+
+def method_names(kit=KIT):
+    """{card file name without .md: [the method's names in agents/methods/README.md]}."""
+    names = {}
+    try:
+        with open(os.path.join(kit, 'agents', 'methods', 'README.md'), encoding='utf-8') as f:
+            for line in f:
+                m = re.match(r'\|\s*([^|]+?)\s*\|\s*\[([a-z0-9-]+)\.md\]', line)
+                if m:
+                    names.setdefault(m.group(2), []).append(m.group(1))
+    except OSError:
+        pass
+    return names
+
+
+def same_method(row_method, card, names):
+    """True when a coverage row's method is this card: its file name, its name, or the start of its name."""
+    got = str(row_method).strip().lower()
+    if not got:
+        return False
+    return got == card or any(n.lower() == got or n.lower().startswith(got) or got.startswith(n.lower()) for n in names)
+
+
+def item_ids(run, hid):
+    """The ids of items with a folder that the decision log builds on a candidate of this Hunter."""
+    log, _ = read_json(run.path('decider', 'decisions.json'))
+    out = []
+    for rec in log if isinstance(log, list) else []:
+        if not isinstance(rec, dict) or rec.get('route') == 'drop' or not NAME_RE.fullmatch(str(rec.get('id', ''))):
+            continue
+        mine = any(str(c).startswith((hid + '-', 'P-' + hid + '-')) for c in rec.get('merged_from') or [])
+        if mine and os.path.isdir(run.path('items', rec['id'])):
+            out.append(rec['id'])
+    return out
+
+
+def cover_one(run, hid, cov, names):
+    """Mark the row one Hunter run covers. Returns one line that says what was done."""
+    data, why = read_json(run.path('hunt', hid, 'run.json'))
+    if not isinstance(data, dict):
+        return f'{hid}: run.json {why or "is not an object"}; no row changed'
+    status = data.get('run_status', data.get('status'))
+    area, card = str(data.get('area', '')), str(data.get('method', ''))
+    files = [f for f in data.get('files') or [] if isinstance(f, dict) and f.get('path')]
+    full = [f for f in files if f.get('read') == 'full']
+    found = item_ids(run, hid)
+    leads_only = hid.startswith('leads-')
+    if status not in FULL and not found:
+        return f'{hid}: run_status {status!r} is not a full run; its row keeps its state'
+    if not found and (leads_only or not files):
+        return f'{hid}: ' + ('a leads-only run is not a look' if leads_only else 'run.json names no files read') + '; no row changed'
+    rows = cov.setdefault('rows', [])
+    row = next((r for r in rows if isinstance(r, dict) and r.get('area') == area and same_method(r.get('method'), card, names.get(card, []))), None)
+    added = row is None
+    if added:
+        row = {'area': area, 'method': (names.get(card) or [card])[0]}
+        rows.append(row)
+    pin = data.get('pin') or cov.get('pin')
+    day = str(data.get('ended') or '')[:10] if re.match(r'\d{4}-\d\d-\d\d', str(data.get('ended') or '')) else stamp(run.now)[:10]
+    for k in ('bounds', 'files_read', 'files_not_read', 'changed_since_pin', 'item_ids'):
+        row.pop(k, None)
+    if found:
+        row.update(state='finding', item_ids=found, pin=pin, date=day, run=run.id)
+    else:
+        row.update(state='looked-at', bounds=data.get('bounds', ''), pin=pin, date=day,
+                   files_read={'n': len(full), 'of': len(files)},
+                   files_not_read=[f['path'] for f in files if f.get('read') != 'full'], run=run.id)
+        if pin == cov.get('pin'):
+            row['changed_since_pin'] = 0
+    return f'{hid}: {area} / {row["method"]} is {row["state"]}' + (' (row added: the map had none)' if added else '')
+
+
+def cmd_coverage(run, a):
+    path = run.path('map', 'coverage.json')
+    cov, why = read_json(path)
+    if not isinstance(cov, dict) or not isinstance(cov.get('rows'), list):
+        raise BadInput(f'map/coverage.json {why or "has no `rows` list"}')
+    hunt = run.path('hunt')
+    ids = [checked(i, NAME_RE, '--id') for i in a.id] or sorted(
+        d for d in (os.listdir(hunt) if os.path.isdir(hunt) else []) if NAME_RE.fullmatch(d) and os.path.isdir(os.path.join(hunt, d)))
+    names = method_names()
+    for hid in ids:
+        print(cover_one(run, hid, cov, names))
+    bad = [r for r in cov['rows'] if not isinstance(r, dict) or r.get('state') not in COV_STATES]
+    if bad:
+        print(f'PROBLEM: {len(bad)} row(s) have a state outside {", ".join(COV_STATES)}; nothing was written')
+        return 1
+    write_json(path, cov)
+    counts = {s: sum(1 for r in cov['rows'] if r.get('state') == s) for s in COV_STATES}
+    print('coverage: ' + ', '.join(f'{counts[s]} {s}' for s in COV_STATES))
+    return 0
+
+
+# ---------------------------------------------------------------- main
+
+def parser():
+    ap = argparse.ArgumentParser(prog='manifest.py', description='Small checked edits to a run\'s MANIFEST.json.')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+
+    def add(name, fn):
+        p = sub.add_parser(name)
+        p.add_argument('--run', default='', help='the run id (default: the run the session has open)')
+        p.set_defaults(fn=fn)
+        return p
+    p = add('init', cmd_init)
+    p.add_argument('--pin', required=True)
+    p.add_argument('--kind', action='append', default=[])
+    add('check', cmd_check)
+    p = add('role-start', cmd_role_start)
+    p.add_argument('role')
+    p.add_argument('--id', required=True)
+    p.add_argument('--item', default='')
+    p.add_argument('--model', default='')
+    p = add('role-end', cmd_role_end)
+    p.add_argument('role')
+    p.add_argument('--id', required=True)
+    p.add_argument('--status', default='')
+    p.add_argument('--turns', type=int, default=None)
+    p = add('item', cmd_item)
+    p.add_argument('item_id')
+    p.add_argument('--route', required=True)
+    p.add_argument('--state', required=True)
+    p.add_argument('--head', default='')
+    p.add_argument('--pr', type=int, default=None)
+    p.add_argument('--stop-file', default='')
+    p.add_argument('--waits-on', default='')
+    p = add('held-private', cmd_held_private)
+    p.add_argument('n', type=int)
+    p = add('leads', cmd_leads)
+    p.add_argument('--in', dest='leads_in', type=int, default=None)
+    p.add_argument('--resolved', type=int, default=None)
+    p.add_argument('--open', action='append', default=[])
+    p.add_argument('--count', action='store_true')
+    p = add('limit', cmd_limit)
+    p.add_argument('text')
+    p = add('next', cmd_next)
+    p.add_argument('steps', nargs='+')
+    p = add('end', cmd_end)
+    p.add_argument('--state', required=True)
+    p.add_argument('--left', action='append', default=[])
+    p.add_argument('--coach-report', default='')
+    p = add('coverage', cmd_coverage)
+    p.add_argument('--id', action='append', default=[])
+    return ap
+
+
+def main(argv, environ=None, now=time.time):
+    env = os.environ if environ is None else environ
+    a = parser().parse_args(argv)
+    try:
+        name = a.run or open_run(env)
+        if not name:
+            raise BadInput('no --run was given and the session has no run open')
+        return a.fn(Run(env, name, now()), a)
+    except BadInput as e:
+        print(f'manifest: {e}; nothing was written')
+        return 2
+
+
+if __name__ == '__main__':
+    _loop_settings()
+    sys.exit(main(sys.argv[1:]))
