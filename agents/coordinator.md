@@ -161,7 +161,7 @@ per role start) and `$RUN/logs/<role>-<id>.log` (the role's output). A Hunter's 
 
 Every role is its own fresh agent. Start it through the launcher:
 
-    python3 $KIT/scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR] [--model NAME]
+    python3 $KIT/scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--id ID] [--cwd DIR] [--model NAME] [--pid-file P [--detach]]
 
 The launcher builds the role's environment from a short allow-list (no GitHub token, no SSH agent, `gh` signed
 out, `git push` to GitHub rewritten to fail), registers the role with the Coach watch, and records the role, its
@@ -235,14 +235,24 @@ one role in its prompt file is a fact the next role does not have.
 then held by its prompt only. Use one only when the owner agrees to that for the run, log the owner's words, and
 record it in the manifest's limits. Never for a Fixer or a Repair.
 
-**Start long roles detached, and never poll in a loop.** Start the launcher as a detached process in its own
-session, with its output going to a file and its process id saved:
+**Start long roles detached, and never poll in a loop.** The launcher starts the role in its own session and
+returns at once:
 
-    python3 -c "import subprocess as s; p = s.Popen(['python3', '$KIT/scripts/loop.py', 'run-role', '<role>', '--run', '<run id>', '--id', '<id>', '--prompt-file', '<file>'], start_new_session=True, stdin=s.DEVNULL, stdout=open('<launcher log>', 'w'), stderr=s.STDOUT); open('<pid file>', 'w').write(str(p.pid))"
+    python3 $KIT/scripts/loop.py run-role <role> --run <run id> --id <id> --prompt-file <file> --pid-file $RUN/pids/<id>.json --detach
 
-Then start one background waiter that ends when the process ends, with a cap on the number of checks:
+It checks every argument first, as a start in the foreground would, and starts nothing when one is wrong. It
+prints one line that starts `<role> <id> started detached`, and writes the pid file: JSON with `pid`, `role`,
+`id`, `run`, `started`, `log` and `state: running`. When the role ends, the same file says `state: ended`, with
+`exit` and `ended`. A start under a pid file that names a process still running is refused.
+Why: in dry run R20261202-1 the runtime's shell refused inline JSON in `$(...)`, and the Coordinator wrote its
+own starter scripts for every role start.
 
-    sh -c 'n=0; while kill -0 "$(cat <pid file>)" 2>/dev/null && [ "$n" -lt <cap> ]; do sleep 20; n=$((n+1)); done'
+Then start one background waiter that ends when the role ends, with a cap on the number of checks:
+
+    sh -c 'n=0; while grep -q "\"state\": \"running\"" <pid file> && [ "$n" -lt <cap> ]; do sleep 20; n=$((n+1)); done'
+
+A file that still says `running` after the cap: check its `pid` with `kill -0`. A process that is gone while its
+file says `running` was killed before it could write its end: treat the role as killed.
 
 Where your runtime will not start a background job, or refuses a plain `sleep` in the foreground, run the
 same capped loop as one foreground shell command, with the cap set so the command ends inside the time one

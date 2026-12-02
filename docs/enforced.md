@@ -180,9 +180,9 @@ history before it may block.
 18. Preflight reading the repo profile. Today it reads settings only (`NO_FETCH`,
     `PUBLISH`, `METHOD_TOOLS`, `NEEDS_OPENSSL`), which the Coordinator sets from the
     profile by hand.
-19. `loop.py run-role` starting a role detached, and taking a second attempt for a Hunter
-    id. Today the Coordinator starts it detached by hand and moves the first folder to
-    `hunt-superseded/`.
+19. `loop.py run-role` taking a second attempt for a Hunter id. Today the Coordinator
+    moves the first folder to `hunt-superseded/` by hand. (Starting a role detached is built
+    since 2026-12-02: `--pid-file P --detach`.)
 20. `ledger.py rate-source` starting its raters through `loop.py run-role`, so both
     rating paths pick models the same way and both are scrubbed (with item 13).
 21. `timeshift.py` on a test runner other than vitest, and a plain message when the

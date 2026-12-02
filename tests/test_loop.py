@@ -473,6 +473,76 @@ class RunRoleV09(RoleBase):
         self.assertFalse(os.path.exists(os.path.join(self.sd, 'runs')))
 
 
+class Detach(RoleBase):
+    """run-role --detach --pid-file (2026-12-02, dry run R20261202-1: the Coordinator wrote its own starter scripts
+    to run roles in the background). The stand-in agent waits for a file named in its prompt, then exits 3."""
+    def setUp(self):
+        super().setUp()
+        exe(os.path.join(self.bin, 'waiter'), 'i=0; while [ ! -f "$1" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; exit 3\n')
+        self.go = os.path.join(self.tmp, 'go')
+        with open(self.prompt, 'w') as f:
+            f.write(self.go)
+        self.pid = os.path.join(self.sd, 'runs', 'RUN1', 'pids', 'fixer-fix-D-1.json')
+        self.env.update(ROLE_CMD='waiter')
+
+    def pidfile(self):
+        with open(self.pid) as f:
+            return json.load(f)
+
+    def wait_for(self, cond, seconds=30):
+        import time
+        end = time.time() + seconds
+        while time.time() < end:
+            if cond():
+                return True
+            time.sleep(0.1)
+        return False
+
+    def start(self, *extra, **env):
+        return self.run_('run-role', 'fixer', '--run', 'RUN1', '--id', 'fix-D-1', '--prompt-file', self.prompt, *extra, **env)
+
+    def test_detach_returns_at_once_and_the_pid_file_follows_the_role_to_its_end(self):
+        self.addCleanup(lambda: open(self.go, 'w').close())
+        r = self.start('--pid-file', self.pid, '--detach')
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertRegex(r.stdout, r'^fixer fix-D-1 started detached: pid \d+; pid file ')
+        d = self.pidfile()
+        self.assertEqual((d['role'], d['id'], d['run'], d['state']), ('fixer', 'fix-D-1', 'RUN1', 'running'))
+        os.kill(d['pid'], 0)                                          # alive while the agent waits
+        again = self.start('--pid-file', self.pid, '--detach')
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn('still running: never two copies of one role', again.stderr)
+        open(self.go, 'w').close()
+        self.assertTrue(self.wait_for(lambda: self.pidfile().get('state') == 'ended'), self.pidfile())
+        d = self.pidfile()
+        self.assertEqual((d['exit'], d['pid']), (3, d['pid']))
+        with open(d['log']) as f:
+            self.assertIn('fixer fix-D-1 exit 3', f.read())
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')) as f:
+            self.assertEqual([x['id'] for x in json.load(f)['agents']], ['fix-D-1'], 'the detached start is recorded once')
+        r = self.start('--pid-file', self.pid)                        # ended: a new start is allowed, and waits
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(self.pidfile()['state'], 'ended')
+
+    def test_detach_checks_every_argument_before_it_starts_anything(self):
+        self.assertIn('--detach needs --pid-file', self.start('--detach').stderr)
+        self.assertIn('is not a file path inside the state folder', self.start('--pid-file', '/tmp/x.json', '--detach').stderr)
+        bad = self.run_('run-role', 'fixer', '--run', 'RUN1', '--prompt-file', '/nowhere/p.txt', '--pid-file', self.pid, '--detach')
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertFalse(os.path.exists(self.pid), 'nothing started, so no pid file')
+        self.assertNotEqual(self.start('--pid-file', self.pid, '--detach', ROLE_CMD='').returncode, 0)
+        self.assertFalse(os.path.exists(self.pid))
+
+    def test_a_pid_file_of_a_process_that_is_gone_does_not_block(self):
+        os.makedirs(os.path.dirname(self.pid))
+        with open(self.pid, 'w') as f:
+            json.dump({'pid': 999999, 'state': 'running'}, f)
+        open(self.go, 'w').close()
+        r = self.start('--pid-file', self.pid)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual((self.pidfile()['state'], self.pidfile()['exit']), ('ended', 3))
+
+
 class RunRoleKeepsTheCoordinatorWatched(RoleBase):
     def marker(self):
         with open(os.path.join(self.sd, 'activity', 'coordinator--RUN1.json')) as f:

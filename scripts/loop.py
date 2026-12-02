@@ -37,6 +37,7 @@
         The owner claims open PRs this state folder did not open (an older run, a hand PR).
         They then count for follow-up and for the start gate like the loop's own.
     loop.py run-role ROLE (--round R | --run RUN) --prompt-file F [--id ID] [--cwd DIR] [--model NAME]
+                     [--pid-file P [--detach]]
         Start one role as its own process, from ROLE_CMD plus the prompt, with an environment
         built from a short allow-list. See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
@@ -48,6 +49,13 @@
         launcher followed by one word (its default model), NAME replaces that word. NAME must be a plain name
         (letters, digits, . _ : -, starting with a letter or digit), and is recorded in dispatch.json. For an agent
         command that does not take a model as its first argument, set the model in ROLE_CMD and do not use --model.
+        --pid-file P writes P (JSON: pid, role, id, run, started, log, state) when the role starts, and again when
+        it ends with `state: ended`, `exit` and `ended`. A start is refused while P names a process that is still
+        running. --detach (needs --pid-file) checks every argument as a start would, then starts the same command
+        in a new session with its output in the role's log, writes P with that process's id, prints one line that
+        starts `<role> <id> started detached` and exits 0 without waiting. P must sit inside the state folder,
+        ROOT or SCRATCH. (2026-12-02, dry run R20261202-1: the Coordinator wrote its own starter scripts to run
+        roles in the background.)
 
 What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
@@ -527,6 +535,16 @@ def run_role(a):
     if not any(real.startswith(r.rstrip(os.sep) + os.sep) for r in roots):
         sys.exit(f'loop.py: --prompt-file {a.prompt_file!r} is outside the state folder, ROOT and SCRATCH')
     prompt_file = real
+    pid_file = ''
+    if a.detach and not a.pid_file:
+        sys.exit('loop.py: --detach needs --pid-file P, so the Coordinator can find the process again')
+    if a.pid_file:
+        pid_file = os.path.realpath(a.pid_file)
+        if not any(pid_file.startswith(r.rstrip(os.sep) + os.sep) for r in roots) or os.path.isdir(pid_file):
+            sys.exit(f'loop.py: --pid-file {a.pid_file!r} is not a file path inside the state folder, ROOT or SCRATCH')
+        alive = live_pid(pid_file)
+        if alive:
+            sys.exit(f'loop.py: {pid_file} names process {alive}, which is still running: never two copies of one role')
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(prompt_file) as f:
@@ -534,9 +552,22 @@ def run_role(a):
     private = PRIVATE_OUT.get(a.role)
     final_out = os.path.join(rd, private, mid) if private else ''
     out = ''
+    if private and os.path.exists(final_out) and os.listdir(final_out):
+        sys.exit(f'loop.py: {final_out} already has output; a {a.role} never overwrites another run')
+    log_path = os.path.join(rd, 'logs', f'{role}-{mid}.log')
+    record = {'role': a.role, 'id': mid, 'run': name, 'log': log_path}
+    if a.detach:
+        child = [sys.executable, '-I', os.path.abspath(__file__), 'run-role', a.role, '--run' if a.run else '--round', name,
+                 '--prompt-file', prompt_file, '--id', mid, '--pid-file', pid_file]
+        child += (['--cwd', role_cwd] if role_cwd else []) + (['--model', model] if model else [])
+        with open(log_path, 'a') as log:
+            p = sp.Popen(child, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT, start_new_session=True)
+        write_pid(pid_file, dict(record, pid=p.pid, started=now_utc(), state='running'))
+        print(f'{a.role} {mid} started detached: pid {p.pid}; pid file {pid_file}; log {log_path}')
+        return 0
+    if pid_file:
+        write_pid(pid_file, dict(record, pid=os.getpid(), started=now_utc(), state='running'))
     if private:
-        if os.path.exists(final_out) and os.listdir(final_out):
-            sys.exit(f'loop.py: {final_out} already has output; a {a.role} never overwrites another run')
         out = tempfile.mkdtemp(prefix=f'{role}-{mid}-')
         known = next((p for p in (os.path.join(rd, 'known.json'), os.path.join(sd, 'memory', 'known.json'))
                       if os.path.exists(p)), '')
@@ -556,8 +587,9 @@ def run_role(a):
     watch('begin', a.role, mid)
     renew_coordinator()
     runs_before = other_run_folders(sd) if a.run else set()
+    rc = None
     try:
-        with open(os.path.join(rd, 'logs', f'{role}-{mid}.log'), 'a') as log:
+        with open(log_path, 'a') as log:
             rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=role_cwd).returncode
     finally:
         # A run folder that appeared while the role ran and is not this run: most likely a path with a mistyped
@@ -577,8 +609,42 @@ def run_role(a):
             if os.path.exists(final_out):
                 os.rmdir(final_out)  # empty, checked above
             shutil.move(out, final_out)
+        if pid_file:
+            write_pid(pid_file, dict(record, pid=os.getpid(), state='ended', exit=rc, ended=now_utc()))
     print(f'{a.role} {mid} exit {rc}')
     return rc
+
+
+def now_utc():
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+
+def write_pid(path, data):
+    """The pid file, written whole through a temp file beside it, so a reader never sees half of it."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def live_pid(path):
+    """The process id a pid file names, when its state is running and that process is alive (not this one)."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        pid = int(data.get('pid'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+    if data.get('state') != 'running' or pid == os.getpid() or pid <= 0:
+        return 0
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return 0
+    except PermissionError:
+        return pid
+    return pid
 
 
 # ---------------------------------------------------------------- main
@@ -606,6 +672,8 @@ def main(argv):
     rr.add_argument('--id', default='')
     rr.add_argument('--cwd', default='')
     rr.add_argument('--model', default='', help='the model for this one role: handed to the ROLE_CMD command as its first argument')
+    rr.add_argument('--pid-file', default='', help='write the role process id here at the start, and its exit at the end')
+    rr.add_argument('--detach', action='store_true', help='start the role in the background and return at once (needs --pid-file)')
     a = ap.parse_args(argv)
 
     if a.cmd == 'preflight':
