@@ -293,7 +293,9 @@ class Items(Base):
     def test_reply_closes_the_item_for_that_role(self):
         r = self.items_cli('reply', 'C-1', 'applied', '--role', 'decider', '--note', 'traced the caller in D-3')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.open_ids('decider')[0], [])
+        ids, err = self.open_ids('decider')
+        self.assertEqual(ids, [])
+        self.assertIn('items.py: no open items for decider', err, 'an empty answer says so, and is not silence')
 
     def test_second_reply_refused(self):
         self.items_cli('reply', 'C-1', 'applied', '--role', 'decider', '--note', 'x')

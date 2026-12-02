@@ -66,7 +66,8 @@ class RunLog(unittest.TestCase):
             rc, out = self.add(*argv)
             self.assertEqual(rc, 2, argv)
         self.assertFalse(os.path.exists(self.log))
-        self.assertEqual(RL.main(['add', 'x', '--run', 'R1'], environ={}), 2, 'no STATE_DIR')
+        self.env = {}
+        self.assertEqual(self.add('x', '--run', 'R1')[0], 2, 'no STATE_DIR')
 
     def test_a_run_folder_that_links_out_of_the_state_folder_is_refused(self):
         outside = tempfile.mkdtemp(prefix='runlog-outside-')

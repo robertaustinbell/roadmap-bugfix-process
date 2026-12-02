@@ -6,7 +6,9 @@ file. They read their open items at the start of a run and reply here; replies g
 $STATE_DIR/coach-responses.jsonl, which the Coach reads and never writes.
 
   items.py open ROLE                       open items addressed to ROLE, as JSON lines
-                                           (no reply from ROLE yet, not withdrawn)
+                                           (no reply from ROLE yet, not withdrawn). With none it
+                                           prints nothing there and says `no open items` on
+                                           standard error
   items.py reply ID applied|not_applied|disputed --role ROLE --note TEXT [--evidence PATH ...]
                                            record ROLE's answer to item ID
 
@@ -129,6 +131,8 @@ def main(argv):
         todo, bad = open_items(argv[1])
         for i in todo:
             print(json.dumps(i, ensure_ascii=False))
+        if not todo:      # on standard error, so standard output stays JSON lines only
+            print(f'items.py: no open items for {argv[1]}', file=sys.stderr)
         if bad:
             print(f'items.py: {bad} unreadable line(s) skipped; tell the Coach', file=sys.stderr)
         return 0
