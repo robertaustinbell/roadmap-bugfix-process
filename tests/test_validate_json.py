@@ -48,8 +48,8 @@ class Keywords(unittest.TestCase):
             ({'required': ['a']}, {'a': 1}, {}, "lacks the required field 'a'"),
             ({'properties': {'a': {'type': 'string'}}, 'additionalProperties': False}, {'a': 'x'}, {'a': 'x', 'b': 1}, 'a field the schema does not have'),
             ({'additionalProperties': {'type': 'string'}}, {'b': 'x'}, {'b': 1}, 'is int, not string'),
-            ({'patternProperties': {'^x-': {'type': 'string'}}, 'additionalProperties': False}, {'x-a': 'y'}, {'x-a': 2}, 'is int, not string'),
-            ({'propertyNames': {'pattern': '^[a-z]+$'}}, {'ab': 1}, {'A': 1}, "the name 'A'"),
+            ({'patternProperties': {'^D-': {'type': 'string'}}, 'additionalProperties': False}, {'D-a': 'y'}, {'D-a': 2}, 'is int, not string'),
+            ({'propertyNames': {'pattern': '^D-'}}, {'D-x': 1}, {'A': 1}, "the name 'A'"),
             ({'items': {'type': 'string'}}, ['a'], ['a', 2], 'is int, not string'),
             ({'minItems': 1}, [1], [], 'fewer than 1'),
             ({'maxItems': 1}, [1], [1, 2], 'more than 1'),
@@ -137,6 +137,24 @@ class Command(unittest.TestCase):
         rc, out = self.run_it(self.put('s.json', {'uniqueItems': True}), self.put('x.json', []))
         self.assertEqual(rc, 2)
         self.assertIn('uses uniqueItems, which this script does not check', out)
+
+    def test_a_pattern_it_does_not_know_is_exit_2_not_compiled(self):
+        # SonarCloud 2026-12-02: a pattern read from a file is never compiled (ReDoS); only KNOWN_PATTERNS run
+        rc, out = self.run_it(self.put('s.json', {'pattern': '^(a+)+$'}), self.put('x.json', '"aaaa"'))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("the pattern '^(a+)+$' is not one this validator knows", out)
+        rc, out = self.run_it(self.put('p.json', {'patternProperties': {'^(a+)+$': {}}}), self.put('y.json', {'a': 1}))
+        self.assertEqual(rc, 2, out)
+
+    def test_a_file_outside_the_loop_folders_is_refused(self):
+        # SonarCloud 2026-12-02: paths from the command line stay inside the kit, ROOT, SCRATCH, the state folder
+        # or the temp folder
+        s = os.path.join(ROOT, 'templates', 'decision.schema.json')
+        saved = {k: os.environ.pop(k, None) for k in ('ROOT', 'SCRATCH', 'STATE_DIR')}
+        self.addCleanup(os.environ.update, {k: v for k, v in saved.items() if v is not None})
+        rc, out = self.run_it(s, '/etc/hosts')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('is outside the kit, ROOT, SCRATCH, the state folder and the temp folder', out)
 
 
 if __name__ == '__main__':

@@ -21,8 +21,10 @@ searched in the string, which matches JSON Schema's patterns for the ones the ki
 """
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
 
 ANNOTATIONS = {'$schema', '$id', 'title', 'description', 'default', 'examples', '$comment', 'format', '$defs',
                'definitions'}
@@ -33,6 +35,29 @@ CHECKED = {'type', 'enum', 'const', 'required', 'properties', 'additionalPropert
 
 class SchemaError(Exception):
     """The schema itself cannot be used: a keyword this script does not check, or a $ref it cannot follow."""
+
+
+# The regular expressions the kit's own schemas use, compiled from these literals. A schema pattern is looked up
+# here, never compiled from the file: a pattern read from a file could backtrack without end (ReDoS).
+KNOWN_PATTERNS = {p: re.compile(p) for p in (
+    r'^D-',
+    r'^[0-9a-f]{40}$',
+    r'^[0-9a-f]{64}$',
+    r'^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$',
+    r'^[A-Za-z0-9][A-Za-z0-9._/-]{2,99}$',
+    r'^(?!/)(?!~)[^\s].*$',
+    r'.*',
+    r'VERDICT:',
+    r'^R[0-9]+-[0-9]+$',
+    r'^(?!/)(?!~).*$',
+)}
+
+
+def known_pattern(pat):
+    try:
+        return KNOWN_PATTERNS[pat]
+    except (KeyError, TypeError):
+        raise SchemaError(f'the pattern {pat!r} is not one this validator knows; add it to KNOWN_PATTERNS') from None
 
 
 def is_type(value, name):
@@ -105,7 +130,7 @@ def errors(value, schema, root, path='$'):
             out.append((path, f'is shorter than {schema["minLength"]}'))
         if 'maxLength' in schema and len(value) > schema['maxLength']:
             out.append((path, f'is longer than {schema["maxLength"]}'))
-        if 'pattern' in schema and not re.search(schema['pattern'], value):
+        if 'pattern' in schema and not known_pattern(schema['pattern']).search(value):
             out.append((path, f'{value[:60]!r} does not match {schema["pattern"]!r}'))
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if 'minimum' in schema and value < schema['minimum']:
@@ -126,7 +151,7 @@ def errors(value, schema, root, path='$'):
                 matched = True
                 out += errors(sub, props[name], root, where)
             for pat, pschema in pats.items():
-                if re.search(pat, name):
+                if known_pattern(pat).search(name):
                     matched = True
                     out += errors(sub, pschema, root, where)
             if not matched and 'additionalProperties' in schema:
@@ -178,9 +203,19 @@ def validate(schema, instance, each=False):
     return out
 
 
+def allowed_roots():
+    """The folders a schema or file may sit in: the kit, the loop's ROOT, SCRATCH and state folder, the temp folder."""
+    kit = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    roots = [kit, tempfile.gettempdir()] + [os.environ.get(k) for k in ('ROOT', 'SCRATCH', 'STATE_DIR')]
+    return [os.path.realpath(r) for r in roots if r]
+
+
 def load(path, what):
+    real = os.path.realpath(path)
+    if not any(real.startswith(r.rstrip(os.sep) + os.sep) for r in allowed_roots()):
+        raise SchemaError(f'the {what} {path} is outside the kit, ROOT, SCRATCH, the state folder and the temp folder')
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(real, encoding='utf-8') as f:
             return json.load(f)
     except (OSError, ValueError) as e:
         raise SchemaError(f'the {what} {path} cannot be read as JSON ({e})')

@@ -181,7 +181,19 @@ def render(rows, ignored):
     return "\n".join(out) + "\n"
 
 
-SAVED_ROW = re.compile(r"^- (?:\[U\] )?`(.*?)`: (.*)$")
+def saved_row(line):
+    """(where, text) of one listed line render() wrote, or None. Split by hand, not a backtracking pattern."""
+    if not line.startswith("- "):
+        return None
+    rest = line[2:]
+    if rest.startswith("[U] "):
+        rest = rest[4:]
+    if not rest.startswith("`"):
+        return None
+    end = rest.find("`: ", 1)
+    if end < 0:
+        return None
+    return rest[1:end], rest[end + 3:]
 
 
 def saved_rows(text):
@@ -191,9 +203,9 @@ def saved_rows(text):
         if line.startswith("## "):
             surface = None if line.startswith("## WARN") else line[3:].strip()
         elif surface is not None:
-            m = SAVED_ROW.match(line)
-            if m:
-                rows.append((surface, m.group(1), m.group(2)))
+            row = saved_row(line)
+            if row:
+                rows.append((surface, row[0], row[1]))
     return rows
 
 
