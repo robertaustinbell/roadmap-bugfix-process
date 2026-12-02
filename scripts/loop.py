@@ -505,6 +505,7 @@ def run_role(a):
     if not id_m or not name_m or not name.strip('.'):
         sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ -')
     name, mid = name_m.group(0), id_m.group(0)   # the text the patterns matched: one plain path part each
+    role = ROLES[ROLES.index(a.role)] if isinstance(ROLES, (list, tuple)) else next(r for r in ROLES if r == a.role)
     model = ''
     if a.model:
         model_m = MODEL_RE.fullmatch(a.model)
@@ -536,7 +537,7 @@ def run_role(a):
     if private:
         if os.path.exists(final_out) and os.listdir(final_out):
             sys.exit(f'loop.py: {final_out} already has output; a {a.role} never overwrites another run')
-        out = tempfile.mkdtemp(prefix=f'{a.role}-{mid}-')
+        out = tempfile.mkdtemp(prefix=f'{role}-{mid}-')
         known = next((p for p in (os.path.join(rd, 'known.json'), os.path.join(sd, 'memory', 'known.json'))
                       if os.path.exists(p)), '')
         if known:
@@ -556,7 +557,7 @@ def run_role(a):
     renew_coordinator()
     runs_before = other_run_folders(sd) if a.run else set()
     try:
-        with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
+        with open(os.path.join(rd, 'logs', f'{role}-{mid}.log'), 'a') as log:
             rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=role_cwd).returncode
     finally:
         # A run folder that appeared while the role ran and is not this run: most likely a path with a mistyped
@@ -567,7 +568,7 @@ def run_role(a):
                     f'({name}): {", ".join(strays[:10])}. A role writes only inside its own run folder: look for a file '
                     'written to a mistyped path, and tell the owner')
             print(note)
-            with open(os.path.join(rd, 'logs', f'{a.role}-{mid}.log'), 'a') as log:
+            with open(os.path.join(rd, 'logs', f'{role}-{mid}.log'), 'a') as log:
                 log.write(note + '\n')
         watch('end', a.role, mid)
         renew_coordinator()
