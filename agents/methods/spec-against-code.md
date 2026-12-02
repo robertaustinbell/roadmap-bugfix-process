@@ -40,7 +40,7 @@ wall: say so in `run.json`.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs **the spec to read**: the story file or, where the
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **the spec to read**: the story file or, where the
 profile's field 3 says there is none, the spec pages it names in their order. And it needs the blind roles the
 Coordinator started, with where each one's output is. Without a written spec for the area, stop and say so.
 

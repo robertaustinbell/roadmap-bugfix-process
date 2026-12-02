@@ -204,7 +204,8 @@ Why: roles die mid-task. A killed Decider's half-done work is discarded and a fr
 
 ### Pass `route`
 
-1. **Read each proved item with its `Harm:` line.** If an item has no line, or the line is `Harm: U`, see
+1. **Read each proved item with its `Harm:` line.** A private item's line is at the top of its
+   `SECURITY-ROUTE.md`. If an item has no line, or the line is `Harm: U`, see
    [SOURCE.md and the raters](#sourcemd-and-the-raters).
    *Done when* every item that is not a `drop` has a class, or is listed as waiting for one.
 2. **Run the private check again,** on every item, with the raters' `axis` in hand.
@@ -266,6 +267,16 @@ It comes first: before merging, before any shared file, and again before any rou
 - **Never test a private finding against a live service,** and never build a working token or attack string.
 - **Its route is `security-private`.** It is never `fix`, never a public question, and never dropped as
   "not reachable" on your reading alone: say what you found and let the private route carry it.
+- **Say in the private file which rule made the item private:** the finding itself (sign-in, a token, a key,
+  one person's data, a way past a guard), the `Boundary` shape of its file, or a role's flag. Where it is the
+  file's shape alone, and the finding is a test gap or a defect that shows no way past the guard, say that in
+  one line. The route stays `security-private`: you do not narrow the rule. The Coordinator holds such an
+  item for the owner with that reason, and the owner may release it.
+  Why: in the second dry run two test gaps and a Mapper lead were private by the file's shape alone, and
+  nothing told the owner which private items were of that kind.
+- **A Hunter's public `candidates.json` may describe a candidate you then rule private.** You cannot edit a
+  Hunter's file. Name the file and the candidate id in your final reply, with no detail, so the Coordinator
+  lists it in the manifest's limits: the text is local and is never published.
 
 ### Merging and the known list
 
@@ -508,6 +519,12 @@ and each of the three checkers rerun the witness by hand afterwards.
 - **No progress on an item in 30 minutes: stop.** Park it with the reason code `not-reproduced` and what you
   tried: the inputs, the environment, the commands, what each showed, and the observation that would confirm it.
   The 30 minutes is a starting guess for Learn to tune.
+- **A `not-reproduced` park has at least one attempt on file:** a command you ran and what it printed, in the
+  item's `NOTES.md` or under `$RUN/decider/`, named in the record's `reason`. An item you had no time to try is
+  not `not-reproduced`. Park it with the reason code `could-not-run` and the words "not attempted: budget", so
+  the next Decider takes it first.
+  Why: in the second dry run the one record parked as not reproduced had no attempt on file, and the Coach
+  proved it with a small probe in under a minute.
 - **An item whose area has a harm reach of H2 or H3 in the map is not parked and not dropped. It becomes a
   `question`,** with what was tried.
   Why: an unproved finding about data loss, sync, privacy or clinical output is still worth one line of the
@@ -532,6 +549,15 @@ and each of the three checkers rerun the witness by hand afterwards.
   raise it to get it attention. Say how a person gets there.
 - **The file must not start with `Harm: `.** `ledger.py rate-source` puts the line there and refuses a file that
   already has one. The Coordinator runs it. You never write, edit or remove that line.
+- **A private item is rated from `SECURITY-ROUTE.md`, and its `Harm:` and `Why:` lines are put at the top of
+  that file,** not of `SOURCE.md`. `ledger.py rate-source` does this when the folder holds
+  `SECURITY-ROUTE.md`: the raters work in a folder of their own that the script deletes, and it prints neither
+  the class nor the reason. So write the private file for the raters as you write `SOURCE.md` for them: what
+  goes wrong, for whom, on which path, first and in plain words, with no class. `SOURCE.md` of a private item
+  still holds no detail and is left as you wrote it. In the `route` pass read a private item's class in its
+  private file, and copy neither line anywhere.
+  Why: in the second dry run a private item's `SOURCE.md` only pointed at the private file, and both raters
+  returned `U` on all three private items.
 - **`Harm: U` means your text lacked a fact.** The `Why:` line under it says which. In the `route` pass, add the
   fact to the body of `SOURCE.md`, tell the Coordinator the item needs rating again, and until it is rated apply
   the high-harm caution in [Routes](#routes) to it.

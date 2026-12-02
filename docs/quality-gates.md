@@ -147,7 +147,10 @@ Pass rule:
 ## Gate 2: CRAP
 
 CRAP combines cyclomatic complexity and test coverage. At 100% coverage, CRAP
-equals complexity. Tool: `crapper` (Robert C. Martin), pinned by commit.
+equals complexity. Tool: `crapper` (Robert C. Martin), pinned by commit. It has no
+version option: record its pin as the commit of the checkout it was installed from
+(`git -C <that folder> rev-parse HEAD`), or, where there is no checkout, the SHA-256 of
+its executable.
 
 The tool reads some file types and not others, and the repo profile says which. On a
 file it cannot read (shell, markup) it prints "No source files to analyze." and exits 0.

@@ -10,7 +10,8 @@ finds the first day each new failure appears.
 
 ## Shapes it fits
 
-Dated. The weekly scan runs over the whole test suite, so its area is the suite, not one map area.
+Dated. The weekly scan runs over the whole test suite, so its area is the suite, not one map area. The
+Coordinator starts it under the id `clock-shift-test-suite`, with `$AREA` set to `test-suite`.
 
 ## Two uses
 
@@ -23,8 +24,15 @@ This card is the weekly scan. A schedule only queues it: it runs when the owner'
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). The area is the test suite. This card also needs to know **which test runner
-the repository uses**, from the profile's fields 5 and 11. `timeshift.py` runs vitest and shifts Node's clock,
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). The area is the test suite: the file list in
+your task is the test files the profile's field 5 names, with the dated files the map points at marked. No
+test file is on the map's safe list, because tests are not production code, and that is not a map error for
+this card: you run the suite and change nothing. Your coverage row is `test-suite` under clock-shift, and
+`files_read` counts test files. A dated failure you trace into production code is written with that file's
+map area, and the Decider checks that file against the safe list.
+Why: in the second dry run the Hunter reported the missing safe-list entries as a map error, and the
+Coordinator had no area id to give.
+This card also needs to know **which test runner the repository uses**, from the profile's fields 5 and 11. `timeshift.py` runs vitest and shifts Node's clock,
 and nothing else. On a repository with another runner it stops with "vitest wrote no JSON report at shift 0".
 There your task says one of two things up front: the clock shifter to use for that runner, which you prove on
 a planted dated test and a frozen control before you count anything; or that the method is not started.
@@ -45,7 +53,13 @@ only by failing. The Hunter built its own shifter and proved it on a plant.
 1. Plant the violation (below).
 2. Run the weekly command. `--days` is how far forward the suite is shifted; the script's default is 45.
    If your budget allows, run it again with `--edges` added, which also tries the moments either side of each
-   month and year end in the next year.
+   month and year end in the next year. `--edges` runs the files once per moment: give it the dated test
+   files only, and a time limit that fits your budget. A pass you cut short is `truncated`, with the moments
+   not tried named.
+   A test that reads the clock twice can also fail in the second a day, a month or a year turns. `--edges`
+   tries the moments either side of a turn, not the turn itself: where a test reads the clock more than once,
+   say so as a candidate from reading the code, or prove it with a shifter of your own that straddles the
+   turn.
    Why: a whole-day shift lands on the same time of day as now. A control row in one batch failed from 10:00 UTC
    every 31 December, which only a run at that moment shows.
 3. Read the report. It gives the count failing with no shift (not counted), new failures per shift, how many
@@ -66,7 +80,7 @@ it is an ordinary candidate with the story line that states the right behaviour.
 Never counts:
 
 - A test already failing with no shift. That is a state of the suite: report the count and the names in
-  `run.json`, as a lead.
+  `run.json`, as a lead. The script's report lists each one on a line that starts `- shift 0:`.
 - A failure in a file listed in `known.json`. Those tests keep real time from outside Node's `Date` (test
   certificates made by a command-line tool, file modification times, a shell script, process ids), so they fail
   falsely under a shifted clock.
@@ -86,7 +100,9 @@ at no shift; the count skipped as known artifacts; the test files in the suite r
 
 State these limits in `not_assessed` every time:
 
-- Only Node's `Date` is shifted. A clock read any other way is not moved.
+- Only Node's `Date` is shifted. A clock read any other way is not moved. With a shifter of your own for
+  another runner, name each clock call it moves: in Python `date.today()` and `datetime.now()` are replaced
+  one by one, because the built-in types do not follow a patched `time.time()`.
 - `known.json` matches by file, so a real dated failure inside one of those files is not reported.
 - Swift tests are not run.
 - A pass covers the shifts tried, from the day of the run. It says nothing about dates beyond them.

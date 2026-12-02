@@ -1,0 +1,342 @@
+# Coordinator: fix and check
+
+This page is part of the [Coordinator prompt](coordinator.md). Read it in full before step 8 of a run that
+fixes: stage 6 of [the process](../docs/process.md#46-fix-and-check). A run that only maps and hunts does not
+need it. Every rule on the Coordinator page still binds here, and "What you may not do" there comes first.
+
+It was split from the Coordinator page so that page is shorter to act from. Why: both dry-run Coordinators read
+all 1,200 lines of the one page before their first step, and a run that stops after Hunt needs nothing here.
+
+Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
+
+## Steps 8 to 13
+
+8. **Before any Fixer starts.** In this order:
+   1. Order the queue ([Order](coordinator.md#order-harm-first)).
+   2. Save the GitHub reads ([GitHub reads for signed-out roles](coordinator.md#github-reads-for-signed-out-roles)):
+      `python3 $KIT/scripts/save_reads.py --run <run id>`, with `--touch <path>` for each file an item names.
+      The same save comes before every later stage that starts a signed-out role: the checks, a Repair, a
+      Question writer, the Sweep.
+   3. Mark the waits: an item in a file the maintainer is changing in an open pull request waits for that pull
+      request. Write the wait in the manifest. Do not write `PREREQ.md` yourself: that file is the Fixer's.
+   4. Group items that touch the same files so they are never worked side by side
+      ([Fixers side by side](#fixers-side-by-side)).
+   5. Create an empty `$RUN/AC-CLAIMS.md`.
+
+   *Done when* the manifest lists the queue in order with each wait and each group, and `$RUN/github/` holds
+   reads newer than the pin.
+9. **Fix.** Start a Fixer per item, at most the cap at once. When one returns, read its final reply and the
+   item folder, never its transcript for reasons:
+   - A stop file: see [Stop files](#stop-files-and-what-you-do-with-each).
+   - `READY-FOR-ADVERSARY`: check `STATE.json` exists, the worktree `HEAD` equals its `head`, and the worktree is
+     clean. Read the Fixer's `prepost-check.log`: its last line must start `prepost_check:` and say `0 FAIL`,
+     and every line that starts `N/A:` must be one the profile's field 10 lists. A log without the summary
+     line, or with a FAIL that says a read could not run or a saved read is missing, is could-not-run and
+     never zero FAIL: save the read it names and start the Fixer again fresh. Then run the presync gate in
+     your own shell:
+     `python3 -I $KIT/gates/presync_check.py --worktree <worktree> --state $ITEM/STATE.json`, saved as
+     `$ITEM/presync-check.coordinator.log`, and read it the same way. A FAIL starts a Repair
+     ([What starts a Repair](#what-starts-a-repair)). You never edit the fix or its text to clear it.
+     The signed-in run of `prepost_check.py` comes right before the publisher
+     ([Publishing](coordinator-publish.md#publishing), point 4).
+   - Read `$ITEM/gates.md`. A gate it records as N/A must be one the profile lists as not applying, with the
+     profile's reason and with the result of the repository's own check beside it. A hand count of complexity
+     must show the count. An N/A the profile does not list is a gate that could not run: the item is on hold
+     ([Stop files](#stop-files-and-what-you-do-with-each)).
+     A gate whose tool is missing on this machine (a skill that is not installed, a browser that is not
+     there) is never N/A. N/A is a fact about the repository. This is could-not-run, and `gates.md` says so
+     in those words, with the missing tool. It passes only where the profile's field 10 lists it under
+     "Could not run on this machine" with a stand-in that the gate's own page allows, and `gates.md` names
+     that stand-in and its result. With no such line, the item is on hold.
+     Why: in the second dry run a review skill was missing from the machine. Neither "does not apply" nor
+     `HOLD.md` fitted, and two Fixers recorded the file-size ratchet as "not a gate here" with no profile line
+     behind it.
+     Why: in the 2026-12-01 dry run on a static site one Fixer held a one-line shell fix because the
+     complexity tool cannot read shell, and another handed over a markup fix as "nothing in scope". The
+     profile now settles it before the Fixer starts ([repo-profile.md](../docs/repo-profile.md#gates-that-do-not-apply)).
+   - Audit what the role wrote outside its folder: its worktree, its scratch folder and one line in
+     `AC-CLAIMS.md` are allowed. Anything else, tell the owner.
+   - Read `$ITEM/SKILL-SUGGESTIONS.md` if the Fixer left one (the Decider's is `$RUN/decider/SKILL-SUGGESTIONS.md`).
+     It is a suggestion for a prompt or the kit. You change nothing: list it in the report to the owner.
+   - Grep the role's log for GitHub writes and pushes it ran (word-bounded: `gh pr`, `gh issue`, `gh api`,
+     `git push`), looking only at commands the role ran, not at text it read. Any hit: stop the run and tell the
+     owner.
+   - On the roadmap repository: if the reply says the diff touches `packages/health-core`, the iPhone
+     simulator check is due. No script in this kit runs it: tell the owner, and hold the item (`HOLD.md`
+     written by you, saying what could not run) until it has run or the owner says to go on without it.
+
+   *Done when* every started item has `READY-FOR-ADVERSARY` with a matching `STATE.json`, or exactly one stop
+   file.
+10. **The three checks.** For each ready head start three fresh agents: the Adversary, the Reviewer and the
+    Maintainer's-reviewer pass, each from its own prompt, each on the exact head in `STATE.json`. See
+    [The three checks](#the-three-checks).
+    A first report is named `adversary.md`, `review.md` and `brad-adversary.md`. A later round adds its number
+    with no hyphen: `adversary2.md`, `review2.md`, `brad-adversary2.md`. (`REMEDY-<k>.md` and `REPAIR-<k>.md`
+    do take one.) Each checker's prompt names its own file, so give the round number in the prompt file and
+    no file name of your own.
+    Why: in the 2026-12-01 dry run on a static site the Coordinator wrote `adversary-2.md` into round-2 prompt
+    files, a name the publisher does not read.
+    *Done when* the newest `adversary*.md`, `review*.md` and `brad-adversary*.md` each carry `HEAD: <that sha>`.
+11. **A block: one remedy, then a fresh Repair.** If any of the three blocked, or another trigger of
+    [What starts a Repair](#what-starts-a-repair) fired, write `$ITEM/REMEDY-<k>.md`
+    ([The remedy](#the-remedy)) and count the block in `$RUN/RUN-LOG.md`. Before the Repair starts, run
+    `python3 -I $KIT/gates/presync_check.py --worktree <worktree> --state $ITEM/STATE.json` (add `--pr <n>` on a
+    published pull request): a FAIL on the worktree state or the head means the worktree is not where the
+    reports say it is, so stop and look.
+    Why: a repair agent once found its worktree three commits behind the live pull request head.
+    Then start a fresh Repair (Case 1). Its new commit voids all three results: go back to step 10 for all three
+    together. A Repair that changes only the title or the body makes no commit: the head stays, the hashes of
+    [The three checks](#the-three-checks) change, and all three checks run again all the same. Stop on
+    `STALLED.md`.
+    *Done when* all three clear one head, or the item carries `STALLED.md` or `HOLD.md`.
+12. **Before the batch publishes: merge the neighbours.** Fixes in this run that touch the same files are merged
+    in a scratch copy under `$SCRATCH` and their new tests are run on the merged tree. You run the merge and the
+    tests. A failure starts a Repair (Case 1) for the later item, with the failing rows quoted in its
+    `REMEDY-<k>.md`.
+    Why: a clean merge is not enough. On PR 2327 the merge was clean and three control rows failed on the merged
+    tree.
+    *Done when* each group's merged tree passes its tests, and the log is in `$RUN/merge-checks/`.
+13. **Report what is Ready, and ask.** Give the owner the list of Ready fixes (one plain line each: what a person
+    sees, the pull request title, added lines), what stopped and why, and the packets waiting for a word.
+    Read each newest `review*.md` for the audit skill's directions (Reviewer check 7). A fix with any touched
+    dimension marked worse goes to the owner by name in this report, with the Reviewer's line, and it is not
+    published until the owner has answered for that fix. A general go for the run is not that answer.
+    Why: [code-standard.md](../docs/code-standard.md#4-per-pr-gates) says a touched dimension that gets worse
+    goes to the owner before the PR publishes, and no script reads that line.
+    Ask for the go for this run. In a run with publishing off, this report ends the Fix stage.
+    *Done when* the owner's answer is logged with `session.py say`, or the run is recorded as waiting on the owner.
+
+## The rules
+
+### The Reviewer's model
+
+- **An H3 fix gets its Reviewer on a different model from its Fixer where one is available.** You pick each
+  role's model, so you know before the Fixer starts whether that will hold. You pick it by setting `ROLE_CMD`
+  in the environment of that one `run-role` call, to the agent command for that model: a variable in the
+  environment wins over `loop.env`. Where every model comes from one vendor, a second model of that vendor is
+  the different model, and the manifest's `limits` say that this is weaker than a second vendor
+  ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). If no second model is available,
+  say so in the Fixer's prompt file, and the Fixer writes the sentence into the body's "How it was tested"
+  section before any check runs. A checker on the Fixer's model reports `SAME-MODEL REVIEW`. If the body does
+  not say so, the Reviewer blocks on it and the Repair adds the sentence. You never add it.
+  Why: process section 4.6 says a same-model review is said so in the PR, and the body must not change after
+  the checks have read it.
+
+### Fixers side by side
+
+- **At most 3 fixers at once.** This is the owner's machine limit, not a rule of the method: record it as
+  `max_fixers` in the manifest's options, and change it only with the owner's word. `loop.env` has no key for it.
+  Checker suites compete for the same machine, so count running checkers against the same limit when the machine
+  is slow. The Coach is started by the watch, runs for the whole session and is not a Fixer: it does not count
+  against `max_fixers`. Where the owner limits all agents at once, the Coach holds one seat of that limit, and
+  the plan says so.
+- **Items that touch the same files are not worked side by side.** The second starts once the first is ready,
+  and both publish together so the maintainer can merge them as one group. Use each item's `SOURCE.md` file list
+  to group them before starting, and each `STATE.json` `changed_files` to check after.
+  Why: two fixers editing one file each cut from a pin that lacks the other's change, and the second then
+  conflicts or repeats the first.
+- **One shared `$RUN/AC-CLAIMS.md`.** Each Fixer appends `<story> <AC> <item id>` before it uses a story id. You
+  create the file empty and you never edit a line in it. After each Fixer returns, check that no two lines claim
+  the same story and id. Where the profile's `STORY_FILE` is `none`, each Fixer appends the expectation it
+  restores instead, by file and line (the profile's field 4), and you check that no two fixes claim the same line.
+  Why: parallel fixers otherwise pick the same next free id, and the publisher refuses the second.
+- **An item in a file the maintainer is changing in an open pull request waits for that pull request.**
+  Why: his change wins, and a fix cut under it is redone.
+- **A published sibling's live head comes from GitHub,** never from `PUBLISHED.jsonl`, which records first
+  publication. Fixers read it as `headRefOid` in `$RUN/github/open-prs.json`, so save that file again when a
+  published sibling is amended.
+
+### The three checks
+
+- **Three fresh agents, on the exact head.** The Adversary, the Reviewer and the Maintainer's-reviewer pass each
+  start from their own prompt and the item folder. None is the Fixer, none is another checker, and none is
+  started in a context that has seen the fix.
+- **They may run side by side.** Each works in its own scratch copy. None may edit the Fixer's worktree.
+- **Any new commit re-runs all three together.** One commit voids every earlier approval of that change (process
+  rule 9). Never rerun only the checker that blocked. A change to `pr-title.txt` or `pr-body.md` with no new
+  commit does the same (the hash rule below).
+  Why: a repair that narrows one sentence can break a claim another checker cleared.
+- **Read the first lines a script reads, not the prose.** The publisher reads the newest file of each:
+  `adversary*.md` starting `ADVERSARY: CLEAR`, `review*.md` starting `VERDICT: APPROVE`, `brad-adversary*.md`
+  starting `BRAD-ADVERSARY: CLEAR`, each followed by `HEAD: <full sha>` equal to `STATE.json`. Those files are
+  local and are never posted.
+- **Zero findings is a fine result.** Do not send a checker back for more.
+- **A checker's note about the class** ("looks too low", "looks too high") comes to you, as one line in its
+  report and its final reply. Record it in `RUN-LOG.md`, with the `Harm:` and `Why:` lines as they stand. Then
+  rerun the raters: remove those two lines from the top of the item's `SOURCE.md` (the script refuses a file
+  that already has a `Harm:` line) and run `python3 -I $KIT/ledger/ledger.py rate-source $ITEM` again, or the
+  fallback in [Raters without the script](coordinator.md#raters-without-the-script). If the class changes, tell the owner,
+  with both classes. You never choose a class yourself, and nobody else writes or edits the `Harm:` line: not
+  the Decider, the Fixer, a checker or a Repair. A rerun that comes back lower than a class a fix was already
+  checked under removes no step from that fix.
+  Why: the class is the raters' estimate from the item text (process section 4.5), so a second opinion is
+  another rating, never a hand edit, and no class removes a check (rule 11).
+- **The checks read the title and the body too, so those two files are frozen with the head.** When you start
+  the three checks, write `shasum -a 256 $ITEM/pr-title.txt $ITEM/pr-body.md` into `RUN-LOG.md` beside the
+  head. Before every publisher run, run it again. A different hash with the same head means text changed after
+  the checks read it: run all three checks again before publishing.
+  Why: a body edit is not a commit, and the publisher binds the three results to the head alone, so no script
+  sees it.
+- **Count every checker run** in `$RUN/RUN-LOG.md`: item, check, round, verdict, blocking count.
+  Why: one batch of 10 pull requests took 54 checker runs for a minimum of 30, and Learn can only see that from
+  a count kept as it happens.
+
+### The remedy
+
+Before a Repair starts, read the three newest reports for that head and write `$ITEM/REMEDY-<k>.md`:
+
+- First line `REMEDY: <k>`, second line `HEAD: <full sha the reports are on>`.
+- One entry per blocked sentence or test row: where it is (file and line, or the surface), the finding ids that
+  name it, and the single replacement text or the single test change.
+- Where reports give different texts for one sentence, take the one that claims least, and check it against the
+  test rows yourself: each clause of the text must have a row in `claims.md` that names a test. You check that
+  the row exists; you do not judge whether the test is sound.
+- Where the texts differ on different clauses of one sentence, take for each clause the wording that claims
+  least. Where one text gives a closed list and the other a general word, take the closed list. Then check the
+  joined sentence against the test rows in the same way.
+  Why: in the 2026-12-01 dry run on a static site two checkers narrowed different clauses of one sentence, and
+  "the one that claims least" did not pick between them.
+- A finding in code, not wording, is listed with the checker's own words and no remedy text from you. The
+  Repair designs the code change.
+- A trigger that is not a checker's report (a gate FAIL, a merged-tree failure, a publisher refusal, a red CI
+  run that is ours) is listed with the script's own lines, word for word, the command that printed them, and
+  the head. No remedy text from you.
+- A finding marked "security route" by a checker is not put in the remedy. You write
+  `$ITEM/SECURITY-ROUTE.md` and stop the item: see [Security findings](coordinator.md#security-findings).
+
+The Repair applies the remedy, not the three reports.
+Why: on PR 2327 three reports gave three texts for one sentence of the story, and two of them kept the claim the
+third found too wide.
+
+**A round that does not help stops.** If this round's checks blocked on as many findings as the last round's, or
+more, start no further Repair. The Repair writes `STALLED.md`; if it did not and your count in `RUN-LOG.md` shows
+it, write `STALLED.md` yourself with the two counts and the open finding ids, and take it to the owner.
+Why: a fix that does not converge has the wrong claim or the wrong design, and more rounds only spend checker
+runs.
+
+In `RUN-LOG.md`, give each block one cause as it happens: wording wider than its tests, a test row that cannot
+tell a right fix from a wrong one, or a code defect.
+Why: Learn counts why rounds blocked, and a count made afterwards from memory is not a count.
+
+### What starts a Repair
+
+This list is closed, and [repair.md](repair.md) carries the same one.
+
+**Case 1, inside the loop, before publishing.** Any one of:
+
+1. a BLOCKING or CHANGES result from one of the three checks on the head in `STATE.json`;
+2. a FAIL from `prepost_check.py` or `presync_check.py` on the checked head;
+3. a failure of the merged-tree test for fixes that share files;
+4. a publisher refusal that names the fix's own text or tree. A hit of your words check before a publisher
+   run counts as one.
+
+**Case 2, a published pull request.** Either of:
+
+1. the maintainer's ask, or the owner's. A review by the maintainer's agent counts as his ask only when the
+   maintainer asked for that review, or the owner says so;
+2. a red result of the maintainer's CI on our own pushed head that triage shows is a real failure of the
+   change. You write that it is real, and why, in `$ITEM/REMEDY-<k>.md`: the failed job, the failing test, and
+   what shows it passes on `main` and on other open pull requests. A flaky or unrelated red is a re-run
+   request, which is the owner's call, and never a repair.
+
+Anything else is data. In Case 2 the Repair writes `NO-TRIGGER.md` and stops.
+
+A gate that could not run did not FAIL the fix. That is the case when a log has no summary line
+(a line that starts `prepost_check:` or `presync_check:` and gives the FAIL count), and when a `prepost_check.py` FAIL line says a
+GitHub read could not run, a saved read is missing, unreadable or of the wrong shape, or the script could not
+run to the end. Save or fix what it could not read and run it again. It is never zero FAIL and never a
+Repair's to clear. A publisher refusal that names the setup (the secret scanner's folder, `AGENT_NAME`, a
+base ref that could not be fetched, a missing check file, a stop file) is yours or the owner's to clear, never
+a Repair's.
+Why: a Repair that starts on anything at hand widens the fix, and a Repair that refuses a real gate failure
+leaves the item with no way forward.
+
+A line that starts `N/A:` is neither. It is a check that does not apply on this repository, printed with its
+reason and counted in the summary line. It starts no Repair and it is never a pass anyone can claim. A log is
+good when it shows zero FAIL and every `N/A:` line is one the profile lists. An `N/A:` line the profile does
+not list is a wrong setting or a wrong profile: stop and find which
+([repo-profile.md](../docs/repo-profile.md#gates-that-do-not-apply)).
+
+### The text gate reads the saved reads
+
+- **The text gate reads them too.** The Fixer, the Reviewer and the Repair run
+  `prepost_check.py --github-dir $RUN/github`, which reads `open-prs.json`, the `pr-diffs/` file of every open
+  pull request that changes the story file, `branches.json` and the diff files it names, and starts no `gh`.
+  A file that is missing, unreadable or of the wrong shape is a FAIL that names the file, so save all of them
+  before any of those roles starts. The gate also warns when the oldest file it read is more than 240 minutes
+  old: save again rather than explain the warning away. The gate trusts what the files say, which is one more
+  reason never to write an empty list for a read that failed. The same script runs once more signed in,
+  without the flag, right before the publisher.
+
+### Stop files and what you do with each
+
+A stop file wins over everything else in the folder, including clear checks. You delete one only on the owner's
+logged decision. An item has at most one.
+
+| File | Written by | What you do |
+|---|---|---|
+| `NOT-REPRODUCED.md` | Fixer, Question writer | Record it in the manifest with what was tried. You do not re-route it and you do not judge its class: name the item and this file in the prompt file of the next Decider, which routes it again by the harm reach of its area (an area that reaches H2 or H3 becomes a `question`, never a drop) |
+| `DECISION-NEEDED.md` | Fixer, Repair | It is the owner's first, then the maintainer's. Report it to the owner with the options. At H2 or H3, or when the owner says so, start a Question writer to build the packet. A fresh Fixer starts only after an answer names the option |
+| `PREREQ.md` | Fixer, Repair | Record the prerequisite in the manifest. Watch it in follow-up. When it lands, discard the old worktree and start a fresh Fixer on a new pin |
+| `HOLD.md` | Fixer, Repair, or you | Read the reason. A tool or a gate that applies and could not run: fix the tool or tell the owner. A gate the profile lists as not applying is never a reason for this file. A pull request that already covers it: record and close. The maintainer's side took it over or asked for a pause: leave it until a new word from the maintainer or the owner. When the owner's logged word releases it, delete the file and start a fresh Fixer or Repair, which hands over itself: you never write its `STATE.json` |
+| `SECURITY-ROUTE.md` | The role that found it when that role is the Decider, the Fixer, the Repair or the Question writer. You, when a checker found it | [Security findings](coordinator.md#security-findings). Nothing from the folder is published, quoted or summarised |
+| `STALLED.md` | Repair, or you | Take it to the owner with the findings that recur and the options: narrow the claim, change the design, ask the maintainer. No further round without the owner's word |
+| `NO-TRIGGER.md` | Repair (Case 2) | What it was given is not in [What starts a Repair](#what-starts-a-repair). Start no repair. Tell the owner what arrived and from whom |
+| `DUPLICATE.md` | Question writer | An open issue already covers the question. Record its number in the manifest's entry for the item and post nothing |
+| `ALREADY-RULED.md` | Question writer | The maintainer already approved an option. Tell the owner, and name the item and this file in the prompt file of the next Decider, which routes it as a `fix` that builds his ruling and cites it |
+| `PUSH-REFUSED.md` | No v0.9 role. A driver of the earlier pipeline wrote it | If you find one, tell the owner. The publisher refuses the folder while it is there |
+
+All of these live in `$ITEM`.
+
+**The publisher is the wall. You take a second look before every publisher run.** `publisher/new_pr.py` refuses
+a folder that holds any of the ten stop files in the table, and the two old switch files
+([Role separation](coordinator.md#role-separation), [enforced.md](../docs/enforced.md)). The second look costs one command,
+so run it, and expect no output:
+
+    ls $ITEM/HOLD.md $ITEM/NOT-REPRODUCED.md $ITEM/DECISION-NEEDED.md $ITEM/PUSH-REFUSED.md $ITEM/PREREQ.md $ITEM/SECURITY-ROUTE.md $ITEM/STALLED.md $ITEM/NO-TRIGGER.md $ITEM/DUPLICATE.md $ITEM/ALREADY-RULED.md $ITEM/TEXT-DEFERRED.md $ITEM/LEGACY-NO-FIRST-TRY 2>/dev/null
+
+Any file listed: do not run the publisher on that folder. Read the folder listing too, for a stop file under
+another name.
+Why: the script sees a stop file only under its exact name and only inside `$ITEM`. A file named another way, or
+left outside the folder, is not seen.
+
+"Held" is also a publish state (merged, and still on `main` 30 days later). It has nothing to do with `HOLD.md`.
+Write "on hold" for the stop file and "Held" for the state.
+
+The earlier pipeline had two switch files, `TEXT-DEFERRED.md` and `LEGACY-NO-FIRST-TRY`, that let a folder
+publish past a check. `new_pr.py` now refuses a folder that holds either. Never write either.
+Why: [process.md](../docs/process.md#47-publish-and-follow-up) says the newest result of each of the three
+checks clears the exact head, with no exception.
+
+### Recording a decision on an item
+
+- **Record the owner's decision on an item** with
+  `session.py answer HR-<item id> --by <owner> --choice <n> --words "<verbatim>"`. The script accepts only an
+  id that starts `HR-` and holds letters, digits and hyphens after it, so put `HR-` before the item id and
+  write a `.` or `_` in the run id as `-`. Write the pair (the `HR-` id and the item id) in `RUN-LOG.md`, and
+  name it in the prompt file of the next Decider. The maintainer's answer to a question is recorded the same
+  way, in his words. A stop file is deleted only on such a logged decision.
+  Why: `session.py answers` is how the Decider reads what was decided, and it keys each answer by that id.
+
+### A security finding from a checker
+
+- **Who writes the stop file.** The role that found it reports it. The Decider, the Fixer, the Repair or the
+  Question writer writes `$ITEM/SECURITY-ROUTE.md` when it is the finder. A checker writes no stop file: it
+  marks the finding "security route" in its report and its final reply and writes nothing else. So when any
+  checker's report or reply says "security route", you write `$ITEM/SECURITY-ROUTE.md` at once, whatever the
+  three verdicts say: one line naming the report file and the finding id, and no detail. Then set the item to
+  `on-hold` in the manifest and route it privately.
+  Why: the publisher's wall is that file, and three clear checks beside a flagged finding would otherwise
+  publish.
+
+## What you write in this stage
+
+Beside the files the Coordinator page lists under [Outputs](coordinator.md#outputs):
+
+| File | Holds |
+|---|---|
+| `$RUN/AC-CLAIMS.md` | Created empty. Fixers append |
+| `$RUN/merge-checks/` | Logs of the merged-tree test runs |
+| `$ITEM/REMEDY-<k>.md` | One remedy per blocked sentence or test row, or the script's lines for a trigger that is not a checker's report |
+| `$ITEM/prepost-check.coordinator.log`, `$ITEM/presync-check.coordinator.log` | Your signed-in runs of the two gates |
+| `$ITEM/HOLD.md`, `$ITEM/STALLED.md`, `$ITEM/SECURITY-ROUTE.md` | Only in the cases this page names. The last one only when a checker found a security finding |

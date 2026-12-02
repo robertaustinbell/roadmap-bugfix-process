@@ -49,7 +49,10 @@ This section is for the Coordinator and the Decider. A rater does not need it.
   Why: a rater that could read the code or the other rating would stop being a second, separate reading of the
   same text.
 - **A rater reads only the item text.** For `rate-source` that is the first 6,000 characters of `SOURCE.md`, with
-  the item folder's name as the title. For `ledger.py refresh`, which classes the owner's issues and PRs on the
+  the item folder's name as the title. For a private item, whose folder holds `SECURITY-ROUTE.md`, it is the
+  first 5,000 characters of that file and then the start of `SOURCE.md`, 6,000 in all: a private item's
+  `SOURCE.md` only points at the private file. The two lines are then put at the top of `SECURITY-ROUTE.md`,
+  `SOURCE.md` is left as it was, and the script prints neither the class nor the reason. For `ledger.py refresh`, which classes the owner's issues and PRs on the
   maintainer's repo, it is the title and the first 1,800 characters of the body.
   Why this matters to the Decider: what the rater must know (what goes wrong, for whom, on which path) has to be
   in the first part of `SOURCE.md`, in plain words, and nothing there may name a class.
@@ -58,7 +61,8 @@ This section is for the Coordinator and the Decider. A rater does not need it.
   Why: the rubric met its agreement bar narrowly (80.4% exact over 377 items, against a bar of 80%). Taking the
   higher class means a disagreement can add a check and can never remove one.
 - **The script refuses rather than guess.** If a rater leaves out an id or writes a class outside the list,
-  nothing is written. If `SOURCE.md` already starts with `Harm: `, it stops: remove the two lines to rate again.
+  nothing is written. If `SOURCE.md` already starts with `Harm: `, or a private item's `SECURITY-ROUTE.md` does,
+  it stops: remove the two lines to rate again.
   It accepts only an item folder inside the working root (`ROADMAP_CONTRIB`, else `ROOT`, both read from the
   environment). Each rater has 30 minutes.
 - **The Coordinator runs it,** once per proved item, after the Decider has sealed the proof and before any route
@@ -68,7 +72,8 @@ This section is for the Coordinator and the Decider. A rater does not need it.
   either way.
 - **`Harm: U` means the text lacks a fact.** The `Why:` line says which. The Decider adds that fact to
   `SOURCE.md`, and the Coordinator removes the two lines and rates again.
-- **The class is private.** It lives in `SOURCE.md`, in the ledger once the item is an issue or a pull request,
+- **The class is private.** It lives in `SOURCE.md` (for a private item, in `SECURITY-ROUTE.md` only), in the
+  ledger once the item is an issue or a pull request,
   and in the weekly list to the owner. It is never
   written into a PR, an issue, a commit or a message, and no class removes a check (process rule 11).
 - **Coach feedback.** A rater has no shell, so it cannot read Coach items. The Coordinator reads them with
@@ -102,6 +107,20 @@ vendor's command line (`claude`), so on a machine without that tool it cannot ru
 
    When the two differ, the first line starts `Harm: <class> split (raters ...`.
 6. Note both models and both ratings in `RUN-LOG.md`, and delete the two folders.
+
+For a private item the same steps hold with three changes: the `body` is the first 5,000 characters of
+`SECURITY-ROUTE.md` and then the start of `SOURCE.md`, 6,000 in all; the two lines go at the top of
+`SECURITY-ROUTE.md` and `SOURCE.md` is not touched; and `RUN-LOG.md` gets the models only, never the ratings.
+
+Your rules on this path:
+
+- You are the only writer of the `Harm:` lines: through the script, or by this copy. You copy what two raters
+  wrote. You never pick, round or correct a class.
+- The two paths are not the same. The script picks its own two models (`RATERS` in `ledger.py`: two models of
+  one vendor, `opus` and `sonnet` today) and starts its raters itself, outside the launcher, with your full
+  environment. This fallback starts them through the launcher, on the models you name. Write in `RUN-LOG.md`
+  which path classed each item, and use one path for a whole run where you can.
+- The fallback is asked, not enforced: the launcher's raters are held to the item text by this page alone.
 
 Why: the Fixer, the checkers, the Repair and the Question writer all read the `Harm:` line, and without this
 fallback no role could write it on a machine that lacks the vendor's tool. The Coordinator's own rules for it

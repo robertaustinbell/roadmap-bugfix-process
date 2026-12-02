@@ -19,7 +19,7 @@ only compute a value belong to property tests, not to a model checker.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs to know that the model checker can be installed
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs to know that the model checker can be installed
 here (the profile's field 11) and the time cap for each checker run. If the tool cannot be installed, the
 method is not started: a model nobody could check is not a look.
 

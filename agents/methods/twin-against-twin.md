@@ -17,7 +17,7 @@ Twin.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs the pairs of the map's twin map that touch your area,
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs the pairs of the map's twin map that touch your area,
 and for each side the runner that can call it here (the profile's fields 5 and 11).
 
 ## Tools and pins

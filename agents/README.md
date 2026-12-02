@@ -7,7 +7,7 @@ What a script enforces, as against what a prompt only asks, is in
 
 | Stage | Role | Prompt |
 |---|---|---|
-| 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md), with [coordinator-publish.md](coordinator-publish.md) for stage 7 |
+| 1 Start, and running every stage | Coordinator | [coordinator.md](coordinator.md), with [coordinator-hunt.md](coordinator-hunt.md) for stages 2 and 3, [coordinator-fix.md](coordinator-fix.md) for stage 6, [coordinator-publish.md](coordinator-publish.md) for stage 7, and [coordinator-automated.md](coordinator-automated.md) only for an automated session or a start without the owner |
 | 3 Hunt | Hunter, one per method and area | [hunter.md](hunter.md), with one method card from [methods/](methods/README.md) |
 | 6 Fix and check | Fixer | [fixer.md](fixer.md) |
 | 6 | Adversary | [adversary.md](adversary.md), with [checker-common.md](checker-common.md) |
@@ -31,7 +31,7 @@ A Hunter also gets `$METHOD` (its method card), `$AREA` (its area from the map) 
 (its private output folder). The launcher moves that folder to `$RUN/hunt/<method>-<area>/`
 when the Hunter exits, and every reader looks there. Its task file also names what its card
 needs: the leads for the area, the trigger, the lenses, the tools and the budget
-([the slots](coordinator.md#the-hunters-task-file)).
+([the slots](coordinator-hunt.md#the-hunters-task-file)).
 
 **Every role reads the repo profile first.** `$RUN/REPO-PROFILE.md` states the facts of the
 repository the run works on: the clone, the base, where expected behaviour is written, the

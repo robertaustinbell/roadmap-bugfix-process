@@ -32,9 +32,12 @@ and most of them were one missing fact that a profile would have carried.
 
 ## The settings the gate scripts read
 
-Five settings tell the gate scripts and the publisher which repository they are on. They are read from the
-environment. The profile states each value, and whoever runs a gate script exports them in that shell first.
-The rest is in [gates/GATES.md](../gates/GATES.md), section "On another repository".
+Five settings tell the gate scripts and the publisher which repository they are on. The profile states each
+value. They are set in `loop.env`, which every script under `scripts/` loads and `loop.py run-role` hands to
+each role. The gate scripts themselves read the environment only, so whoever runs one by hand first takes
+the values into that shell with `eval "$(python3 $KIT/scripts/loopenv.py export)"`
+([first-run.md, section 3](first-run.md#3-settings)). The rest is in
+[gates/GATES.md](../gates/GATES.md), section "On another repository".
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -42,7 +45,11 @@ The rest is in [gates/GATES.md](../gates/GATES.md), section "On another reposito
 | `NO_FETCH` | unset | `NO_FETCH=1`: the repository has no remote. Nothing is fetched. The publisher's dry run runs every gate and says the push step is not available |
 | `STORY_FILE` | `docs/user-stories.md` | The file that holds the stories. The word `none` means there is no story file, and each story-id check prints an `N/A:` line |
 | `SCANNER_TESTS` | the scripts' own default | The repository's repo-wide scanner tests. `none` means there are none |
-| `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The maintainer's repository on GitHub |
+| `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The maintainer's repository on GitHub, as `owner/name`. The scripts refuse any other form, the word `none` among them: with no remote, leave it unset. It is never read under `NO_FETCH=1` |
+
+Two more settings say what a run on this machine needs: `METHOD_TOOLS` (the tools of the method cards, from
+field 11) and `NEEDS_OPENSSL` (from field 5). `loop.py preflight` reads them
+([first-run.md, section 4](first-run.md#what-preflight-checks)).
 
 A check that does not apply prints a line that starts `N/A:` with its reason, and the summary line counts it.
 An N/A is never silent and never a pass anyone can claim. A gate log is good when it shows zero FAIL and every
@@ -63,7 +70,7 @@ Worktrees: <the command that cuts one, and the folder they go in>
 ## 2. Base and remote
 BASE_REF: <the base ref; default upstream/main>
 Remote: <yes: the remote names and what each is | no: NO_FETCH=1>
-UPSTREAM_REPO: <owner/name on GitHub | none>
+UPSTREAM_REPO: <owner/name on GitHub | no remote: the setting is left unset>
 GitHub reads: <saved under $RUN/github/ | none exist, by fact: there is no remote>
 
 ## 3. Where expected behaviour is written
@@ -81,10 +88,11 @@ Not a source: <audit tool output, general best practice, anything the repository
 invented.>
 
 ## 5. Tests
-One small test: <command>
-The full local check: <command, and whether a role may run it>
+One small test: <the exact command, as it ran in the harness self-test, and how long it took>
+The full local check: <command, how long it takes, and whether a role may run it>
 Type checks: <commands | none>
-Environment: <runtime version, time zone, variables to set or unset>
+Environment: <runtime version, time zone, variables to set or unset; whether the tests need OpenSSL (NEEDS_OPENSSL)>
+Known failures at the pin: <each test that fails before any fix, by name, with why and what it needs | none>
 Never run: <commands and scripts, each with its reason>
 
 ## 6. Harness self-test
@@ -106,11 +114,16 @@ Not production code: <tests, fixtures, generated folders, docs>
 ## 10. Gates
 Applies: <each gate that runs here>
 Does not apply: <gate>: <one-line reason>. In its place: <the repository's own check>
-Complexity tool reads: <file types>. For any other file type the Fixer counts by hand
+File-size ratchet: <applies: the baseline file and its test | does not apply: no baseline file in this repository>
+Clock-shift per fix: <timeshift.py (vitest) | the shifter for this runner, with its --cmd and --probe-cmd | does not apply: reason>
+Complexity tool reads: <file types, and which functions in them>. For anything else the Fixer counts by hand
+Mutation tool reads: <file types, and which functions in them>. For anything else the Fixer mutates by hand
+Could not run on this machine: <gate>: <the missing tool>. Stand-in: <what the gate's own page allows | none: the item is held>
 N/A lines expected in gate logs: <each, word for word where known>
 
 ## 11. Hunting methods
 <For each method card: its tools exist here | missing tool: what to do instead, or do not start it>
+METHOD_TOOLS: <the commands and paths those tools are, for loop.env, so preflight checks them>
 
 ## 12. Security route
 Private findings go to: <who, on which channel | held for the owner>
@@ -129,13 +142,22 @@ Field notes:
   behaviour. A clinical expectation is never the loop's own on any repository (process rule 10).
 - **Field 4.** Why: in the dry run there was no story file, Fixers named the broken expectation by file and
   line, and that worked. An invented id has no owner and no review.
+- **Field 5.** Write the commands as they ran in the harness self-test, with their times, not as you expect
+  them to run. A known failure is named so that no role takes it for its own, with what it depends on (a
+  test that reads the Git history fails in a copy with no `.git`).
+  Why: in the second dry run the obvious small-test command failed at import, the right one was found by
+  trial, and one test failed at the pin for a reason only the profile could carry.
 - **Field 8.** In flight means the owner or the maintainer is changing the file now. With no ledger and no
   named files, the owner is asked once, and the answer is logged.
 - **Field 9.** The kit's default families are the health app's. A profile that keeps them on another
   repository says which fit and which do not.
-- **Field 10.** See [Gates that do not apply](#gates-that-do-not-apply).
+- **Field 10.** See [Gates that do not apply](#gates-that-do-not-apply). Fill every line: a gate with no line
+  is a gate each Fixer decides alone. Say what the complexity and mutation tools reach. It was reported in the
+  second dry run, and not checked against the tools' source, that both read only named top-level functions, so
+  a script wrapped in one anonymous function got no score and "0 mutation sites" with exit 0. That is not a
+  result: the Fixer counts and mutates by hand there.
 - **Field 11.** The Coordinator copies each method's line into that Hunter's task file
-  ([Coordinator prompt](../agents/coordinator.md#the-hunters-task-file)).
+  ([Coordinator prompt](../agents/coordinator-hunt.md#the-hunters-task-file)).
 
 ## Gates that do not apply
 
@@ -158,6 +180,16 @@ covers both.
 
 A profile cannot list a gate as not applying to make a failing fix pass. The reason is a fact about the
 repository (no story file, no remote, a file type), never about one fix.
+
+**A tool that is missing on the machine is not such a fact.** A skill that is not installed, or a browser
+that is not there, says nothing about the repository, so the gate is never N/A. It is could-not-run. The
+profile lists it under "Could not run on this machine", with the missing tool and the stand-in that the
+gate's own page allows. Today one page allows one:
+[code-standard.md, section 4](code-standard.md#4-per-pr-gates) says a Reviewer without the audit skill says
+so in its report. Where no page allows a stand-in, the line reads "none: the item is held", and an item that
+needs that gate carries `HOLD.md` until the tool is installed or the owner says to go on without it.
+Why: in the second dry run the review skill was missing from the machine, and neither "does not apply" nor
+`HOLD.md` fitted the pages as they stood.
 
 ## Worked example: the roadmap repository
 
@@ -195,7 +227,9 @@ recent claude/* branches, and is claimed in $RUN/AC-CLAIMS.md first.
 One small test: node node_modules/vitest/vitest.mjs run <one test file> --maxWorkers=2
 The full local check: none by default. CI runs the full suite on the pushed head. A role runs it only when
   its task says so
-Type checks: the three tsc gates (widget-src, health-core, tsconfig.server)
+Type checks: four at the 2026-12-02 pin: widget-src, health-core, tsconfig.server and tsconfig.engine (CI
+  runs them as npm run typecheck:all). Check the list in package.json at the pin
+Known failures at the pin: none known. Check at the self-test
 Environment: Node 22 first on PATH, TZ=UTC, CI=1, NODE_ENV unset
 Never run: shopify app dev (the dev preview overrides production); the server app (app/) locally (the shell
   may hold real service keys); any call to a live service or a real account
@@ -219,12 +253,16 @@ The kit's defaults: PRIV, SEC, TRUTH, EDGE, ONE, TIME, ONCE, TEST, GATE, SHIP (c
 ## 10. Gates
 Applies: every gate in gates/GATES.md and every per-PR gate in code-standard.md section 4
 Does not apply: none
+File-size ratchet: applies: scripts/file-size-baseline.json and scripts/file-size-ratchet.test.ts
+Clock-shift per fix: timeshift.py (vitest)
+Could not run on this machine: none, when the audit skill and a browser are installed. Check at Start
 Complexity tool reads: the TypeScript and JavaScript the coverage run covers. Hand counts for shell and
   markup
 N/A lines expected in gate logs: none
 
 ## 11. Hunting methods
-Every card's tools exist or can be pinned. The four outside finder tools are checked by preflight. The
+Every card's tools exist or can be pinned. Preflight checks each tool listed in METHOD_TOOLS, and an outside
+finder tool when --finders names it. The
 clock-shift script runs this repository's test runner. The structure card's untangle skill is in the
 repository at the pin.
 

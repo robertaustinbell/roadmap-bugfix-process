@@ -112,6 +112,9 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
 
 1. The owner starts a session in their own words: **manual** (one pass on an agreed
    scope) or **automated** (runs until told to stop, inside a run cap the owner sets).
+   The session holds the start scope in the owner's words. The areas and the methods
+   are not named yet: the written plan comes after the map (4.3), because both are
+   read from it.
    `scripts/coordinator/session.py` holds the session and refuses to open a run without
    one. The role launcher and the publisher do not ask it, so the Coordinator holds that
    part. A scheduler can continue a session. It can never start one. Where the owner
@@ -121,11 +124,13 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    never treats its own proposal as the owner's words, and publishing still needs the
    owner's own go at the time.
 2. **Preflight** (`scripts/loop.py preflight`) checks what a run needs, at once: settings,
-   the four outside finder tools when the plan names them, Node matching the repo's CI,
-   and that the signed-in GitHub account has no write role on the maintainer's repo. It
-   does not check the tools of the other method cards, or the publisher's own copy of the
-   secret scanner: the Coordinator checks that folder by hand
-   ([first-run.md](first-run.md#the-publishers-secret-scanner)).
+   the agent commands, the clone's remotes, Node matching the repo's CI, both copies of
+   the secret scanner, the tools the method cards need when the setting `METHOD_TOOLS`
+   lists them, and that the signed-in GitHub account has no write role on the
+   maintainer's repo. It prints each problem as `MISSING:`, which stops a run, and each
+   check it did not make as `NOTE:`. A repository with no remote sets `NO_FETCH=1`, and
+   a copy that must never publish sets `PUBLISH=off`
+   ([first-run.md](first-run.md#what-preflight-checks)).
 3. **The repo profile.** Before the first role of a run, the Coordinator writes
    `REPO-PROFILE.md` in the run folder, for every repository, the roadmap included: the
    clone and the base ref, where expected behaviour is written, the test commands and
@@ -150,10 +155,9 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
 7. The Coordinator is watched from its first step
    (`scripts/coach/watch.py begin coordinator`), so Learn sees the start talk too.
 
-*Done when* preflight prints `ready`, the profile is written, the probe is signed out, and
-the plan names the areas, methods, budget and what is left out. On a repository with no
-remote preflight cannot print `ready` today: the Coordinator prompt says when a run with
-publishing off may go on, and [enforced.md](enforced.md) lists the script as not built.
+*Done when* preflight prints `ready` with every `NOTE:` line copied into the run's
+limits, the profile is written, the probe is signed out, and the session holds the
+start scope in the owner's words.
 
 ### 4.2 Map
 
@@ -204,6 +208,11 @@ table has a row for every area the plan names, and the lead file exists.
 
 **Who:** one fresh Hunter per method and area. **Writes:** candidates only.
 
+**The plan is written after the map and before the first Hunter.** It names the areas by
+their ids in the map, the method for each, the budget and what is left out, and it
+stays inside the session's start scope. In manual mode the owner agrees to it.
+Why: in both dry runs the plan was asked for before the map, and the Coordinator had to
+invent an area and choose the Hunters afterwards.
 The plan picks areas by harm reach first, then by coverage state (not looked at before
 looked at), then by churn. It picks the method by shape. A Hunter never confirms its own
 finding, writes a fix, or touches GitHub.
@@ -269,7 +278,9 @@ Each Hunter:
 Every Hunter run records a status. Only a full run counts as looked at. A run that
 errored, timed out, ran out of budget or returned something that does not parse is never a clean scan,
 and the area keeps its coverage state. "Looked at" needs proof: the files read (N of M)
-and the checks that ran. A run folder with any such run closes as `partial`.
+and the checks that ran. A run folder with any such run closes as `partial`. A Hunter
+that stopped at its budget, or cut itself short, is started once more where the plan's
+budget allows, on what it did not reach.
 
 **A first finding from a new instrument is checked against the instrument first.**
 Retell the finding in the code's own words and check it against the code before
@@ -305,7 +316,8 @@ built (step 8). **Writes:** `items/<id>/` with a sealed proof.
    hashes. The Fixer and each checker rerun the sealed witness and control in their own
    clean copy, and both must behave as recorded. A script for this rerun is not built.
 9. **Give up honestly.** No progress in 30 minutes: park as `not-reproduced` with what
-   was tried. An item whose harm reach is H2 or H3 is not dropped: it becomes a question.
+   was tried, at least one command and its result. An item nobody had time to try is
+   parked as `could-not-run`, not as not reproduced. An item whose harm reach is H2 or H3 is not dropped: it becomes a question.
 
 A harness failure is not a test result. A missing runner, an import error before any
 test ran, or no output is `could_not_run`. It is not a witness.
@@ -324,7 +336,7 @@ rebuilt on every refresh, so no per-item fact is ever typed into a row.
 **Class.** Two fresh raters on two models class every proved item with the
 [harm rubric](../ledger/HARM-RUBRIC.md), reading only the item text. Where they
 differ, the higher class stands and the `Harm:` line says so. `ledger.py rate-source`
-runs them and writes the line. Where that script cannot run, the Coordinator starts the
+runs them and writes the line (for a private item, from and into `SECURITY-ROUTE.md`). Where that script cannot run, the Coordinator starts the
 two raters through the launcher and copies their result into the same line. The
 Coordinator is the only writer of that line, and it never chooses a class. The class is
 an estimate from text. The rubric met its agreement bar narrowly (80.4% exact over 377
@@ -333,7 +345,11 @@ items against a bar of 80%), so the class is used only to order work and add ste
 
 **Private check (first).** An item is private if it touches sign-in, sessions, tokens or
 keys, shows one person's data reaching anyone else, or any role flagged it as security.
-The default when unsure is private.
+The default when unsure is private. The prompts also make private every candidate in a
+file the map shapes `Boundary`. Where nobody is named to receive private items, such an
+item is held for the owner with the rule that made it private, counted, and listed in
+the report by id: no role narrows the default, and the owner may release an item.
+A private item is classed from its private file, and its class stays in that file.
 
 **Route.** Each item gets exactly one:
 

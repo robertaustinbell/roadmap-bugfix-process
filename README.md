@@ -88,11 +88,16 @@ with publishing off, and it marks every step that is done by hand because its sc
 
 **A first run needs these pages and no others:** first-run.md, [docs/process.md](docs/process.md),
 [docs/repo-profile.md](docs/repo-profile.md), [docs/enforced.md](docs/enforced.md),
-[agents/coordinator.md](agents/coordinator.md), and the prompt of each role as it is started
-([agents/README.md](agents/README.md)).
+[agents/coordinator.md](agents/coordinator.md) with its pages for
+[map and hunt](agents/coordinator-hunt.md) and [fix and check](agents/coordinator-fix.md), and the prompt
+of each role as it is started ([agents/README.md](agents/README.md)). On a repository other than the
+roadmap, also [gates/GATES.md](gates/GATES.md), section "On another repository", and
+[docs/code-standard.md](docs/code-standard.md), sections 3 and 4: the repo profile's fields 9 and 10 are
+written from them.
 
 **Reference for later stages, not for a first run:**
-[agents/coordinator-publish.md](agents/coordinator-publish.md) (publishing and follow-up), the
+[agents/coordinator-publish.md](agents/coordinator-publish.md) (publishing and follow-up),
+[agents/coordinator-automated.md](agents/coordinator-automated.md) (automated sessions), the
 question, sweep and rater prompts, coordination with the maintainer's agent, the ledger's reports,
 the scorecard and test set, `evidence/` and `data/`. For the v0.3.1 loop and history only:
 `docs/v0.3.1/`, `agents/v0.3.1/`, `agents/finders/`, `schedules/`, `skills/`, `diagrams/`.
@@ -104,8 +109,8 @@ from it. On the roadmap repository it writes one too, from the worked example on
 
 If the maintainer's agent takes the loop over, "the owner" in these pages is whoever starts and
 stops it. Nothing here needs the first owner's accounts. Two scripts fall back to the first owner's
-login and folder when `GH_FORK_OWNER` and `ROOT` are not exported, so export them (first-run.md,
-section 3).
+login and folder when `GH_FORK_OWNER` and `ROOT` are not in their environment, so set both in
+`loop.env` and take them into the shell that runs a gate (first-run.md, section 3).
 
 The maintainer running it on his own repository is both the owner and the maintainer of these pages.
 [Running it as the maintainer](docs/first-run.md#running-it-as-the-maintainer) says what each rule
@@ -133,14 +138,16 @@ v0.9 has not run end to end. This table claims only what the files in `evidence/
 |---|---|---|
 | Fix and check, and the publisher | As the fixes pipeline, from 2026-11-26 ([its record](evidence/lessons/PIPELINE-HISTORY.md)). Its first run published 29 PRs. On 2026-11-28, 20 were merged and 9 were open. A later batch of 10 PRs took 54 checker runs, and 15 of its 20 blocking findings were a sentence wider than the code ([look-back](evidence/lessons/LOOKBACK-2026-12-01.md)) | The v0.9 Fixer, checker and Repair prompts. They were written from that pipeline's briefs, and `scripts/rule_trace.py` shows no rule was lost. Whether the extra review rounds were worth it is not known until the maintainer reviews those PRs |
 | The standing test set | One blind backtest on 4 sent-back PRs and 3 controls, one run per arm ([scores](evidence/sendback-set/README.md)). Suggestive, not proof | A rerun against the v0.9 prompts |
-| Map | | The Mapper prompt. Its safe-list script is not built |
-| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. None has been run from its card |
+| Map | The Mapper prompt, twice on a static site with no refactor ledger | The Mapper prompt on the roadmap repository, whose first setup (2026-12-02) reached the saved reads. Its safe-list script is not built |
+| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. Five cards have been run from their cards on a static site (break-it, unwritten-rules, structure, clock-shift, test-strength). None has been run from its card on the roadmap repository |
 | The step-order model | Once, on one lock. No bug, and a map of what each guard protects | As a standing method. It is on trial |
 | Prove, class and route | The harm rubric and the two raters, on 377 items: 80.4% exact agreement against a bar of 80% ([the comparison](evidence/lessons/MEDGRADE-2026-12-01.md)) | The Decider's two passes as written |
 | Decision packets | | The Question writer prompt, end to end |
 | Coordinator and Coach | The v0.3.1 Coordinator and Coach | The v0.9 Coordinator and Coach prompts |
-| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)). v0.9 once, as a dry run with publishing off, on a static site with five planted defects (2026-12-01): 3 proved, 2 fixed to Ready, one lost after the Mapper had seen it, 16 workarounds, and the run closed as partial | The same run after the changes it led to: the repo profile, the route for Mapper leads, the Hunter's task file, the Coach reporting before close. The gates had not yet run on a repository with no story file or no remote |
+| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)). v0.9 once, as a dry run with publishing off, on a static site with five planted defects (2026-12-01): 3 proved, 2 fixed to Ready, one lost after the Mapper had seen it, 16 workarounds, and the run closed as partial. A second dry run on the same planted copy, after the changes the first led to (run R20261201-1, not blind): 4 of the 5 proved, 2 fixed to Ready, 17 workarounds with no page over 5, every general gate ran with each `N/A:` line one the profile listed, the publisher's dry run printed `0 REFUSED, 2 WARN, 3 N/A` on both fixes, and the run closed as partial (2 of 5 Hunters cut short) | A run on another repository with publishing on. A run after the changes the second dry run led to: preflight under `NO_FETCH=1` and `PUBLISH=off`, the plan after the map, the script that saves the GitHub reads, a private item rated from its private file |
 | Platforms | macOS, Python 3, `gh`, `git`, `gitleaks` | Linux and Windows |
+
+Questions from the dry runs that wait on the owner are in [docs/open-questions.md](docs/open-questions.md).
 
 If you run this somewhere new, please send a
 [field report](https://github.com/robertaustinbell/roadmap-bugfix-process/issues/new?template=field-report.yml):

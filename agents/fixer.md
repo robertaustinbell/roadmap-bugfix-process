@@ -366,6 +366,11 @@ questions, upload and typed ages) were one rule read in several places and fixed
 - **The file-size ratchet.** Before adding lines to a production file, look it up in
   `scripts/file-size-baseline.json`. A listed file may not grow by one line (`scripts/file-size-ratchet.test.ts`),
   so put a new helper in a sibling module the file already imports and keep the listed file net zero.
+  Those two files are the roadmap repository's. On another repository the profile's field 10 says whether a
+  file-size ratchet applies and which files hold it. Where the profile has no line for it, do not decide
+  yourself: record `could_not_run: the profile has no line for the file-size ratchet` in `gates.md`, say so
+  in your final reply, and the Coordinator settles the profile.
+  Why: in the second dry run two Fixers wrote "not a gate here" with no profile line behind it.
 - **Size.** Aim for under 150 added lines (production and tests). Over 250, split or say why: `prepost_check.py`
   FAILs over 250 added lines outside the story. Between 151 and 250 it FAILs unless `pr-body.md` has a line
   `Size: <count> added lines outside the story, over the 150 aim, because <why it is not split>`. The count must
@@ -392,7 +397,9 @@ Run all of these on your head and save the output.
 
 - **GREEN** (`green.log`): the new test, every test file importing the changed module, and every test file that
   names a changed file.
-- **`gates.log`:** the three `tsc` gates (widget-src, health-core, `tsconfig.server`), `git diff --check`, and
+- **`gates.log`:** the type gates the profile's field 5 names (on the roadmap repository the three `tsc` gates,
+  widget-src, health-core and `tsconfig.server`, and since the 2026-12-02 pin a fourth, `tsconfig.engine`,
+  which CI runs as `npm run typecheck:all`), `git diff --check`, and
   `scripts/file-size-ratchet.test.ts`. For a file the three gates do not cover, see
   [the triage notes](../docs/repo-triage-notes.md#reading-the-code).
 - **`guards.log`:** the guard deletion probes of [Guards and self-review](#guards-and-self-review).
@@ -403,7 +410,7 @@ Run all of these on your head and save the output.
   worse than base if it was already over. Every changed-line mutant is killed or named equivalent with a reason.
   Write mutants by hand where the mutation tool cannot reach: JSX attributes, YAML, Swift. Say plainly if a tool
   did not run, and see the next rule for what that means.
-- **The gates a hand-over needs.** The type gates (the three `tsc` gates), `git diff --check`, the file-size
+- **The gates a hand-over needs.** The type gates (every one the profile's field 5 names), `git diff --check`, the file-size
   ratchet, the complexity gate (CRAP) and the mutation gate. If one of them could not run on your head, write
   `HOLD.md` saying which and why, and do not hand over. `gates.md` never says `GATES: PASS` while a needed gate
   has not run. Hand-written mutants count as the mutation gate's run only for the lines the tool cannot reach,
@@ -415,6 +422,13 @@ Run all of these on your head and save the output.
   gate write one line in `gates.md`: `N/A: <gate>: <the profile's reason>`, then the stand-in check, its
   command and its result. `HOLD.md` is for a gate that applies and could not run. Never write a result for a
   check that did not run, and never mark N/A a gate the profile does not list.
+- **A gate whose tool is missing on this machine is could-not-run, never N/A.** N/A is a fact about the
+  repository. A skill that is not installed or a browser that is not there is a fact about the machine. Write
+  `could_not_run: <gate>: <the missing tool>` in `gates.md`. Where the profile's field 10 lists that gate under
+  "Could not run on this machine" with a stand-in, run the stand-in and record its command and result beside
+  the line, and you may hand over. With no such line, write `HOLD.md`.
+  Why: in the second dry run a review skill was missing from the machine, and neither N/A nor a hold fitted
+  what the pages said.
 - **The complexity gate on a file type its tool cannot read.** The profile says which file types the tool
   reads. For a changed function in any other type (shell, markup), count the complexity by hand on base and on
   head: one, plus one for each branch, loop, case and short-circuit operator. Show both counts and the lines
@@ -540,6 +554,9 @@ approved. [The trial list](../evidence/lessons/TRIALS.md) predates them.)
   `pr-title.txt` and `pr-body.md` are written or changed: the script lists the title and body lines only when
   those files exist, and writing them is not a commit. A WARN
   about an ignored test file is fixed before READY (the repo's `.gitignore` ignores `*backup*`).
+  The script reads JavaScript and TypeScript tests. From a test file in another language (a Python
+  `def test_` name, a `#` comment, a docstring) it lists nothing: write those rows into `claims.md` by hand
+  from the diff, and say in `NOTES.md` that you did.
   `<folder>` is `$ITEM`. `STATE.json` is written last, so until it exists give the two values it would hold:
   `python3 -I $KIT/gates/surfaces.py $ITEM --worktree <worktree> --base $PIN --out $ITEM/surfaces.md`. The
   script reads `pr-title.txt` and `pr-body.md` from `$ITEM` once they are there.

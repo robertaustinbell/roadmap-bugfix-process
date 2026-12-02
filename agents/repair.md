@@ -268,8 +268,10 @@ Why: a context loss then does not send you back to the three reports.
    in the same pass.
    *Done when* each finding from step 2 has its change, with file and line, in `REPAIR-<k>.md`.
 5. **Rerun the proof.** Run the item's new test files; every test file that reads
-   `docs/user-stories.md` (grep the test tree for the path); the three `tsc` gates
-   (widget-src, health-core, tsconfig.server) if any code or test changed;
+   `docs/user-stories.md` (grep the test tree for the path); the type gates the profile's
+   field 5 names (on the roadmap repository the three `tsc` gates, widget-src, health-core
+   and tsconfig.server, and since the 2026-12-02 pin a fourth, tsconfig.engine) if any code
+   or test changed;
    `git diff --check`; and the file-size ratchet test
    (`scripts/file-size-ratchet.test.ts`). Save the output as `green2.log` and `gates2.log`,
    or the next number if those exist.
@@ -277,8 +279,15 @@ Why: a context loss then does not send you back to the three reports.
 6. **Commit once.** One new commit on top, a fast-forward of the reviewed commit. The
    message says what changed and why, with the finding ids, and states the whole
    branch's net prod-LOC (see "Counts").
+   A remedy that changes only `pr-title.txt`, `pr-body.md` or `claims.md` changes no
+   tracked file, so there is nothing to commit: make no empty commit. The head stays
+   the reviewed commit. Say "no new commit: text only" in `REPAIR-<k>.md` and in your
+   final reply, and the Coordinator runs all three checks again because the text they
+   read has changed.
+   Why: in the second dry run a wording-only remedy left the Repair with a step it
+   could not do as written.
    *Done when* `git log` shows the reviewed commit unchanged with one new commit above
-   it. In Case 2, where orient step 2 merged `upstream/main`, that merge commit sits
+   it, or, for a text-only remedy, unchanged with none. In Case 2, where orient step 2 merged `upstream/main`, that merge commit sits
    between the two and is the only other new commit: the reviewed commit is still
    unchanged and still an ancestor of the new head.
 7. **Rerun the tests after the commit.** Run the item's test files again, even when only

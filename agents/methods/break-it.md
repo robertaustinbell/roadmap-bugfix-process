@@ -25,7 +25,7 @@ The Coordinator picks them from the shapes of the area's files.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs:
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs:
 
 - **The lens or lenses.** If your task names none, stop and say so in your final reply. Do not pick your own.
   Why: in the 2026-12-01 dry run on a static site two break-it Hunters chose their own lenses, so the plan no
@@ -44,8 +44,14 @@ Every task file gives the method card, the area and its files, the leads for the
   Why: process rule 13, and the server app must not be started at all (hunter.md, "What you may not do").
 - **Synthetic accounts and data.** No real sign-in, no real key, nothing sent outside the machine. The sneaky lens
   uses its own two synthetic test accounts and nothing else.
-- **Block the network.** Abort every browser request that does not go to 127.0.0.1, and record how many were
-  aborted and to where (host only).
+- **Block the network at the browser context.** Abort every request that does not go to 127.0.0.1, with a
+  route set on the context, so it covers every page, tab and popup the run opens, and on every context where
+  a lens opens a second one. A route set on one page does not cover a second tab. Before the first lens,
+  prove the block on a plant: open two tabs, ask each for a host outside the machine, and see both aborted.
+  Record how many requests were aborted and to where (host only). A request that got out is reported in your
+  final reply at once, with the host and what kind of request it was.
+  Why: in the second dry run a block set on the first page let a second tab load a live third-party script,
+  one read and nothing posted. The block is asked of you, and no script enforces it.
 - **The browser driver is the one the repo pins.** Use the Playwright copy in the repo's own `node_modules`
   (its version comes from the lockfile at `$PIN`). If its bundled browsers are missing, use the installed
   system Chrome and say WebKit was not run. Do not download browsers. An accessibility scanner, if the repo does

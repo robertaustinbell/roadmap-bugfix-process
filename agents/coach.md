@@ -310,7 +310,7 @@ Count each of these by method and by harm class ([process 4.8](../docs/process.m
 | Stop files by kind | Item folders |
 | Hunter runs by status: full, errored, timed out, out of budget, unparseable | `run_status` in each `hunt/*/run.json`, and the manifest's `roles` for `timeout` and `empty_invalid` |
 | The Decider's predictions against what happened | `prediction` in each `fix` record of `decisions.json` (the test expected to fail, and `merge`, `change` or `close`), against the item's `red.log` and `$STATE_DIR/outcomes.jsonl`. Count met, not met, and no outcome yet |
-| The Decider's `severity` and `risk` against the raters' class | The two fields in `decisions.json` against the `Harm:` line of each `SOURCE.md`. A count per pair, in `PRIVATE-by-item.md` when a row names an item |
+| The Decider's `severity` and `risk` against the raters' class | The two fields in `decisions.json` against the `Harm:` line of each `SOURCE.md`. A private item's line is at the top of its `SECURITY-ROUTE.md`: count its class, and copy nothing else from that file. A count per pair, in `PRIVATE-by-item.md` when a row names an item |
 
 - **A drop in "merged and held" outweighs every speed gain.** Report the revert and fix-forward count beside
   any count that shows the loop getting faster, and say plainly when faster came with worse.

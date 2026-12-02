@@ -2,9 +2,10 @@
 
 This page is part of the [Coordinator prompt](coordinator.md). Read it in full before the first step that
 touches the maintainer's side: a Publish run (step 14), a question or a packet (step 15), or follow-up on a
-published pull request (step 16). A run with publishing off needs only points 2 to 4 of
-[Publishing](#publishing), for the publisher's dry run. Every rule on the Coordinator page still binds here, and
-"What you may not do" there comes first.
+published pull request (step 16). A run with publishing off needs only [Steps 15 and 16](#steps-15-and-16),
+points 2 to 4 of [Publishing](#publishing) for the publisher's dry run, and
+[Questions to the maintainer](#questions-to-the-maintainer) when an item is routed `question`. Every rule on
+the Coordinator page still binds here, and "What you may not do" there comes first.
 
 It was split from the Coordinator page so that page is shorter to act from. Why: in the 2026-12-01 dry run on
 a static site, with publishing off, nothing here past the publisher's dry run was needed, and the Coordinator
@@ -13,18 +14,57 @@ page was the hardest page to act from.
 Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`. The commands below show the roadmap
 repository (`-R DrBradStanfield/roadmap`, `upstream/main`): use the profile's `UPSTREAM_REPO` and `BASE_REF`.
 
+## Steps 15 and 16
+
+Step 14 is [Publishing](#publishing), below.
+
+15. **Questions and packets.** For each item routed `question`, save the reads the Question writer needs
+    (`issues.json`, and the searches it asks for). If the item already has an issue, copy that issue's number
+    and text, with the issues it cites, into `$ITEM/existing-issue.md`. Then start a Question writer. Re-check
+    its issue draft or its packet in your own shell and report it to the owner. See
+    [Questions to the maintainer](#questions-to-the-maintainer).
+    *Done when* each draft and each packet is reported to the owner, and is posted only if the owner gave his
+    word for that item.
+16. **Follow up,** on every published item of every run, at a modest interval. See
+    [Follow-up](#follow-up).
+    When the last pull request or issue of the run is published or parked, write that into the manifest as
+    `"last_item_settled": {"at": "<ISO 8601>", "state": "published | parked"}`. Then collect the leads into
+    `$RUN/sweep/LEADS.md` ([Leads for the Sweep](#leads-for-the-sweep)), save the GitHub reads the Sweep needs
+    (`save_reads.py --run <run id> --own-prs`), and start the Sweep once.
+    The Sweep reads that line and stops if it is missing or `null`. When it returns, read
+    `$RUN/sweep/SCAN.md` and take its proposals to the owner.
+    *Done when* every outcome since your last look is recorded and `session.py prs <n>` holds the number of loop
+    pull requests still waiting on the maintainer or on a repair.
+
+### Leads for the Sweep
+
+Every lead that is not a Mapper lead is collected for the Sweep. Three more places hold leads, and nobody else collects them:
+each Hunter's `run.json` (`leads_outside_area` and `not_reachable_today`); each Repair's
+`$ITEM/pre-existing/<n>.md`; and lines a checker's report marks as a lead in code the fix did not change.
+
+- Before the Sweep starts (step 16), copy each lead into `$RUN/sweep/LEADS.md`, one line each: where it was
+  seen, by which role, on which item, the file and line. A Mapper lead that ended with no outcome goes in too.
+- A private lead (anything about a link, an escape, a guard, sign-in, a token or one person's data) goes in by
+  count only: "2 private leads, see the private route".
+- A lead the Sweep says still holds is named in the prompt file of the next run's Decider as a candidate.
+- In a run that ends before the Sweep, write the same file and name it in the manifest's `left`.
+
+Why: a lead nobody collects is a finding the loop made and then lost.
+
 ## Publishing
 
-One item at a time, in queue order, groups together. Run from a shell with `GH_FORK_OWNER`, `ROOT`, `SCRATCH`,
-`AGENT_NAME` and `PUBLISH_LEDGER_DIR` exported, and the profile's repository settings beside them
+One item at a time, in queue order, groups together. Run from a shell that took the settings from `loop.env`
+with `eval "$(python3 $KIT/scripts/loopenv.py export)"`
 ([Settings the scripts read](coordinator.md#settings-the-scripts-read)): the publisher does not load `loop.env`.
+Where `PUBLISH=off` is set, the publisher refuses `--go`: only the owner turns it on, in `loop.env`, in his own
+words, and you never set `PUBLISH=on` in a command of your own to get past it.
 
 A repository with no remote (`NO_FETCH=1`) has no Publish run. The publisher's dry run in point 4 still runs
 every gate, and says the push step is not available. Stop after point 4: the fix is Ready.
 
 1. **The owner's go for this run is on file.** Find it in `$STATE_DIR/owner-talk.jsonl`. No line, no publish.
 2. **The second look at the stop files**
-   ([Stop files](coordinator.md#stop-files-and-what-you-do-with-each)). The publisher refuses on them by itself.
+   ([Stop files](coordinator-fix.md#stop-files-and-what-you-do-with-each)). The publisher refuses on them by itself.
 3. **The words check: the script is the wall, and you take a second look.** `gates/prepost_check.py` check 13,
    which the publisher runs on every publish, refuses a line that starts with `VERDICT:`, and the patterns
    `Harm: H0` to `Harm: H3` and "harm class", in the title, the body and the commit messages. It does not see a
@@ -50,7 +90,9 @@ every gate, and says the push step is not available. Stop after point 4: the fix
    loop's private estimate (rule 11). The script refuses the plain forms in a new pull request. Your look is
    for the forms it cannot see and the texts it never reads.
 4. **The text gate, signed in, then the dry run.** First run the text gate once more in your own signed-in
-   shell, without `--github-dir`, so it reads GitHub as it is now:
+   shell, without `--github-dir`, so it reads GitHub as it is now. On a repository with no remote
+   (`NO_FETCH=1`) there is nothing to sign in to: run it without `--github-dir` all the same, signed in or
+   not, and its GitHub checks print `N/A:` lines the profile lists:
    `python3 -I $KIT/gates/prepost_check.py --worktree <worktree> --title-file $ITEM/pr-title.txt --body-file $ITEM/pr-body.md`,
    saved as `$ITEM/prepost-check.coordinator.log`. Its last line must start `prepost_check:` and say `0 FAIL`,
    and every `N/A:` line must be one the profile lists. A run that died before that line, or whose FAIL says
@@ -88,7 +130,7 @@ every gate, and says the push step is not available. Stop after point 4: the fix
      flaky or real is not in this kit, so you read the failed job's log by hand. A test that also fails on `main`
      or on other open pull requests at once is one item for the owner, not a repair. A failure that triage shows
      is a real failure of our change starts a Repair (Case 2): write that it is real, and why, in
-     `$ITEM/REMEDY-<k>.md` ([What starts a Repair](coordinator.md#what-starts-a-repair)). A flaky or unrelated red is a re-run
+     `$ITEM/REMEDY-<k>.md` ([What starts a Repair](coordinator-fix.md#what-starts-a-repair)). A flaky or unrelated red is a re-run
      request. How that ask is made is not written in this kit, so it is the owner's call each time.
 8. **The ready line.** Take the line from `outbox.txt` exactly as written. Send it to the maintainer's agent on
    the channel the owner set up for that, as its own step. Then read the sent message back from the channel and
@@ -116,7 +158,9 @@ Rules for every post, the ready line included:
   question spends the maintainer's attention on the loop's estimate.
 - **Re-check an issue draft in your own shell before you report it.** `$ITEM/issue/READY` exists and nothing in
   the folder is newer. Extract the test from `body.md` byte for byte, run it at `$PIN`, and see it fail as the
-  body says. Check each permalink with `git cat-file -e`. Run the words check of
+  body says. Check each permalink with `git cat-file -e`. A draft on a repository with no remote cites
+  `<file>:<line>@<sha>` in place of a permalink: check each with `git cat-file -e <sha>:<file>` the same way,
+  and where its prompt asks for a search result or an issue list, the draft says "no remote: none exist". Run the words check of
   [Publishing](#publishing), point 3, on `title.txt` and `body.md`. Then report the draft to the owner. It is
   filed only with the owner's word for that item, by the steps of
   [repo-guide.md, "Filing an issue or a decision question"](../docs/repo-guide.md#filing-an-issue-or-a-decision-question),
@@ -168,7 +212,7 @@ Rules for every post, the ready line included:
 ## Follow-up
 
 - **Send-backs.** A repair on a published pull request starts only on a Case 2 trigger of
-  [What starts a Repair](coordinator.md#what-starts-a-repair): the maintainer's or the owner's ask, or a red CI run of ours
+  [What starts a Repair](coordinator-fix.md#what-starts-a-repair): the maintainer's or the owner's ask, or a red CI run of ours
   that you triaged as real. When an ask arrives, copy it word for word, with author and time, to
   `$ITEM/maintainer-latest.md`, and add a line to `$RUN/END-REPAIRS.md`. Asks are repaired in the run's final
   stage, after its last new item is published or parked, and before the rest of the Sweep's proposals, unless
@@ -224,6 +268,10 @@ Rules for every post, the ready line included:
   example, so check when they last ran and run them if they did not. On a machine with no schedule, you run
   them by hand at each follow-up and say in the report when they last ran. Export the settings first: the ledger
   scripts do not load `loop.env`.
+- **The weekly high-harm list** is `python3 $KIT/ledger/weekly_report.py`: it refreshes the ledger and prints
+  what changed in the open top-class rows. Pass its printout to the owner and to nobody else. The owner
+  decides what to raise with the maintainer. It lists issues and pull requests only: an H2 or H3 item that is
+  not published yet is named in your report instead ([Order](coordinator.md#order-harm-first)).
 - **The loop's own miss goes first.** A merged loop change that was reverted or needed a fix forward goes to the
   front of the next run's queue, ahead of every new find. Its case is proposed for the standing test set.
 - **The Sweep runs once per run,** by step 16. Besides the leads it needs `open-prs.json`, `issues.json`, a
@@ -236,3 +284,16 @@ Rules for every post, the ready line included:
   Why: the loop never closes anything on the maintainer's repo (process rule 1), and a summary nobody asked
   for is a nudge.
 - **No nudging.** The clock on open items goes to the owner. The loop sends the maintainer nothing about it.
+
+## What you write in this stage
+
+Beside the files the Coordinator page lists under [Outputs](coordinator.md#outputs):
+
+| File | Holds |
+|---|---|
+| `$RUN/PUBLISHED.jsonl` | One line per published item: item, pr, head. Updated when a published PR is amended |
+| `$RUN/END-REPAIRS.md` | The maintainer's asks logged during the run |
+| `$ITEM/existing-issue.md` | For a Question writer: the existing issue's number and text, as GitHub returned them |
+| `$ITEM/maintainer-latest.md` | A send-back, word for word, with author and time |
+| `$RUN/items/POSTING-PAUSED.md`, `DIRECTIVES-ACK.md` | A pause request and its release |
+| `$STATE_DIR/outcomes.jsonl` | One line per outcome event, with the maintainer's words and their class |

@@ -18,6 +18,18 @@ route. The other mistake discloses a weakness.
 A lead a checker notices in code a PR did not change is private from the first step if it is
 about a link, an escape, a guard, sign-in, a token or one person's data.
 
+**The harm class of a private item is private too.** `ledger.py rate-source` rates a private item from
+`SECURITY-ROUTE.md` and writes the `Harm:` and `Why:` lines at the top of that file only. It prints neither.
+The raters run on the machine, in a folder the script deletes. Nobody copies either line into `SOURCE.md`, a
+manifest, a log or a report.
+
+**An item that is private only because of its file.** The prompts make every candidate in a file the map
+shapes `Boundary` private, a test gap among them. That default is not narrowed by any role. Where nobody is
+named to receive private items ("held for the owner"), such an item stays in its folder with its stop file,
+the Coordinator counts it, and the report to the owner lists it by id with the rule that made it private and
+the folder's path, and nothing of the finding. The owner reads the folder and says, per item, whether it is
+released to the fix route or who receives it.
+
 ## Procedure
 
 1. **Stop the normal path at once.** No fix branch on the fork, no public PR, issue or comment,

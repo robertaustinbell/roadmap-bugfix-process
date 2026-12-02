@@ -381,6 +381,11 @@ mutant applied at its byte.** Rerun that yourself. In your base copy, run each n
 (it passes). Apply each recorded mutant from `SOURCE.md` at its byte, run the test (it
 fails), and restore. Compare your results with the Fixer's `mutants.log`.
 
+When you mutate Python by hand, run the tests with `python3 -B` (or remove
+`__pycache__` between mutants). Why: a stale compiled file can make one mutant report
+the result of the one before it. In the second dry run an Adversary caught its own
+false result this way.
+
 - A test that still passes on its recorded mutant, or a recorded mutant with no test that
   fails on it, is [test], and it meets the severity bar: the claim the PR ships is that
   this test pins that behaviour, and the row does not show it.

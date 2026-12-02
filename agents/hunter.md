@@ -77,7 +77,7 @@ harness lessons come from the hunts named on each card.
 |---|---|---|
 | The repo profile | `$RUN/REPO-PROFILE.md` | Read it first ([what it is](../docs/repo-profile.md)). It names the clone (field 1), where expected behaviour is written (field 3), the test commands and what must never be run (field 5), which methods have their tools here (field 11), the security route (field 12) and the repository's never-do list (field 14). Where this page or your card states a roadmap fact, use the profile's value. The profile never widens what you may do. If the file is missing, stop and say so |
 | The map | `$RUN/map/` | Written by the Mapper in this run ([mapper.md](mapper.md#the-exact-output)). `MAP.md` must start `MAP: BUILT` with `PIN:` equal to `$PIN`; if it does not, stop and say so. `areas.json` has your area's files, their shapes, the harm reach with its path to a person, churn and past bugs. `safe-list.json` says which files the loop may work in. `twins.json` lists pairs that must agree. `coverage.json` says what earlier runs looked at. Read the entries for `$AREA`. Do not open `map/private/` |
-| Your area and files | Your task (`$AREA`) | Every file must be on the safe list. If one is not, do not hunt in it: record a map error (step 2) |
+| Your area and files | Your task (`$AREA`) | Every file must be on the safe list. If one is not, do not hunt in it: record a map error (step 2). One card is the exception: for clock-shift the area is the test suite (`test-suite`), its files are test files, and the safe list does not apply to them ([clock-shift.md](methods/clock-shift.md#what-your-task-names)). That is not a map error |
 | The known list | `$KNOWN` when the launcher started you (its copy, in your private folder), else `$STATE_DIR/memory/known.json` | Everything already raised or fixed, anchored by symbol and test name |
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Things that looked wrong and are fine. Each entry is bound to a code hash |
 | Your method card | `$KIT/agents/methods/$METHOD.md` | Exactly one |
@@ -333,13 +333,18 @@ Every run records a status. Only a full run counts as looked at.
 | `ok` | Every file in `$AREA` was read fully, every check on your card ran, every instrument was shown to fail, every lead in your task has an outcome, and there is at least one candidate |
 | `empty_valid` | The same, with no candidate |
 | `out_of_budget` | You stopped because the budget in your task ran out |
-| `truncated` | You stopped early for any other reason, or at least one file is `partial` or `not` |
+| `truncated` | You stopped early for any other reason (a limit you set yourself is one), or at least one file is `partial` or `not` |
 | `error` | A tool, a build or a harness failed so that a check on your card could not run. A card tool that does not exist here, and that your task file did not cover, is this row. Also the value you write at step 1 |
 
 Two more statuses are the Coordinator's: `timeout` (it stopped you) and `empty_invalid` (no output, or output
 that does not parse). It records them in its manifest, never in your files, and you never write those two.
 `ok` and `empty_valid` are the only full runs, and the Coordinator, the Mapper and the Decider all count them
-so.
+so. When you write `out_of_budget` or `truncated`, say in `run.json` and in your final reply which files or
+checks you did not reach and how much more budget they would need. The Coordinator starts such a run once
+more where the plan's budget allows, on what you did not reach
+([coordinator.md](coordinator.md#honest-coverage)).
+Why: in the second dry run two of five Hunters ended `truncated`, and nothing said what a second run would
+need.
 
 - **Partial is never clean.** A run that errored, timed out, ran out of budget or was cut off has not looked at
   the area, and the area keeps its coverage state. Do not round up: 12 of 40 files read is 12 files, not the area.

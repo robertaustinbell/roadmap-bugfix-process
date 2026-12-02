@@ -36,7 +36,7 @@ Your task gives you copies of those four sections and the fix's diff. You do not
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs **the fixed item**: its id, copies of the four sections
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **the fixed item**: its id, copies of the four sections
 in the table above, and the fix's diff. That is this method's trigger. With no fixed item there is nothing to
 look for siblings of, so this card cannot be one of the methods of a first run. If your task names no fixed
 item, stop and say so in your final reply.

@@ -4,9 +4,9 @@ One card per method. A Hunter is given [hunter.md](../hunter.md), which holds th
 exactly one card from this folder. The card says what the method checks the code against and how. The stage
 these cards serve is [process.md, section 4.3](../../docs/process.md#43-hunt).
 
-**New in v0.9.** The cards are written from the hunts and trials named on each one. Four have been run from
-their cards, once, in the 2026-12-01 dry run on a static site: break-it, unwritten-rules, clock-shift and
-structure. None has been run from its card on the roadmap repository.
+**New in v0.9.** The cards are written from the hunts and trials named on each one. Five have been run from
+their cards, in two dry runs on a static site: break-it, unwritten-rules, clock-shift and structure in both,
+test-strength in the second. None has been run from its card on the roadmap repository.
 
 ## The methods
 
@@ -54,7 +54,7 @@ A file can have several shapes, and then several methods fit it. Each method and
 ## What each card needs before it can start
 
 The Coordinator fills these in the Hunter's task file
-([the slots](../coordinator.md#the-hunters-task-file)). Each card repeats its own under "What your task names".
+([the slots](../coordinator-hunt.md#the-hunters-task-file)). Each card repeats its own under "What your task names".
 
 | Card | Needs a tool of its own | Needs from the task, beyond the area, leads and budget |
 |---|---|---|

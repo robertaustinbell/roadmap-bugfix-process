@@ -23,9 +23,15 @@ The sweep runs only when one of these holds, and your task says which:
 Why: about 1 rule in 100 became a finding, so the sweep is too dear to run every pass. If your task names no
 trigger, stop and say so in your final reply.
 
+This card does not yet say what "new" is measured against: the age of the code, or the last sweep on record.
+On a first run in a state folder no sweep is on record, so by the second reading every area is new and the
+trigger holds nothing back ([open question](../../docs/open-questions.md#from-the-2026-12-02-dry-runs)). Until
+the owner settles it, your task says which reading the Coordinator used and the fact behind it, and you copy
+both into `bounds`.
+
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs:
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs:
 
 - **The trigger:** which of the three above fired, and the fact that shows it (the file set's first commit,
   the count of commits since the last sweep's pin, or the two fixes).
@@ -43,7 +49,11 @@ swept too. Effect timing, the network, the DOM and the file system mostly do not
 
 - The repo's own test runner, in a scratch copy.
 - A property-testing library (fast-check) from an install outside the roadmap repo, pinned to an exact version.
-  It is not a dependency of the repo and is never added to it.
+  It is not a dependency of the repo and is never added to it. You do not install it. The Coordinator does,
+  before it starts you, under `$ROOT/tools/fast-check/` with install scripts off, and your task names the path
+  and the version. If your task names neither, the tool is missing: follow
+  [hunter.md](../hunter.md#the-run-status).
+  Why: in the first setup on the roadmap repository no page said where the install goes or who makes it.
 - Optionally a proof assistant for integer, bit, boolean, enum or small-string logic, pinned, with no extra
   libraries downloaded. Prefer the cheapest tool that gives a real guarantee: not everything needs a proof.
 
@@ -63,6 +73,9 @@ Record every pin in `run.json`.
    - agreement rules (two constants or two copies of a list that must match, an encoder and its decoder, a
      server shape and its reader);
    - time and number rules (day boundaries, time zones, integer ranges, rounding, unit conversion);
+   - what the code takes from the machine it runs on and never checks: the letter case of paths on the file
+     system, the locale, the time zone, the shell, the version of a tool it calls. (In the second dry run the
+     one break that could be reached in principle was path letter case on macOS.)
    - a comment that says "always", "never", "must", "only", "at most" or "exactly" where nothing enforces it.
 3. **Every rule names what shows the code relies on it:** the comment, the caller, the test or the structure.
    Do not invent a rule the code has no stake in.

@@ -238,7 +238,11 @@ A shape says what kind of code a file is, and so how to hunt in it. The table is
   Why: the step-order model is a trial, and its one run so far (the daily cron lock) was on a file picked this
   way. It found no bug and gave a map of what each guard protects.
 - **`Boundary` goes with the private route from the first step.** Record the shape and the lines. Write nothing
-  about what might be wrong there.
+  about what might be wrong there. The shape has a cost you should know: every candidate in a file with this
+  shape is private, a test gap among them ([hunter.md](hunter.md#private-candidates)), and where nobody is
+  named to receive private items it is held for the owner. So say in `shows` exactly what the lines guard.
+  Why: in the second dry run two files were shaped `Boundary`, and three of eight proved items, two of them
+  test gaps, then left the public path and could not be fixed in that run.
 
 ### Harm reach
 
@@ -352,10 +356,13 @@ A lead is something that looks wrong while you map. You prove nothing about it, 
   says only how many private leads there are.
   Why: security findings never appear in public (process rule 6), and the other map files are read by every
   Hunter.
+- **The area in a lead line is the id, in `areas.json`, of the area whose file list holds the file.** Look it
+  up when you write the line. Never write an area name from memory.
+  Why: in the second dry run one lead named an area that did not exist, and its file sat in another area.
 - **A lead in a blocked file is still written,** with `blocked` in place of the area.
 - **With no lead, write the file with the one line `none`.** A missing file reads as a Mapper that did not look.
 - The Coordinator gives every line to a Hunter in this run, and counts leads in and leads resolved at close
-  ([coordinator.md](coordinator.md#leads)). A Hunter ends each one as a candidate or as "looked wrong and is
+  ([coordinator.md](coordinator-hunt.md#leads)). A Hunter ends each one as a candidate or as "looked wrong and is
   fine".
 
 Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
@@ -373,6 +380,8 @@ Check these in code, not by eye, and paste the commands and their output into `N
 - The four JSON files parse.
 - `LEADS.md` exists, and every line in it and in `private/LEADS.md` has a file, a line and a reason, or the file
   holds the one line `none`.
+- Every lead line's area is `blocked`, or is the id of the area in `areas.json` whose file list holds the
+  lead's file.
 - `grep -rniE "clean|verified|no bugs" $RUN/map/*.json $RUN/map/MAP.md` returns nothing you wrote as a result.
 
 ## The exact output

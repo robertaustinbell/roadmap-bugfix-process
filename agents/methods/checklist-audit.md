@@ -44,7 +44,7 @@ Value, Seen and Glue. In a Boundary file every candidate is private.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs **which skill**, with its source and its pin. If your
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **which skill**, with its source and its pin. If your
 task names no skill, or the profile's field 11 says the skill is not installed here, stop and say so in your
 final reply. An audit run from memory of a skill's checklist is not this method.
 

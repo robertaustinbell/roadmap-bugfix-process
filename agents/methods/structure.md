@@ -31,7 +31,7 @@ something, or where a refactor has just landed in the area.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs to know **whether the maintainer's own skill and
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs to know **whether the maintainer's own skill and
 measures exist in this repository** (the profile's field 11). On the roadmap repository they do. Where they do
 not, your task says so up front, and you run the method by search and by co-change in `git log` alone: say
 that in `bounds`, and list the measures in `not_assessed`.
@@ -57,7 +57,9 @@ and still found a real drift between two copies of one rule.
 3. Run the measures on the area and save the output under `$OUT/measures/`.
 4. **Co-change:** for the area's files, count commits that changed each pair together and commits that changed
    one alone. A pair that nearly always moves together and shares no code is a possible hidden link. A pair that
-   is linked and never moves together is a possible needless link.
+   is linked and never moves together is a possible needless link. Where the clone's history holds fewer than
+   ten commits that touch the area (a snapshot with one commit), co-change cannot be counted: skip this step
+   and name it in `not_assessed`.
 5. **Copies:** for each rule, list, constant, regex and helper in the area, search the repo for a second copy.
    Compare the copies line by line. Have they already drifted?
 6. **Special cases:** list each one-value branch, swallowed error, retry, sleep and skipped test, with what its

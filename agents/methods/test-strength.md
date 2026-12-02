@@ -18,7 +18,7 @@ the file has tests that look thorough.
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator.md#the-hunters-task-file)). This card also needs **the mutation tool for this repository's language**
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **the mutation tool for this repository's language**
 (the profile's field 11) and the time cap for each run. The tool the code standard names reads the roadmap
 repository's languages. Where no tool reads the files in your area, your task says so up front, and every
 mutant is a hand mutant by steps 5 and 6: say that in `bounds`.
@@ -101,7 +101,8 @@ mutant is killed and plant 2 was not tried proves nothing about the tests.
 Record in `run.json`: per file, the mutation sites, killed, survived, and timed out; the test files in the
 command and how many importing tests were left out for time, with the reason; the lines hand-mutated; files with
 zero sites, named; the count of survivors per sort. A file whose widest test command was cut down for time is
-`partial`.
+`partial`, and it stays `partial` when the narrowed command killed every mutant: a mutant that the tests left
+out might have missed is not shown killed. One `partial` file makes the run `truncated`.
 
 ## Evidence so far
 
