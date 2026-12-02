@@ -74,6 +74,7 @@ RULES = [
 ]
 
 TEXT_EXT = {'.example', '.tsv', '.md', '.py', '.json', '.txt', '.csv', '.css', '.tsx', '.ts', '.js', '.mjs', '.yml', '.yaml', '.toml', '.sh', ''}
+TEXT_EXT |= {'.log', '.html'}   # 2026-12-02: the publisher's fixture (publisher/fixture/) holds an item folder's logs and a page
 BINARY_OK = {'.png', '.mp4', '.jpg', '.jpeg', '.gif', '.svg', '.pdf'}
 
 

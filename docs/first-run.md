@@ -377,6 +377,7 @@ From the kit root. Run all of them and read the whole output before going on.
 | `python3 scripts/loop.py reconcile` | `every open PR is known to this state folder` (under `NO_FETCH=1` or `PUBLISH=off`: `NOTE:` lines, exit 0) | No open pull request opened by the fork account is unknown to this state folder |
 | `python3 -I gates/test_prepost_check.py` and `python3 -I gates/test_presync_check.py` | `OK` | The publish gates fire on their seeded inputs |
 | `python3 gates/run_mutants.py` | Every row killed | Each blocking gate check, once deleted, makes its test fail. This is the "can it fail" proof for the gates |
+| `python3 -I publisher/selftest.py`, from a shell that took the settings of section 3, where `PUBLISH=off` or `NO_FETCH=1` | `publisher-selftest: PASS` as its last line | The publisher's dry run runs every gate on the kit's own fixture (a throwaway repository with no remote) under `NO_FETCH=1` and `PUBLISH=off`, and starts no `gh`. It runs at every such Start, so the dry run is exercised even when no fix reaches Ready. It needs `AGENT_NAME` and the scanner under `$ROOT/tools/gitleaks/` |
 
 Notes:
 

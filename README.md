@@ -74,7 +74,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [docs/](docs/process.md) | The v0.9 spine: [process.md](docs/process.md) (the loop), [enforced.md](docs/enforced.md) (what a script holds), [first-run.md](docs/first-run.md) (a first pass), [repo-profile.md](docs/repo-profile.md) (the facts of the repository a run works on), [repo-guide.md](docs/repo-guide.md) (working in the maintainer's repo). Reference pages the roles read: the code standard, the quality gates, the PR description, the triage notes, coordination with the maintainer's agent, the scorecard and test set, the security route |
 | [agents/](agents/README.md) | One prompt per role, the hunting method cards in `agents/methods/`, and the outside finder prompts in `agents/finders/` |
 | [gates/](gates/GATES.md) | The publish gates, their tests and the gate register |
-| [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go` |
+| [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go`. `selftest.py` runs that dry run on the kit's fixture at Start |
 | [ledger/](ledger/HARM-RUBRIC.md) | The harm rubric, the rater prompt, the problem ledger and the weekly report |
 | [evidence/](evidence/lessons/REPORT.md) | Why the rules are what they are: the lessons reviews, the record of the fixes pipeline, and the standing test set of real send-backs |
 | [launchers/](launchers/README.md) | The command that starts one role as a fresh agent. One launcher today, for Claude Code: `claude-code.sh` |

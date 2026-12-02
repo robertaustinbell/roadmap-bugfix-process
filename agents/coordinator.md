@@ -371,6 +371,17 @@ one.
      `evidence/sendback-set/runs/`.
    - Ask the owner whether another copy of the loop (another state folder, another machine) is running. Never
      stop another copy without the owner's yes.
+   - **Exercise the publisher's dry run on the kit's fixture** where `PUBLISH=off` or `NO_FETCH=1`, after
+     preflight is `ready`: `python3 -I $KIT/publisher/selftest.py`. It builds a throwaway repository with no
+     remote from `publisher/fixture/` in `$SCRATCH`, runs the publisher's dry run on it under `NO_FETCH=1` and
+     `PUBLISH=off` with a `gh` that records every call, and ends with one line that starts
+     `publisher-selftest:`. Copy that line into the run log and the manifest's limits. `PASS` needs `0 REFUSED`
+     and 0 `gh` calls; a `FAIL` is a fact about the kit or this machine: tell the owner, and the run may go on
+     with publishing off. It touches no item of the run. The rule for items is unchanged: the publisher runs
+     only on a Ready item, never on a folder that holds a stop file or `RELEASED-AWAITING-OWNER.md`
+     ([coordinator-publish.md](coordinator-publish.md#publishing), point 2).
+     Why: in dry run R20261202-1 no fix reached Ready, so the publisher's dry run under `NO_FETCH=1` ran on no
+     folder, and whether it passes stayed unknown by rule.
    - Open pull requests that `reconcile` lists as unknown: the owner decides where they came from and runs
      `loop.py adopt`. The check reads only pull requests whose author is `GH_FORK_OWNER`. Pull requests by
      other contributors, and the maintainer's own, are never listed and need no adopting: they reach the run
@@ -381,7 +392,8 @@ one.
 
    *Done when* the four commands print `0 problem(s)`, `ok`, `ready` and
    `every open PR is known to this state folder` (or, under `NO_FETCH=1` or `PUBLISH=off`, `reconcile` printed
-   its `NOTE:` lines and exited 0), and every `NOTE:` line is in the manifest's limits. Otherwise stop and give
+   its `NOTE:` lines and exited 0, and the `publisher-selftest:` line is in the run log), and every `NOTE:` line
+   is in the manifest's limits. Otherwise stop and give
    the owner the whole list at once. No page lets you go past a `MISSING:` line. On a relayed approval the
    `NOTE:` lines also go into `$STATE_DIR/QUESTIONS-FOR-OWNER.md`.
 2. **Open the run, pin, and write the profile.** Run `session.py may-open-round`. If it refuses (no session,

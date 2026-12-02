@@ -77,6 +77,9 @@ words, and you never set `PUBLISH=on` in a command of your own to get past it.
 
 A repository with no remote (`NO_FETCH=1`) has no Publish run. The publisher's dry run in point 4 still runs
 every gate, and says the push step is not available. Stop after point 4: the fix is Ready.
+A run where nothing reaches Ready still exercises the dry run once, at Start, on the kit's own fixture
+(`publisher/selftest.py`, [coordinator.md, step 1](coordinator.md#steps)). That is the only folder the publisher
+runs on that is not a Ready item.
 
 1. **The owner's go for this run is on file.** Find it in `$STATE_DIR/owner-talk.jsonl`. No line, no publish.
 2. **The second look at the stop files**
