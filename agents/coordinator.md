@@ -985,8 +985,8 @@ A Hunter ends each lead as a candidate, or as a "looked wrong and is fine" line 
 lead files) and the leads resolved (candidate, fine or blocked, from each Hunter's `run.json`), and write both
 in the manifest. A lead with no outcome makes the run `partial`, and `left` names it, a private one by number
 only.
-Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image that the build does
-not ship. No Hunter was given it, and it was a planted defect the run then missed.
+Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
+a real fault it saw while mapping. No Hunter was given it, and it was a planted defect the run then missed.
 
 **Every other lead is collected for the Sweep.** Three more places hold leads, and nobody else collects them:
 each Hunter's `run.json` (`leads_outside_area` and `not_reachable_today`); each Repair's

@@ -214,8 +214,8 @@ starts one extra Hunter run named `leads-<area>`, under the method that fits the
 shape. A Hunter ends each lead as a candidate or as a "looked wrong and is fine" line
 with the reason. At close the Coordinator counts leads in and leads resolved, and a lead
 with no outcome makes the run partial.
-Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image
-that the build does not ship. No Hunter was given it, and it was a planted defect the
+Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
+a real fault it saw while mapping. No Hunter was given it, and it was a planted defect the
 run then missed.
 
 **The Hunter's task file names what its method card needs:** the area and its files, the

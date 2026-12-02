@@ -220,8 +220,8 @@ and a reason. The Mapper proved nothing about them.
 - **Leads do not replace your method.** Do your card's own pass as well, unless your `--id` is `leads-$AREA`:
   that run checks the leads only, says so in `bounds`, and counts as no look at the area.
 
-Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image that the build does
-not ship. No Hunter was given it, and it was a planted defect the run then missed.
+Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
+a real fault it saw while mapping. No Hunter was given it, and it was a planted defect the run then missed.
 
 ### Probes
 

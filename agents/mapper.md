@@ -358,8 +358,8 @@ A lead is something that looks wrong while you map. You prove nothing about it, 
   ([coordinator.md](coordinator.md#leads)). A Hunter ends each one as a candidate or as "looked wrong and is
   fine".
 
-Why: in the 2026-12-01 dry run on a static site the Mapper noted a structured-data image that the build does
-not ship. The note sat in `NOTES.md`, no Hunter was given it, and it was a planted defect the run then missed.
+Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
+a real fault it saw while mapping. The note sat in `NOTES.md`, no Hunter was given it, and it was a planted defect the run then missed.
 
 ### Final checks
 
