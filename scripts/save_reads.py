@@ -624,6 +624,8 @@ def main(argv, runner=run_cmd, environ=None):
         s.searches_for(folder, run_dir)
     for item, path in phrase_files:
         s.phrases_file(item, path)
+    if searches or folders or phrase_files:
+        s.index()               # so the index is written even when no search was due: zero candidates is a fact too
     s.write_index()
     if not only_searches:
         s.read_at()

@@ -437,6 +437,13 @@ class Searches(Base):
         self.save('--only', 'searches', '--searches-for', 'hunt')
         self.assertEqual(self.read('searches/c-1-1.json.exit'), '0\n', 'a failed search is made again, under the same name')
 
+    def test_a_hunt_with_no_public_candidate_still_leaves_an_index(self):
+        self.candidates('break-it-forms', [])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.index(), [], 'the Decider can tell "none were due" from "never saved"')
+        self.assertEqual(self.searches(), [])
+
     def test_a_full_page_of_hits_is_marked_as_possibly_cut(self):
         self.gh.answers['search issues'] = [{'number': n, 'title': 't', 'state': 'open', 'url': 'u'} for n in range(100)]
         self.save('--only', 'searches', '--search', 'D-1=words here')

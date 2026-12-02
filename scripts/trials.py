@@ -4,8 +4,9 @@
     trials.py build     write a row for every mark that has none. A file that exists is only added to: no row in it
                         is changed or removed, so a result or a row the owner approved stays as written
     trials.py check     say which marks have no row and which rows match no mark. It warns only: every problem is a
-                        line that starts `WARN:`, and the exit status is 0 whenever it could read the kit. It never
-                        blocks a run
+                        line that starts `WARN:`, and the exit status is 0, also when the file is missing. It
+                        never blocks a run. (Exit 2 is for a setup fault alone: STATE_DIR unset, or a memory
+                        folder that lies outside the state folder.)
     trials.py marks     print the marks as build would write them, and touch nothing (needs no STATE_DIR)
 
 What a mark is, and what is copied:
