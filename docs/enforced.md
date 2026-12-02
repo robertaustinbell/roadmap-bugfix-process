@@ -131,7 +131,7 @@ history before it may block.
 | The Coach is not the Coordinator's agent | Asked | Setting | |
 | The Coach reports before the run closes | Asked | Coordinator and Coach prompts | `watch.py end` only records that the Coordinator stopped. It does not signal the Coach, which sees `cooldown` at its next poll. The Coordinator waits for the report file for `COOLDOWN_MIN` plus 15 minutes |
 | Every papercut a role wrote reaches the Coach | Script, when the Coordinator runs it | `gates/papercuts.py` reads every `PAPERCUTS.md` and the `papercuts` list at the top level of every `run.json` under the run folder, and names a line or a file it could not read | It groups by the exact `tried` text. It reads no folder named `private` and not the Coach's own folder. A papercut written anywhere else (a role's notes, a final reply) is not collected |
-| A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | It sees a citation by PR number only. The old briefs folder has left the tree, so without `--prompts` it reads the v0.9 prompts too, unless `BRIEFS` names a folder of older briefs |
+| A prompt, model or tool change reruns the standing test set | Asked | `evidence/sendback-set/held_out.py --prompts` shows, per item and per v0.9 prompt, which test-set items a prompt already cites | For the v0.9 prompts the owner decided when (2026-12-02): one rerun, after the batch of that day has landed and before the live trial, not after each batch. It has not been run, and no script checks that it exists before a run that may publish. It sees a citation by PR number only. The old briefs folder has left the tree, so without `--prompts` it reads the v0.9 prompts too, unless `BRIEFS` names a folder of older briefs |
 | Eleven named phrases stay under their headings, outside comments and code blocks | Script | `scripts/check_kit.py` | It proves only that a phrase sits under a heading: three in README, two in the scorecard page, six in v0.3.1 pages. None of the fourteen rules of process section 3 and no v0.9 prompt is on its list. Those are kept by review |
 | No private path, name, phone number, address or house-style breach in the kit | Script | `scripts/check_kit.py` | Pattern checks. A person still reads each public change |
 | Removing any publish gate of the v0.3.1 publisher fails a test | Script | `scripts/mutation_check.py` | |
@@ -230,10 +230,11 @@ history before it may block.
     `session.py say` is a separate step, and the first run on the roadmap repository had
     no such file.
 41. A recall measure: bugs planted in a snapshot, and a script that scores what each
-    method found. None exists, on any repository
-    ([open questions](open-questions.md#from-the-2026-12-02-dry-runs)). With it: a script
-    that builds a planted copy whose history is one root commit, or spreads the plants
-    into a rebuilt history
+    method found. None exists, on any repository. The design of the next planted run is
+    decided (2026-12-02): 6 to 8 merged fixes rewound, the history squashed to one root
+    commit, the answers held outside the workspace
+    ([the design](scorecard-and-test-set.md#the-design-of-the-next-planted-run)). With it:
+    a script that builds that copy
     ([why](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)).
 
 From the third dry run (2026-12-02, fixes on a local copy of the roadmap repository):

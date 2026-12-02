@@ -77,6 +77,13 @@ adopted ([process.md, section 8](process.md#8-how-a-rule-changes)). Nothing enfo
 `python3 -I evidence/sendback-set/held_out.py --prompts` lists which of its items a prompt already
 cites, so a taught item is not counted as held out.
 
+**The rerun that is due for v0.9** (Austin decided 2026-12-02). The set is rerun once against the
+v0.9 prompts: after the batch of changes of 2026-12-02 has landed, and before the live trial, which
+is the first v0.9 run on the maintainer's repository that may publish. It is one rerun for all the
+prompt changes since the dry runs, not one after each batch. It has not been run: the newest rerun
+under `evidence/sendback-set/runs/` is from 2026-11-29, against the earlier briefs. Until it exists,
+every v0.9 prompt change is recorded as adopted without a rerun, and no live trial starts.
+
 **The seed list** ([data/test-set-seed.md](../data/test-set-seed.md)) came from the v0.3.1 loop
 and is the tuning set. It holds:
 
@@ -123,6 +130,33 @@ the parent of the snapshot commit, and both code fixes were that line restored. 
 the fixes of that run say little about how the loop does on a defect whose right answer is not in
 the history, and its recall can be counted for the Hunt only. The Coach's own bar for such a run,
 which waits on the owner, is in [open-questions.md](open-questions.md#from-the-2026-12-02-dry-runs).
+
+### The design of the next planted run
+
+Austin decided 2026-12-02. This is the design of the blind recall test, for the next planted run.
+It has not been run, and no script builds it.
+
+1. **The plants are 6 to 8 fixes the maintainer already merged, rewound.** In a copy of the
+   repository, each chosen fix is reversed, so the bug it fixed is back, and the tests that fix
+   added are left out. Every plant is then a real bug with a known witness and a known right
+   answer: the maintainer's own fix. The fixes are spread over shapes and over harm reach, at
+   least two areas carry no plant as controls, and no fix is one a prompt cites or describes.
+2. **The history is squashed, so no plant is visible in a commit.** The copy is one root commit
+   with no parent, in a fresh clone with no other ref, no reflog entry and no remote, as the
+   first point of the section above says. `git log`, `git log -S`, `git blame` and `git show`
+   then show neither a reverting commit nor the maintainer's fix. Spreading the plants into a
+   rebuilt history is not used for this run.
+3. **The answers are held outside the workspace.** The list of the rewound fixes (the pull
+   request, the site, the mechanism, the witness) is kept by the owner, outside the kit, outside
+   the state folder and outside every role's workspace. It goes to the Coach only after every
+   Hunter's files are written. Roles get no network access to the maintainer's repository, where
+   each fix can be read.
+4. **Everything else is a normal run:** the same prompts and tools, Hunters that are never told
+   anything was planted, its own state folder, and recall counted from the Hunters' files only.
+
+A fresh agent that is no role of the run builds the copy, and the run starts only on the owner's
+approval. How the result is scored and what it may change is the recall bar, which is not decided
+([open questions](open-questions.md#from-the-2026-12-02-dry-runs), questions 8 and 30).
 
 ## Sealed answers and held-out cases
 

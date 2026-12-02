@@ -617,7 +617,10 @@ published item goes in the item folder and in `outcomes.jsonl`:
   reasons only it raised. A check with unique catches stays.
 - **Recall by planted bugs.** Known bugs are planted in a snapshot the Hunters never see
   described, and what each method finds is counted. Precision alone cannot show what the
-  loop misses.
+  loop misses. The design of the next planted run: 6 to 8 fixes the maintainer already
+  merged are rewound, the history is squashed so that no plant is visible in a commit, and
+  the answers are held outside the workspace
+  ([scorecard-and-test-set.md](scorecard-and-test-set.md#the-design-of-the-next-planted-run)).
 - **The Coach is not the Coordinator's agent,** so nothing in the loop grades its own work.
 - **The Coach reports before the run closes.** The Coordinator ends its own watch, waits
   for the Coach's report for the cooldown plus a stated margin, reads it, and only then
@@ -749,7 +752,10 @@ expire when their code changes, so one Hunter cannot hide a bug from later runs.
 6. Every rule in a role prompt sits under what it protects, with its reason and its
    evidence in one line. There are no dated add-on sections.
 7. A change to a prompt, a model or a tool reruns the standing test set
-   ([sendback-set](../evidence/sendback-set/README.md)) before it is adopted.
+   ([sendback-set](../evidence/sendback-set/README.md)) before it is adopted. For the v0.9
+   prompts the owner decided on 2026-12-02 when: once, after the batch of that day has
+   landed and before the live trial, not after each batch
+   ([scorecard-and-test-set.md](scorecard-and-test-set.md#test-set)).
 
 ## 9. Limits this design accepts
 

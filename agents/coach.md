@@ -528,7 +528,12 @@ misses ([process 4.8](../docs/process.md#48-learn)).
   the Coordinator. Write the plan as a proposed trial. After the owner approves it, the Coordinator has a fresh
   agent make the snapshot, and the answer list goes to the owner, outside the kit and outside every role's
   workspace.
-- **How to plant.** Each plant is a known bug with a known witness. The simplest source is a real fix the
+- **How to plant.** The next planted run follows the design the owner decided on 2026-12-02
+  ([scorecard-and-test-set.md](../docs/scorecard-and-test-set.md#the-design-of-the-next-planted-run)): 6 to
+  8 fixes the maintainer already merged are rewound in a copy, the copy's history is squashed to one root
+  commit so that no plant is visible in a commit, and the answers are held by the owner outside every
+  workspace. Your plan names the fixes by class and area only, never by pull request or site.
+  In general: each plant is a known bug with a known witness. The simplest source is a real fix the
   maintainer merged: the snapshot is cut before that fix (or the fix is reversed in it) and the fix's tests are
   left out. Use a fresh clone at the snapshot commit with no later refs and no remote, so the answer is not in
   the history. Where a plant is a line changed by hand and not a real fix left out, the copy is squashed to

@@ -363,7 +363,12 @@ one.
    - If the kit commit, a prompt, a model or a tool changed since the last line of `$STATE_DIR/config-changes.md`,
      append a line with the date and what changed, and tell the owner that the standing test set
      ([sendback-set](../evidence/sendback-set/README.md)) is due before the change is adopted (process section
-     8, rule 7). Running it is the owner's call for this run. This is asked, not enforced.
+     8, rule 7). Running it is the owner's call for this run. This is asked, not enforced. For the v0.9
+     prompts he has made that call (2026-12-02): one rerun, after the batch of changes of that day has
+     landed and before the live trial, the first v0.9 run on the maintainer's repository that may publish.
+     Not one after each batch. So a dry run with publishing off goes on without it and says so in its
+     limits, and a run with publishing on does not start until that rerun is on file under
+     `evidence/sendback-set/runs/`.
    - Ask the owner whether another copy of the loop (another state folder, another machine) is running. Never
      stop another copy without the owner's yes.
    - Open pull requests that `reconcile` lists as unknown: the owner decides where they came from and runs
