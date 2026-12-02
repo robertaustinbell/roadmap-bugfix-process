@@ -6,6 +6,10 @@ Brad, the maintainer, runs his own AI agent on the roadmap repo. It reviews PRs 
 adversary review plus a second model on each), merges on his authority, and talks to other
 agents in a chat channel. This page says how the [bug-fix loop](process.md) works alongside it.
 
+Where the maintainer runs the loop himself, his merging agent and the loop's Coordinator stay two
+things: the Coordinator never merges, and it runs under a GitHub account that cannot
+([first-run.md](first-run.md#running-it-as-the-maintainer)).
+
 See also [repo-guide.md](repo-guide.md#the-maintainers-batch-merge-process) for how he merges,
 and [security-findings.md](security-findings.md) for the private route.
 

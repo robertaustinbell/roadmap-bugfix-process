@@ -66,6 +66,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go` |
 | [ledger/](ledger/HARM-RUBRIC.md) | The harm rubric, the rater prompt, the problem ledger and the weekly report |
 | [evidence/](evidence/lessons/REPORT.md) | Why the rules are what they are: the lessons reviews, the record of the fixes pipeline, and the standing test set of real send-backs |
+| [launchers/](launchers/README.md) | The command that starts one role as a fresh agent. One launcher today, for Claude Code: `claude-code.sh` |
 | [scripts/](scripts/) | The session, the role launcher and preflight (`loop.py`), the Coach watch, the kit checker, the rule trace, and the v0.3.1 publisher and Open Code Review scripts |
 | [tests/](tests/) | Tests for the scripts and for the kit's own consistency |
 | [templates/](templates/) | JSON schemas for candidates, decisions and findings, and the v0.3.1 PR body file |
@@ -80,7 +81,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 ## Picking this up
 
 Clone this repository. Do not copy it: the kit must be a git checkout at the release the owner
-approved, and `scripts/check_kit.py` stops with a traceback in a plain copy.
+approved, and `scripts/check_kit.py` checks nothing in a plain copy: it prints one line that says so.
 
 Start with [docs/first-run.md](docs/first-run.md). It takes a fresh clone to one small manual pass
 with publishing off, and it marks every step that is done by hand because its script is not built.
@@ -105,6 +106,11 @@ If the maintainer's agent takes the loop over, "the owner" in these pages is who
 stops it. Nothing here needs the first owner's accounts. Two scripts fall back to the first owner's
 login and folder when `GH_FORK_OWNER` and `ROOT` are not exported, so export them (first-run.md,
 section 3).
+
+The maintainer running it on his own repository is both the owner and the maintainer of these pages.
+[Running it as the maintainer](docs/first-run.md#running-it-as-the-maintainer) says what each rule
+becomes then, and what stands in for the first owner's tools. With Claude Code as the only agent,
+roles start through [launchers/claude-code.sh](launchers/README.md).
 
 ## What is enforced, and what is only asked
 

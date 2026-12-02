@@ -163,5 +163,53 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.values(GH_FORK_OWNER="fork-owner-x", LEDGER_AUTHOR="other-login")[2], "other-login")
 
 
+class Repo(unittest.TestCase):
+    """The GitHub repository: UPSTREAM_REPO (the name every other script reads), then the older LEDGER_REPO."""
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    DEFAULT = "DrBradStanfield/roadmap"
+
+    def test_upstream_repo_is_read_first_and_the_old_name_still_works(self):
+        self.assertEqual(L.repo_setting({}), (self.DEFAULT, None))
+        self.assertEqual(L.repo_setting({"UPSTREAM_REPO": "up/repo"}), ("up/repo", None))
+        self.assertEqual(L.repo_setting({"LEDGER_REPO": "old/name"}), ("old/name", None))
+        self.assertEqual(L.repo_setting({"UPSTREAM_REPO": "up/repo", "LEDGER_REPO": "old/name"}), ("up/repo", None))
+        # empty means unset, as in the gates: the next name is read
+        self.assertEqual(L.repo_setting({"UPSTREAM_REPO": "", "LEDGER_REPO": "old/name"}), ("old/name", None))
+        self.assertEqual(L.repo_setting({"UPSTREAM_REPO": "", "LEDGER_REPO": ""}), (self.DEFAULT, None))
+
+    def test_a_value_that_is_not_owner_name_is_an_error_under_either_name(self):
+        for name in ("UPSTREAM_REPO", "LEDGER_REPO"):
+            for bad in ("--repo=x", "owner", "a/b/c", "../x/y", "a/..", "/abs/path", "a b/c", "a/b?per_page=1", "a/b\n"):
+                with self.subTest(name=name, bad=bad):
+                    repo, error = L.repo_setting({name: bad})
+                    self.assertEqual(repo, self.DEFAULT)
+                    self.assertIn(f"setting {name}={bad!r} is not a plain repository name (owner/name)", error)
+        # a bad UPSTREAM_REPO is not papered over by a good LEDGER_REPO
+        self.assertIsNotNone(L.repo_setting({"UPSTREAM_REPO": "--repo=x", "LEDGER_REPO": "old/name"})[1])
+
+    def run_ledger(self, state, **env):
+        base = {k: v for k, v in os.environ.items() if k not in ("UPSTREAM_REPO", "LEDGER_REPO")}
+        return subprocess.run([sys.executable, "-I", os.path.join(self.HERE, "ledger.py"), "report"], capture_output=True,
+                              text=True, env=dict(base, LEDGER_STATE=state, **env))
+
+    def test_the_command_line_reads_the_environment_and_refuses_a_bad_value_before_it_writes(self):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import ledger; print(ledger.REPO)"
+        base = {k: v for k, v in os.environ.items() if k not in ("UPSTREAM_REPO", "LEDGER_REPO")}
+        for env, want in (({}, self.DEFAULT), ({"UPSTREAM_REPO": "up/repo", "LEDGER_REPO": "old/name"}, "up/repo"),
+                          ({"LEDGER_REPO": "old/name"}, "old/name")):
+            out = subprocess.run([sys.executable, "-I", "-c", code, self.HERE], capture_output=True, text=True,
+                                 env=dict(base, **env), check=True).stdout.strip()
+            self.assertEqual(out, want)
+        with tempfile.TemporaryDirectory() as state:
+            bad = self.run_ledger(state, UPSTREAM_REPO="--repo=x")
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("ledger: setting UPSTREAM_REPO='--repo=x' is not a plain repository name", bad.stderr)
+            self.assertNotIn("Traceback", bad.stderr)
+            self.assertEqual(os.listdir(state), [], "refused before reported.json was written")
+            good = self.run_ledger(state, UPSTREAM_REPO="up/repo")       # quiet: a plain name runs the command
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertEqual(os.listdir(state), ["reported.json"])
+
+
 if __name__ == "__main__":
     unittest.main()

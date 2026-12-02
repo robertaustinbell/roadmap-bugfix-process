@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Integrity check for this kit. Standard library only.
 
-    python3 scripts/check_kit.py [repo_root]      exit 0 = clean
+    python3 scripts/check_kit.py [repo_root]      exit 0 = clean, 1 = problems, 2 = not a git checkout
 
 Checks every file git knows about (tracked, plus untracked files that are not ignored):
 
@@ -73,14 +73,28 @@ RULES = [
     ('docs/v0.3.1/independent-review.md', 'Where the verdict lives (and where it must not)', 'Never post a `VERDICT:` line on GitHub'),
 ]
 
-TEXT_EXT = {'.example', '.tsv', '.md', '.py', '.json', '.txt', '.csv', '.css', '.tsx', '.ts', '.js', '.mjs', '.yml', '.yaml', '.toml', ''}
+TEXT_EXT = {'.example', '.tsv', '.md', '.py', '.json', '.txt', '.csv', '.css', '.tsx', '.ts', '.js', '.mjs', '.yml', '.yaml', '.toml', '.sh', ''}
 BINARY_OK = {'.png', '.mp4', '.jpg', '.jpeg', '.gif', '.svg', '.pdf'}
 
 
+class NotACheckout(Exception):
+    """The folder is not the top of a git checkout, so the files to check cannot be listed."""
+
+
 def git_files(root):
-    out = sp.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root,
-                 capture_output=True, text=True, check=True).stdout
-    return sorted({f for f in out.split('\0') if f and os.path.lexists(os.path.join(root, f))})
+    """Every file git knows about in the checkout whose top folder is root. NotACheckout when root is a plain copy,
+    a folder inside some other checkout, or git cannot be run."""
+    try:
+        top = sp.run(['git', 'rev-parse', '--show-toplevel'], cwd=root, capture_output=True, text=True)
+        if top.returncode or os.path.realpath(top.stdout.rstrip('\n')) != os.path.realpath(root):
+            raise NotACheckout(root)
+        out = sp.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root,
+                     capture_output=True, text=True)
+    except OSError:
+        raise NotACheckout(root)
+    if out.returncode:
+        raise NotACheckout(root)
+    return sorted({f for f in out.stdout.split('\0') if f and os.path.lexists(os.path.join(root, f))})
 
 
 def active(md):
@@ -102,10 +116,32 @@ def active(md):
     return '\n'.join(out)
 
 
+def _plain(text):
+    """Heading text outside code spans, as it is rendered: a link is its text, and * and _ that mark emphasis are
+    gone. An underscore inside a word (snake_case) is not emphasis and stays."""
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = text.replace('*', '')
+    return re.sub(r'(?<![A-Za-z0-9_])_{1,2}([^_]+)_{1,2}(?![A-Za-z0-9_])', r'\1', text)
+
+
 def slug(h):
-    h = re.sub(r'[`*_]', '', h.strip().lower())
-    h = re.sub(r'[^\w\- ]', '', h)
-    return h.replace(' ', '-')
+    """The anchor GitHub gives a heading: the rendered text in lower case, every character dropped that is not a
+    letter, a digit, an underscore, a hyphen or a space, then each space turned into a hyphen. Text in a code span
+    is kept as written, so `check_kit.py` keeps its underscore."""
+    parts = re.split(r'(`[^`]*`)', h.strip())
+    text = ''.join(p[1:-1] if len(p) >= 2 and p[0] == '`' == p[-1] else _plain(p) for p in parts)
+    return re.sub(r'[^\w\- ]', '', text.lower()).replace(' ', '-')
+
+
+def anchors(md):
+    """Every anchor of a Markdown page. A heading text that repeats gets -1, -2 and so on, as on GitHub."""
+    seen, out = {}, set()
+    for h in headings(md):
+        s = slug(h)
+        n = seen.get(s, 0)
+        seen[s] = n + 1
+        out.add(f'{s}-{n}' if n else s)
+    return out
 
 
 def headings(md):
@@ -168,7 +204,7 @@ def check(root):
                 problems.append(f'{f}:{t.count(chr(10), 0, m.start()) + 1}: {cat}')
 
     mds = {f: t for f, t in texts.items() if f.endswith('.md')}
-    heads = {f: {slug(h) for h in headings(t)} for f, t in mds.items()}
+    heads = {f: anchors(t) for f, t in mds.items()}
     for f, t in mds.items():
         a = active(t)
         a = re.sub(r'`[^`\n]*`', '', a)
@@ -298,7 +334,12 @@ def check_skills(root, files):
 
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
-    problems = check(root)
+    try:
+        problems = check(root)
+    except NotACheckout:
+        print(f'check_kit: {root} is not a git checkout, so nothing was checked. The kit must be a git checkout at the '
+              'approved release (git clone, then git checkout of the approved tag or commit); a plain copy cannot be checked.')
+        sys.exit(2)
     for p in problems:
         print(p)
     print(f'{len(problems)} problem(s)')

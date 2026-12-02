@@ -428,6 +428,63 @@ class CheckKit(unittest.TestCase):
             f.write('# Agent template: Orphan\n')
         self.assertCaught('no page links to this agent template')
 
+    def not_a_checkout(self, folder):
+        r = sp.run([sys.executable, '-I', os.path.join(self.repo, 'scripts', 'check_kit.py'), folder],
+                   capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(r.stderr, '', 'no traceback')
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+        self.assertIn(f'check_kit: {folder} is not a git checkout, so nothing was checked. '
+                      'The kit must be a git checkout at the approved release', r.stdout)
+
+    def test_plain_copy_is_one_plain_line_and_not_a_traceback(self):
+        git = os.path.join(self.repo, '.git')       # a folder in a clone, a file in a linked worktree
+        shutil.rmtree(git) if os.path.isdir(git) else os.remove(git)
+        self.not_a_checkout(self.repo)
+
+    def test_folder_inside_a_checkout_is_not_the_kit_checkout(self):
+        # git finds the checkout above docs/; the kit's own top folder is what must be the checkout
+        self.not_a_checkout(os.path.join(self.repo, 'docs'))
+
+    def test_anchor_with_an_underscore_is_found_and_a_wrong_one_is_caught(self):
+        self.edit('docs/v0.3.1/process.md', lambda s: s + '\n## The `check_kit.py` run and snake_case names\n\nText.\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#the-check_kitpy-run-and-snake_case-names).\n')
+        out = self.run_check()[1]
+        self.assertNotIn('no heading #the-check_kitpy', out)
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [y](process.md#the-checkkitpy-run-and-snakecase-names).\n')
+        self.assertCaught('no heading #the-checkkitpy-run-and-snakecase-names in docs/v0.3.1/process.md')
+
+
+class HeadingAnchors(unittest.TestCase):
+    """check_kit.slug gives the anchor GitHub gives a heading."""
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+        import check_kit
+        self.ck = check_kit
+
+    def test_slug_matches_github(self):
+        for heading, anchor in (
+                ('Hard nevers', 'hard-nevers'),
+                ('8. How a rule changes', '8-how-a-rule-changes'),
+                ('The `check_kit.py` script', 'the-check_kitpy-script'),
+                ('Settings: UPSTREAM_REPO and LEDGER_REPO', 'settings-upstream_repo-and-ledger_repo'),
+                ('snake_case stays', 'snake_case-stays'),
+                ('An _emphasised_ and a **bold** word', 'an-emphasised-and-a-bold-word'),
+                ('A __strong__ word', 'a-strong-word'),
+                ('Where the verdict lives (and where it must not)', 'where-the-verdict-lives-and-where-it-must-not'),
+                ('Map & Hunt', 'map--hunt'),
+                ('Fix - and check', 'fix---and-check'),
+                ('The [register](../gates/GATES.md) of gates', 'the-register-of-gates'),
+                ('What `N/A:` means', 'what-na-means'),
+                ('Caf\u00e9 notes', 'caf\u00e9-notes'),
+                ('  Padded heading  ', 'padded-heading')):
+            with self.subTest(heading):
+                self.assertEqual(self.ck.slug(heading), anchor)
+
+    def test_a_repeated_heading_gets_a_number(self):
+        md = '# Notes\n\n## Limits\n\n## Limits\n\n```\n## Limits\n```\n\n## Limits\n'
+        self.assertEqual(self.ck.anchors(md), {'notes', 'limits', 'limits-1', 'limits-2'})
+
 
 if __name__ == '__main__':
     unittest.main()

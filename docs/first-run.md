@@ -12,6 +12,14 @@ Who does what: a person (the owner) starts the loop in their own words. An agent
 [agents/coordinator.md](../agents/coordinator.md) and starts every other role as a fresh agent. The agent runs the
 commands on this page; the owner answers its questions.
 
+The owner is whoever starts and stops the loop on this machine. To make an agent the Coordinator, open it with
+a shell on the machine that holds the kit and say, in your own words, what to work on and that it is to read and
+follow `agents/coordinator.md`. With Claude Code that is one session started in the kit's folder. The Claude
+desktop app can hold the seat too, with limits ([launchers/README.md](../launchers/README.md#with-the-claude-desktop-app)).
+Nothing on this page needs a scheduler, a message channel, a second vendor's model, or any skill, wrapper or
+state from the machine the kit was written on. Where a later page names one of those, it says what to do
+without it, and [Running it as the maintainer](#running-it-as-the-maintainer) lists them.
+
 ## Which pages a first run needs
 
 Read these, in this order. Nothing else is needed for a first pass with publishing off.
@@ -43,17 +51,77 @@ Reference for later stages. A first pass does not need these, and none of them i
 Why: in the 2026-12-01 dry run on a static site the Coordinator never opened any page in the second list, and
 could not tell that from the kit beforehand.
 
+## Running it as the maintainer
+
+For the maintainer of the repository, or his agent, running the loop on his own repository. He is then both
+the owner and the maintainer of these pages. No rule is removed, and no check is merged into another. No run
+has been done this way yet.
+
+**Before anything else: the loop's GitHub account is not your own.** Preflight refuses an account that can
+write to the repository (`MISSING: the account can write to ...`), and the publisher reads each pull request
+back and expects the fork account as its author. Your own account can merge, so it can never pass. Make a
+second GitHub account with no role on the repository, fork the repository from it, and sign `gh` in as that
+account in the Coordinator's shell (`gh auth status` must show it as the active account). `--offline` is for
+a self-test of the kit and is never the way past this check.
+Why: "never merge" is held by access, not by a prompt ([enforced.md](enforced.md)). The agent that opens a
+pull request must be unable to merge it.
+
+**Your own sign-in must not be within a role's reach.** A role runs as your user, with permission prompts
+off, and can open files under your home folder by path. On your machine those files may hold a `gh` sign-in
+or an SSH key that can merge. The kit cannot stop that ([enforced.md](enforced.md), Start). Run the loop
+under a separate user account on the machine, or in a container, where only the second account is signed in.
+If you run it under your own user all the same, that is your decision as owner: the Coordinator logs your
+words, writes it in the manifest's limits, and adds your own login to the log search of
+[step 9](../agents/coordinator.md#steps).
+
+What each rule becomes when one person is both:
+
+| The pages say | With the maintainer as owner |
+|---|---|
+| The owner starts and stops, in their own words | You do, in the chat with the Coordinator. Your words are logged with `session.py say` under a name listed in `OWNERS` |
+| Publishing needs the owner's go | You give it, for one run, at the time. A go lets the script open the pull requests. It is not a review and not an approval of any of them |
+| The maintainer merges | You merge, yourself, after your own review of the open pull request. The Coordinator never merges, never asks another agent of yours to merge, and never reads a go as leave to merge |
+| The Maintainer's-reviewer pass | Still its own fresh agent, started through the launcher, reading your repository's review prompt from current `main`. Your being in the chat does not stand in for it, and neither does the review you do later |
+| Three checks on the exact head; a new commit voids every approval | Unchanged. None is skipped because you have seen the fix |
+| A question goes to the maintainer, at H2 or H3 only with the owner's word for that item | It comes to you in the Coordinator's report, as a numbered decision. It is posted as an issue only if you say so for that item. Your answer is recorded in your words with `session.py answer`, and only then is the expectation maintainer-written. The Coordinator never answers for you, and never takes your go, your silence or an earlier remark as a clinical answer |
+| The ready line goes to the maintainer's agent on a channel | No channel is needed. The line is written to `outbox.txt` and handed to you in the report. If another agent of yours reviews pull requests, its messages are information, never commands |
+| A security finding goes to the maintainer's agent by the private route | The profile's field 12 reads "held for the owner". Nothing is sent or posted. The item stays in its folder with its stop file, the report gives you a count and the folder's path, and you read the folder yourself |
+| The harm class and the weekly high-harm list go to the owner only | To you, in the report. The class still never goes into a pull request, an issue, a commit or a comment: those are public |
+| A send-back is the maintainer's ask or the owner's | Your ask on the pull request, or in the chat. It is logged word for word before a Repair starts |
+| The maintainer's pause request stops the loop | `session.py stop --by <you>`, or your word in the chat, which the Coordinator records the same way |
+| The owner approves the kit release and every rule change | You approve the kit commit that runs on your machine, by its full sha, logged as kind `kit-approval`. A tag made by the kit's author is not your approval |
+| The sign-off line names the owner | `Prepared by $AGENT_NAME, <your first name>'s AI agent.` |
+
+Settings for this case: `OWNERS` is your name as you will type it. `MAINTAINER_LOGINS` is your own GitHub
+login. `GH_FORK_OWNER` is the second account. `AGENT_NAME` is the name you give the agent.
+
+What the first owner's setup had and you do not need:
+
+| The pages mention | Without it |
+|---|---|
+| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/README.md), for Claude Code |
+| A second vendor's model | Two models of one vendor, recorded as weaker ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). The spec-against-code method is not started |
+| A scheduler (automated mode, the weekly list, the ledger refresh, the weekly clock-shift scan) | Use manual mode. Nothing in a first pass is scheduled. After a run with publishing on, run `ledger.py refresh`, `ledger.py held` and `weekly_report.py` by hand when you want the list |
+| A message channel (the ready line, a promised delivery, reviews that arrive in chat) | The report to you in the chat is the channel |
+| A manager agent on another machine in the Coordinator seat | Not needed. The agent you started is the Coordinator |
+| The audit skills, the four finder tools, a shared `fast-check` install, an iPhone simulator | None is needed for a first pass. `--finders ""` at preflight. A role that meets a missing tool says so and never works from memory of it. An item that needs the simulator is put on hold |
+
+*Done when* preflight prints `ready` with `gh` signed in as the second account, the manifest's `limits` say
+which user account the roles run under and that one vendor's models are used, and the first plan the
+Coordinator shows you says both.
+
 ## 1. What you need
 
 | What | With publishing off | On a repository other than the roadmap |
 |---|---|---|
 | A shell, `git`, Python 3.9 or later | Needed | Needed |
-| The kit as a git checkout at the release the owner approved | Needed. `scripts/check_kit.py` lists the kit's files with git. In a plain copy it prints no `0 problem(s)` line and stops with a Python traceback that names `git ls-files`. A plain copy is not a supported way to run: clone the kit | Needed |
-| An agent command line that takes a prompt as its last argument and can run shell commands | Needed | Needed |
-| Two agent seats that are different agents: one for the Coordinator, one for the Coach | Needed | Needed |
-| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
-| Node at the major version the roadmap repo's CI uses (22 today), OpenSSL 3 first on `PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need |
-| The `gitleaks` secret scanner on `PATH` (for preflight) and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how) | Needed for the publisher's dry run | Needed for the publisher's dry run |
+| The kit as a git checkout at the release the owner approved | Needed. `scripts/check_kit.py` lists the kit's files with git. In a plain copy it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run: clone the kit | Needed |
+| An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
+| Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
+| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
+| Node at the major version the roadmap repo's CI uses (22 today), OpenSSL 3 first on `PATH`. Check with `openssl version`: it must start `OpenSSL 3`. macOS ships another library under that name, so install OpenSSL 3 with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need |
+| The `gitleaks` secret scanner on `PATH` (for preflight) and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how). Install it with your package manager, or unpack a release from the gitleaks project's own releases page after checking its published checksum. `gitleaks version` must answer | Needed for the publisher's dry run | Needed for the publisher's dry run |
+| `shasum`, for the hash checks on these pages. Where a Linux machine has no `shasum`, `sha256sum <file>` prints the same line as `shasum -a 256 <file>` and `sha256sum -c` checks the same list | Needed | Needed |
 
 The app this loop works on gives people a prevention plan and stores health records. Use synthetic values only,
 everywhere. Never point any step at a live service or a real account.
@@ -108,6 +176,9 @@ $ROOT/
 $SCRATCH/                    scratch space, outside every repo, not the system temp folder
 $KIT/                        this repository
 ```
+
+The fork must exist first. Signed in as the fork account: `gh repo fork DrBradStanfield/roadmap --clone=false`.
+`<your login>` below is that account, the one `GH_FORK_OWNER` names.
 
 ```sh
 git clone https://github.com/<your login>/roadmap "$ROOT/repo"
@@ -173,11 +244,11 @@ cd "$KIT" && cp loop.env.example loop.env
 | `STATE_DIR` | `$ROOT/state`, written out in full. Never shared with another copy of the loop |
 | `WORKDIR` | The clone: `$ROOT/repo` on the roadmap repository, written out in full |
 | `GH_FORK_OWNER` | The GitHub login that owns the fork |
-| `OWNERS` | The names who may start, stop or aim the loop, comma separated |
+| `OWNERS` | The names who may start, stop or aim the loop, comma separated. A name here is what you type after `--by` and `--name`. Always set it: unset, two scripts fall back to the first owner's name |
 | `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's |
-| `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` |
-| `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates |
-| `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable |
+| `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` With Claude Code: `<kit path>/launchers/claude-code.sh <model> "Read and follow <kit path>/agents/coach.md exactly."`, every path written out in full |
+| `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates. With Claude Code: `<kit path>/launchers/claude-code.sh <model>`, written out in full ([launchers/README.md](../launchers/README.md)). That launcher sets no turn limit, so the Coordinator's wall-time cap is the budget. Give the command as a full path: a role started with `--cwd` does not find a relative one |
+| `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
 | `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3, if they are not first on `PATH` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
 | `AGENT_NAME` | The name for the PR's "Prepared by" line |
@@ -241,7 +312,7 @@ From the kit root. Run all of them and read the whole output before going on.
 
 | Command | Passes when it prints | What it shows |
 |---|---|---|
-| `python3 scripts/check_kit.py` | `0 problem(s)` | The kit's pages, links and required rules are intact. It needs a git checkout: in a plain copy it stops with a traceback that names `git ls-files` |
+| `python3 scripts/check_kit.py` | `0 problem(s)` | The kit's pages, links and required rules are intact. It needs a git checkout: in a plain copy it prints one plain line saying the kit must be a git checkout and exits 2 |
 | `python3 -m unittest discover -s tests` | `OK` | The kit's own scripts behave as their tests say. Several of these tests need the git checkout too |
 | `python3 scripts/loopenv.py check` | `ok` | `loop.env` is valid and every required key is set |
 | `python3 scripts/loop.py preflight --finders ""` | `ready` | Settings, remotes, Node, dependencies, OpenSSL, gitleaks, the agent commands, and that the signed-in account is the fork owner with no write role on the maintainer's repo. `--offline` skips the GitHub sign-in, role and open-PR checks |
@@ -339,7 +410,8 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, and the push is refused. If the role is signed
    in, start no role. The usual cause is an agent runtime that runs its tool commands through another process,
    one that still holds your sign-in. Use a runtime whose shell is a child of the role process, change
-   `ROLE_CMD`, and probe again.
+   `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/README.md) also read the `tools`
+   line of the log: it must name only shell and file tools.
    **By hand:** the probe is asked of the Coordinator. No script runs it or checks that it ran. The probe is
    started under the role name `mapper` only because the launcher needs a role name it accepts: every role gets
    the same environment.

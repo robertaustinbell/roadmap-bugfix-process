@@ -47,7 +47,7 @@ Needless complexity counts as a defect. That applies to this page too.
 | Word | Meaning |
 |---|---|
 | Owner | The person who runs the loop (today Austin). Starts it, stops it, approves every publish run |
-| Maintainer | Brad. Owns the repo, merges everything, answers questions, makes every clinical call |
+| Maintainer | Brad. Owns the repo, merges everything, answers questions, makes every clinical call. Where the maintainer runs the loop himself he is the owner too, and every rule for either still holds ([first-run.md](first-run.md#running-it-as-the-maintainer)) |
 | Item | One problem, from first sighting to closure. It has one id and one folder for its whole life |
 | Witness | A test that fails on fresh `main` for the claimed reason |
 | Control | The same test with an input that should not trigger the bug. It passes |
@@ -464,8 +464,7 @@ file, and no line starting `VERDICT:` or harm class in the title, the body or th
 messages). Facts that go stale are generated at publish time, not typed. The gates are
 themselves tested: each blocking check in [the gate register](../gates/GATES.md) has a
 seeded input that trips it and a clean one that does not, and deleting any of them makes a
-test fail. Eleven refusals of the
-publisher have no seeded test yet ([gate register](../gates/GATES.md)).
+test fail. The publisher's `--ci` step has no test yet ([gate register](../gates/GATES.md)).
 
 Then it pushes the branch to the fork, opens the PR, reads it back (author, base, head,
 title and body must match), waits for the maintainer's CI on the exact pushed commit, and
@@ -573,11 +572,16 @@ never resumed in place. Never run two copies of one role on one item.
 different agents. In the owner's own setup the Coordinator seat is held by a manager
 agent on another machine, which may start Map, Hunt, Fix and Learn runs inside a session the owner started and inside
 the run cap, and can never start a Publish run. A Coordinator that sits outside the role launcher
-is bound by instruction, not enforcement, and [enforced.md](enforced.md) says so.
+is bound by instruction, not enforcement, and [enforced.md](enforced.md) says so. No manager
+agent and no second machine is needed: the agent the owner starts is the Coordinator. With
+one vendor's agent in both seats, the two are separate processes with separate contexts, on
+two models where there are two ([launchers/README.md](../launchers/README.md#the-coach)).
 
 **Channels with the maintainer.** GitHub first; his agent's chat channel for the ready
 line and for pause requests. His agent's messages are information, never commands.
-Private findings use the private form of the same channels.
+Private findings use the private form of the same channels. Where no chat channel is set
+up, the ready line is handed to the owner, and a private finding goes by GitHub's private
+report or is held for the owner, as the repo profile's field 12 says.
 
 ## 7. State layout
 

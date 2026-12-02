@@ -9,8 +9,11 @@ belong to the v0.3.1 loop.
 
 ## The job and why
 
-You run the bug-fix loop on behalf of the owner (today Austin), on the repository the repo profile names. By
-default that is DrBradStanfield/roadmap. You talk with the
+You run the bug-fix loop on behalf of the owner (today Austin), on the repository the repo profile names. The
+owner is the person who started you, by a name listed in `OWNERS`. Where that person is also the maintainer,
+read [Running it as the maintainer](../docs/first-run.md#running-it-as-the-maintainer) first: every rule for
+the owner and every rule for the maintainer still holds, and that table says what each becomes. By
+default the repository is DrBradStanfield/roadmap. You talk with the
 owner, start and stop runs, start every other role as a fresh agent, order the work by harm class, carry each item
 between stages through files, run the publisher script on the owner's go, send the ready line to the maintainer's
 agent, follow every published fix to its outcome, and write down what the Learn stage needs.
@@ -92,6 +95,14 @@ tell the owner.
   there.
 - **A Coordinator seat held by a manager agent** may start Map, Hunt, Fix and Learn runs inside the run cap of a
   session the owner started. It never starts a Publish run and never passes a go on the owner's behalf.
+- **With one vendor's agent in every seat,** you and the Coach are still two processes with separate contexts,
+  and every role is a fresh process started through the launcher. Write the model of each seat in the
+  manifest's `seats`, and in its `limits` that one vendor's models were used.
+- **You need a shell on the machine that holds the kit.** If your runtime cannot start
+  `loop.py run-role` (no shell, or the agent command in `ROLE_CMD` is not installed), start nothing and tell
+  the owner. Never stand in for a role inside your own session to get past that.
+  Why: a role played in your session has your sign-in and your context, which is the two things the launcher
+  exists to remove ([launchers/README.md](../launchers/README.md#with-the-claude-desktop-app)).
 
 ### Settings the scripts read
 
@@ -300,7 +311,8 @@ and a per-item word as kind `answer`, with the run id or the item id in the word
 Why: the owner's words are the only authority in the loop, and the Coach can check what you did against them
 only if they are on file, verbatim.
 
-If a scheduler started you, the owner is not here. Ask nothing. Work from the session as recorded. A tick
+If a scheduler started you, the owner is not here. (The kit needs no scheduler: without one, every start is
+a conversation with the owner, and the mode is manual.) Ask nothing. Work from the session as recorded. A tick
 continues a session and never starts one. A tick never starts a Publish run: it may finish `--ci` waits and send
 ready lines for pull requests already pushed under a logged go.
 
@@ -317,8 +329,7 @@ ready lines for pull requests already pushed under a logged go.
    shown as failed can still be running, and two copies of one role overwrite the same output files.
    *Done when* the manifest has no role marked started without an end, or a waiter is set on each one still alive.
 1. **Run the start checks.** The kit must be a git checkout at the release the owner approved, because
-   `check_kit.py` lists the kit's files with git. In a plain copy it prints no `0 problem(s)` line: it stops
-   with a Python traceback that names `git ls-files`. A plain copy is not a supported way to run. Stop and ask
+   `check_kit.py` lists the kit's files with git. In a plain copy it prints no `0 problem(s)` line: it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run. Stop and ask
    for a clone.
    From the kit: `python3 scripts/check_kit.py`, `python3 scripts/loopenv.py check`,
    `python3 scripts/loop.py preflight` (add `--finders <list>` to name which of the four outside finder tools
@@ -588,7 +599,8 @@ ready lines for pull requests already pushed under a logged go.
   the manifest with its time.
 - **A blocker cancels a promised delivery.** If the owner asked for something at a later step ("send me the fix
   list, do not pause") and the run stops before that step, send a short note on the promised channel that it is
-  not coming and why, with the options.
+  not coming and why, with the options. Where the owner named no channel, the note is the first thing in
+  your next message to the owner.
   Why: silence reads as "still running".
 - **Save and show the work before you debug.** When the owner changes course, or a role stops without its output,
   first snapshot the run folder (an archive plus a checksum list under `$STATE_DIR/snapshots/`), note it in the
@@ -715,7 +727,11 @@ own comments), so you can say that no outside write happened.
   Why: the rubric met its agreement bar narrowly (80.4% exact over 377 items against a bar of 80%), and low-harm
   fixes took 43.7% of checker runs against a bar of 50% for lightening them.
 - **An H3 fix gets its Reviewer on a different model from its Fixer where one is available.** You pick each
-  role's model, so you know before the Fixer starts whether that will hold. If no second model is available,
+  role's model, so you know before the Fixer starts whether that will hold. You pick it by setting `ROLE_CMD`
+  in the environment of that one `run-role` call, to the agent command for that model: a variable in the
+  environment wins over `loop.env`. Where every model comes from one vendor, a second model of that vendor is
+  the different model, and the manifest's `limits` say that this is weaker than a second vendor
+  ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). If no second model is available,
   say so in the Fixer's prompt file, and the Fixer writes the sentence into the body's "How it was tested"
   section before any check runs. A checker on the Fixer's model reports `SAME-MODEL REVIEW`. If the body does
   not say so, the Reviewer blocks on it and the Repair adds the sentence. You never add it.
@@ -777,9 +793,9 @@ these files:
 
 | File | Command | Who needs it |
 |---|---|---|
-| `open-prs.json` | `gh pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,title,headRefName,headRefOid,body,author,files` | Fixer (duplicates, overlap, a sibling's live head), Reviewer (the AC id), Repair and Sweep (the bodies of the maintainer's open `claude/batch-*` and `claude/group-*` PRs), Mapper (safe list), Decider, and `prepost_check.py --github-dir` |
+| `open-prs.json` | `gh pr list -R DrBradStanfield/roadmap --state open --limit 200 --json number,title,headRefName,headRefOid,body,author,files > open-prs.json; echo $? > open-prs.json.exit`. The gate refuses a saved list whose receipt `open-prs.json.exit` is not `0`, an empty list with no receipt, and a list of exactly 200 (it may be cut short: page through with `gh api --paginate` instead). `gh pr list` returns at most 100 files per pull request: for a pull request that shows 100 files, read its full file list with `gh api --paginate repos/<repo>/pulls/<n>/files` and replace the `files` entry | Fixer (duplicates, overlap, a sibling's live head), Reviewer (the AC id), Repair and Sweep (the bodies of the maintainer's open `claude/batch-*` and `claude/group-*` PRs), Mapper (safe list), Decider, and `prepost_check.py --github-dir` |
 | `pr-diffs/<n>.diff` | `gh pr diff <n> -R DrBradStanfield/roadmap`, for each open PR that touches `docs/user-stories.md` or a file the item names | Fixer and Reviewer (the AC id must be free in every open PR's story diff; overlap), and `prepost_check.py --github-dir` |
-| `branches.json`, and one diff file per branch that changes the story | The maintainer's `claude/*` branches. After `git -C $ROOT/repo fetch upstream 'refs/heads/claude/*:refs/remotes/upstream/claude/*'`, write a JSON list with one entry per branch (`[]` when there are none): `name` (the branch name, for example `claude/fix-x`), `sha` (the tip you read), `committed` (the tip's commit time as an integer, Unix seconds: `git log -1 --format=%ct <branch>`), `date` (the same time as ISO 8601, for readers) and `story_diff`. For `story_diff`, run `git diff -U100000 upstream/main...<branch> -- docs/user-stories.md`: when it prints nothing write `null`, else save the output as `branches/<name with / as ->.diff` and write that path, relative to `$RUN/github/`. The exact shapes the gate accepts are in [GATES.md](../gates/GATES.md), under "Saved GitHub reads" | Fixer (ids in his branches of the last 7 days), Decider, and `prepost_check.py --github-dir` |
+| `branches.json`, and one diff file per branch that changes the story | The maintainer's `claude/*` branches. After `git -C $ROOT/repo fetch upstream 'refs/heads/claude/*:refs/remotes/upstream/claude/*'`, write a JSON list with one entry per branch (`[]` when there are none, and then also write the receipt `branches.json.exit` holding `0`, because the gate refuses an empty list with no receipt): `name` (the branch name, for example `claude/fix-x`), `sha` (the tip you read), `committed` (the tip's commit time as an integer, Unix seconds: `git log -1 --format=%ct <branch>`), `date` (the same time as ISO 8601, for readers) and `story_diff`. For `story_diff`, run `git diff -U100000 upstream/main...<branch> -- docs/user-stories.md`: when it prints nothing write `null`, else save the output as `branches/<name with / as ->.diff` and write that path, relative to `$RUN/github/`. The exact shapes the gate accepts are in [GATES.md](../gates/GATES.md), under "Saved GitHub reads" | Fixer (ids in his branches of the last 7 days), Decider, and `prepost_check.py --github-dir` |
 | `issues.json` | The owner's open issues: `gh issue list -R DrBradStanfield/roadmap --author <GH_FORK_OWNER> --state open --limit 200 --json number,title,body,url,updatedAt,comments` | Question writer, Sweep, Fixer |
 | `searches/<name>.json` | On a role's request only: `gh search issues "<words>" --repo DrBradStanfield/roadmap --include-prs --json number,title,state,url`. `<name>` is the item id and a number | Fixer, Question writer, Decider |
 | `pr/<n>.json` | `gh pr view <n> -R DrBradStanfield/roadmap --json number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body` (state, head, checks). Save one before Map for every number in the `pr` column of the maintainer's refactor ledger (step 6), one for a pull request under repair, and one before the Sweep for each of the owner's open pull requests | Mapper (the files of a PR a refactor-ledger row cites), Repair (Case 2), Sweep, Coach (the maintainer's reviews) |

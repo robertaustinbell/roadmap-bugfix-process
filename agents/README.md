@@ -44,7 +44,9 @@ and 16 workarounds followed.
 Roles are started with
 `python3 $KIT/scripts/loop.py run-role <role> --run <run> --prompt-file <file> [--id ID] [--cwd DIR]`.
 The role names it takes and what `--id` does are in
-[coordinator.md](coordinator.md#starting-a-role).
+[coordinator.md](coordinator.md#starting-a-role). The launcher starts the agent command in the setting
+`ROLE_CMD`. The kit has one such command, for Claude Code:
+[launchers/claude-code.sh](../launchers/README.md).
 
 ## Placeholders
 

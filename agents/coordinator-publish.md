@@ -93,7 +93,8 @@ every gate, and says the push step is not available. Stop after point 4: the fix
 8. **The ready line.** Take the line from `outbox.txt` exactly as written. Send it to the maintainer's agent on
    the channel the owner set up for that, as its own step. Then read the sent message back from the channel and
    compare it with the outbox line. Pull requests that went green together share one message. If no channel is
-   set up, hand the line to the owner and say so.
+   set up, hand the line to the owner and say so. Where the owner is the maintainer, there is no channel to
+   set up: the line goes to him in your report, word for word from `outbox.txt`.
    Why: the ready line is the one message the loop sends unasked, so it says only what a script established: the
    number and the exact commit that is green.
 
@@ -220,7 +221,8 @@ Rules for every post, the ready line included:
   history for those yourself. `ledger.py trend` counts escape notes by class and component, but it reads the
   fix folders of the earlier pipeline and not `$RUN/items/`, so on v0.9 item folders it counts nothing: the
   Coach makes that count. In the owner's setup a schedule runs these. The kit only shows the schedule as an
-  example, so check when they last ran and run them if they did not. Export the settings first: the ledger
+  example, so check when they last ran and run them if they did not. On a machine with no schedule, you run
+  them by hand at each follow-up and say in the report when they last ran. Export the settings first: the ledger
   scripts do not load `loop.env`.
 - **The loop's own miss goes first.** A merged loop change that was reverted or needed a fix forward goes to the
   front of the next run's queue, ahead of every new find. Its case is proposed for the standing test set.

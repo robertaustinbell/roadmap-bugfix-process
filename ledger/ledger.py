@@ -13,7 +13,9 @@ work and scales checking. It is never a clinical judgment and never the maintain
   ledger.py trend          count escape notes by class and component; report clusters
 
 State lives in $LEDGER_STATE (default: local-audits/problem-ledger beside the contributions
-folder). Raters are Claude Code runs with Read and Write only, in a temporary folder.
+folder). The GitHub repository is $UPSTREAM_REPO, as for the gates and the publisher; the older
+name $LEDGER_REPO is read when that is unset. Raters are Claude Code runs with Read and Write only,
+in a temporary folder.
 """
 import datetime as dt
 import glob
@@ -30,7 +32,25 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRIB = os.environ.get("ROADMAP_CONTRIB") or os.environ.get("ROOT") or os.path.expanduser("~/Projects/roadmap-contributions")
 # The ledger state folder: LEDGER_STATE (weekly_report.py reads the same variable), else under the working root.
 STATE = os.environ.get("LEDGER_STATE") or os.path.join(CONTRIB, "local-audits", "problem-ledger")
-REPO = os.environ.get("LEDGER_REPO", "DrBradStanfield/roadmap")
+DEFAULT_REPO = "DrBradStanfield/roadmap"
+REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+")   # owner/name, as gates/gates.py checks it
+
+
+def repo_setting(env):
+    """(repository, error). The GitHub repository: UPSTREAM_REPO, the name every other script reads; when that is
+    unset or empty, LEDGER_REPO, this script's older name for it; else the first install's. The value is checked as
+    the gates check theirs, since it goes into `gh api` paths: a plain owner/name, no '..', no leading '/'. A value
+    that is not one gives the default and an error text, and the command line refuses to run while there is one."""
+    for name in ("UPSTREAM_REPO", "LEDGER_REPO"):
+        value = env.get(name)
+        if value:
+            if not REPO_RE.fullmatch(value) or ".." in value or value.startswith("/"):
+                return DEFAULT_REPO, f"setting {name}={value!r} is not a plain repository name (owner/name)"
+            return value, None
+    return DEFAULT_REPO, None
+
+
+REPO, REPO_ERROR = repo_setting(os.environ)
 # Whose PRs the ledger follows: LEDGER_AUTHOR, else the fork owner setting GH_FORK_OWNER, else the first install's login.
 AUTHOR = os.environ.get("LEDGER_AUTHOR") or os.environ.get("GH_FORK_OWNER") or "robertaustinbell"
 CLONE = os.environ.get("LEDGER_CLONE", os.path.join(CONTRIB, "repo"))
@@ -367,6 +387,8 @@ def trend(days=30):
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if REPO_ERROR:
+        raise SystemExit(f"ledger: {REPO_ERROR}; nothing was read or written")
     if command == "rate-source":
         rate_source(sys.argv[2])
     elif command in ("refresh", "report", "held", "trend"):

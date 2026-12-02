@@ -37,6 +37,9 @@ about a link, an escape, a guard, sign-in, a token or one person's data.
    channel is named, or `SECURITY.md` at current `main` says otherwise, use GitHub private
    vulnerability reporting on
    [DrBradStanfield/roadmap](https://github.com/DrBradStanfield/roadmap/security).
+   Where the maintainer runs the loop himself, the profile's field 12 reads "held for the owner": nothing
+   is sent or posted, the item stays in its folder with its stop file, and he is given a count and the
+   folder's path and reads it there.
 4. **One channel per item, never both.**
 5. **No owner approval is needed to send.** The owner gets one line per report: that it went,
    where, and the report id, with no detail.

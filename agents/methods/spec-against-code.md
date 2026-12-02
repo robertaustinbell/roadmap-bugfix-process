@@ -30,6 +30,10 @@ Coordinator starts the blind roles and you, the Hunter, run the rest.
 | Oracle writer | The excerpt, both rule lists, and a shared input and output contract | A small program that computes the expected output from the rules. It never sees the code |
 | Hunter (you) | Everything, the code included | The excerpt, the contract, the adapter, the generator, the canaries, the triage, the candidates |
 
+**Two model families means two vendors.** Where the run has one vendor's models only, the Coordinator does not
+start this method and records it as not run, with that reason. Two models of one family are not a stand-in.
+Why: the two extractors are there to disagree, and two models of one family share what they misread.
+
 **Blindness is checked, not assumed.** After each blind role exits, search its log for paths outside its folder
 and for names of code files. A read of code voids that role's output. This check is a search of a log, not a
 wall: say so in `run.json`.

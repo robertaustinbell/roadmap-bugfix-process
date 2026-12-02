@@ -38,7 +38,7 @@ KEYS = {
     'REPAIR_CAP': (False, '2 or 3 maintainer-requested repair rounds (default 3)'),
     'SESSION_MAX_DAYS': (False, 'an automated session ends after this many days (default 14)'),
     'SESSION_MAX_ROUNDS': (False, 'an automated session ends after this many rounds (default 10)'),
-    'UPSTREAM_REPO': (False, 'GitHub repository pull requests are opened on; the gates, the publisher and the loop scripts read it (default DrBradStanfield/roadmap)'),
+    'UPSTREAM_REPO': (False, 'GitHub repository pull requests are opened on; the gates, the publisher, the ledger and the loop scripts read it (default DrBradStanfield/roadmap)'),
     'UPSTREAM_REMOTE': (False, 'default upstream'),
     'PUSH_REMOTE': (False, 'default origin'),
     'KNOWN_FLAKY': (False, 'comma-separated test files known to be flaky'),

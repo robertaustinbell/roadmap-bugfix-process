@@ -36,7 +36,8 @@ v0.3.1 publisher (`scripts/publish/driver.py`) still checks for them, and its fi
 11. **Limits.**
 12. **The gate line.** One short line for all gates.
 13. **The line `<!-- generated-facts -->`.** The publisher fills it at posting time.
-14. **The last line, exactly:** `Prepared by $AGENT_NAME, Austin's AI agent.`
+14. **The last line, exactly:** `Prepared by $AGENT_NAME, <the owner's first name>'s AI agent.` With today's
+    owner it reads `Prepared by $AGENT_NAME, Austin's AI agent.` The Fixer's task gives the name.
 
 The publisher refuses a body without the `Prepared by $AGENT_NAME` attribution line.
 
