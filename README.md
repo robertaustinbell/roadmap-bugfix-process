@@ -11,11 +11,17 @@ maintainer. The maintainer (Brad) is the only person who merges.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
-- **v0.9 as of 2026-12-02 is a draft that has had three dry runs,** all with publishing off: two on a
-  static site, and one on the roadmap repository through Map, Hunt, Prove, Class and route, and the Question
-  writer. The fix stage, the three checks, Repair and the publisher have not yet run on the roadmap
-  repository under v0.9, and no recall measure exists there: nothing yet says what the Hunters miss
-  ([open questions](docs/open-questions.md)).
+- **v0.9 as of 2026-12-02 is a draft that has had four dry runs,** all with publishing off: two on a
+  static site, and two on the roadmap repository. The first of those two went through Map, Hunt, Prove,
+  Class and route, and the Question writer. The second, which these pages call the third dry run, ran every
+  stage on a local copy of the repository with no remote and three planted defects. Two of the three were
+  proved and fixed locally, each with the planted line restored and tests added. No fix cleared all three
+  checks inside the run's time, and the publisher's dry run did not pass, because under `NO_FETCH=1` the
+  text gate still started `gh`. That defect is fixed, with tests, and the run has not been repeated since.
+  So no fix has reached Ready on the roadmap repository under v0.9. The plants sat in one commit on top of
+  the maintainer's history, so the run's recall is blind for the Hunt only, and no recall measure exists on
+  real code: nothing yet says what the Hunters miss ([open questions](docs/open-questions.md),
+  [what a first run costs](docs/first-run.md#what-a-first-run-costs)).
 - **The maintainer has reviewed none of v0.9.**
 - **This is not a medical-device claim.** The app gives people a prevention plan and stores health
   records, so the loop is compared with medical-device practice as a benchmark
@@ -141,10 +147,11 @@ v0.9 has not run end to end. This table claims only what the files in `evidence/
 
 | Part | Run in practice | Not run as written |
 |---|---|---|
+| Fix and check on the roadmap repository under v0.9 | Once, in the third dry run (2026-12-02), on a local copy with no remote and three planted defects: three Fixers, one round of the three checks on one fix (all three blocked), one Repair. Two planted defects were fixed locally, each with the planted line restored and tests added | A fix that clears all three checks. A second round of checks. A publisher dry run that passes: that run's was refused, in part because the text gate started `gh` under `NO_FETCH=1`, which is fixed since and not rerun |
 | Fix and check, and the publisher | As the fixes pipeline, from 2026-11-26 ([its record](evidence/lessons/PIPELINE-HISTORY.md)). Its first run published 29 PRs. On 2026-11-28, 20 were merged and 9 were open. A later batch of 10 PRs took 54 checker runs, and 15 of its 20 blocking findings were a sentence wider than the code ([look-back](evidence/lessons/LOOKBACK-2026-12-01.md)) | The v0.9 Fixer, checker and Repair prompts. They were written from that pipeline's briefs, and `scripts/rule_trace.py` shows no rule was lost. Whether the extra review rounds were worth it is not known until the maintainer reviews those PRs |
 | The standing test set | One blind backtest on 4 sent-back PRs and 3 controls, one run per arm ([scores](evidence/sendback-set/README.md)). Suggestive, not proof | A rerun against the v0.9 prompts |
-| Map | The Mapper prompt, twice on a static site with no refactor ledger | The Mapper prompt on the roadmap repository, whose first setup (2026-12-02) reached the saved reads. Its safe-list script is not built |
-| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. Five cards have been run from their cards on a static site (break-it, unwritten-rules, structure, clock-shift, test-strength). None has been run from its card on the roadmap repository |
+| Map | The Mapper prompt, twice on a static site with no refactor ledger, and twice on the roadmap repository in dry runs (2026-12-02), where it built the safe list from the refactor ledger by hand. In the third dry run the first Mapper stopped early with a partial map and a second one built it | Its safe-list script is not built |
+| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. Five cards have been run from their cards on a static site (break-it, unwritten-rules, structure, clock-shift, test-strength). On the roadmap repository three have, in dry runs: unwritten-rules and break-it in the first, unwritten-rules and test-strength in the third, where 2 of 3 Hunters did not finish. No recall has been counted on real code |
 | The step-order model | Once, on one lock. No bug, and a map of what each guard protects | As a standing method. It is on trial |
 | Prove, class and route | The harm rubric and the two raters, on 377 items: 80.4% exact agreement against a bar of 80% ([the comparison](evidence/lessons/MEDGRADE-2026-12-01.md)) | The Decider's two passes as written |
 | Decision packets | | The Question writer prompt, end to end |
@@ -181,11 +188,17 @@ The publish gates and the ledger have their own tests:
 
 ```sh
 cd gates
-python3 -m unittest test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts test_surfaces test_new_pr
+python3 -m unittest test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts test_surfaces test_new_pr test_other_repo test_timeshift test_run_mutants
 python3 run_mutants.py                   # delete each blocking check: its seeded test must fail
 cd ../ledger
 python3 -m unittest test_ledger
 ```
+
+How long to expect, measured 2026-12-02 on the machine the kit is written on: the unit tests
+(`unittest discover -s tests`) 1 to 2 minutes, the gate tests about 4 minutes, and `run_mutants.py`
+about 6 minutes. `run_mutants.py` ends with one line: how many mutants were killed, how many
+survived, and the count per script (95 in all: 44, 17, 32 and 2). [gates/GATES.md](gates/GATES.md)
+gives the same counts per script, so the totals can be matched.
 
 Run these, and the tests above, in a shell without a run's exports (`AGENT_NAME` above all): the
 tests expect their own defaults, and in the 2026-12-01 dry run on a static site an exported

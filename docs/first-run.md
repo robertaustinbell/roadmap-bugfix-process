@@ -4,12 +4,26 @@ For someone picking this kit up cold: the maintainer's agent, or anyone's. It ta
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
 > **Draft on a branch: v0.9 as of 2026-12-02.** This page serves the v0.9 loop in [process.md](process.md).
-> It has had three dry runs, all with publishing off: two on a static site, and one on the roadmap repository
-> (the kit's home repository) through Map, Hunt, Prove, Class and route, and the Question writer. No item of
-> that run was routed `fix`. So the fix stage, the three checks, Repair and the publisher have not yet run on
-> the roadmap repository under v0.9. No recall measure exists there: nothing yet says what the Hunters miss.
-> The scripts added after that run (the manifest, the run log, the trial rows, the saved searches) have
-> tests and have not yet been used in a run.
+> It has had four dry runs, all with publishing off: two on a static site, and two on the roadmap repository
+> (the kit's home repository). The first of those two went through Map, Hunt, Prove, Class and route, and the
+> Question writer, and no item of it was routed `fix`.
+> The second ran on a local copy of that repository with no remote and three planted defects, and it ran
+> every stage. These pages call it the third dry run: it is the third of the three runs of 2026-12-01 and
+> 2026-12-02 whose records the table under [What a first run costs](#what-a-first-run-costs) is drawn from. Two of the three planted defects were proved and
+> fixed locally: each fix restored the planted line and added tests. No fix cleared all three checks inside
+> the run's time (2 hours 37 minutes from the session's start, three Fixers started): one fix went through one round of checks and a
+> Repair and was then held, one was held at its gate, and one was handed over with no time left for its
+> checks. The publisher's dry run did not pass: under `NO_FETCH=1` the text gate still started `gh` and failed.
+> That defect is fixed, with tests (under `NO_FETCH=1` no gate and no publisher script starts `gh` or
+> fetches), and the run has not been repeated since. So no fix has yet reached Ready on the roadmap
+> repository under v0.9, and a clean publisher dry run there has not been seen.
+> The defects were planted as one commit on top of the maintainer's history, so from Prove on the roles could
+> read them from that commit's diff: the run's recall is blind for the Hunt only
+> ([why](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)). No recall measure
+> exists on real code: nothing yet says what the Hunters miss.
+> The scripts added after the first roadmap run (the manifest, the run log, the trial rows) were used as
+> written in the third dry run. The saved searches, and everything built after the third dry run
+> ([enforced.md](enforced.md), the end of the not-built list), have tests and have not been used in a run.
 > The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 
@@ -149,7 +163,7 @@ Coordinator shows you says both.
 | An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
 | Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
 | `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
-| Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1` |
+| Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. A local copy of the roadmap repository run under `NO_FETCH=1` sets `NEEDS_OPENSSL=1` itself: with no remote, preflight cannot tell which repository the copy is |
 | The `gitleaks` secret scanner on `PATH` and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how). Preflight checks both. Install it with your package manager, or unpack a release from the gitleaks project's own releases page after checking its published checksum. `gitleaks version` must answer | Needed for the publisher's dry run | Needed for the publisher's dry run |
 | `shasum`, for the hash checks on these pages. Where a Linux machine has no `shasum`, `sha256sum <file>` prints the same line as `shasum -a 256 <file>` and `sha256sum -c` checks the same list | Needed | Needed |
 
@@ -283,16 +297,17 @@ cd "$KIT" && cp loop.env.example loop.env
 | `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
 | `AGENT_NAME` | The name for the PR's "Prepared by" line |
-| `PUBLISH_LEDGER_DIR` | `$ROOT/state/publish`, written out in full |
+| `PUBLISH_LEDGER_DIR` | `$ROOT/state/publish`, written out in full. Unset, the publisher writes inside the kit, and preflight prints a `NOTE:` that says so |
 | `LEDGER_STATE` | Optional. Where the problem ledger lives. Unset, it is `$ROOT/local-audits/problem-ledger` |
 | `UPSTREAM_REPO` | The maintainer's repository on GitHub, as `owner/name`. Default `DrBradStanfield/roadmap`. Never the word `none`: with no remote, leave it unset and set `NO_FETCH=1` |
 | `BASE_REF` | The ref a fix is cut from and compared with. Default `upstream/main`. A local ref or a sha where there is no remote |
-| `NO_FETCH` | `1`: the repository has no remote. Nothing is fetched, preflight expects no remote and calls no `gh`, and the publisher's dry run runs every gate and says the push step is not available |
+| `NO_FETCH` | `1`: the repository has no remote. Nothing is fetched, and no script of the kit that a v0.9 run uses starts `gh`: preflight and `reconcile` expect no remote, `save_reads.py` writes the GitHub lists as empty with a receipt each, the gates print an `N/A:` line for each GitHub read or read "none, by fact" from those lists, and the publisher's dry run runs every gate and says the push step is not available |
 | `STORY_FILE` | The story file. Default `docs/user-stories.md`. The word `none` means there is none, and each story-id check prints an `N/A:` line |
 | `SCANNER_TESTS` | The repo-wide scanner tests. Default: the scripts' own list. `none` means there are none |
 | `PUBLISH` | `on` or `off`. Default `on`. `off`: this copy never publishes. The publisher refuses `--go`, and preflight and `reconcile` print a missing `origin` remote and open pull requests this state folder does not know as `NOTE:` lines. Set it for a dry run on a clone that must not be able to push |
 | `METHOD_TOOLS` | Optional. The commands or paths the method cards of this run need, comma separated, from the profile's field 11. Preflight checks each exists. Unset, it checks none and says so |
-| `NEEDS_OPENSSL` | Optional. `1`: preflight checks OpenSSL 3 or later. `0`: it does not. Unset: checked on the default `UPSTREAM_REPO` only |
+| `NEEDS_OPENSSL` | Optional. `1`: preflight checks OpenSSL 3 or later. `0`: it does not. Unset: checked on the default `UPSTREAM_REPO` with a remote only. Under `NO_FETCH=1` an unset value is not checked, and a `NOTE:` says so |
+| `ALLOW_AI_TRAILER` | Optional. Unset: the text gate refuses a commit message that carries an AI tool's trailer (a `Co-Authored-By:` line naming one, a "Generated with" line). `1`: this repository allows one. From the profile's field 14 |
 
 The other keys in `loop.env.example` belong to the v0.3.1 loop and its Open Code Review pipeline. Leave them
 unset for this pass. A `loop.env` someone prepared for you may lack keys from this table (`PUBLISH_LEDGER_DIR`
@@ -311,12 +326,12 @@ export NODE22_BIN="$ROOT/tools/node22/node_modules/node/bin/node"
 
 `loopenv.py export` prints an `export` line for each of these that has a value: `GH_FORK_OWNER`,
 `UPSTREAM_REPO`, `ROOT`, `SCRATCH`, `AGENT_NAME`, `PUBLISH_LEDGER_DIR`, `LEDGER_STATE`, `BASE_REF`, `NO_FETCH`,
-`STORY_FILE`, `SCANNER_TESTS` and `PUBLISH`. A value already in the environment wins over the file.
+`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH` and `ALLOW_AI_TRAILER`. A value already in the environment wins over the file.
 Why: the pages once said the repository settings were environment-only, while `loop.env` accepted them and
 `run-role` handed them to roles. In the second dry run the Coordinator set them in both places by hand.
 
-**The repository settings.** `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS` and `UPSTREAM_REPO` tell the
-gate scripts and the publisher which repository they are on. The repo profile states each value. Leave one
+**The repository settings.** `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS`, `UPSTREAM_REPO` and
+`ALLOW_AI_TRAILER` tell the gate scripts and the publisher which repository they are on. The repo profile states each value. Leave one
 unset only where the profile's value is the default.
 
 A check that does not apply prints a line that starts `N/A:` with its reason, and the summary line counts it.
@@ -359,6 +374,12 @@ From the kit root. Run all of them and read the whole output before going on.
 
 Notes:
 
+- **How long the kit's own tests take.** Measured on the machine the kit is written on, 2026-12-02: the unit
+  tests (`unittest discover -s tests`) about 2 minutes in the third dry run, beside running roles, and 61
+  seconds outside a run; the whole gate test list of [README.md](../README.md#checking-the-kit) about 4 minutes; and
+  `run_mutants.py` about 6 minutes. The last line of `run_mutants.py` gives the count of mutants per script,
+  and [gates/GATES.md](../gates/GATES.md) gives the same counts. Start them before the session and read the
+  results before the first role.
 - **Run the kit's own tests in a shell without the run's exports.** Open a fresh shell for the three test
   rows above (`unittest discover`, the two `gates/test_*.py` files and `run_mutants.py`), with none of the
   exports of section 3 in it, `AGENT_NAME` above all. The tests expect their own defaults.
@@ -393,7 +414,8 @@ the manifest's limits. It checks exactly this:
 | The GitHub account: `gh` is signed in as `GH_FORK_OWNER`, and that account has no write role on `UPSTREAM_REPO` | Signed out, another account, the role unreadable, or the account can write | `NO_FETCH=1` (no `gh` call is made), or `--offline` |
 | Open pull requests opened by `GH_FORK_OWNER` that this state folder did not open and no owner adopted | Any is found, or the list cannot be read | `NO_FETCH=1`, or `--offline`. Under `PUBLISH=off` each one found is a `NOTE:` (a list that cannot be read is still `MISSING:`) |
 | Node at the major version the repository's CI names (`.nvmrc`, `.node-version`, or `node-version:` in a workflow), and `node_modules` not older than `package-lock.json` | Node does not run, is another major version, or the version CI uses cannot be told; `node_modules` is missing or old | The clone has no `package.json` |
-| OpenSSL 3 or later first on `PATH` (with `EXTRA_PATH`) | `openssl version` does not print `OpenSSL` and a version of 3 or more | The repository does not need it: `NEEDS_OPENSSL=0`, or that setting unset on any repository but the default `UPSTREAM_REPO` |
+| OpenSSL 3 or later first on `PATH` (with `EXTRA_PATH`) | `openssl version` does not print `OpenSSL` and a version of 3 or more | The repository does not need it: `NEEDS_OPENSSL=0`, or that setting unset on any repository but the default `UPSTREAM_REPO`. Also with that setting unset under `NO_FETCH=1`, on any repository: the note then says that nothing tells which repository the copy is, and that a copy whose tests need OpenSSL sets `NEEDS_OPENSSL=1` |
+| `PUBLISH_LEDGER_DIR` | Never | It is unset: the publisher would keep its ledger and `outbox.txt` inside the kit |
 | `gitleaks` on `PATH` (`GITLEAKS_BIN`) | It does not run | |
 | The publisher's scanner folder, `$ROOT/tools/gitleaks/` | The binary or `gitleaks.sha256` is missing, or the hash does not match | `ROOT` is unset |
 | The tools of this run's method cards: each command or path in `METHOD_TOOLS` | One is not on `PATH` and is not a file or folder | `METHOD_TOOLS` is unset. Each Hunter proves its own instruments either way |
@@ -447,7 +469,9 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    **A start approved in advance.** Where the owner approved the run beforehand and is not present, the
    Coordinator logs the approving words exactly as given, and who relayed them, and uses those words alone as
    `--request`. A plan someone else wrote is logged as a proposal, never as the owner's words. The manifest
-   says the session started on a relayed approval. Each question the Coordinator would have asked goes into
+   says the session started on a relayed approval. `--scope` takes the owner's own words where they name a
+   scope. A narrower scope that someone else wrote goes in with its label in front, `proposal by <who>: ...`,
+   and only where it narrows what his words allow. Each question the Coordinator would have asked goes into
    `$STATE_DIR/QUESTIONS-FOR-OWNER.md` with the path it took. Publishing still needs the owner's own go at the
    time ([the rule](../agents/coordinator-automated.md#a-start-the-owner-approved-in-advance)).
 3. **Pin.** With a remote: `git -C "$ROOT/repo" fetch upstream`, and record
@@ -498,7 +522,18 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    unset. It passes with dependencies resolving from inside that copy. Write what it showed into the
    profile's field 5: how long the small test and the full check took, and each test that already fails at
    the pin, by name. Send the commands and their output to `runs/<run id>/logs/harness-self-test.log`, so
-   the Coach can check the self-test. **By hand:** no script does this.
+   the Coach can check the self-test.
+   Then run it once more through the launcher, so it sees what a role sees: a prompt file that only runs the
+   same install and tests in a throwaway worktree and reports each exit status and each failing test by
+   name, started as `python3 scripts/loop.py run-role mapper --run <run id> --id harness-self-test
+   --prompt-file <file>`. A role's shell has its own git settings, a signed-out `gh` and its own temp
+   folder ([launchers/README.md](../launchers/README.md#what-a-roles-shell-differs-in)). A test that fails
+   only there goes into field 5 under "Fails only inside a role". Record both results:
+   `python3 scripts/manifest.py start --self-test "<what each run showed>"` (`--probe` and `--preflight`
+   fill the other two start fields).
+   Why: in the third dry run the self-test ran in the Coordinator's shell only, and one test file of the
+   repository failed 41 of its 63 tests inside every role.
+   **By hand:** no script does this.
 7. **Every other instrument shows it can fail.** For each tool this pass will use beyond the publish gates, run
    it once on a planted violation and once on a clean input, and write both results down. A tool that cannot
    fail is dropped from the pass and named in the manifest's limits. **By hand.**
@@ -547,14 +582,21 @@ The steps, in order:
    `python3 scripts/save_reads.py --run <run id> --pin <pin> --ledger-csv '<the ledger files>'`
    ([what it writes](../agents/coordinator.md#github-reads-for-signed-out-roles)). Its last line gives the count
    of failed reads, and it exits 1 when there is one. With no remote (`NO_FETCH=1`) it calls nothing and writes
-   `READ-AT.txt` and `NO-REMOTE.md` in `runs/<run id>/github/`.
+   `READ-AT.txt`, `NO-REMOTE.md` and three empty lists, each with a receipt of `0`, in
+   `runs/<run id>/github/`: "none, by fact", which the text gate reads as such. Write none of those by hand.
    Create the loop-memory files if they are missing, and build the trial rows with
    `python3 scripts/trials.py build`
    ([step 2 of the Coordinator prompt](../agents/coordinator.md#steps)). Start a Mapper
-   ([agents/mapper.md](../agents/mapper.md)). When the map is built, write the plan: the areas by their ids in
+   ([agents/mapper.md](../agents/mapper.md)), with the session's start scope and a budget in its prompt file.
+   A map whose first line is `MAP: PARTIAL` is not planned on: fix what it names and start a fresh Mapper as
+   `--id mapper-2`. When the map is built, write the plan: the areas by their ids in
    the map, the method for each by the shapes of its files, the budget and what is left out. Record the areas
-   (`python3 scripts/coordinator/session.py plan-areas <area ids>`), and in manual mode the owner agrees to the
+   (`python3 scripts/coordinator/session.py plan-areas <id>,<id>`, the ids with commas or with spaces), and
+   in manual mode the owner agrees to the
    plan before a Hunter starts ([steps 5 and 6](../agents/coordinator-hunt.md#steps-5-and-6)).
+   Prepare one read-only worktree at the pin with the dependencies installed, and name it in every Hunter's
+   task file: no Hunter installs anything
+   ([One reading copy for all Hunters](../agents/coordinator-hunt.md#one-reading-copy-for-all-hunters)).
    Give every line of the Mapper's lead file to a Hunter
    ([Leads](../agents/coordinator-hunt.md#leads)). Then start one Hunter ([agents/hunter.md](../agents/hunter.md)) with
    one method card on the area: `run-role hunter --run <run id> --id <method>-<area> --prompt-file <file>`.
@@ -562,8 +604,9 @@ The steps, in order:
    whose tools the profile says exist here
    ([the table](../agents/methods/README.md#what-each-card-needs-before-it-can-start)).
    Its output is in `runs/<run id>/hunt/<method>-<area>/`. Record each run's status
-   (`manifest.py role-end hunter --id <method>-<area>`). If it errored, timed out or was cut off, the area has
-   not been looked at. Then `manifest.py coverage`, `manifest.py leads --count`, and the searches for the
+   (`manifest.py role-end hunter --id <method>-<area> --budget-minutes <its budget>`). If it errored, timed
+   out or was cut off, the area has not been looked at. A `WARN:` line from that command means the Hunter
+   stopped early with most of its budget unused: restart it once, fresh, where the plan allows. Then `manifest.py coverage`, `manifest.py leads --count`, and the searches for the
    Decider: `python3 scripts/save_reads.py --run <run id> --only searches --searches-for hunt`.
 2. **Prove.** Start the Decider on the candidates. It keeps only what has a witness that fails on the pin for
    the claimed reason and a control that passes, and it records who wrote the expectation the witness checks.
@@ -584,8 +627,12 @@ The steps, in order:
    of each that touches the story file, and the maintainer's `claude/*` branches with their story diffs into
    `runs/<run id>/github/` with `python3 scripts/save_reads.py --run <run id>`, and names that folder in the
    Fixer's prompt file ([what it writes](../agents/coordinator.md#github-reads-for-signed-out-roles)). The
-   Fixer, the Reviewer and the Repair run the text gate against that folder. Create an empty
-   `runs/<run id>/AC-CLAIMS.md`. New in v0.9.
+   Fixer, the Reviewer and the Repair run the text gate against that folder. With no remote the same
+   command writes "none, by fact" (step 1), and the roles run the gate against that folder in the same way.
+   Create an empty `runs/<run id>/AC-CLAIMS.md`. New in v0.9.
+   Before the first Fixer, read the profile's field 10, "Needs a device or a simulator": an item under those
+   paths will be held for that check when its Fixer returns, so queue it behind the items that can reach
+   their checks in this run, and tell the owner in the plan.
 5. **Fix.** Start one Fixer on the item ([agents/fixer.md](../agents/fixer.md)):
    `python3 scripts/loop.py run-role fixer --run <run id> --id fix-<item id> --prompt-file <file>`.
    It ends with `READY-FOR-ADVERSARY` and a `STATE.json`, or with exactly one stop file. A stop file is a
@@ -593,6 +640,9 @@ The steps, in order:
    saved reads: `prepost_check.py ... --github-dir <run folder>/github`. Its `prepost-check.log` must end with
    a line that starts `prepost_check:` and says `0 FAIL`, and every line that starts `N/A:` must be one the
    profile lists. A log without the summary line is a run that could not run. It is never zero FAIL.
+   The same gate refuses a commit message that carries an AI tool's trailer (check 14). The launcher starts
+   the agent with attribution off, and the Fixer reads its own commit messages back before it hands over
+   ([fixer.md](../agents/fixer.md#commit-messages)).
 6. **Run the presync gate signed in.** The Coordinator, in its own shell:
 
    ```sh
@@ -605,24 +655,34 @@ The steps, in order:
    [the Adversary](../agents/adversary.md), [the Reviewer](../agents/reviewer.md) and
    [the Maintainer's-reviewer pass](../agents/maintainer-pass.md). They are started as `run-role adversary`,
    `run-role reviewer` and `run-role maintainer-pass`, each with `--run <run id>` and its own `--id`. Each
-   writes a report whose first two lines a script reads.
+   writes a report whose first two lines a script reads. Where the limit on agents at once leaves fewer than
+   three seats, they run in two waves, the Reviewer in the first.
 8. **A block.** The Coordinator merges the three reports into one `REMEDY-<k>.md`, one remedy per blocked
    sentence or test row, and starts a fresh [Repair](../agents/repair.md). Any new commit re-runs all three
    checks together. A round that blocks on as many findings as the last one stops with `STALLED.md` for the
    owner. What may start a Repair is a closed list
    ([the Coordinator prompt](../agents/coordinator-fix.md#what-starts-a-repair)).
+   A finding about a commit message is cleared before publication by a new commit with the same tree and
+   the old head recorded ([repair.md](../agents/repair.md#a-commit-message-defect-before-publication)).
+   A Repair that returns after the run's time is up leaves its item `ready-for-checks` in the manifest,
+   with the new head, and the next run starts that item at the three checks.
 9. **The publisher's dry run, and stop.** The publisher refuses a folder that holds a stop file, and it refuses
    a line starting `VERDICT:` or the harm-class patterns in the title, the body or the commit messages. The
    Coordinator still takes a second look at both first, because the script sees a stop file only under its exact
    name and a class only in its plain forms ([the exact commands](../agents/coordinator-publish.md#publishing)). Then,
    from a shell that took the settings of section 3 (`eval "$(python3 scripts/loopenv.py export)"`), the text
-   gate once more without `--github-dir`, signed in where the repository has a remote (with `NO_FETCH=1` there
-   is nothing to sign in to, and its GitHub checks print `N/A:` lines), and the dry run:
+   gate once more, signed in and without `--github-dir` where the repository has a remote, and the dry run:
 
    ```sh
    python3 -I gates/prepost_check.py --worktree <worktree> --title-file <item>/pr-title.txt --body-file <item>/pr-body.md
    python3 -I publisher/new_pr.py "$ROOT/state/runs/<run id>/items/<id>" --gates-20261104
    ```
+
+   With `NO_FETCH=1` there is nothing to sign in to. Add `--github-dir <run folder>/github` to the first
+   command: the gate reads "none, by fact" from the saved lists. The publisher hands the text gate that
+   folder by itself. Neither starts `gh` or fetches, and a GitHub read that was not made is an `N/A:` line
+   with its reason, counted in the summary line and listed in the profile.
+   Why: in the third dry run the gate started `gh` here, signed out, and no dry run could pass.
 
    Without `--go` the publisher runs every gate, prints the plan and pushes nothing. `REFUSED: <reason>` that
    names the fix's own text or tree is a finding for a Repair, not something to edit around. A refusal that
@@ -652,12 +712,78 @@ The steps, in order:
     `python3 scripts/manifest.py end --state <state> --coach-report REPORT-<k>.md`. The script refuses `done`
     and `nothing_found` while a role did not end `ok`, a lead is open or no report is named. If no report
     arrives in that time, the run closes as `partial` and says the Coach did not report.
+    After `pass-done` no run is open in the session. `runlog.py add` and `manifest.py` then take the newest
+    run the session recorded, which is this one, and say so; `--run <run id>` names it outright.
+    With publishing off, also write `runs/<run id>/sweep/LEADS.md`
+    ([what it holds](../agents/coordinator-publish.md#leads-for-the-sweep)): the leads of the Hunters, the
+    Repairs and the checkers, or the one line `no leads in this run`.
     Why: the Coach writes its report in the cooldown after the last agent ends its watch. In the 2026-12-01
     dry run on a static site the Coordinator ended its watch as its last action, and the run closed as partial
     for timing alone.
 
     A run in which any role did not finish, or a Mapper lead has no outcome, closes as `partial`. Partial is
     never clean.
+
+## What a first run costs
+
+Budget a run from what the roles took, not from what a plan hopes. These are the three dry runs of 2026-12-01
+and 2026-12-02 whose records are kept, all with publishing off, all on one machine with one vendor's models
+(the roles on `opus`, the Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Minutes are wall
+time per role start. A number that no file holds is written "not recorded".
+
+- **Run A:** the second dry run on a static site with five planted defects (R20261201-1, 2026-12-01). A
+  small repository with no story file and no remote. 2 fixes to Ready.
+- **Run B:** the first run on the roadmap repository (R20261202-1, 2026-12-02). Map to route and two Question
+  writers. No item was routed `fix`.
+- **Run C:** the third dry run, on a local copy of the roadmap repository with three planted defects
+  (R20261202-1 in its own state folder, 2026-12-02). Three Fixers, one round of checks, one Repair.
+
+| Role | Run A, static site | Run B, roadmap | Run C, roadmap copy |
+|---|---|---|---|
+| Isolation probe | 0.1 | 0.1 | 0.2 |
+| Mapper | 4.8 | 12.3 | 6.6 (ended `MAP: PARTIAL`), then 3.8 for a fresh one |
+| Hunter, per method and area | 4.7, 6.3, 13.2, and 23.9 and 23.2 for the two that ended `truncated` | 11.3, 12.6, 45.1 | 6.7, and 13.9 (`out_of_budget`) and 7.2 (`truncated`) |
+| Decider, prove pass | 17.9 | 13.6 | 9.2 |
+| Raters, per item | not recorded | not recorded | about 16 seconds (from the run log; not in the manifest) |
+| Decider, route pass | 2.7 | 5.8 | 6.9 |
+| Fixer, per item | 16.0, 25.3 | none started | 46.4, 28.3 (ended on a hold), 25.2 |
+| Adversary, per round | 4.9 and 13.7 in round 1, 3.5 in round 2 | none started | 17.1 |
+| Reviewer, per round (second model) | 3.2 and 8.2 in round 1, 2.9 in round 2 | none started | 27.3 |
+| Maintainer's-reviewer pass, per round | 3.8 and 11.3 in round 1, 3.1 in round 2 | none started | 10.2 |
+| Repair | 2.4 | none started | 23.3 |
+| Question writer, per item | 2.7, 1.9 | 12.9, 7.4 | none started |
+| The whole run, first manifest time to end | 151 | 103 | 156 |
+
+Where the numbers come from: runs A and C, `wall_minutes` of each role in the run's `MANIFEST.json`. Run B's
+manifest recorded no role times (it was typed by hand, before `manifest.py` existed), so its minutes are the
+launcher's own line `wall seconds` in each role's log, divided by 60, and its start times are in
+`dispatch.json`. The Coordinator's own time and the Coach's are in none of the three records: not recorded.
+
+What one fix took, from its Fixer's start:
+
+| | Run A, static site | Run C, roadmap copy |
+|---|---|---|
+| To hand-over (`READY-FOR-ADVERSARY`) | 16 and 25 minutes | 46 and 25 minutes. A third Fixer ended on a hold after 28 |
+| One round of the three checks, wall time | 13 minutes for one fix (the three one after another), 25 for the other | 27 minutes, two at a time |
+| To Ready | 50 minutes for a fix that blocked once (two rounds and a Repair), 51 for a fix that cleared in one round | not reached. The one fix that got furthest was at 99 minutes when its Repair ended, with its second round of checks not run |
+
+So, on the roadmap repository, budget a fix that blocks once at more than 99 minutes from its Fixer's
+start, plus a second round of checks, for which the only measured figure is the 27 minutes of the first. Run
+C gave its whole plan 2 hours 15 minutes for Map, Hunt, Prove, Class and route, and Fix. The first Fixer
+started 46 minutes in, and no fix reached Ready. A run meant to bring one fix to Ready there needs more
+than that, or a narrower Hunt. How much more is not measured: no fix has reached Ready on that repository
+under v0.9.
+
+Three things in run C cost time that the pages and scripts were changed for afterwards, and no run has
+shown yet that the changes help: a Mapper that stopped at a fifth of its budget and was replaced (10 minutes
+for the two); two of three Hunters that did not finish, one stopping at 21% of its budget and one given 7
+files with a 6-minute cap per tool run inside 20 minutes (the Hunter now reads the clock before it stops
+for time, and the task file sizes the budget from the card); and a fix held over one line of a commit
+message (the launcher now starts the agent with attribution off, and the text gate refuses the line before
+any checker runs).
+
+The kit's own tests: about 4 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
+`run_mutants.py` ([section 4](#4-the-checks-to-run)).
 
 ## 7. What a good first pass looks like
 

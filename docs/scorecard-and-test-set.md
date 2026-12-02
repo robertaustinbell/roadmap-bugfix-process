@@ -91,6 +91,39 @@ Do not adopt a change that does worse on any section without the owner's decisio
 **Recall by planted bugs.** Known bugs are planted in a snapshot the Hunters never see described,
 and what each method finds is counted. Precision alone cannot show what the loop misses.
 
+### A planted copy carries no history of its plants
+
+A planted run is blind only if no role can read which lines were planted. Two things in the copy
+can tell it, and the description of the plants is only one of them. The other is git.
+
+- **The history of a planted copy is one root commit.** Squash the copy to a single commit with no
+  parent, in a fresh clone with no other ref, no reflog entry and no remote
+  (`git checkout --orphan`, one commit of the planted tree, then delete every other branch and
+  tag, expire the reflog and prune). `git log` in the copy then shows one commit, and
+  `git log -S`, `git blame` and `git show <parent>` have nothing earlier to show.
+- **Or the plants are spread into a rebuilt history,** each one folded into an older commit that
+  touched the same file, with no commit whose diff is the plants. This keeps `git log -S` useful
+  to a Fixer's escape note, and it costs more to build. No script here builds either.
+- **Never plant as one commit on top of a clean history.** The planted lines are then that
+  commit's diff, and the maintainer's own line is one `git show` away in its parent.
+- **The run record says which was done:** "squashed to one root commit", "spread into a rebuilt
+  history", or "one commit on a clean history: not blind after Hunt". It also gives the count of
+  commits `git rev-list --count HEAD` prints in the copy. A record that does not say is read as
+  the third.
+- **A planted run has its own state folder, and that folder is never used for a run on real
+  code.** Its `memory/` (the known list, the bug-class counts) holds planted bugs.
+- **What a method finds is counted from the Hunters' files only,** written before any role could
+  have read history. What the Decider, a Fixer or a checker adds afterwards is not recall.
+
+Why: in the third dry run (2026-12-02) three defects were planted in a local copy of the roadmap
+repository as one commit on top of the maintainer's history. None of the 97 shell commands the
+three Hunters ran read history, so the hunt itself was blind. From Prove on every role did (21
+commands), as their pages ask: the Decider and each Fixer found the maintainer's original line in
+the parent of the snapshot commit, and both code fixes were that line restored. So the proofs and
+the fixes of that run say little about how the loop does on a defect whose right answer is not in
+the history, and its recall can be counted for the Hunt only. The Coach's own bar for such a run,
+which waits on the owner, is in [open-questions.md](open-questions.md#from-the-2026-12-02-dry-runs).
+
 ## Sealed answers and held-out cases
 
 An agent that can read the expected answer is not being tested.

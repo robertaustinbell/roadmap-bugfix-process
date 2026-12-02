@@ -32,7 +32,7 @@ and most of them were one missing fact that a profile would have carried.
 
 ## The settings the gate scripts read
 
-Five settings tell the gate scripts and the publisher which repository they are on. The profile states each
+Six settings tell the gate scripts and the publisher which repository they are on. The profile states each
 value. They are set in `loop.env`, which every script under `scripts/` loads and `loop.py run-role` hands to
 each role. The gate scripts themselves read the environment only, so whoever runs one by hand first takes
 the values into that shell with `eval "$(python3 $KIT/scripts/loopenv.py export)"`
@@ -42,10 +42,11 @@ the values into that shell with `eval "$(python3 $KIT/scripts/loopenv.py export)
 | Setting | Default | Meaning |
 |---|---|---|
 | `BASE_REF` | `upstream/main` | The ref a fix is cut from and compared with |
-| `NO_FETCH` | unset | `NO_FETCH=1`: the repository has no remote. Nothing is fetched. The publisher's dry run runs every gate and says the push step is not available |
+| `NO_FETCH` | unset | `NO_FETCH=1`: the repository has no remote. Nothing is fetched, and no script under `gates/` or `publisher/` starts `gh`. The publisher's dry run runs every gate and says the push step is not available. `scripts/save_reads.py` writes the GitHub lists as empty, each with a receipt of `0`, and the text gate reads them as "none, by fact" |
 | `STORY_FILE` | `docs/user-stories.md` | The file that holds the stories. The word `none` means there is no story file, and each story-id check prints an `N/A:` line |
 | `SCANNER_TESTS` | the scripts' own default | The repository's repo-wide scanner tests. `none` means there are none |
 | `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The maintainer's repository on GitHub, as `owner/name`. The scripts refuse any other form, the word `none` among them: with no remote, leave it unset. It is never read under `NO_FETCH=1` |
+| `ALLOW_AI_TRAILER` | unset | Unset: the text gate refuses a commit message between the base and `HEAD` that carries an AI tool's trailer (a `Co-Authored-By:` line naming one, a "Generated with" line, a session line). `ALLOW_AI_TRAILER=1`: this repository lets a commit carry one. Set it only from the repository's own written rule or the owner's answer, and say which in field 14 |
 
 Two more settings say what a run on this machine needs: `METHOD_TOOLS` (the tools of the method cards, from
 field 11) and `NEEDS_OPENSSL` (from field 5). `loop.py preflight` reads them
@@ -93,6 +94,8 @@ The full local check: <command, how long it takes, and whether a role may run it
 Type checks: <commands | none>
 Environment: <runtime version, time zone, variables to set or unset; whether the tests need OpenSSL (NEEDS_OPENSSL)>
 Known failures at the pin: <each test that fails before any fix, by name, with why and what it needs | none>
+Fails only inside a role: <each test that passes in the Coordinator's shell and fails in a role started by run-role, by name, with the cause | none: the self-test ran both ways>
+Installs from the network: <allowed | not allowed: where a package a gate needs comes from instead (a cache, a pinned folder under $ROOT/tools)>
 Never run: <commands and scripts, each with its reason>
 
 ## 6. Harness self-test
@@ -119,7 +122,8 @@ Clock-shift per fix: <timeshift.py (vitest) | the shifter for this runner, with 
 Complexity tool reads: <file types, and which functions in them>. For anything else the Fixer counts by hand
 Mutation tool reads: <file types, and which functions in them>. For anything else the Fixer mutates by hand
 Could not run on this machine: <gate>: <the missing tool>. Stand-in: <what the gate's own page allows | none: the item is held>
-N/A lines expected in gate logs: <each, word for word where known>
+Needs a device or a simulator: <the check>: due when <which paths a diff touches>. Runs here: <yes: the command | no: <why>. The Fixer records could_not_run with this reason, and the item goes to the owner as held for this check> | none
+N/A lines expected in gate logs: <each, word for word where known. With NO_FETCH=1: the lines of a run with --github-dir and of a run without it>
 
 ## 11. Hunting methods
 <For each method card: its tools exist here | missing tool: what to do instead, or do not start it>
@@ -134,6 +138,8 @@ High harm here: <what a defect could do to a person on this repository>
 
 ## 14. Never do
 <The repository's own never-do list, each with its source line.>
+Commit messages: <the repository's own rules for a commit message, each with its source line: identity, trailers, sign-off | none written>
+ALLOW_AI_TRAILER: <unset: a commit message carries no AI tool's trailer | 1: the repository allows one, by <its rule, or the owner's answer>>
 ```
 
 Field notes:
@@ -147,6 +153,15 @@ Field notes:
   test that reads the Git history fails in a copy with no `.git`).
   Why: in the second dry run the obvious small-test command failed at import, the right one was found by
   trial, and one test failed at the pin for a reason only the profile could carry.
+  A test can also fail only inside a role: `loop.py run-role` gives a role its own git settings (the
+  credential helpers off, pushes to GitHub rewritten, through `GIT_CONFIG_*` variables that git reads as
+  command-line config), a signed-out `gh` and, where the setting `SCRATCH` is set, a temp folder under it. A repository test that reads
+  git's config or pushes to a local remote can fail there on every tree. So the harness self-test runs
+  once in the Coordinator's shell and once through `run-role`
+  ([Coordinator prompt](../agents/coordinator.md#instruments-and-the-harness)), and what fails only in the
+  second run is named on its own line.
+  Why: in the third dry run one test file of the roadmap repository failed 41 of 63 tests inside every role
+  and passed outside, the self-test had run outside only, and the first Fixer found the cause by trial.
 - **Field 8.** In flight means the owner or the maintainer is changing the file now. With no ledger and no
   named files, the owner is asked once, and the answer is logged.
 - **Field 9.** The kit's default families are the health app's. A profile that keeps them on another
@@ -156,8 +171,23 @@ Field notes:
   second dry run, and not checked against the tools' source, that both read only named top-level functions, so
   a script wrapped in one anonymous function got no score and "0 mutation sites" with exit 0. That is not a
   result: the Fixer counts and mutates by hand there.
+  **A check that needs a device or a simulator** gets its own line, because it is neither of the two cases
+  above: it applies, and no script in this kit runs it. The line says which check, which paths make it due,
+  and whether it runs on this machine. Where it does not, the Fixer does not hold the item and does not pass
+  over the check: it writes `could_not_run: <the check>: <the reason>` in `gates.md`, finishes every other
+  step and hands over, and the Coordinator takes the item to the owner as held for that one check
+  ([Coordinator prompt](../agents/coordinator-fix.md#steps-8-to-13)). It is never recorded N/A and never a
+  silent pass. Fill the line before the plan is written: a plan whose areas sit under those paths should
+  say that its fixes will be held for the check.
+  Why: in the third dry run half the start scope was the roadmap repository's shared core, every fix there
+  needs the iPhone simulator check, no simulator was set up, and nothing on any page said so before the
+  Fixers started.
 - **Field 11.** The Coordinator copies each method's line into that Hunter's task file
   ([Coordinator prompt](../agents/coordinator-hunt.md#the-hunters-task-file)).
+- **Field 14.** The commit-message rules are here because a role's commit ships as it is. The Fixer reads
+  them before its first commit and reads each message back against them
+  ([fixer.md](../agents/fixer.md#commit-messages)). `ALLOW_AI_TRAILER` is a setting in `loop.env`, stated
+  here so a reader of the profile knows which way the text gate will rule.
 
 ## Gates that do not apply
 
@@ -229,8 +259,16 @@ The full local check: none by default. CI runs the full suite on the pushed head
   its task says so
 Type checks: four at the 2026-12-02 pin: widget-src, health-core, tsconfig.server and tsconfig.engine (CI
   runs them as npm run typecheck:all). Check the list in package.json at the pin
-Known failures at the pin: none known. Check at the self-test
-Environment: Node 22 first on PATH, TZ=UTC, CI=1, NODE_ENV unset
+Known failures at the pin: check at the self-test. Seen at the 2026-12-02 pin under machine load: one
+  timing test in mcp-tools.test.ts (its "linear time" case), which passes on a quiet machine
+Fails only inside a role: tools/loop-push.test.ts (41 of 63 tests at the 2026-12-02 pin). The launcher's
+  git settings reach it as command-line config (credential.helper, init.defaultbranch). Left out of every
+  local run; CI is the only check for a change to tools/loop-push*
+Installs from the network: not allowed for a role. The coverage package the CRAP recipe needs
+  (@vitest/coverage-v8, at the vitest version) is not in the lockfile: npm i --no-save --ignore-scripts
+  --offline from the npm cache, into scratch copies only
+Environment: Node 22 first on PATH (name the folder here), TZ=UTC, CI=1, NODE_ENV unset. OpenSSL 3 or later
+  (NEEDS_OPENSSL=1 on a local copy with NO_FETCH=1)
 Never run: shopify app dev (the dev preview overrides production); the server app (app/) locally (the shell
   may hold real service keys); any call to a live service or a real account
 
@@ -256,9 +294,18 @@ Does not apply: none
 File-size ratchet: applies: scripts/file-size-baseline.json and scripts/file-size-ratchet.test.ts
 Clock-shift per fix: timeshift.py (vitest)
 Could not run on this machine: none, when the audit skill and a browser are installed. Check at Start
+Needs a device or a simulator: the iPhone simulator check: due when a diff touches packages/health-core
+  (the engine the iPhone app shares). Runs here: no, where no simulator is set up or the owner keeps the
+  run out of ios/. The Fixer records could_not_run with that reason, and the item goes to the owner as held
+  for this check
 Complexity tool reads: the TypeScript and JavaScript the coverage run covers. Hand counts for shell and
   markup
-N/A lines expected in gate logs: none
+N/A lines expected in gate logs: none, with the remote. On a local copy with NO_FETCH=1:
+  presync_check.py and new_pr.py: "N/A: fetch not run (NO_FETCH=1): the base <ref> is used as it stands locally"
+  new_pr.py: "N/A: the push and the pull request are not available on this repository (NO_FETCH=1: ...)"
+  prepost_check.py with --github-dir on the folder save_reads.py wrote: none (one INFO line: none, by fact)
+  prepost_check.py without --github-dir: "N/A: open PRs not read (NO_FETCH=1): ..." and
+    "N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read, ..."
 
 ## 11. Hunting methods
 Every card's tools exist or can be pinned. Preflight checks each tool listed in METHOD_TOOLS, and an outside
@@ -277,6 +324,9 @@ High harm here: wrong clinical advice, a lost or wrong stored health value, safe
 
 ## 14. Never do
 The repo rules in repo-guide.md, "Repo rules that never change", and process.md section 3.
+Commit messages: CLAUDE.md at the pin, Development Rules: commits carry the maintainer's identity only, with
+  no co-author line naming an AI tool and no session line. Check the wording at the pin
+ALLOW_AI_TRAILER: unset
 ```
 
 ## What the roles read from it

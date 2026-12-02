@@ -629,7 +629,8 @@ $STATE_DIR/
                                      #   scripts/runlog.py; can-fail results
     github/                          # reads the Coordinator saved for roles, which run signed out:
                                      #   lists, diffs, and searches/ with a receipt per search
-                                     #   (with no remote: READ-AT.txt and NO-REMOTE.md only)
+                                     #   (with no remote: READ-AT.txt, NO-REMOTE.md, and the three
+                                     #   lists empty, each with a receipt of 0)
     AC-CLAIMS.md                     # story ids claimed by this run's fixers
     decider/decisions.json           # 4.4, 4.5: one record per item, with its route; a park's reason and trigger
     merge-checks/                    # 4.6: logs of the merged-tree test runs

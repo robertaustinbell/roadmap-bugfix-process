@@ -183,6 +183,20 @@ crapper --root "$SCRATCH" --use-existing-coverage "$SCRATCH"
 `--coverage.reportOnFailure` matters: without it, one failing or timed-out test
 leaves no lcov at all.
 
+- **Give `crapper` the coverage you built** (`--use-existing-coverage`, as above). Run
+  without it on a workspace that has no `test` script, it prints "skipping TypeScript
+  coverage", reports every function at 0% and exits 0. A report with a "skipping ...
+  coverage" line is void: that run is `could_not_run`, never a score.
+- **The coverage package is installed into the scratch copies only, and never from the
+  network where the profile's field 5 forbids that.** Where it is not in the lockfile, as
+  on the roadmap repository, add `--offline` to the `npm i` line so it comes from the npm
+  cache, or use the copy the Coordinator pinned under `$ROOT/tools/` and named in the
+  profile's field 5. If neither is there, the gate is `could_not_run`: say which package
+  and version was missing.
+
+Why: in the third dry run two Fixers met both. Each found the offline install by trial, and
+one got a full report at 0.0% coverage with exit 0.
+
 ### Pass rule
 
 See the tier table. Record base and head CRAP for every touched function, and the

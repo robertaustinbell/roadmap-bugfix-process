@@ -169,6 +169,89 @@ Added by the same change, for the owner to see:
 - A new kind of entry in `known.json`, `raised-elsewhere`, for a candidate dropped because an issue, a pull
   request or a ledger row outside the loop already covers it.
 
+### From the third dry run: fixes on a local copy of the roadmap repository (R20261202-1, kit b9dc5c2)
+
+The source is that run's record: its kit feedback, its 13 workaround lines, its 12 questions for the owner,
+its 20 papercuts, and its Coach report with nine feedback items and five proposed changes. It ran every
+stage with publishing off, on a copy with no remote and three planted defects. What was a plain defect of a
+page or a script was fixed in the same change as this section ([enforced.md](enforced.md) lists what was
+built). Of that run's 12 questions for the owner, the ones about that run's own items are not carried here.
+What follows needs a decision, and nothing below is decided.
+
+25. **May an item that is held for a device or simulator check still go through the three checks while it
+    waits?** On the roadmap repository a diff that touches `packages/health-core` needs the iPhone simulator
+    check, and no script in this kit runs it. The pages now say how it is recorded: a profile line, the
+    Fixer's `could_not_run` line, and a hold by the Coordinator for that one check. For: the checks find
+    wording and test gaps that do not depend on the simulator, and a held fix that is otherwise clear is
+    cheaper for the owner to release. Against: a new commit after the simulator run voids all three, and
+    checker time goes to a fix that may change.
+    Until answered: the item is held when its Fixer returns, and no check starts on it.
+26. **May the Coordinator lift a `HOLD.md` whose only reason was a tool or a read it has since fixed?** Today
+    a stop file is deleted only on the owner's logged word. In that run a Fixer held an item because two
+    saved lists were missing. The Coordinator saved them, and the hold still needed the owner, who was
+    absent. That cause is fixed in the scripts; the question stands for the next one.
+    Until answered: only the owner's logged word, as before.
+27. **A commit message defect before publication is now cleared without the owner's word.** The Fixer or the
+    Repair replaces the commit by one with the same tree and the corrected message, the old head is
+    recorded, each checker compares the two heads, and all three checks run on the new head
+    ([repair.md](../agents/repair.md#a-commit-message-defect-before-publication)). A published commit is still
+    never rewritten. This loosens "never rewrite a commit a checker has read" for a message only, so it is
+    his to confirm or take back. In that run the old rule held the furthest item for the owner over one
+    trailer line.
+28. **Check 14 of the text gate blocks before its replay.** It refuses an AI tool's trailer in a commit
+    message, with a seeded test and a mutant. The gate rule
+    ([process.md, section 8](process.md#8-how-a-rule-changes)) asks for an attack on real history before a
+    new check may block, and that replay is not done ([GATES.md](../gates/GATES.md)). Should it warn until
+    then? Its setting, `ALLOW_AI_TRAILER`, and its default (unset: refuse) are his to confirm too. This is
+    question 16 again, from the other side: how a contributor agent's commits are attributed is the
+    maintainer's rule, and the gate only knows "no AI tool's trailer" or "allowed".
+29. **The bars of the Coach's five proposals.** Its file is `coach/TRIALS-PROPOSED.md` in that run's folder.
+    Proposals 1 to 4 are built as scripts or warnings: the trailer check, the no-remote path, the WARN for a
+    missing Fixer file, and the WARN for a role that stops early on most of its budget. The rows for
+    `memory/trials.md`, with the bars as the Coach wrote them, are his to approve: over the next 10 fixes, 0
+    blocks and 0 holds for a forbidden identity line; on the next no-remote dry run, 0 holds or FAILs from a
+    missing saved read, 0 `gh` calls and 1 item through the publisher's dry run; over the next 10 fixes, 0
+    checker notes on a missing Fixer file; over the next 2 runs, every early stop under 80% of budget
+    flagged and restarted once where the plan allows. Every count behind them has fewer than 10 cases.
+30. **The Coach's recall bar for a planted snapshot** (its proposal 5, written before any answer was released
+    to it). Recall is counted per method only over plants in areas that method fully ran on. Under 10 plants
+    a rate is "too few to act on" and changes no standing. A method that finds 0 of at least 3 plants of its
+    own shape, in areas it fully ran on, in two planted runs in a row is proposed for optional. The planting
+    is flawed, and the result void, if every method finds every plant or if any Hunter command reads the
+    snapshot's parent or its diff. A candidate that matches no plant goes to Prove as real. It follows
+    questions 8 and 22. The kit now says how a planted copy is built so that its history does not give the
+    plants away ([scorecard-and-test-set.md](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)).
+    The bar is his to set.
+31. **How many Fixers at once on a relayed approval, and what a cap on Hunters counts.** The pages now say the
+    owner's number of Fixers is a ceiling: the Coordinator may run fewer and never more. Where a relayed
+    approval and its setup name no number, the page says 1. Is that the default he wants? And where a plan
+    caps the Hunters ("at most three"), the page says the plan must state whether that counts starts or
+    areas, and counts starts when it does not. In that run it was read as starts, so two Hunters that
+    stopped early were not restarted.
+32. **A start scope someone else wrote, on a relayed approval.** `session.py start --scope` asks for the scope
+    in the owner's words. The page now says to pass such a scope with its label in front ("proposal by
+    <who>: ..."), logged as a proposal, and only where it narrows his words. Would he rather have a separate
+    `--proposed-scope`, or no start at all on a scope he has not seen?
+33. **Does a surviving wrong-fix mutant with no killing row block for every checker?** In that run the
+    Adversary blocked on one and the Maintainer's-reviewer pass rated the same fact optional, each by its own
+    page. One round on one item, so nothing is proposed. The owner may want one rule.
+34. **The raters' models.** `ledger.py rate-source` keeps its own pair (`opus` and `sonnet` today), whatever
+    the run's second model is. Should the pair follow the run's models A and B, through a setting?
+35. **Is the standing test set rerun before this change is adopted?** Question 14 again. This change edits
+    the Coordinator pages, the Fixer, Repair, Hunter, Mapper, Coach, Question writer and Sweep prompts, the
+    checkers' shared page, and two method cards (test-strength and unwritten-rules). The newest rerun under
+    `evidence/sendback-set/runs/` is from 2026-11-29.
+
+Counts from that run that bear on earlier questions, with no new decision asked:
+
+- Question 11 (the Coach's seat): with three agents allowed at once and the Coach holding one seat, the
+  three checks of one head ran in two waves, 27 minutes of wall time for one round.
+- Question 13 (which kit commit is approved for a dry run): the run again used a commit of the
+  `v0.9-one-loop` branch with no tag and no logged approval, named by the person who set it up. The
+  Coordinator page now says a dry run goes on at such a commit and logs the question, until he rules.
+- Question 10 (a Hunter that reports `truncated`): two of three Hunters stopped early with most of their
+  budget left, one naming the budget as its reason after 256 seconds. Neither was restarted.
+
 ### Reported and not changed
 
 - `pr_facts.py` leaves the targeted test counts out of a PR body when `green.log` has no vitest summary. On
@@ -179,5 +262,10 @@ Added by the same change, for the owner to see:
   look like a failing row.
 - The complexity and mutation tools were reported to read only named top-level functions. This was not
   checked against the tools' source. The profile template now asks what each tool reaches.
+- From the third dry run: the Decider parked one proved item by moving its site from a file on the safe
+  list to one off it. The Coach's blind re-check agreed with the park and flagged the move for the owner.
+  No page was changed for it.
+- From the third dry run: `memory/bug-classes.md` and `memory/known.json` of that run's state folder hold
+  planted bugs. The scorecard page now says a planted run keeps its own state folder.
 - The helper outside this kit that lists finished refactor areas has the same 100-file limit that
   `scripts/save_reads.py` now pages past. It is not part of the kit.
