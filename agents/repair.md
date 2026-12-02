@@ -691,6 +691,15 @@ a repair to an open PR, so in Case 2 the Coordinator's reading is the check. So 
 your stop file in the first line of your final reply. For a security finding you are the
 finder, so you write `SECURITY-ROUTE.md` yourself.
 
+`RELEASED-AWAITING-OWNER.md` in `$ITEM` is not a stop file of yours. The Decider wrote it for
+an item it released from the private route, and it holds the publish step for the owner.
+Repair as on any other item, and never delete or change the file. It names the map's
+`Boundary` range for the item's file: if your repair must change a line inside that range,
+stop and write `SECURITY-ROUTE.md`.
+Why: the owner reads the first 10 released items before anything about them leaves the
+machine, and a repair that reaches into the guarded lines is no longer the item that was
+released.
+
 ## Final reply
 
 Per item: the new head (full sha), then one line per finding (id, what changed). Or the

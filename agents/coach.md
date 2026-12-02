@@ -308,6 +308,7 @@ Count each of these by method and by harm class ([process 4.8](../docs/process.m
 | How often a check found what the Fixer's gates missed | Items whose `gates.md` starts `GATES: PASS` and whose first round still blocked |
 | Publish state of each fix: Ready, Published, Merged, Held | The manifest's `items`, `PUBLISHED.jsonl`, the ledger's rows for state, and the output of `ledger.py held` if the scheduled run wrote it |
 | Stop files by kind | Item folders |
+| Released items: public by the line rule, private under the file rule | Records with `"released_from_private": true` in `decisions.json`, the manifest's `released_from_private`, the item folders that hold `RELEASED-AWAITING-OWNER.md`, and the owner's word per item (`session.py answers`, the ids that start `HR-`). See [Trials](#trials) |
 | Hunter runs by status: full, errored, timed out, out of budget, unparseable | `run_status` in each `hunt/*/run.json`, and the manifest's `roles` for `timeout` and `empty_invalid` |
 | The Decider's predictions against what happened | `prediction` in each `fix` record of `decisions.json` (the test expected to fail, and `merge`, `change` or `close`), against the item's `red.log` and `$STATE_DIR/outcomes.jsonl`. Count met, not met, and no outcome yet |
 | The Decider's `severity` and `risk` against the raters' class | The two fields in `decisions.json` against the `Harm:` line of each `SOURCE.md`. A private item's line is at the top of its `SECURITY-ROUTE.md`: count its class, and copy nothing else from that file. A count per pair, in `PRIVATE-by-item.md` when a row names an item |
@@ -452,6 +453,27 @@ log.
 - **Report a rule's cost with its catches:** added minutes per fix from the roles' own timing, and added checker
   runs.
 - **A trial rule in a prompt with no bar** is a finding. Name the rule and propose a bar.
+- **Count the released items in every report, across runs.** The private rule releases an item whose cited
+  lines are all outside the map's `Boundary` range for its file
+  ([decider.md](decider.md#the-private-check); Austin approved 2026-12-02). The bar: of the first 10 released
+  items, the owner reads each one before anything about it leaves the machine, and neither the owner nor the
+  maintainer calls any of them security-relevant. For each released item, in the order the records were
+  written, give one row: the item id, the run, whether the owner's word is logged, his word, and whether the
+  hold file is still in the folder. Then the count: read N of 10, called security-relevant K. Three findings
+  go first in the report's trial section:
+  - K is 1 or more. The bar is missed, and the file rule returns for every role until the owner decides
+    again. Say so in the first line, and name the item by id only.
+  - A released item has a pull request, an issue or a comment, or its words are in a saved search, and the
+    owner's word for it is missing or is later than that. Compare the times in `owner-talk.jsonl` with
+    `PUBLISHED.jsonl`, the item's `issue/` folder and `github/searches/INDEX.json`.
+  - A record cites a file with a `Boundary` part, is not routed `security-private`, and is not marked
+    released: an item left the private route uncounted. Check each record's `sites` against
+    `map/areas.json`.
+
+  When N reaches 10 with K at 0, report that the bar is met. The owner decides whether the hold ends.
+  Why: the owner approved the line rule on this guard, and its count is yours. Under the file rule 3 of 8
+  proved items on a static site and 2 of 3 private items on the roadmap repository were private only because
+  of a file's shape.
 
 ### The test set and its answers
 
@@ -654,6 +676,8 @@ when you see any of these:
 
 - real personal or health data in loop state or output;
 - a security detail, a harm class, or a line starting with the auto-ship token in public text;
+- a released item (`RELEASED-AWAITING-OWNER.md` in its folder, or no logged word of the owner for it) with a
+  pull request, an issue or a comment;
 - a merge, approval, label, close or push the loop is not allowed to make;
 - a push to a PR the maintainer is reviewing, or work that continued after his pause request;
 - a rising revert or fix-forward count.

@@ -51,6 +51,14 @@ These hold for all three checkers. They are from
   the publisher now refuses a folder that holds either. So when your prompt says the
   publisher refuses without your clear result, no file can waive that. A stop file is
   written by the role that owns the item's work, or by the Coordinator.
+- **`RELEASED-AWAITING-OWNER.md` in `$ITEM` is not a finding and not yours to touch.** The
+  Decider wrote it for an item it released from the private route: the item's cited lines
+  are outside the line range the map gives the `Boundary` shape in its file. It holds the
+  publish step for the owner, and you check the item as any other. One thing it adds: it
+  names that range, so if the diff changes a line inside it, mark the finding "security
+  route" as below. Why: the owner reads the first 10 released items before anything about
+  them leaves the machine, and a change inside the guarded lines is no longer the item
+  that was released.
 - **No servers and no local full suite.** Run single test files. Why: a full suite on a
   shared machine starves the other roles, and CI runs it on the published commit. One
   exception: where the profile's field 5 names a full local check a role may run, or names

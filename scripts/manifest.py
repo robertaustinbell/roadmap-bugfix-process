@@ -32,6 +32,15 @@ it took). Every time written is UTC, from the clock.
     manifest.py item ID --route R --state S [--head SHA] [--pr N] [--stop-file NAME] [--waits-on TEXT]
                                                   add or update one entry of `items`
     manifest.py held-private N                    the count of private items held for the owner
+    manifest.py released N                        the count of items the private rule released: records of the
+    manifest.py released --count                  decision log with `released_from_private: true` (their cited
+                                                  lines are all outside the `Boundary` range of a file that has
+                                                  one; agents/decider.md, "The private check"). --count reads
+                                                  them from $RUN/decider/decisions.json, and says how many of
+                                                  their item folders still hold RELEASED-AWAITING-OWNER.md, the
+                                                  file the publisher refuses until the owner has read the item.
+                                                  The key is `released_from_private`. A manifest written before
+                                                  2026-12-02 has none, and is still valid without it
     manifest.py leads --in N --resolved M [--open TEXT]...
     manifest.py leads --count                     count them from the files: leads in are the lead lines of
                                                   map/LEADS.md and map/private/LEADS.md (lines with ` | `); resolved
@@ -102,6 +111,8 @@ END_STATES = ('done', 'nothing_found', 'partial', 'stalled', 'out_of_budget', 'b
 CLEAN_ENDS = ('done', 'nothing_found')
 KEYS = ('run', 'kinds', 'session', 'profile', 'kit', 'pin', 'options', 'seats', 'start', 'dispatch', 'roles', 'items',
         'go', 'last_item_settled', 'held_private', 'leads', 'coach_report', 'limits', 'next', 'end', 'left')
+OPTIONAL_KEYS = ('released_from_private',)      # in the template; a manifest from before the key is valid without it
+RELEASED_FILE = 'RELEASED-AWAITING-OWNER.md'
 DICTS = ('session', 'kit', 'options', 'seats', 'start', 'go', 'leads')
 LISTS = ('kinds', 'roles', 'items', 'limits', 'next', 'left')
 CLASS_RE = re.compile(r'\bHarm:|\bH[0-3]\b')
@@ -223,6 +234,9 @@ def problems(m, run):
     hp = m.get('held_private')
     if 'held_private' in m and (not isinstance(hp, int) or isinstance(hp, bool) or hp < 0):
         out.append('`held_private` is not a count')
+    rp = m.get('released_from_private')
+    if 'released_from_private' in m and (not isinstance(rp, int) or isinstance(rp, bool) or rp < 0):
+        out.append('`released_from_private` is not a count')
     leads = m.get('leads')
     if isinstance(leads, dict):
         n, k = leads.get('in'), leads.get('resolved')
@@ -315,7 +329,8 @@ def cmd_init(run, a):
          'start': {'at': stamp(run.now), 'preflight': '<ready, or what it printed>', 'isolation_probe': 'pending',
                    'harness_self_test': 'pending', 'instruments': 'instruments.md'},
          'dispatch': 'dispatch.json', 'roles': [], 'items': [], 'go': {'words': None, 'at': None},
-         'last_item_settled': None, 'held_private': 0, 'leads': {'in': 0, 'resolved': 0, 'open': []},
+         'last_item_settled': None, 'held_private': 0, 'released_from_private': 0,
+         'leads': {'in': 0, 'resolved': 0, 'open': []},
          'coach_report': None, 'limits': [], 'next': [], 'end': None, 'left': []}
     rc = run.save(m)
     if not rc:
@@ -458,6 +473,39 @@ def cmd_held_private(run, a):
     rc = run.save(m)
     if not rc:
         print(f'manifest: held_private {a.n}')
+    return rc
+
+
+def released_records(run):
+    """The ids of the decision records marked `released_from_private: true`. Nothing else of a record is read."""
+    log, why = read_json(run.path('decider', 'decisions.json'))
+    if not isinstance(log, list):
+        raise BadInput(f'decider/decisions.json {why or "is not a list"}: nothing was counted')
+    out = []
+    for rec in log:
+        if isinstance(rec, dict) and rec.get('released_from_private') is True:
+            if not NAME_RE.fullmatch(str(rec.get('id', ''))):
+                raise BadInput('a released record has an id that is not a plain name: nothing was counted')
+            out.append(rec['id'])
+    return out
+
+
+def cmd_released(run, a):
+    m = run.load()
+    if a.count == (a.n is not None):
+        raise BadInput('give a count, or --count to read it from the decision log (one of the two)')
+    waiting = None
+    if a.count:
+        ids = released_records(run)
+        n = len(ids)
+        waiting = [i for i in ids if os.path.exists(run.path('items', i, RELEASED_FILE))]
+    else:
+        n = a.n
+    m['released_from_private'] = n
+    rc = run.save(m)
+    if not rc:
+        print(f'manifest: released_from_private {n}' + ('' if waiting is None else
+              f'; {len(waiting)} still hold {RELEASED_FILE}' + (': ' + ', '.join(waiting) if waiting else '')))
     return rc
 
 
@@ -696,6 +744,9 @@ def parser():
     p.add_argument('--waits-on', default='')
     p = add('held-private', cmd_held_private)
     p.add_argument('n', type=int)
+    p = add('released', cmd_released)
+    p.add_argument('n', type=int, nargs='?', default=None)
+    p.add_argument('--count', action='store_true', help='count the released records of decider/decisions.json')
     p = add('leads', cmd_leads)
     p.add_argument('--in', dest='leads_in', type=int, default=None)
     p.add_argument('--resolved', type=int, default=None)

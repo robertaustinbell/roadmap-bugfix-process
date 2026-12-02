@@ -188,7 +188,7 @@ An old map is never reused: open PRs and the maintainer's refactor ledger move d
   | Dated | Reads the clock or builds dates | Clock-shift |
   | Content | Reads shipped text (articles, guides, stories) | Real content, not one example |
   | Seen | What a person sees or is sent | Break-it personas; checklist audits |
-  | Boundary | Sign-in, tokens, keys, one person's data near another's | Private route from the first step |
+  | Boundary | Sign-in, tokens, keys, one person's data near another's | Whatever fits the file's other shapes. A candidate that cites a line inside the Boundary range is private from the first step |
   | Glue | None of the above | Structure; checklist audits; test strength |
 
 - **Twin map.** Files that must agree, and which pairs have outputs a script can compare.
@@ -344,12 +344,53 @@ an estimate from text. The rubric met its agreement bar narrowly (80.4% exact ov
 items against a bar of 80%), so the class is used only to order work and add steps
 (rule 11).
 
-**Private check (first).** An item is private if it touches sign-in, sessions, tokens or
-keys, shows one person's data reaching anyone else, or any role flagged it as security.
-The default when unsure is private. The prompts also make private every candidate in a
-file the map shapes `Boundary`. Where nobody is named to receive private items, such an
-item is held for the owner with the rule that made it private, counted, and listed in
-the report by id: no role narrows the default, and the owner may release an item.
+**Private check (first).** An item is private because of what its defect is and where its
+cited lines are, not because of which file it touches (Austin approved 2026-12-02).
+
+1. **The defect.** An item is private when the defect itself meets the security test: it
+   concerns a sign-in, a session, a token, a key or a secret; or it shows one person's
+   data reaching another person, a log, an analytics service or a third party; or it
+   would help someone get access or data they should not have. An item any role flagged
+   as security is private too.
+2. **The lines.** An item is private when a line it cites falls inside the line range the
+   map gives the `Boundary` shape in that file. The cited lines are its `file:line`
+   evidence, the lines its witness exercises, and the lines a fix would change as far as
+   known. The ranges are in `map/areas.json`: one entry per shape and file, with its
+   `lines` ([mapper.md](../agents/mapper.md#the-exact-output)).
+3. **Not the file.** A file with a `Boundary` part elsewhere does not make an item
+   private. A plain defect or a test gap whose cited lines are all outside that range,
+   and which does not meet 1, goes by the ordinary routes. Such an item is *released*:
+   its decision record says `released_from_private: true` with the line ranges, and the
+   manifest counts it.
+4. **In doubt, private.** When unsure, the item is private. Where the map gives a
+   `Boundary` shape no line range for a file, the whole file counts as Boundary. A role
+   that cannot tell whether its lines are inside the range treats them as inside.
+5. **Who decides.** The Hunter marks by 1 to 4 when it writes the candidate. The Decider
+   re-checks every candidate. It may make a public candidate private at any time, and it
+   may release a Hunter's private mark only by 3, with the line ranges written in its
+   record. The Coordinator's private check before any route reads the same rules, and it
+   releases nothing.
+
+Why: in the dry runs of 2026-12-01 and 2026-12-02, 3 of 8 proved items on a static site
+and 2 of 3 private items on the roadmap repository were private only because of a file's
+shape. They were ordinary data-loss or test-gap items, and could get neither a fix nor a
+question.
+
+**The guard on 3, which is on trial.** For the first 10 items that 3 releases, the owner
+reads each one before anything about it leaves the machine: no issue, pull request,
+comment or message. His word is logged per item. The bar: 0 of those 10 is called
+security-relevant by the owner or the maintainer. One miss and the file rule returns for
+every role until the owner decides again. The file rule is the one that held until
+2026-12-02: every item that cites a file with a `Boundary` part is private. The setting
+`PRIVATE_BY_FILE=1` states it. Until the 10th is read, each released item's folder holds
+`RELEASED-AWAITING-OWNER.md`, written by the Decider. The publisher refuses a folder that
+holds it, and the Coordinator deletes it only on the owner's logged word for that item.
+The Fixer, the three checks and the Question writer may work on the item locally in the
+meantime. The Coach counts the 10. The trial mark and its bar are in
+[the Decider's page](../agents/decider.md#the-private-check).
+
+Where nobody is named to receive private items, a private item is held for the owner
+with the rule that made it private, counted, and listed in the report by id.
 A private item is classed from its private file, and its class stays in that file.
 
 **Route.** Each item gets exactly one:
@@ -649,6 +690,8 @@ $STATE_DIR/
       claims.md, edges.md, surfaces.md, mutants.log, probes.log, timeshift.log
       adversary*.md, review*.md, brad-adversary*.md, REPAIR-*.md   #   the three checks (file names the publisher reads)
       pr-title.txt, pr-body.md       #   what will be posted
+      RELEASED-AWAITING-OWNER.md     #   only for an item released from the private route: holds its publish step
+                                     #   until the owner has read it (the publisher refuses on it too)
       stop files                     #   NOT-REPRODUCED, DECISION-NEEDED, PREREQ, HOLD, SECURITY-ROUTE, STALLED,
                                      #   NO-TRIGGER, DUPLICATE, ALREADY-RULED, PUSH-REFUSED (the publisher refuses on all ten)
     coach/                           # 4.8: the Coach's report

@@ -65,7 +65,7 @@ class Init(Base):
             template = json.load(f)
         m = self.manifest()
         self.assertEqual(sorted(m), sorted(template))
-        self.assertEqual(sorted(M.KEYS), sorted(template), 'the shape the script checks is the template\'s')
+        self.assertEqual(sorted(M.KEYS + M.OPTIONAL_KEYS), sorted(template), 'the shape the script checks is the template\'s')
         self.assertEqual((m['run'], m['pin'], m['kinds'], m['start']['at'], m['end']), ('R1', PIN, ['map', 'hunt'], '2026-12-02T05:09:59Z', None))
         self.assertEqual(self.do('check')[0], 0)
 
@@ -193,6 +193,48 @@ class ItemsLeadsLimitsNext(Base):
         self.assertEqual((items[0]['head'], items[0]['waits_on'], items[1]['stop_file']), ('b' * 40, "the owner's go", 'SECURITY-ROUTE.md'))
         self.ok('held-private', '1')
         self.assertEqual(self.manifest()['held_private'], 1)
+
+    def test_released_items_are_counted_from_the_decision_log(self):
+        self.assertEqual(self.manifest()['released_from_private'], 0, 'init writes the key')
+        self.put('decider/decisions.json', [
+            {'id': 'D-R1-1', 'route': 'fix', 'released_from_private': True, 'release_reason': 'made up'},
+            {'id': 'D-R1-2', 'route': 'question', 'released_from_private': True, 'release_reason': 'made up'},
+            {'id': 'D-R1-3', 'route': 'security-private', 'released_from_private': False},
+            {'id': 'D-R1-4', 'route': 'fix', 'released_from_private': 'true'},
+            {'id': 'D-R1-5', 'route': 'fix'}])
+        self.put('items/D-R1-1/RELEASED-AWAITING-OWNER.md', 'released by rule 3\n')
+        self.put('items/D-R1-2/SOURCE.md', '# made up\n')
+        out = self.ok('released', '--count')
+        self.assertIn('manifest: released_from_private 2; 1 still hold RELEASED-AWAITING-OWNER.md: D-R1-1', out)
+        self.assertEqual(self.manifest()['released_from_private'], 2)
+        self.assertIn('manifest: released_from_private 3\n', self.ok('released', '3'))
+        self.assertEqual(self.manifest()['released_from_private'], 3)
+
+    def test_a_released_count_that_cannot_be_read_changes_nothing(self):
+        self.ok('released', '1')
+        for argv in (('released',), ('released', '2', '--count'), ('released', '--count')):      # the last: no log yet
+            with self.subTest(argv=argv):
+                rc, out = self.do(*argv)
+                self.assertEqual(rc, 2, out)
+        self.assertEqual(self.do('released', '-1')[0], 1)
+        self.put('decider/decisions.json', [{'id': '../x', 'released_from_private': True}])
+        self.assertEqual(self.do('released', '--count')[0], 2)
+        self.put('decider/decisions.json', {'id': 'D-R1-1', 'released_from_private': True})
+        self.assertEqual(self.do('released', '--count')[0], 2)
+        self.assertEqual(self.manifest()['released_from_private'], 1)
+
+    def test_a_manifest_from_before_the_released_count_is_still_valid(self):
+        m = self.manifest()
+        del m['released_from_private']
+        self.put('MANIFEST.json', m)
+        self.assertIn('0 problem', self.ok('check'))
+        self.ok('held-private', '2')
+        self.assertNotIn('released_from_private', self.manifest())
+        m['released_from_private'] = True
+        self.put('MANIFEST.json', m)
+        rc, out = self.do('check')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('`released_from_private` is not a count', out)
 
     def test_a_route_or_state_outside_the_lists_is_refused(self):
         self.assertEqual(self.do('item', 'D-R1-1', '--route', 'fixed', '--state', 'queued')[0], 2)

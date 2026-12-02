@@ -80,6 +80,31 @@ class DecisionContract(unittest.TestCase):
         block = first_json_block(text('agents/decider.md'), '## Outputs')
         self.assertIn('"expectation_source": "maintainer-written | loop-inferred"', block)
 
+    def test_a_released_record_gives_its_reason_and_is_not_on_the_private_route(self):
+        # Austin approved 2026-12-02: a record the line rule released says so, with the line ranges, and is counted.
+        props = self.s['properties']
+        self.assertEqual(props['released_from_private']['type'], 'boolean')
+        self.assertEqual((props['release_reason']['type'], props['release_reason']['minLength']), ('string', 1))
+        self.assertNotIn('released_from_private', self.s['required'], 'left out on every other record')
+        rule = [r for r in self.s['allOf'] if 'released_from_private' in r['if'].get('properties', {})]
+        self.assertEqual(len(rule), 1)
+        self.assertEqual(rule[0]['if'], {'properties': {'released_from_private': {'const': True}}, 'required': ['released_from_private']})
+        self.assertEqual(rule[0]['then']['required'], ['release_reason'])
+        routes = rule[0]['then']['properties']['route']['enum']
+        self.assertEqual(sorted(routes + ['security-private']), sorted(props['route']['enum']))
+        block = first_json_block(text('agents/decider.md'), '## Outputs')
+        self.assertIn('"released_from_private": false', block)
+        for page in ('agents/decider.md', 'agents/coordinator.md', 'agents/coach.md', 'docs/process.md'):
+            self.assertTrue('released_from_private' in text(page), page)
+
+    def test_the_hold_on_a_released_item_has_one_name_everywhere(self):
+        name = 'RELEASED-AWAITING-OWNER.md'
+        for path in ('publisher/new_pr.py', 'scripts/save_reads.py', 'scripts/manifest.py', 'agents/decider.md',
+                     'agents/coordinator.md', 'agents/coordinator-fix.md', 'agents/coordinator-publish.md',
+                     'agents/fixer.md', 'agents/coach.md', 'docs/process.md', 'docs/security-findings.md',
+                     'docs/enforced.md', 'gates/GATES.md'):
+            self.assertTrue(name in text(path), path)
+
     def test_status_routes_in_evidence_bar_are_known_routes(self):
         md = text('docs/v0.3.1/evidence-bar.md')
         routes = set(table_column(md, '## Reachability and status labels', col=2))

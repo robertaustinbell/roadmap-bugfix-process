@@ -59,9 +59,20 @@ What it writes, and from which command:
                                   that are not small words, as separate words that must all match. Saved as
                                   searches/<id>-<n>.json. A phrase already in INDEX.json for that id with receipt 0
                                   is not searched again.
-        What is never sent to a search: a candidate marked `security_sensitive`, a candidate with a location in a
-        file that map/areas.json shapes `Boundary`, an item folder that holds SECURITY-ROUTE.md, and anything in a
-        folder named `private`. Each is counted in one line and nothing of it is read into a phrase.
+        What is never sent to a search (the private rule of docs/process.md, section 4.5, as far as a script can
+        read it): a candidate marked `security_sensitive`; a candidate one of whose cited lines is inside the line
+        range map/areas.json gives a `Boundary` shape in that file; an item folder that holds SECURITY-ROUTE.md; and
+        anything in a folder named `private`. A candidate's cited lines are the `line` of each of its `locations`
+        and each `<path>:<line>` or `<path>:<a>-<b>` in its `trace` that names a file with a `Boundary` part.
+        A candidate in a file that has a `Boundary` part elsewhere, with every cited line outside the range, is
+        searched like any other (Austin approved 2026-12-02). When in doubt it is left out: a location in such a
+        file with no line number, a `Boundary` shape whose `lines` is missing or is not `L<a>-L<b>` (the whole
+        file then counts), a line that is not a number. An item folder that holds RELEASED-AWAITING-OWNER.md is
+        left out too: nothing of a released item leaves the machine before the owner has read it. Each is counted
+        in one line and nothing of it is read into a phrase. The script does not judge what a defect is about:
+        that part of the rule is the Hunter's mark and the Decider's check.
+        With PRIVATE_BY_FILE=1 the file rule is back: every candidate with a location or a trace line in a file
+        that has a `Boundary` part is left out, whatever line it cites.
   READ-AT.txt
         The time of the save, the base ref and its commit in the clone.
 
@@ -78,7 +89,7 @@ was: the gate refuses a list whose receipt is not 0. Every failed read is printe
 the last line is `save_reads: N file(s) written, M read(s) failed`, and the exit status is 1 when M is not 0.
 
 Settings (loop.env, or the environment): STATE_DIR, WORKDIR (the clone), UPSTREAM_REPO, GH_FORK_OWNER, STORY_FILE,
-BASE_REF, UPSTREAM_REMOTE, NO_FETCH. Unset, the repository settings keep the first repository's values, as in the gates.
+BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE. Unset, the repository settings keep the first repository's values, as in the gates.
 """
 import argparse
 import csv
@@ -111,6 +122,11 @@ TICK_RE = re.compile(r'`([A-Za-z_$][A-Za-z0-9_.$-]{2,60})`')
 IDENT_RE = re.compile(r'\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\b')
 WORD_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9'_.-]*[A-Za-z0-9])?")
 PRIVATE_FILE = 'SECURITY-ROUTE.md'
+RELEASED_FILE = 'RELEASED-AWAITING-OWNER.md'    # a released item the owner has not read yet (publisher/new_pr.py)
+WHOLE_FILE = ((1, float('inf')),)               # a Boundary shape with no readable line range: every line is inside
+RANGE_RE = re.compile(r'L?(\d+)(?:\s*-\s*L?(\d+))?')
+RANGES_RE = re.compile(r'\s*' + RANGE_RE.pattern + r'(?:\s*,\s*' + RANGE_RE.pattern + r')*\s*')
+CITED_RE = re.compile(r'(?<![A-Za-z0-9._/-])([A-Za-z0-9._][A-Za-z0-9._/-]*):L?(\d+)(?:\s*-\s*L?(\d+))?')
 PR_FIELDS = 'number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body'
 LIST_FIELDS = 'number,title,headRefName,headRefOid,body,author,files'
 ISSUE_FIELDS = 'number,title,body,url,updatedAt,comments'
@@ -174,11 +190,43 @@ def phrases_of(title, text=''):
     return out
 
 
+def line_ranges(text):
+    """The line ranges a map shape names: 'L3-L9' is ((3, 9),), and 'L3-L9, L20' two. Anything else is the whole file,
+    so a shape the script cannot read is never read as narrower than it is."""
+    if not isinstance(text, str) or not RANGES_RE.fullmatch(text):
+        return WHOLE_FILE
+    out = tuple((int(a), int(b or a)) for a, b in RANGE_RE.findall(text))
+    return out if all(1 <= a <= b for a, b in out) else WHOLE_FILE
+
+
+def cites_boundary(cand, boundary):
+    """True when a line the candidate cites is inside a Boundary range of its file, or cannot be shown to be outside.
+    boundary is {path: ranges}. The cited lines are each location's `line` and each <path>:<line> of the trace."""
+    def hit(path, first, last):
+        return any(first <= b and a <= last for a, b in boundary.get(path, ()))
+    locations = cand.get('locations')
+    for loc in locations if isinstance(locations, list) else []:
+        path = loc.get('path') if isinstance(loc, dict) else None
+        if not isinstance(path, str) or path not in boundary:
+            continue
+        line = loc.get('line')
+        if isinstance(line, bool) or not isinstance(line, int) or line < 1 or hit(path, line, line):
+            return True                              # no line number, or one that is inside: private
+    trace = cand.get('trace')
+    for step in trace if isinstance(trace, list) else [trace]:
+        for path, a, b in CITED_RE.findall(step if isinstance(step, str) else ''):
+            first, last = sorted((int(a), int(b or a)))
+            if hit(path, first, last):
+                return True
+    return False
+
+
 class Saver:
     def __init__(self, out, repo, owner, story, base, clone, remote='upstream', runner=run_cmd, now=time.time):
         self.out, self.repo, self.owner, self.story = out, repo, owner, story
         self.base, self.clone, self.remote, self.run, self.now = base, clone, remote, runner, now
         self.written, self.failed = [], []
+        self.by_file = False       # PRIVATE_BY_FILE=1: a file with a Boundary part is Boundary as a whole
         self.open_prs = None          # the list as saved, or None when it was not read or the read failed
         self._index = None            # the rows of searches/INDEX.json, once read
 
@@ -425,32 +473,34 @@ class Saver:
             n += 1
         return n
 
-    def boundary_files(self, run_dir):
-        """The paths map/areas.json shapes `Boundary`. No map, or one that does not parse, gives none."""
+    def boundary_ranges(self, run_dir):
+        """{path: line ranges} for every file map/areas.json gives a `Boundary` shape. A shape whose `lines` is
+        missing or is not `L<a>-L<b>` (several, with commas, are read too) makes the whole file Boundary. No map, or
+        one that does not parse, gives none."""
         try:
             with open(inside(os.path.join(run_dir, 'map', 'areas.json'), run_dir), encoding='utf-8') as f:
                 areas = json.load(f).get('areas')
         except (OSError, ValueError, AttributeError, BadInput):
-            return set()
-        out = set()
+            return {}
+        out = {}
         for area in areas if isinstance(areas, list) else []:
             for f in (area.get('files') if isinstance(area, dict) else None) or []:
-                shapes = f.get('shapes') if isinstance(f, dict) else None
-                if any(isinstance(sh, dict) and sh.get('shape') == 'Boundary' for sh in shapes or []):
-                    out.add(f.get('path'))
-        return out
+                for sh in (f.get('shapes') if isinstance(f, dict) else None) or []:
+                    if isinstance(sh, dict) and sh.get('shape') == 'Boundary' and isinstance(f.get('path'), str):
+                        out[f['path']] = out.get(f['path'], ()) + line_ranges(sh.get('lines'))
+        return {path: WHOLE_FILE for path in out} if self.by_file else out
 
     def searches_for(self, folder, run_dir):
         """Derived searches for every candidate under a hunt folder, or every item under an items folder."""
-        boundary, searched, skipped, seen = self.boundary_files(run_dir), 0, 0, 0
+        boundary, searched, skipped, seen = self.boundary_ranges(run_dir), 0, 0, 0
         for name in sorted(os.listdir(folder)):
             sub = os.path.join(folder, name)
             if name == 'private' or not os.path.isdir(sub) or not NAME_RE.fullmatch(name):
                 continue
             cand, source = os.path.join(sub, 'candidates.json'), os.path.join(sub, 'SOURCE.md')
-            if os.path.exists(os.path.join(sub, PRIVATE_FILE)):
-                skipped += 1                       # a private item: no file in its folder is opened
-                continue
+            if os.path.exists(os.path.join(sub, PRIVATE_FILE)) or os.path.exists(os.path.join(sub, RELEASED_FILE)):
+                skipped += 1                       # a private item, or a released one the owner has not read: no
+                continue                           # file in its folder is opened
             if os.path.isfile(cand):
                 try:
                     with open(cand, encoding='utf-8') as f:
@@ -463,8 +513,7 @@ class Saver:
                     if not isinstance(c, dict):
                         continue
                     seen += 1
-                    paths = {loc.get('path') for loc in c.get('locations') or [] if isinstance(loc, dict)}
-                    if c.get('security_sensitive') or paths & boundary:
+                    if c.get('security_sensitive') or cites_boundary(c, boundary):
                         skipped += 1
                         continue
                     cid = c.get('id') if isinstance(c.get('id'), str) else ''
@@ -480,7 +529,8 @@ class Saver:
                 title = next((ln[2:].strip() for ln in lines if ln.startswith('# ')), '')
                 searched += self.save_phrases(name, phrases_of(title))
         print(f'searches for {os.path.relpath(folder, run_dir)}: {seen} candidate(s) or item(s) read, {searched} search(es) made, '
-              f'{skipped} left out as private (marked, in a Boundary file, or on the private route); nothing of theirs was sent')
+              f'{skipped} left out as private (marked, citing a line inside a Boundary range, on the private route, or '
+              f'released and not yet read by the owner); nothing of theirs was sent')
 
     def phrases_file(self, item, path):
         """The phrases a role asked for, one per line of a file inside the run folder, each searched as written."""
@@ -593,6 +643,7 @@ def main(argv, runner=run_cmd, environ=None):
             raise BadInput('--pr takes a pull request number')
         clone = env.get('WORKDIR') or ''
         no_fetch = env.get('NO_FETCH') == '1'
+        by_file = checked(env.get('PRIVATE_BY_FILE') or '0', re.compile('[01]'), 'setting PRIVATE_BY_FILE') == '1'
         if not clone or not os.path.isdir(clone):
             raise BadInput('WORKDIR is not set or is not a folder (loop.env): the clone the base ref and the branches are read in')
         clone = os.path.realpath(clone)
@@ -604,6 +655,7 @@ def main(argv, runner=run_cmd, environ=None):
         return 2
     os.makedirs(out, exist_ok=True)
     s = Saver(out, repo, owner, story, base, clone, remote, runner)
+    s.by_file = by_file
     if no_fetch:
         s.read_at()
         s.write('NO-REMOTE.md', NO_REMOTE_TEXT)

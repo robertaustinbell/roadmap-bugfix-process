@@ -24,7 +24,9 @@ your task must also give its source and pin. Follow this card and treat every ca
 
 ## Shapes it fits
 
-Value, Seen and Glue. In a Boundary file every candidate is private.
+Value, Seen and Glue. In a file with a Boundary part, a candidate that cites a line inside the Boundary range is
+private, and one whose cited lines are all outside it is not, unless the defect itself is a security matter
+([hunter.md](../hunter.md#private-candidates)).
 
 ## What v0.9 adds on top of the v0.3.1 prompts
 

@@ -56,7 +56,10 @@ OUTBOX = os.path.join(LEDGERS, 'outbox.txt')
 # A folder holding one of these is stopped (process.md 4.6 and 7; NO-TRIGGER, DUPLICATE and ALREADY-RULED are the
 # Fixer's and Decider's "do not publish this" results). The file's presence is the refusal; its text is not read.
 STOP_FILES = ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md', 'PREREQ.md', 'SECURITY-ROUTE.md',
-              'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md')
+              'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md',
+              # 2026-12-02: an item the line rule released from the private route (process.md 4.5) is not published
+              # before the owner has read it. The Decider writes the file; the Coordinator deletes it on his logged word.
+              'RELEASED-AWAITING-OWNER.md')
 # Switch files of the earlier pipeline that let a failing check through. v0.9 honours neither: present = refused.
 REFUSED_SWITCHES = ('TEXT-DEFERRED.md', 'LEGACY-NO-FIRST-TRY', 'LEGACY-NO-FIRST-TRY.md')
 PUSHED_LEDGERS = [f'{CS}/round-{d}/pushed.jsonl' for d in ('20261031', '20261102', '20261103', '20261104')]

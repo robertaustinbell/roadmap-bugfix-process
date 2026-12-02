@@ -9,11 +9,35 @@ cut to a neutral line and moved out of the public kit.
 
 ## What counts
 
-An item is private if it touches sign-in, sessions, tokens or keys; if it shows one person's data
-reaching anyone else, a log, an analytics service or a third party; if it could bypass a guard,
-leak a secret, allow injection or weaken a security control; or if any role flagged it as
-security. When unsure, it is private. Why: treating a public bug as private costs one slower
-route. The other mistake discloses a weakness.
+An item is private because of what its defect is and where its cited lines are, not because of
+which file it touches (Austin approved 2026-12-02).
+
+1. **The defect.** It is private when the defect itself meets the security test: it concerns a
+   sign-in, a session, a token, a key or a secret; or it shows one person's data reaching another
+   person, a log, an analytics service or a third party; or it would help someone get access or
+   data they should not have (a way past a guard, a leaked secret, an injection, a weaker
+   security control). An item any role flagged as security is private too.
+2. **The lines.** It is private when a line it cites falls inside the line range the map gives
+   the `Boundary` shape in that file. The cited lines are its `file:line` evidence, the lines its
+   witness exercises, and the lines a fix would change as far as known. The map's `areas.json`
+   records each shape of a file with its line range
+   ([mapper.md](../agents/mapper.md#the-exact-output)).
+3. **Not the file.** A file with a `Boundary` part elsewhere does not make an item private. A
+   plain defect or a test gap whose cited lines are all outside that range, and which does not
+   meet 1, goes by the ordinary routes.
+4. **In doubt, private.** When unsure, it is private. Where the map gives a `Boundary` shape no
+   line range for a file, the whole file counts as Boundary. A role that cannot tell whether its
+   lines are inside the range treats them as inside.
+5. **Who decides.** The Hunter marks by 1 to 4 when it writes the candidate. The Decider
+   re-checks every candidate: it may make a public candidate private at any time, and it may
+   release a Hunter's private mark only by 3, with the line ranges written in its record. The
+   Coordinator's private check before any route reads the same rules, and releases nothing.
+
+Why private in doubt: treating a public bug as private costs one slower route. The other mistake
+discloses a weakness. Why the lines and not the file: in the dry runs of 2026-12-01 and
+2026-12-02, 3 of 8 proved items on a static site and 2 of 3 private items on the roadmap
+repository were private only because of a file's shape. They were ordinary data-loss or test-gap
+items, and could get neither a fix nor a question.
 
 A lead a checker notices in code a PR did not change is private from the first step if it is
 about a link, an escape, a guard, sign-in, a token or one person's data.
@@ -23,12 +47,23 @@ about a link, an escape, a guard, sign-in, a token or one person's data.
 The raters run on the machine, in a folder the script deletes. Nobody copies either line into `SOURCE.md`, a
 manifest, a log or a report.
 
-**An item that is private only because of its file.** The prompts make every candidate in a file the map
-shapes `Boundary` private, a test gap among them. That default is not narrowed by any role. Where nobody is
-named to receive private items ("held for the owner"), such an item stays in its folder with its stop file,
-the Coordinator counts it, and the report to the owner lists it by id with the rule that made it private and
-the folder's path, and nothing of the finding. The owner reads the folder and says, per item, whether it is
-released to the fix route or who receives it.
+**A released item, and the owner's guard.** An item that rule 3 leaves public, in a file that has a
+`Boundary` part, is *released*: under the file rule that held until 2026-12-02 it would have been private.
+Its decision record says `released_from_private: true` with a `release_reason` that gives the line ranges,
+the manifest counts it (`manifest.py released --count`), and the Decider writes
+`RELEASED-AWAITING-OWNER.md` in its folder. Rule 3 is on trial. For the first 10 released items, the owner
+reads each one before anything about it leaves the machine: no issue, pull request, comment or message. His
+word is logged per item, and only then does the Coordinator delete the file. The Fixer, the three checks and
+the Question writer may work on the item locally in the meantime. The bar: 0 of those 10 is called
+security-relevant by the owner or the maintainer. One miss and the file rule returns for every role until the
+owner decides again: every item that cites a file with a `Boundary` part is private, and the setting
+`PRIVATE_BY_FILE=1` states it. The Coach counts the 10.
+
+**A private item with no receiver.** Where nobody is named to receive private items ("held for the owner"),
+a private item stays in its folder with its stop file, the Coordinator counts it, and the report to the owner
+lists it by id with the rule that made it private (the finding itself, a cited line inside a `Boundary`
+range, doubt, or a role's flag) and the folder's path, and nothing of the finding. The owner reads the folder
+and says, per item, whether it is released to the fix route or who receives it.
 
 ## Procedure
 
@@ -82,8 +117,15 @@ public about it, and write `SECURITY-ROUTE.md`
 
 ## What is enforced
 
-A script refuses to publish a folder that holds `SECURITY-ROUTE.md`. The private check itself,
-which decides whether an item is private, is asked of the Decider and is not a script
-([enforced.md](enforced.md)). Writing the file is asked too: of the finder, and of the
-Coordinator when a checker is the finder. No script reads a checker's report for the words
-"security route".
+A script refuses to publish a folder that holds `SECURITY-ROUTE.md`, and one that holds
+`RELEASED-AWAITING-OWNER.md` (`publisher/new_pr.py`). `scripts/save_reads.py` sends nothing to a
+search of a candidate marked private, of a candidate that cites a line inside a `Boundary` range
+(or has no line number in such a file), or of an item folder that holds either file. With
+`PRIVATE_BY_FILE=1` it reads the file rule.
+
+Everything else is asked ([enforced.md](enforced.md)). The private check itself, which decides
+whether a defect meets the security test and which lines an item cites, is asked of the Hunter,
+the Decider and the Coordinator and is not a script. So is marking a record released, writing
+either file, holding an issue, a comment or a message for the owner's word, and deleting the hold
+file only on that word. Writing `SECURITY-ROUTE.md` is asked of the finder, and of the Coordinator
+when a checker is the finder. No script reads a checker's report for the words "security route".

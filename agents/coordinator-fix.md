@@ -357,12 +357,23 @@ logged decision. An item has at most one.
 
 All of these live in `$ITEM`.
 
+**`RELEASED-AWAITING-OWNER.md` is a hold on publishing, not a stop on the work.** The Decider writes it in the
+folder of an item it released from the private route, and it may sit beside a `STATE.json` and beside one stop
+file. Start the Fixer, the three checks, a Repair or a Question writer on such an item as on any other. Do not
+run the publisher on its folder, and post nothing about it, until the owner has read the item and his word for
+it is logged. Then you delete the file, and nobody else does
+([coordinator.md](coordinator.md#security-findings)). If a role on the item finds that a line the fix must
+change is inside the map's `Boundary` range, it writes `SECURITY-ROUTE.md`, and the item is private again.
+Why: the owner approved the line rule on the condition that he reads the first 10 released items before
+anything about them leaves the machine.
+
 **The publisher is the wall. You take a second look before every publisher run.** `publisher/new_pr.py` refuses
-a folder that holds any of the ten stop files in the table, and the two old switch files
+a folder that holds any of the ten stop files in the table, the hold file `RELEASED-AWAITING-OWNER.md`, or one
+of the two old switch files
 ([Role separation](coordinator.md#role-separation), [enforced.md](../docs/enforced.md)). The second look costs one command,
 so run it, and expect no output:
 
-    ls $ITEM/HOLD.md $ITEM/NOT-REPRODUCED.md $ITEM/DECISION-NEEDED.md $ITEM/PUSH-REFUSED.md $ITEM/PREREQ.md $ITEM/SECURITY-ROUTE.md $ITEM/STALLED.md $ITEM/NO-TRIGGER.md $ITEM/DUPLICATE.md $ITEM/ALREADY-RULED.md $ITEM/TEXT-DEFERRED.md $ITEM/LEGACY-NO-FIRST-TRY 2>/dev/null
+    ls $ITEM/HOLD.md $ITEM/NOT-REPRODUCED.md $ITEM/DECISION-NEEDED.md $ITEM/PUSH-REFUSED.md $ITEM/PREREQ.md $ITEM/SECURITY-ROUTE.md $ITEM/STALLED.md $ITEM/NO-TRIGGER.md $ITEM/DUPLICATE.md $ITEM/ALREADY-RULED.md $ITEM/RELEASED-AWAITING-OWNER.md $ITEM/TEXT-DEFERRED.md $ITEM/LEGACY-NO-FIRST-TRY 2>/dev/null
 
 Any file listed: do not run the publisher on that folder. Read the folder listing too, for a stop file under
 another name.

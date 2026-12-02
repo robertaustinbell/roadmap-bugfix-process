@@ -81,6 +81,9 @@ every gate, and says the push step is not available. Stop after point 4: the fix
 1. **The owner's go for this run is on file.** Find it in `$STATE_DIR/owner-talk.jsonl`. No line, no publish.
 2. **The second look at the stop files**
    ([Stop files](coordinator-fix.md#stop-files-and-what-you-do-with-each)). The publisher refuses on them by itself.
+   `RELEASED-AWAITING-OWNER.md` is among the files it refuses on: a released item is published only after the
+   owner has read it, his word for that item is logged, and you have deleted the file
+   ([coordinator.md](coordinator.md#security-findings)). Never delete it to get a publisher run through.
 3. **The words check: the script is the wall, and you take a second look.** `gates/prepost_check.py` check 13,
    which the publisher runs on every publish, refuses a line that starts with `VERDICT:`, and the patterns
    `Harm: H0` to `Harm: H3` and "harm class", in the title, the body and the commit messages. It does not see a
@@ -190,6 +193,12 @@ Rules for every post, the ready line included:
   [repo-guide.md, "Filing an issue or a decision question"](../docs/repo-guide.md#filing-an-issue-or-a-decision-question),
   steps 11 to 13: post in its own command, file and read back, record it. No script files an issue.
   Why: the Question writer drafts and cannot post, and a draft nobody re-ran is a claim nobody checked.
+- **Post nothing from a folder that holds `RELEASED-AWAITING-OWNER.md`.** Before you file an issue or post a
+  packet, run `ls $ITEM/RELEASED-AWAITING-OWNER.md` and expect no output. A released item's draft and packet
+  are built and re-checked locally. They are filed after the owner has read the item and you have deleted the
+  file on his logged word ([coordinator.md](coordinator.md#security-findings)).
+  Why: no script files an issue or a comment, so for a question the publisher's refusal does not stand in the
+  way, and the owner's guard covers issues, comments and messages as well as pull requests.
 - **Re-check a packet in your own shell before you report it:** each patch applies to a clean tree at current
   `main`; the recommended patch's test fails without it and passes with it; the worktree is left clean; the
   Question writer's log shows no `gh` write and no push. Then report the packet to the owner and remove its

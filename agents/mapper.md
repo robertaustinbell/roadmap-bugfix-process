@@ -267,12 +267,20 @@ A shape says what kind of code a file is, and so how to hunt in it. The table is
   on the safe list: a caller that is blocked is context, never a target.
   Why: the step-order model is a trial, and its one run so far (the daily cron lock) was on a file picked this
   way. It found no bug and gave a map of what each guard protects.
-- **`Boundary` goes with the private route from the first step.** Record the shape and the lines. Write nothing
-  about what might be wrong there. The shape has a cost you should know: every candidate in a file with this
-  shape is private, a test gap among them ([hunter.md](hunter.md#private-candidates)), and where nobody is
-  named to receive private items it is held for the owner. So say in `shows` exactly what the lines guard.
-  Why: in the second dry run two files were shaped `Boundary`, and three of eight proved items, two of them
-  test gaps, then left the public path and could not be fixed in that run.
+- **`Boundary` is given to lines, and the private route follows those lines.** Record the shape and its exact
+  lines, as `L<a>-L<b>`. Write nothing about what might be wrong there. A candidate is private when a line it
+  cites is inside that range. A plain defect or a test gap elsewhere in the file goes by the ordinary routes
+  ([hunter.md](hunter.md#private-candidates); Austin approved 2026-12-02). So your range decides what can be
+  fixed in public. Draw it around the lines that guard: the sign-in, the token, the key, the place where one
+  person's data sits beside another's. Say in `shows` exactly what the lines guard. Where you are unsure
+  where the guard ends, make the range wider. A `Boundary` shape with no `lines` makes the whole file
+  Boundary, and so does a `lines` value in any other form: `scripts/save_reads.py` reads `L<a>-L<b>`, or
+  several of those with commas between, and nothing else.
+  Why: in the second dry run two files were shaped `Boundary` as a whole, and three of eight proved items, two
+  of them test gaps, then left the public path and could not be fixed in that run.
+- **A lead about a line inside a `Boundary` range is private,** like any security-flavoured lead: it goes in
+  `private/LEADS.md` ([Leads](#leads)). A lead about a line outside the range, with nothing of sign-in,
+  tokens, keys or one person's data in it, is an ordinary lead.
 
 ### Harm reach
 

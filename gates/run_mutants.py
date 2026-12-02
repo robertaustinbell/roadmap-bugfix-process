@@ -26,8 +26,11 @@ RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 # 2026-12-02: a guard that keeps a script from starting gh or a fetch under NO_FETCH=1 is a condition, not a refusal
 # line. Its mutant makes the condition false, so the script goes on to the read the guard stands in front of, and the
 # seeded test (a stand-in gh that records every call, a GitHub URL that leads nowhere) must fail.
+# 2026-12-02: a name in the publisher's stop-file list is neither. Its mutant takes that one name off the list (the
+# name becomes one no folder holds), and the seeded test, a clean folder with that file in it, must fail.
 CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)('),
-                       ('if G.NO_FETCH', 'if False')),
+                       ('if G.NO_FETCH', 'if False'),
+                       ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')")),
          'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
          'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
          'presync_check.py': RES + (('if a.pr and G.NO_FETCH:', 'if False:'),)}
@@ -94,7 +97,8 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('presync_check.py', "'the base {BASE} does not name a commit in {W}", 'a base that does not resolve (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
     ('presync_check.py', "'SCANNER_TESTS names no file in this worktree", 'SCANNER_TESTS set and matching no file (2026-12-01)', [f'{O}.Presync.test_scanner_tests_named_by_the_setting']),
     ('new_pr.py', "raise GateError('already published')", 'branch already in the publish ledger', [f'{N}.StopFiles.test_already_published_branch_is_refused']),
-    ('new_pr.py', "raise GateError(f'{f} present')", 'a stop file in the folder (ten names)', [f'{N}.StopFiles.test_each_stop_file_refuses_an_otherwise_clean_folder']),
+    ('new_pr.py', "raise GateError(f'{f} present')", 'a stop file in the folder (eleven names)', [f'{N}.StopFiles.test_each_stop_file_refuses_an_otherwise_clean_folder']),
+    ('new_pr.py', "'RELEASED-AWAITING-OWNER.md')", 'the hold on a released item taken off the stop-file list (2026-12-02)', [f'{N}.StopFiles.test_a_released_item_is_not_published_before_the_owner_has_read_it']),
     ('new_pr.py', 'v0.9 does not honour it', 'TEXT-DEFERRED.md or LEGACY-NO-FIRST-TRY in the folder', [f'{N}.RefusedSwitches.test_each_switch_file_refuses_an_otherwise_clean_folder']),
     ('new_pr.py', "raise GateError('worktree HEAD != STATE head')", 'worktree not on the STATE.json head', [f'{N}.Worktree.test_head_mismatch_is_refused']),
     ('new_pr.py', "raise GateError('worktree dirty')", 'uncommitted tracked changes', [f'{N}.Worktree.test_dirty_worktree_is_refused']),

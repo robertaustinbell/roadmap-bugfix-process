@@ -45,7 +45,7 @@ method by shape.
 | Seen | What a person sees or is sent | Break-it. Checklist audit |
 | Glue | None of the above | Structure. Checklist audit. Test strength |
 | Content | Reads shipped text (articles, guides, stories) | No card of its own. Whatever method runs there checks all the shipped content, not one example |
-| Boundary | Sign-in, tokens, keys, one person's data near another's | No card of its own. Whatever method runs there, every candidate is private from the first line ([hunter.md](../hunter.md#private-candidates)) |
+| Boundary | Sign-in, tokens, keys, one person's data near another's | No card of its own. Whatever method runs there, a candidate that cites a line inside the Boundary range is private from the first line, and so is one whose defect is a security matter. A plain defect or a test gap on other lines of the file is an ordinary candidate ([hunter.md](../hunter.md#private-candidates)) |
 
 Spec against code has no row in the process's shape table. Its card proposes where it fits.
 

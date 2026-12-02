@@ -129,12 +129,18 @@ Each of these ends your work on the item. Write it in `$ITEM` (not in `issue/` o
 | `DUPLICATE.md` | An open issue already covers the question. Name it |
 | `ALREADY-RULED.md` | The maintainer has already approved an option. Name the ruling, with file, line and commit |
 | `NOT-REPRODUCED.md` | The posted test passes on current `main` and nothing is left |
-| `SECURITY-ROUTE.md` | The item touches sign-in, sessions, tokens or keys, or one person's data reaching another |
+| `SECURITY-ROUTE.md` | The defect itself concerns sign-in, sessions, tokens, keys or a secret, or one person's data reaching another; or a line an option's patch must change is inside the line range `$RUN/map/areas.json` gives the `Boundary` shape in that file |
 
 The publisher refuses a folder that holds any of the four. That matters only if the
 publisher is ever run on the folder. No script posts a question or a packet, and no
 script reads these files for that. The Coordinator reads your final reply and the
 folder, so the file and the reply must agree.
+
+`RELEASED-AWAITING-OWNER.md` in `$ITEM` is not one of these, and it does not end your work.
+The Decider wrote it for an item it released from the private route, and it holds the
+filing of your draft for the owner. Write the draft or the packet as usual, and never delete
+or change the file.
+Why: the owner reads the first 10 released items before anything about them leaves the machine.
 
 ## Output A: a new issue draft
 

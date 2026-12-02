@@ -295,6 +295,15 @@
     },
     "question_for_brad": {
       "type": "string"
+    },
+    "released_from_private": {
+      "description": "true when a file the record cites has a Boundary part in the map, every line the record cites is outside that part's line range, and the defect itself does not meet the security test, so the record is not private (agents/decider.md, The private check, rule 3). Under the rule before 2026-12-02 such a record was private. The Coach counts these for the trial, and the publisher refuses the item's folder while it holds RELEASED-AWAITING-OWNER.md. Left out, or false, on every other record.",
+      "type": "boolean"
+    },
+    "release_reason": {
+      "description": "For a released record: each cited file that has a Boundary part, the map's line range for that part, and the lines the record cites there, which are all outside it. Nothing about what the Boundary lines guard.",
+      "type": "string",
+      "minLength": 1
     }
   },
   "allOf": [
@@ -382,6 +391,34 @@
         "required": [
           "independent_checks"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "released_from_private": {
+            "const": true
+          }
+        },
+        "required": [
+          "released_from_private"
+        ]
+      },
+      "then": {
+        "required": [
+          "release_reason"
+        ],
+        "properties": {
+          "route": {
+            "enum": [
+              "fix",
+              "question",
+              "park",
+              "prevent",
+              "drop"
+            ]
+          }
+        }
       }
     }
   ]

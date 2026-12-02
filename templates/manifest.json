@@ -20,6 +20,7 @@
   "go": {"words": "<the owner's go for this run, verbatim, or null>", "at": "<ISO or null>"},
   "last_item_settled": null,
   "held_private": 0,
+  "released_from_private": 0,
   "leads": {"in": 0, "resolved": 0, "open": ["<file:line, or a private lead's number>"]},
   "coach_report": "<path of the report read at close, or null>",
   "limits": ["<each instrument dropped, each residual, each rule held by prompt only in this run>"],

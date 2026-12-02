@@ -461,8 +461,10 @@ one.
    a Decider that knew the class while writing the text would be writing for the raters.
    The sealed-proof rerun script is not built: the Fixer and the three checkers rerun the witness by hand, and you
    check that each of their logs shows it. The private check is not a script either: before any route, read each
-   item against the private test in [process.md, section 4.5](../docs/process.md#45-class-and-route), and when
-   unsure treat it as private. See [Routes](#routes).
+   item against the private test in [process.md, section 4.5](../docs/process.md#45-class-and-route): the
+   defect itself, then its cited lines against the map's `Boundary` ranges. When unsure treat it as private.
+   Then count the released items and hold their publish step ([Security findings](#security-findings)).
+   See [Routes](#routes).
    *Done when* every item has exactly one route in `$RUN/decider/decisions.json`, and every item that is not a
    `drop` has a class in its `SOURCE.md` (a private item: in its `SECURITY-ROUTE.md`). No item has a ledger
    row yet: the ledger holds only what is already an issue or a pull request ([Where an item's facts live](#where-an-items-facts-live)).
@@ -844,16 +846,49 @@ The private route only. What counts as private, the procedure and what a report 
   is needed to send; the owner gets one line that a report went, with no detail. Where the profile says "held
   for the owner", send nothing: the item stays in its folder with its stop file, and the owner gets the count
   and the question of who should receive it.
-- **An item that is private only because of where it sits is held for the owner, and you do not narrow the
-  rule.** A test gap or a plain defect in a file the map shapes `Boundary` is private like any other private
-  item. Where the profile's field 12 reads "held for the owner", or no receiver is named, nobody can fix it
-  or receive it in this run. Then: it keeps its stop file; the manifest counts it in `held_private`; and the
-  report to the owner lists it by item id, with the rule that made it private (the file's shape, a role's
-  flag, or the finding itself), the folder's path, and nothing of the finding. Ask, per item, whether he
-  releases it to the fix route or names who receives it. Only his logged word for that item moves it, and
-  until then it is on hold, not dropped.
-  Why: in the second dry run 3 of 8 proved items were private by the file's shape, two of them test gaps,
-  and with the route held for the owner none could be fixed, sent or reported.
+- **An item is private by its defect and its cited lines, not by its file.** The five rules are in
+  [process.md, section 4.5](../docs/process.md#45-class-and-route), and your check before any route reads
+  them as the Hunter and the Decider do. A test gap or a plain defect whose cited lines are all outside the
+  map's `Boundary` range for its file goes by the ordinary routes. You may make any item private. You release
+  none: only the Decider does, by rule 3, with the line ranges in its record.
+  Why: in the dry runs of 2026-12-01 and 2026-12-02, 3 of 8 proved items on a static site and 2 of 3 private
+  items on the roadmap repository were private only because of a file's shape. They were ordinary data-loss or
+  test-gap items, and could get neither a fix nor a question.
+- **A released item's publish step waits for the owner's word on that item.** A released item has
+  `"released_from_private": true` and a `release_reason` in its decision record, and
+  `RELEASED-AWAITING-OWNER.md` in its folder. After the `route` pass, run `manifest.py released --count`: it
+  writes the count and names the folders that still hold the file. In your report, list each released item by
+  id, with its folder's path and its `release_reason`. Ask the owner to read each one and to say, per item,
+  whether it is security-relevant. Record his word with `session.py answer HR-<item id>`
+  ([coordinator-fix.md](coordinator-fix.md#recording-a-decision-on-an-item)).
+  - *Until his word:* nothing about the item leaves the machine. No pull request, issue, comment or message.
+    `publisher/new_pr.py` refuses the folder, and `save_reads.py` sends none of its words to a search. An
+    issue or a comment is posted by hand, so there the hold is yours: look for the file before you post. A
+    Fixer, the three checks and a Question writer may work on the item locally in the meantime.
+  - *He says it is not security-relevant:* delete the file. The item goes on as any other.
+  - *He says it is, or the maintainer later says so of a released item:* write `SECURITY-ROUTE.md` in the
+    folder, set the item `on-hold`, and tell the owner that the bar is missed. From then the file rule holds
+    for every role: every item that cites a file with a `Boundary` part is private. Ask the owner to set
+    `PRIVATE_BY_FILE=1` in `loop.env`, write that line into every prompt file you make from then on, and hold
+    every other released item until he decides again.
+  - *A Decider that wrote no file for a released record:* write the file yourself, with the record's
+    `release_reason`, before any role starts on the item.
+
+  This hold is a trial, and its mark is in [decider.md](decider.md#the-private-check): of the first 10
+  released items, the owner reads each one and none is called security-relevant by him or the maintainer.
+  The Coach counts them. When it reports 10 read and none missed, ask the owner whether the hold ends. Until
+  his word it stays.
+  Why: the owner approved the line rule on this guard. A range the Mapper drew too small, or a defect that
+  looks plain and is not, would otherwise be public before anyone had read it.
+- **A private item with no receiver is held for the owner.** Where the profile's field 12 reads "held for the
+  owner", or no receiver is named, nobody can fix a private item or receive it in this run. Then: it keeps
+  its stop file; the manifest counts it in `held_private`; and the report to the owner lists it by item id,
+  with the rule that made it private (the finding itself, a cited line inside a `Boundary` range, doubt, or a
+  role's flag), the folder's path, and nothing of the finding. Ask, per item, whether he releases it to the
+  fix route or names who receives it. Only his logged word for that item moves it, and until then it is on
+  hold, not dropped.
+  Why: in the second dry run three proved items were private, and with the route held for the owner none
+  could be fixed, sent or reported.
 - Record outside every repo that a report went and when. Public files and status messages get a count, never a
   detail. Nothing from a `SECURITY-ROUTE.md` folder goes into the manifest, the known list, a report or a prompt
   for another role.
@@ -938,7 +973,7 @@ at each step: `python3 $KIT/scripts/manifest.py <command>`. It takes the open ru
 | Step 2 | `init --pin $PIN --kind <kind>...`. Then fill in `session`, `kit`, `options` and `seats` by hand, once |
 | Steps 1, 3 and 4 | `start [--preflight "<text>"] [--probe "<text>"] [--self-test "<text>"]`: what preflight printed last, what the probe showed, what the self-test showed in your shell and inside a role |
 | Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status> [--budget-minutes <n>]`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid`. With the budget of the task file, a role that stopped early on most of it unused gets a `WARN:` line ([Honest coverage](#honest-coverage)) |
-| An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count. The states: `queued`, `fixing`, `ready-for-checks` (handed over on a head, no check of it started), `checking`, `repairing`, `ready`, `published`, `merged`, `held`, `on-hold`, `stalled`, `closed` |
+| An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count. After the `route` pass, `released --count` for the count of released items ([Security findings](#security-findings)). The states: `queued`, `fixing`, `ready-for-checks` (handed over on a head, no check of it started), `checking`, `repairing`, `ready`, `published`, `merged`, `held`, `on-hold`, `stalled`, `closed` |
 | After Hunt, after the `route` pass and at close | `leads --count` and `coverage` ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)) |
 | A `NOTE:` line, a dropped instrument, a residual; before you end a turn | `limit "<text>"`; `next "<step>" "<step>"...` |
 | Step 17 | `check`, then `end --state <state> --coach-report REPORT-<k>.md --left "<text>"...` |

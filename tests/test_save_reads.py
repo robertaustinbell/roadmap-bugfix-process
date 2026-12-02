@@ -418,6 +418,88 @@ class Searches(Base):
         self.assertIn('1 candidate(s) or item(s) read, 1 search(es) made, 1 left out as private', out)
         self.assertEqual(sorted(r['id'] for r in self.index()), ['D-R1-1', 'break-it-forms-3'])
 
+    def test_a_candidate_is_private_by_its_cited_lines_and_not_by_its_file(self):
+        # Austin approved 2026-12-02: the lines a candidate cites decide, not the shape of another part of its file.
+        self.put('map/areas.json', {'areas': [{'area': 'forms', 'files': [
+            {'path': 'src/forms/session.ts', 'shapes': [{'shape': 'Value', 'lines': 'L1-L19'},
+                                                        {'shape': 'Boundary', 'lines': 'L20-L40'}]},
+            {'path': 'src/forms/two.ts', 'shapes': [{'shape': 'Boundary', 'lines': 'L5-L9, L30'}]},
+            {'path': 'src/forms/norange.ts', 'shapes': [{'shape': 'Boundary'}]},
+            {'path': 'src/forms/odd.ts', 'shapes': [{'shape': 'Boundary', 'lines': 'the guard near the top'}]},
+            {'path': 'src/forms/day.ts', 'shapes': [{'shape': 'Value', 'lines': 'L1-L9'}]}]}]})
+        S = 'src/forms/session.ts'
+        self.candidates('break-it-forms', [
+            {'id': 'c-out', 'title': 'Released one words', 'locations': [{'path': S, 'line': 19}]},
+            {'id': 'c-after', 'title': 'Released two words', 'locations': [{'path': S, 'line': 41}],
+             'trace': [S + ':41 reads the box', S + ':3-19 builds it', 'src/forms/day.ts:25 shows it']},
+            {'id': 'c-first', 'title': 'SECRET first line', 'locations': [{'path': S, 'line': 20}]},
+            {'id': 'c-last', 'title': 'SECRET last line', 'locations': [{'path': S, 'line': 40}]},
+            {'id': 'c-noline', 'title': 'SECRET no line', 'locations': [{'path': S}]},
+            {'id': 'c-textline', 'title': 'SECRET line as text', 'locations': [{'path': S, 'line': '12'}]},
+            {'id': 'c-zero', 'title': 'SECRET line zero', 'locations': [{'path': S, 'line': 0}]},
+            {'id': 'c-one-in', 'title': 'SECRET one site inside', 'locations': [{'path': S, 'line': 2}, {'path': S, 'line': 30}]},
+            {'id': 'c-trace', 'title': 'SECRET trace inside', 'locations': [{'path': S, 'line': 2}],
+             'trace': ['src/forms/day.ts:2 calls in', S + ':L25 passes the value on']},
+            {'id': 'c-trace-span', 'title': 'SECRET trace span', 'locations': [{'path': S, 'line': 2}], 'trace': [S + ':15-22 the loop']},
+            {'id': 'c-trace-text', 'title': 'SECRET trace as text', 'locations': [{'path': S, 'line': 2}], 'trace': 'see ' + S + ':33'},
+            {'id': 'c-second', 'title': 'SECRET second range', 'locations': [{'path': 'src/forms/two.ts', 'line': 30}]},
+            {'id': 'c-between', 'title': 'Released three words', 'locations': [{'path': 'src/forms/two.ts', 'line': 29}]},
+            {'id': 'c-norange', 'title': 'SECRET whole file', 'locations': [{'path': 'src/forms/norange.ts', 'line': 900}]},
+            {'id': 'c-odd', 'title': 'SECRET unread range', 'locations': [{'path': 'src/forms/odd.ts', 'line': 900}]},
+            {'id': 'c-plain', 'title': 'Plain four words', 'locations': [{'path': 'src/forms/day.ts'}]}])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(rc, 0, out)
+        sent = json.dumps(self.searches()) + json.dumps(self.index()) + ' '.join(self.listing())
+        self.assertNotIn('SECRET', sent)
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-after', 'c-between', 'c-out', 'c-plain'])
+        self.assertIn('16 candidate(s) or item(s) read, 4 search(es) made, 12 left out as private (marked, citing a line '
+                      'inside a Boundary range, on the private route, or released and not yet read by the owner)', out)
+
+    def test_the_file_rule_comes_back_with_one_setting(self):
+        self.put('map/areas.json', {'areas': [{'area': 'forms', 'files': [
+            {'path': 'src/forms/session.ts', 'shapes': [{'shape': 'Boundary', 'lines': 'L20-L40'}]}]}]})
+        self.candidates('break-it-forms', [
+            {'id': 'c-out', 'title': 'SECRET outside the range', 'locations': [{'path': 'src/forms/session.ts', 'line': 3}]},
+            {'id': 'c-trace', 'title': 'SECRET by its trace', 'locations': [{'path': 'src/forms/day.ts', 'line': 3}],
+             'trace': ['src/forms/session.ts:3 calls it']},
+            {'id': 'c-plain', 'title': 'Plain four words', 'locations': [{'path': 'src/forms/day.ts', 'line': 3}]}])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', PRIVATE_BY_FILE='1')
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn('SECRET', json.dumps(self.searches()) + json.dumps(self.index()))
+        self.assertEqual([r['id'] for r in self.index()], ['c-plain'])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', PRIVATE_BY_FILE='yes')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('nothing was read or written', out)
+        self.assertEqual([r['id'] for r in self.index()], ['c-plain'], 'a value that is not 0 or 1 sends nothing')
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', PRIVATE_BY_FILE='0')      # the control
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain', 'c-trace'], out)
+
+    def test_a_released_item_the_owner_has_not_read_is_sent_to_no_search(self):
+        self.put('items/D-R1-1/SOURCE.md', '# SECRET-RELEASED title words\n')
+        self.put('items/D-R1-1/RELEASED-AWAITING-OWNER.md', 'released by rule 3\n')
+        self.put('items/D-R1-2/SOURCE.md', '# The day box shows the wrong month\n')
+        rc, out = self.save('--only', 'searches', '--searches-for', 'items')
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn('SECRET', json.dumps(self.searches()) + json.dumps(self.index()))
+        self.assertEqual([r['id'] for r in self.index()], ['D-R1-2'])
+        self.assertIn('1 candidate(s) or item(s) read, 1 search(es) made, 1 left out as private', out)
+        os.remove(os.path.join(self.run_dir, 'items/D-R1-1/RELEASED-AWAITING-OWNER.md'))    # the owner's word came
+        rc, out = self.save('--only', 'searches', '--searches-for', 'items')
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['D-R1-1', 'D-R1-2'], out)
+
+    def test_a_range_the_script_cannot_read_is_the_whole_file(self):
+        whole = SR.WHOLE_FILE
+        self.assertEqual(SR.line_ranges('L3-L9'), ((3, 9),))
+        self.assertEqual(SR.line_ranges('L3-9'), ((3, 9),))
+        self.assertEqual(SR.line_ranges(' L7 '), ((7, 7),))
+        self.assertEqual(SR.line_ranges('L3-L9, L20-L21'), ((3, 9), (20, 21)))
+        for bad in (None, '', 'L9-L3', 'L0-L4', 'about L3-L9', 'L3-L9 and the rest', 12, ['L3-L9'], 'L3-L9;L12'):
+            with self.subTest(bad=bad):
+                self.assertEqual(SR.line_ranges(bad), whole)
+        self.assertTrue(SR.cites_boundary({'locations': [{'path': 'a.ts', 'line': 10 ** 9}]}, {'a.ts': whole}))
+        self.assertFalse(SR.cites_boundary({'locations': [{'path': 'b.ts'}], 'trace': ['xa.ts:5', 'lib/a.ts:5']}, {'a.ts': whole}))
+        self.assertFalse(SR.cites_boundary({'locations': 'a.ts:5', 'trace': None}, {'a.ts': ((5, 5),)}))
+
     def test_a_second_save_searches_only_what_is_new_and_numbers_on(self):
         self.candidates('break-it-forms', [{'id': 'c-1', 'title': 'The day box shows the wrong month'}])
         self.save('--only', 'searches', '--searches-for', 'hunt')

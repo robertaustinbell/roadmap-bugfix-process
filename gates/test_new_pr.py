@@ -149,7 +149,7 @@ class CleanFolder(Base):
 
 class StopFiles(Base):
     NAMES = ('HOLD.md', 'PUSH-REFUSED.md', 'NOT-REPRODUCED.md', 'DECISION-NEEDED.md', 'PREREQ.md', 'SECURITY-ROUTE.md',
-             'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md')
+             'STALLED.md', 'NO-TRIGGER.md', 'DUPLICATE.md', 'ALREADY-RULED.md', 'RELEASED-AWAITING-OWNER.md')
 
     def test_each_stop_file_refuses_an_otherwise_clean_folder(self):
         f = Folder()
@@ -158,6 +158,24 @@ class StopFiles(Base):
                 TP.write(f'{f.folder}/{name}', 'stopped\n')
                 self.refused(f.publish(), f'{name} present')
                 os.remove(f'{f.folder}/{name}')
+
+    def test_a_released_item_is_not_published_before_the_owner_has_read_it(self):
+        # 2026-12-02: three clear checks and a clean folder, and the item was released from the private route by the
+        # line rule. The hold file alone refuses it, in a dry run and with --go, and nothing reaches GitHub.
+        f = Folder()
+        TP.write(f'{f.folder}/RELEASED-AWAITING-OWNER.md', 'released by rule 3; waits for the owner\n')
+        for argv in ((), ('--go',)):
+            with self.subTest(argv=argv):
+                rc, out = f.publish(*argv, PUBLISH='on')
+                self.refused((rc, out), 'RELEASED-AWAITING-OWNER.md present')
+                self.assertEqual(len([l for l in out.splitlines() if l.startswith('REFUSED: ')]), 1, out)
+                self.assertEqual(f.pushed(), '')
+                self.assertNotIn('pr create', f.gh_calls())
+                self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+                self.assertFalse(os.path.exists(f'{f.t}/ledger/published.jsonl'))
+        # the quiet control: the owner's word came and the Coordinator deleted the file; the same folder passes
+        os.remove(f'{f.folder}/RELEASED-AWAITING-OWNER.md')
+        self.passed(f.publish())
 
     def test_already_published_branch_is_refused(self):
         f = Folder()

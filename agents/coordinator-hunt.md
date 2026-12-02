@@ -139,7 +139,7 @@ cannot fill it, do not start that Hunter: record the method as not run for that 
 |---|---|
 | The method card | Its path, `$KIT/agents/methods/$METHOD.md` |
 | The reading copy | The path of the one worktree you prepared for every Hunter of this run, with dependencies installed ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), and the words "read here, change nothing here, copy it to run a test or change a file" |
-| The area and its files | The area id and its file list, copied from `$RUN/map/areas.json` |
+| The area and its files | The area id and its file list, copied from `$RUN/map/areas.json`, each file with its shapes and their `lines`. For a file with a `Boundary` part, the range is what tells the Hunter which candidates are private ([hunter.md](hunter.md#private-candidates)). Where `loop.env` sets `PRIVATE_BY_FILE=1`, add the line `PRIVATE_BY_FILE=1: every candidate that cites a file with a Boundary part is private` |
 | The leads for that area | Each line of the Mapper's lead file whose file is in the area ([Leads](#leads)), or "none". A private lead is named only by its line number in `$RUN/map/private/LEADS.md` |
 | The trigger | For a method that runs only on a trigger: which trigger fired, and the fact that shows it. For the unwritten-rules trigger "the file set is new" on a state folder with no sweep on record, write the trigger as `first sweep` and follow [the card](methods/unwritten-rules.md#a-first-sweep): at most the plan's areas, and say so in the plan. For siblings: the fixed item, with the copies its card asks for |
 | The lens or lenses | For break-it: named by you from the shapes of the area's files, using the card's lens table |

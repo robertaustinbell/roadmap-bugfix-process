@@ -85,6 +85,7 @@ KEYS = {
     'STORY_FILE': (False, 'path of the story file the story-id checks read, or the word none when the repository has no story file (default docs/user-stories.md)'),
     'ALLOW_AI_TRAILER': (False, "1: this repository lets a commit message carry an AI tool's trailer (Co-Authored-By naming an AI tool, a Generated with line); unset, gates/prepost_check.py refuses such a commit (default unset)"),
     'SCANNER_TESTS': (False, "comma-separated repo-wide scanner test files presync_check.py runs with vitest, * allowed, or the word none (default: the first repository's tests/*.test.ts and three ratchet tests)"),
+    'PRIVATE_BY_FILE': (False, '1: the file rule is back. Every item that cites a file with a Boundary part is private, whatever lines it cites: scripts/save_reads.py then sends nothing of such a candidate to a search, and every role reads the private rule that way. The owner sets it when a released item was called security-relevant (default unset: the cited lines decide)'),
     # What a run on this machine needs and may do (loop.py preflight; publisher/new_pr.py reads PUBLISH).
     'PUBLISH': (False, 'on or off. off: this copy never publishes. The publisher refuses --go, and preflight and reconcile list a missing origin remote and open PRs this state folder does not know as notes (default on)'),
     'METHOD_TOOLS': (False, 'comma-separated commands or paths the method cards of this run need (the repo profile, field 11); preflight checks each exists. Unset: preflight checks none and says so'),

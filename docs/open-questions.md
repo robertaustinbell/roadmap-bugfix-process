@@ -1,8 +1,9 @@
 # Open questions
 
-Questions about the v0.9 loop that wait on the owner's word. Nothing here is decided. Each entry says what was
-asked, where it came from, and what the kit does until there is an answer. An answered question moves to the
-page it changes, through [process.md, section 8](process.md#8-how-a-rule-changes).
+Questions about the v0.9 loop that wait on the owner's word. Nothing here is decided, except an entry that
+starts "Decided" and gives the owner's approval with its date. Each entry says what was asked, where it came
+from, and what the kit does until there is an answer. An answered question moves to the page it changes,
+through [process.md, section 8](process.md#8-how-a-rule-changes).
 
 The v0.3.1 loop has its own list: [v0.3.1/open-questions.md](v0.3.1/open-questions.md).
 
@@ -18,12 +19,21 @@ this page. What follows needs a decision.
 
 ### The private route
 
-1. **Should a test gap or a plain defect in a `Boundary` file be public?** Today every candidate in a file
-   the map shapes `Boundary` is private. In the second dry run that made 3 of 8 proved items private, two of
-   them test gaps, and none could be fixed. The feedback proposes: private only when the finding itself is
-   about sign-in, tokens, keys, one person's data reaching another, or a way past a guard.
-   Until answered: the default is not narrowed. Such an item is held for the owner with the rule that made it
-   private, counted, and listed in the report by id. He may release one item at a time.
+1. **Decided. Should a test gap or a plain defect in a `Boundary` file be public?** Until 2026-12-02 every
+   candidate in a file the map shaped `Boundary` was private. In the second dry run that made 3 of 8 proved
+   items private, two of them test gaps, and none could be fixed.
+   Austin approved 2026-12-02: an item is private because of what the defect is and where its cited lines
+   are, not because of which file it touches. It is private when the defect itself meets the security test,
+   or when a line it cites is inside the line range the map gives the `Boundary` shape in that file. A plain
+   defect or a test gap whose cited lines are all outside that range goes by the ordinary routes. When
+   unsure, private. The rule is in [process.md, section 4.5](process.md#45-class-and-route).
+   The guard, part of the approval: for the first 10 items the narrower rule releases, the owner reads each
+   one before anything about it leaves the machine, and his word is logged per item. The bar is 0 of those 10
+   called security-relevant by the owner or the maintainer. One miss and the file rule returns for every role
+   until he decides again. The Coach counts them, and the publisher refuses a released item's folder until
+   the Coordinator deletes `RELEASED-AWAITING-OWNER.md` on his word.
+   Still open under this decision: the standing test set has not been rerun for it (question 14), and no run
+   has used the rule yet.
 2. **Who receives private items where no maintainer's channel exists?** The profile says "held for the
    owner". Three items of run R20261201-1 wait in their folders, and three items and one `prevent` record of
    run R20261202-1.
@@ -110,21 +120,27 @@ fewer than 10 cases.
 The Coach's file is `coach/TRIALS-PROPOSED.md` in that run's folder. Every count has fewer than 10 cases.
 Three items of that run are on the private route. Nothing of them is on this page but counts.
 
-20. **Coach proposal 5: should the private check read the item's cited lines, and not the shape of its whole
-    file?** Count: 3 of 5 proved records went to the private route, 2 of them only because another part of
+20. **Decided. Coach proposal 5: should the private check read the item's cited lines, and not the shape of
+    its whole file?** Count: 3 of 5 proved records went to the private route, 2 of them only because another part of
     their file is shaped `Boundary`. The Hunter had marked 1 of the 3 and the Decider ruled 3, so the two
     pages are already read differently. Proposed bar: of the next 10 records the file rule alone would make
     private, the owner reads each one the narrower rule would release, and 0 of those is later called
     security-relevant by the owner or the maintainer. One that is: back to the file rule at once. "When
     unsure, private" stays. It needs a rerun of the standing test set. This is question 1 again, with a
     count from the roadmap repository.
-    Three of the Decider's suggestions hang on it and are not decided here: whether the rule means the file
-    or the cited lines (its suggestions 1 and 12: the same question for the known-fine list, where by its
-    own two counts five or six proposals were declined for a `Boundary` file), and which status a private
-    item takes when it can only happen in a very narrow window of time (suggestion 3: the status table sends
-    `latent` to `park`, and a private item is never parked on the Decider's reading alone).
-    Until answered: nothing is narrowed. The file rule stands in the Decider, Hunter and Mapper pages, and
-    `save_reads.py` follows it too: it sends nothing of a candidate in a `Boundary` file to a search.
+    Austin approved 2026-12-02: yes, the cited lines, with the guard this proposal named as its bar. The
+    decision and the guard are written out under question 1. The Hunter, Decider, Mapper and Coordinator
+    pages state the line rule, and `save_reads.py` follows it: it sends nothing of a candidate that cites a
+    line inside a `Boundary` range to a search, and it searches a candidate whose cited lines are all outside
+    it. The Decider's suggestion 1 (the file or the cited lines) is answered by this.
+    Two of the Decider's suggestions hang on it and are still open:
+    - The known-fine list (its suggestion 12): the Decider still accepts no "looked wrong and is fine"
+      proposal about a file with the shape `Boundary`, whatever lines the proposal names. By its own two
+      counts five or six proposals were declined for that. Should that rule read the lines too?
+      Until answered: the file rule stands for the known-fine list.
+    - Which status a private item takes when it can only happen in a very narrow window of time (suggestion
+      3: the status table sends `latent` to `park`, and a private item is never parked on the Decider's
+      reading alone). Until answered: as the Decider's page says.
 21. **Coach proposal 6: may the unwritten-rules sweep run on a plan area never swept, on a bar, without a
     trigger?** Count: 2 runs, both started on "the file set is new". They wrote 72 rules in 23 minutes of
     Hunter time and gave 4 candidates: 3 proved, each found by no other method, and 1 already raised by the

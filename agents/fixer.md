@@ -244,7 +244,7 @@ named the file.
 | `DECISION-NEEDED.md` | The story deliberately decides the current behaviour; or the fix needs a product, clinical, schema, policy or release-policy choice; or it reverses a written maintainer decision; or a high-harm rule below says so | The options with mechanism and cost, a recommendation, and the witness test if you have one |
 | `HOLD.md` | An open PR already covers it (name the PR); a needed gate, tool or backend could not run (say what could not run; the needed gates are listed under [Gates](#gates)) | The reason in one paragraph |
 | `PREREQ.md` | The fix is only correct once another rule lands: another PR, an engine rule, a shared helper | The prerequisite, named |
-| `SECURITY-ROUTE.md` | The finding sits in a guard, secret, auth or privacy path, or is a security weakness under the repo's `SECURITY.md` | What the Coordinator needs to route it privately |
+| `SECURITY-ROUTE.md` | The finding itself is about a guard, a secret, sign-in or one person's data; or a line the fix must change is inside the line range `$RUN/map/areas.json` gives the `Boundary` shape in that file; or it is a security weakness under the repo's `SECURITY.md`. When you cannot tell whether a line is inside the range, it is | What the Coordinator needs to route it privately |
 
 - **Stop before code** for `DECISION-NEEDED.md`, unless your task names the option to prepare.
 - **Security routing comes first.** For a finding in a guard, secret, auth or privacy path, stop and write
@@ -855,6 +855,13 @@ present, and two checkers redid the edge checks.
 - `STATE.json` names your model: `"model": "<the model you are running as>"`. Why: a checker on the same model
   as the Fixer reports `SAME-MODEL REVIEW`, and the body must then say so.
 - Write `STATE.json` only when no stop file is in `$ITEM` and every needed gate has run on this head.
+- `RELEASED-AWAITING-OWNER.md` in `$ITEM` is not a stop file of yours. The Decider wrote it: the item was
+  released from the private route because its cited lines are outside the map's `Boundary` range, and its
+  publish step waits for the owner. Work on the item as on any other, write `STATE.json` beside the file, and
+  never delete or change it. Read it first: it names the range. If the fix must change a line inside that
+  range, stop and write `SECURITY-ROUTE.md` ([Stop files](#stop-files)).
+  Why: the owner reads the first 10 released items before anything about them leaves the machine, and a fix
+  that reaches into the guarded lines is no longer the item that was released.
 - The publisher takes the folder once `STATE.json` exists, the latest `review*.md` starts `VERDICT: APPROVE` and
   `HEAD: <sha>` matching it, and a separate adversary's `adversary.md` starts `ADVERSARY: CLEAR` and
   `HEAD: <sha>` for the same head, with its residuals written into the AC and PR body. Then a fresh role runs

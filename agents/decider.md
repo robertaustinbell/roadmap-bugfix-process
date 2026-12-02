@@ -210,8 +210,9 @@ Why: roles die mid-task. A killed Decider's half-done work is discarded and a fr
    [SOURCE.md and the raters](#sourcemd-and-the-raters).
    *Done when* every item that is not a `drop` has a class, or is listed as waiting for one.
 2. **Run the private check again,** on every item, with the raters' `axis` in hand.
-   *Done when* each item is private or not, and an item whose axis is `privacy` or `security` is private unless
-   `NOTES.md` says why it is not.
+   *Done when* each item is private or not, an item whose axis is `privacy` or `security` is private unless
+   `NOTES.md` says why it is not, and every released item has its two record fields and its hold file
+   ([The private check](#the-private-check)).
 3. **Re-check on the newest `main`.** `git -C $ROOT/repo fetch -q upstream`. If `upstream/main` moved, rerun each
    sealed witness on it, and check again for a branch of the maintainer's that now covers the item:
    `git -C $ROOT/repo log --oneline --remotes=upstream --not upstream/main --since="7 days ago" -- <the item's files>`.
@@ -247,17 +248,51 @@ Why: roles die mid-task. A killed Decider's half-done work is discarded and a fr
 
 It comes first: before merging, before any shared file, and again before any route.
 
-- **An item is private if** it touches sign-in, sessions, tokens or keys; or shows one person's data reaching
-  anyone else, a log, an analytics service or a third party; or could bypass a guard, leak a secret, allow
-  injection or weaken a security control; or its file has the shape `Boundary` in the map; or any role flagged it
-  as security. When you are unsure, it is private.
+- **An item is private because of what its defect is and where its cited lines are, not because of which
+  file it touches** (Austin approved 2026-12-02). Apply these four rules, in this order:
+  1. *The defect.* It is private when the defect itself meets the security test: it concerns a sign-in, a
+     session, a token, a key or a secret; or shows one person's data reaching another person, a log, an
+     analytics service or a third party; or would help someone get access or data they should not have (a way
+     past a guard, a leaked secret, an injection, a weaker security control). An item any role flagged as
+     security is private too.
+  2. *The lines.* It is private when a line it cites falls inside the line range the map gives the `Boundary`
+     shape in that file. The cited lines are its `file:line` evidence, the lines its witness exercises, and
+     the lines a fix would change as far as known. Read the range in `$RUN/map/areas.json`: each file's
+     `shapes` list has one entry per shape, with `lines` as `L<a>-L<b>`.
+  3. *Not the file.* A file with a `Boundary` part elsewhere does not make an item private. A plain defect or a
+     test gap whose cited lines are all outside that range, and which does not meet 1, goes by the ordinary
+     routes.
+  4. *In doubt, private.* When you are unsure, it is private. A `Boundary` shape with no `lines` for a file
+     makes the whole file Boundary. If you cannot tell whether a line is inside the range, treat it as inside.
+
   Why: security findings never appear in public (process rule 6), and the cost of treating a public bug as
-  private is one slower route.
+  private is one slower route. Why the lines and not the file: in the dry runs of 2026-12-01 and 2026-12-02, 3 of 8 proved items on a static site and 2 of 3 private
+  items on the roadmap repository were private only because of a file's shape. They were ordinary data-loss or
+  test-gap items, and could get neither a fix nor a question.
 - **Nothing does this for you.** The v0.8 design made this check a script. It is not built
   ([enforced.md](../docs/enforced.md)).
-- **A Hunter marks what it thinks is private:** `"security_sensitive": true` on a stub in `candidates.json`, with
-  the detail in its `private/<id>.md`. Every one of those is private. A candidate the Hunter did not mark can
-  still be private: you check each one yourself.
+- **A Hunter marks by the same four rules:** `"security_sensitive": true` on a stub in `candidates.json`, with
+  the detail in its `private/<id>.md`. You re-check every candidate, marked or not. You may make a public
+  candidate private at any time. You may release a Hunter's private mark only by rule 3, and only with the
+  line ranges written in the record. A mark you cannot show to be wrong by rule 3 stands.
+  Why: in the first run on the roadmap repository the Hunter had marked 1 of 3 private items and the Decider
+  ruled 3, so the two pages were read differently.
+- **A released item is recorded as such.** An item is released when a file it cites has a `Boundary` part and
+  rules 1 to 4 leave it public, whether or not a Hunter had marked it. Under the file rule that held until
+  2026-12-02 it would have been private. Its record carries `"released_from_private": true` and a
+  `release_reason`: each cited file that has a `Boundary` part, the map's line range for that part, the lines
+  the item cites there, and whether a Hunter had marked it. Say nothing there about what the Boundary lines
+  guard. If the record has an item folder, write `$ITEM/RELEASED-AWAITING-OWNER.md` with the same lines.
+  That file holds the item's publish step for the owner: the publisher refuses a folder that holds it, and
+  only the Coordinator deletes it, on the owner's logged word for that item. It does not stop the work. The
+  item keeps its route, and a Fixer, the three checks and a Question writer may work on it locally.
+  Trial (keep if, of the first 10 released items, the owner reads each one before anything about it leaves the
+  machine, and neither the owner nor the maintainer calls any of the 10 security-relevant; on one miss the
+  file rule returns for every role until the owner decides again).
+  Why: the owner approved the line rule on that guard. A range drawn too small, or a defect that looks plain
+  and is not, would otherwise reach a public pull request with nobody having read it.
+- **If your prompt file says `PRIVATE_BY_FILE=1`, the file rule is back.** Every item that cites a file with a
+  `Boundary` part is then private, rule 3 releases nothing, and no record is marked released.
 - **A private item's folder is made with mode 700** (`mkdir -m 700`), and holds `SECURITY-ROUTE.md`: the affected
   file and commit, the impact, a minimal reproduction with synthetic data, and a suggested fix. That is what
   [the private route](../docs/security-findings.md) asks for.
@@ -280,12 +315,13 @@ It comes first: before merging, before any shared file, and again before any rou
 - **Never test a private finding against a live service,** and never build a working token or attack string.
 - **Its route is `security-private`.** It is never `fix`, never a public question, and never dropped as
   "not reachable" on your reading alone: say what you found and let the private route carry it.
-- **Say in the private file which rule made the item private:** the finding itself (sign-in, a token, a key,
-  one person's data, a way past a guard), the `Boundary` shape of its file, or a role's flag. Where it is the
-  file's shape alone, and the finding is a test gap or a defect that shows no way past the guard, say that in
-  one line. The route stays `security-private`: you do not narrow the rule. The Coordinator holds such an
-  item for the owner with that reason, and the owner may release it.
-  Why: in the second dry run two test gaps and a Mapper lead were private by the file's shape alone, and
+- **Say in the private file which rule made the item private:** the finding itself (rule 1: sign-in, a
+  token, a key, one person's data, a way past a guard), a cited line inside a `Boundary` range (rule 2, with
+  the file and the range), doubt (rule 4, with what you could not tell), or a role's flag. Where it is rule 2
+  or rule 4 alone, and the finding is a test gap or a defect that shows no way past the guard, say that in
+  one line. The route stays `security-private`. The Coordinator holds such an item for the owner with that
+  reason, and the owner may release it himself.
+  Why: in the second dry run two test gaps and a Mapper lead were private by where they sat alone, and
   nothing told the owner which private items were of that kind.
 - **A Hunter's public `candidates.json` may describe a candidate you then rule private.** You cannot edit a
   Hunter's file. Name the file and the candidate id in your final reply, with no detail, so the Coordinator
@@ -740,6 +776,10 @@ Check in code, and paste the commands and output into `NOTES.md`.
 - Every record that is not a `drop` has an item folder with `SOURCE.md`, and no `SOURCE.md` you wrote names a
   class.
 - No private item's detail is in `decisions.json`, `NOTES.md`, `calibration.md` or the known list.
+- Every record that cites a file with a `Boundary` part is either routed `security-private`, or has
+  `"released_from_private": true` with a `release_reason` that gives the range and the cited lines. Every
+  released record with an item folder has `RELEASED-AWAITING-OWNER.md` in it, and no private item's folder has
+  one. Write the count of released records in `NOTES.md`.
 - The scratch worktree is clean, and no seal worktree is left.
 
 ### Stop and tell the Coordinator
@@ -785,7 +825,9 @@ Check in code, and paste the commands and output into `NOTES.md`.
   "risk": "low | medium | high",
   "refutation_attempts": ["<what you tried to disprove it with, and the result>"],
   "reason": "<why this status and route, naming the rule; for park: the reason code and the trigger first>",
-  "question_for_brad": "<for route question: the decision, the options, the one you would build>"
+  "question_for_brad": "<for route question: the decision, the options, the one you would build>",
+  "released_from_private": false,
+  "release_reason": "<only when released: each cited file with a Boundary part, the map's range, the lines cited there>"
 }
 ```
 
@@ -796,7 +838,9 @@ Check in code, and paste the commands and output into `NOTES.md`.
 - The schema requires `id`, `merged_from`, `title`, `claim_verbatim`, `requirement`, `root_cause_key`, `status`,
   `route`, `expectation_source`, `evidence_level` and `reason` on every record. A `fix` also needs `witness`,
   `prediction`, `fix_level`, `history`, `severity`, `risk` and `sites`. A `question` needs `question_for_brad`.
-  A `traced-path` needs `independent_checks`. Leave out a field that does not apply. Do not fill it with a guess.
+  A `traced-path` needs `independent_checks`. A record with `"released_from_private": true` needs
+  `release_reason` and may not be routed `security-private`. Leave out a field that does not apply. Do not fill
+  it with a guess.
 
 ### The item folder
 
@@ -808,6 +852,7 @@ The item keeps this id and this folder from now to closure.
 | `SOURCE.md` | The finding, the proof and the expectation source. The Coordinator adds the `Harm:` line after the raters run |
 | `witness/` | The sealed proof, below |
 | `SECURITY-ROUTE.md` | Only for a private item. The folder is mode 700 |
+| `RELEASED-AWAITING-OWNER.md` | Only for a released item: its `release_reason`. It holds the publish step, not the work |
 
 `SOURCE.md` has these sections, in this order. Its first line is the heading, and never `Harm:`.
 
@@ -868,6 +913,6 @@ Outside these you write only your worktrees, your scratch folder, the entries in
 ## Final reply
 
 Under 12 lines. The pass and its status line; candidates in and groups out; the count per route; the number of
-private items, by id only; items waiting for a class or rated `U`; any blocked-file item whose area reaches H2
+private items, by id only; the released items, by id; items waiting for a class or rated `U`; any blocked-file item whose area reaches H2
 or H3; any Hunter run that was not full; anything you could not run. Before you send it, reply to every open
 Coach item.

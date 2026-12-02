@@ -289,9 +289,32 @@ property, a model, a browser harness, a mutation run, an audit skill.
 
 ### Private candidates
 
-A candidate is **private** if it touches sign-in, sessions, tokens or keys, shows one person's data reaching
-anyone else, sits in a file the map shapes as Boundary, or is anything you would call a security weakness. When
-you are unsure, it is private.
+A candidate is **private** because of what its defect is and where its cited lines are, not because of which
+file it touches (Austin approved 2026-12-02). Mark it by these four rules.
+
+1. **The defect.** It is private when the defect itself concerns a sign-in, a session, a token, a key or a
+   secret; or shows one person's data reaching anyone else; or would help someone get access or data they
+   should not have; or is anything you would call a security weakness.
+2. **The lines.** It is private when a line it cites falls inside the line range the map gives the `Boundary`
+   shape in that file. Read the range in `$RUN/map/areas.json`: each file's `shapes` list has one entry per
+   shape, with `lines` as `L<a>-L<b>`. The cited lines are every `locations` line, every `file:line` of
+   `trace`, the lines `smallest_test` would exercise, and the lines a fix would change as far as you know them.
+3. **Not the file.** A file with a `Boundary` part elsewhere does not make a candidate private. A plain defect
+   or a test gap whose cited lines are all outside that range, and which does not meet 1, is an ordinary
+   candidate. Give every `locations` entry in such a file its `line`.
+   Why the line: `scripts/save_reads.py` cannot place a location with no line number, so it leaves such a
+   candidate out of the Coordinator's searches as if it were private.
+4. **In doubt, private.** When you are unsure, it is private. A `Boundary` shape with no `lines` for a file
+   makes the whole file Boundary. If you cannot tell whether a line is inside the range, treat it as inside.
+
+Why: in the dry runs of 2026-12-01 and 2026-12-02, 3 of 8 proved items on a static site and 2 of 3 private
+items on the roadmap repository were private only because of a file's shape. They were ordinary data-loss or
+test-gap items, and could get neither a fix nor a question.
+
+Rule 3 is on trial, and its bar is in [decider.md](decider.md#the-private-check). If your task file says
+`PRIVATE_BY_FILE=1`, the file rule is back: every candidate that cites a file with a `Boundary` part is private.
+The Decider re-checks every candidate. It may make private one you left public, and it may release one you
+marked only by rule 3.
 
 - **Mark it private from the first line you write about it.** Its details go only in
   `$OUT/private/<id>.md`, whose first line is `PRIVATE: security`. Give it an opaque id,
