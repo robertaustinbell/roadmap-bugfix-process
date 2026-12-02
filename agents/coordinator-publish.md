@@ -84,6 +84,11 @@ every gate, and says the push step is not available. Stop after point 4: the fix
    `RELEASED-AWAITING-OWNER.md` is among the files it refuses on: a released item is published only after the
    owner has read it, his word for that item is logged, and you have deleted the file
    ([coordinator.md](coordinator.md#security-findings)). Never delete it to get a publisher run through.
+   An item that waits for a device or simulator check
+   ([coordinator-fix.md, step 9](coordinator-fix.md#steps-8-to-13)) is not Ready, whatever its three checks
+   say: its manifest entry names the check under `waits_on`, and its `gates.md` holds a `could_not_run:` line
+   for it. If such a folder holds no `HOLD.md` and the owner's word for that item is not in
+   `owner-talk.jsonl`, write the `HOLD.md` now and do not run the publisher on it.
 3. **The words check: the script is the wall, and you take a second look.** `gates/prepost_check.py` check 13,
    which the publisher runs on every publish, refuses a line that starts with `VERDICT:`, and the patterns
    `Harm: H0` to `Harm: H3` and "harm class", in the title, the body and the commit messages. It does not see a

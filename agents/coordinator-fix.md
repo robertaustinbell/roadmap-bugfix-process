@@ -26,9 +26,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
       ([Fixers side by side](#fixers-side-by-side)).
    5. Create an empty `$RUN/AC-CLAIMS.md`.
    6. Read the profile's field 10, "Needs a device or a simulator". An item whose files fall under a check
-      that does not run on this machine will be held for that check when its Fixer returns
-      ([step 9](#steps-8-to-13)). Write that in the manifest (`waits_on`) now, tell the owner in the plan, and
-      queue such an item behind the items of its class that can reach their checks in this run.
+      that does not run on this machine waits for that check from the moment its Fixer returns: it may go
+      through the three checks while it waits, and it cannot be Ready or published until the check has run
+      or the owner's word for that item is logged ([step 9](#steps-8-to-13)). Write that in the manifest
+      (`waits_on`) now, tell the owner in the plan, and queue such an item behind the items of its class
+      that wait on nothing.
       Why: in the third dry run half the start scope was the shared core, the one check it needs runs on no
       machine the run had, and a Fixer spent 28 minutes on an item already known to end on hold while two
       other fix items waited.
@@ -91,12 +93,26 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
      whether it runs on this machine. On the roadmap repository: if the reply says the diff touches
      `packages/health-core`, the iPhone simulator check is due, and no script in this kit runs it. Where the
      check ran, read its output. Where it could not, `gates.md` holds the Fixer's line
-     `could_not_run: <the check>: <reason>`: tell the owner, and hold the item for that check (`HOLD.md`
-     written by you, naming the check, what it needs and the head) until it has run or the owner says, for
-     that item, to go on without it. It is never a pass and never an `N/A:`. Whether such an item may go
-     through the three checks while it waits is an open question for the owner
-     ([open-questions.md](../docs/open-questions.md#from-the-2026-12-02-dry-runs)): until he answers, it
-     does not.
+     `could_not_run: <the check>: <reason>`. It is never a pass and never an `N/A:`. Then:
+     - Tell the owner, and record the wait at once:
+       `manifest.py item <id> --route fix --state ready-for-checks --waits-on "<the check>"`.
+     - **The item may go through the three checks while it waits** (Austin decided 2026-12-02). Start them
+       as for any other head (step 10). Say in each checker's prompt file which check is waiting and that
+       you hold the item for it, so its absence is recorded and is not a finding by itself. A block starts
+       a Repair as for any item.
+     - **It is not Ready and it is not published while it waits.** When the three checks are clear on its
+       head, write `HOLD.md` in `$ITEM` before you do anything else with those results: it names the
+       check, what it needs and the head. Record the item `on-hold`, never `ready`, list it in your report
+       as "checks clear, held for <the check>" and never under Ready, and do not run the publisher on its
+       folder. The publisher refuses a folder that holds `HOLD.md`.
+     - **The hold ends in one of two ways:** the check has run on that head and its output is saved in the
+       item folder, or the owner says, for that item, to go on without it. In both cases you delete
+       `HOLD.md` only on his logged word for that item, as for every stop file
+       ([Stop files](#stop-files-and-what-you-do-with-each)): you show him the output, and he says go.
+       If running the check needs a new commit, that commit voids all three checks like any other.
+     Why: the checks find wording and test gaps that do not depend on the device, and a held fix that is
+     otherwise clear is cheaper for the owner to release. Until 2026-12-02 such an item was held when its
+     Fixer returned and no check started on it.
 
    *Done when* every started item has `READY-FOR-ADVERSARY` with a matching `STATE.json`, or exactly one stop
    file.
@@ -137,6 +153,8 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
     A Repair that returns after the run's time cap, or a Fixer that hands over then, leaves its item
     `ready-for-checks` with the new head in the manifest, and `left` says the checks did not run. The next
     run starts that item at step 10, after a fresh save of the GitHub reads and a rerun of your presync gate.
+    An item that waits for a device or simulator check (step 9) and has all three clear on its head gets
+    its `HOLD.md` here, before anything else: it is `on-hold`, not `ready`.
     *Done when* all three clear one head, or the item carries `STALLED.md` or `HOLD.md`, or the manifest
     shows it `ready-for-checks` with what it waits on.
 12. **Before the batch publishes: merge the neighbours.** Fixes in this run that touch the same files are merged
@@ -148,6 +166,9 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
     *Done when* each group's merged tree passes its tests, and the log is in `$RUN/merge-checks/`.
 13. **Report what is Ready, and ask.** Give the owner the list of Ready fixes (one plain line each: what a person
     sees, the pull request title, added lines), what stopped and why, and the packets waiting for a word.
+    A fix whose three checks are clear and which waits for a device or simulator check is not on the Ready
+    list. It gets its own line: the check it waits for, and that it is held until the check has run or he
+    says, for that item, to go on without it.
     Read each newest `review*.md` for the audit skill's directions (Reviewer check 7). A fix with any touched
     dimension marked worse goes to the owner by name in this report, with the Reviewer's line, and it is not
     published until the owner has answered for that fix. A general go for the run is not that answer.
@@ -340,14 +361,14 @@ not list is a wrong setting or a wrong profile: stop and find which
 ### Stop files and what you do with each
 
 A stop file wins over everything else in the folder, including clear checks. You delete one only on the owner's
-logged decision. An item has at most one.
+logged decision, also when you wrote it or caused it and have since fixed its cause. An item has at most one.
 
 | File | Written by | What you do |
 |---|---|---|
 | `NOT-REPRODUCED.md` | Fixer, Question writer | Record it in the manifest with what was tried. You do not re-route it and you do not judge its class: name the item and this file in the prompt file of the next Decider, which routes it again by the harm reach of its area (an area that reaches H2 or H3 becomes a `question`, never a drop) |
 | `DECISION-NEEDED.md` | Fixer, Repair | It is the owner's first, then the maintainer's. Report it to the owner with the options. At H2 or H3, or when the owner says so, start a Question writer to build the packet. A fresh Fixer starts only after an answer names the option |
 | `PREREQ.md` | Fixer, Repair | Record the prerequisite in the manifest. Watch it in follow-up. When it lands, discard the old worktree and start a fresh Fixer on a new pin |
-| `HOLD.md` | Fixer, Repair, or you | Read the reason. A tool or a gate that applies and could not run: fix the tool or tell the owner. A gate the profile lists as not applying is never a reason for this file. A pull request that already covers it: record and close. The maintainer's side took it over or asked for a pause: leave it until a new word from the maintainer or the owner. When the owner's logged word releases it, delete the file and start a fresh Fixer or Repair, which hands over itself: you never write its `STATE.json` |
+| `HOLD.md` | Fixer, Repair, or you | Read the reason. A hold you wrote for a device or simulator check, on an item whose three checks are clear: it stays until the owner's logged word, given after the check ran or to go on without it, and then the item is Ready on the same head with no fresh Fixer ([step 9](#steps-8-to-13)). A tool or a gate that applies and could not run: fix the tool or tell the owner. Fixing the cause does not lift the hold: you never delete, by yourself, a hold whose cause you then fixed (a missing tool, a missing saved read), your own hold included. You report the fix, and the owner's logged word lifts it (Austin decided 2026-12-02). A gate the profile lists as not applying is never a reason for this file. A pull request that already covers it: record and close. The maintainer's side took it over or asked for a pause: leave it until a new word from the maintainer or the owner. When the owner's logged word releases it, delete the file and start a fresh Fixer or Repair, which hands over itself: you never write its `STATE.json` |
 | `SECURITY-ROUTE.md` | The role that found it when that role is the Decider, the Fixer, the Repair or the Question writer. You, when a checker found it | [Security findings](coordinator.md#security-findings). Nothing from the folder is published, quoted or summarised |
 | `STALLED.md` | Repair, or you | Take it to the owner with the findings that recur and the options: narrow the claim, change the design, ask the maintainer. No further round without the owner's word |
 | `NO-TRIGGER.md` | Repair (Case 2) | What it was given is not in [What starts a Repair](#what-starts-a-repair). Start no repair. Tell the owner what arrived and from whom |

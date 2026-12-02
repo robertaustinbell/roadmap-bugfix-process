@@ -847,11 +847,12 @@ The private route only. What counts as private, the procedure and what a report 
   or the Question writer. For a checker, you do
   ([coordinator-fix.md](coordinator-fix.md#a-security-finding-from-a-checker)).
 - **Who receives the report** is the profile's field 12. On the roadmap repository it is the maintainer's
-  agent, through the private channel the maintainer named for security reports, and with no such channel,
-  GitHub's private vulnerability reporting on his repo. One channel per item, never both. No owner approval
-  is needed to send; the owner gets one line that a report went, with no detail. Where the profile says "held
-  for the owner", send nothing: the item stays in its folder with its stop file, and the owner gets the count
-  and the question of who should receive it.
+  agent, through the private channel the maintainer named for security reports. Until he names one, a
+  private item is held for the owner (Austin decided 2026-12-02): you send nothing, by GitHub's private
+  vulnerability reporting or any other way. One channel per item, never both. On a named channel no owner
+  approval is needed to send; the owner gets one line that a report went, with no detail. Where the profile
+  says "held for the owner", send nothing: the item stays in its folder with its stop file, and the owner
+  gets the count and the question of who should receive it.
 - **An item is private by its defect and its cited lines, not by its file.** The five rules are in
   [process.md, section 4.5](../docs/process.md#45-class-and-route), and your check before any route reads
   them as the Hunter and the Decider do. A test gap or a plain defect whose cited lines are all outside the

@@ -30,10 +30,21 @@ file set is new by the one reading a Coordinator can check there, so the first t
 test is proposed and not decided ([open question 15](../../docs/open-questions.md#running-a-run)). Until the
 owner decides, on a first run:
 
-- the Coordinator starts this card on at most the areas its written plan names, and on no other area;
-- your task names the trigger as `first sweep`, not as "the file set is new", with the fact behind it: no
-  `run.json` of this method in this state folder covers these files;
-- you copy both into `bounds`, so the next map and the Coach can count first sweeps apart from triggered ones.
+- **Never swept** means: no `run.json` of this method, in this state folder, with the status `ok` or
+  `empty_valid`, covers the area's files. The Coordinator checks that fact and writes it in your task.
+- **Only areas the written plan names.** The trial lifts the trigger, not the plan or the start scope.
+- **Your task names the trigger as `none: never swept (trial)`,** with the fact behind it, and you copy both
+  into `bounds`, so the next map and the Coach can count these sweeps apart from triggered ones.
+- **A bug of its own** is a candidate of this sweep that the Decider proved and that no other method found
+  in the same run. A lead you were handed and confirmed does not count.
+- **The Coach counts** the area sweeps started this way and their proved bugs of their own, across runs, and
+  reports the count from the second such sweep on. Below 1 per 2 sweeps, the Coordinator starts this card
+  on a trigger only, from the next run, until the owner decides again.
+
+An area that was swept before reruns only on one of the three triggers above.
+What makes a file set "new" for the first trigger is still not decided
+([open question 15](../../docs/open-questions.md#running-a-run)). On an area never swept the question does
+not arise: name the trial, not "the file set is new".
 
 Why: in the first run on the roadmap repository both sweeps were started on "the file set is new", read as
 "never swept in this state folder", and the Coordinator logged that the trigger gated nothing.

@@ -51,6 +51,15 @@ These hold for all three checkers. They are from
   the publisher now refuses a folder that holds either. So when your prompt says the
   publisher refuses without your clear result, no file can waive that. A stop file is
   written by the role that owns the item's work, or by the Coordinator.
+- **A device or simulator check that waits for the owner is not a finding by itself.** Where
+  your prompt file says the item waits for such a check (the profile's field 10, "Needs a
+  device or a simulator"), `gates.md` holds the line `could_not_run: <the check>: <reason>`
+  and the body names it under `## Not tested`. Check that both are there, and that no
+  sentence the fix ships claims what only that check could show: such a sentence is a
+  finding like any other. Then check the item as any other. Your clear result does not make
+  it Ready: the Coordinator holds it until the check has run or the owner's word for it is
+  logged. Why: the three checks find wording and test gaps that do not depend on the
+  device (Austin decided 2026-12-02).
 - **`RELEASED-AWAITING-OWNER.md` in `$ITEM` is not a finding and not yours to touch.** The
   Decider wrote it for an item it released from the private route: the item's cited lines
   are outside the line range the map gives the `Boundary` shape in its file. It holds the

@@ -792,7 +792,8 @@ commit. So you check it yourself, before hand-over.
   Where it says it does not, do not write `HOLD.md` for it and do not skip it in silence either: write the
   line `could_not_run: <the check>: <the profile's reason>` in `gates.md` under `## Not run by the Fixer`, name
   it under `## Not tested` in the body, finish every other step, and hand over. The Coordinator takes the item
-  to the owner as held for that check.
+  to the owner as waiting for that check. It may send the item through the three checks while it waits, and
+  the item is not Ready and not published until the check has run or the owner's word for it is logged.
   Why: in the third dry run the Fixer of a one-line fix in the shared core had nothing to run and nothing to
   record, and the item's only route was a hold nobody but the owner could lift.
 

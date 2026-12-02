@@ -637,8 +637,9 @@ The steps, in order:
    command writes "none, by fact" (step 1), and the roles run the gate against that folder in the same way.
    Create an empty `runs/<run id>/AC-CLAIMS.md`. New in v0.9.
    Before the first Fixer, read the profile's field 10, "Needs a device or a simulator": an item under those
-   paths will be held for that check when its Fixer returns, so queue it behind the items that can reach
-   their checks in this run, and tell the owner in the plan.
+   paths waits for that check from the moment its Fixer returns. It may go through the three checks while
+   it waits, and it is not Ready and not published until the check has run or your word for that item is
+   logged. Queue it behind the items that wait on nothing, and say so in the plan.
 5. **Fix.** Start one Fixer on the item ([agents/fixer.md](../agents/fixer.md)):
    `python3 scripts/loop.py run-role fixer --run <run id> --id fix-<item id> --prompt-file <file>`.
    It ends with `READY-FOR-ADVERSARY` and a `STATE.json`, or with exactly one stop file. A stop file is a

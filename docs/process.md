@@ -547,10 +547,16 @@ edit**: text is written, read back, and posted as a separate step.
 
 | State | Meaning on the roadmap |
 |---|---|
-| Ready | A local branch, all three checks clear on its head |
+| Ready | A local branch, all three checks clear on its head, and no check of it waiting for the owner (below) |
 | Published | A PR is open on the maintainer's repo |
 | Merged | He merged it |
 | Held | Merged, and 30 days later not reverted, not fixed forward, its tests still on `main` |
+
+**A fix that waits for a device or simulator check is not Ready.** Where a diff needs a check that no
+script in this kit runs (on the roadmap repository, the iPhone simulator check for the shared core), the
+fix may go through the three checks while it waits. It reaches Ready, and may be published, only when
+that check has run or the owner's word for that item is logged. Until then the Coordinator holds it with
+`HOLD.md`, which the publisher refuses (Austin decided 2026-12-02).
 
 **Follow-up.** The ledger keeps one row per issue or pull request on the maintainer's
 repo, to closure, and is rebuilt on every refresh. What the loop itself records about a

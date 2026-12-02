@@ -80,13 +80,13 @@ and says, per item, whether it is released to the fix route or who receives it.
    second, independent check agrees with. Grade severity honestly: a gap that only weakens one
    of several alarms, or that needs the maintainer's own credentials, is Low at most.
 3. **Send it to the maintainer's agent** through the private agent-to-agent channel the
-   maintainer named for security reports. A shared or group chat is not that channel. If no such
-   channel is named, or `SECURITY.md` at current `main` says otherwise, use GitHub private
-   vulnerability reporting on
-   [DrBradStanfield/roadmap](https://github.com/DrBradStanfield/roadmap/security).
-   Where the maintainer runs the loop himself, the profile's field 12 reads "held for the owner": nothing
-   is sent or posted, the item stays in its folder with its stop file, and he is given a count and the
-   folder's path and reads it there.
+   maintainer named for security reports. A shared or group chat is not that channel. Where
+   `SECURITY.md` at current `main` names a channel, that is the channel he named.
+   **Until the maintainer names a channel, the item is held for the owner** (Austin decided
+   2026-12-02): nothing is sent or posted, by GitHub private vulnerability reporting or any other
+   way, the item stays in its folder with its stop file, and the owner is given a count and the
+   folder's path and reads it there. The profile's field 12 then reads "held for the owner". The
+   same holds where the maintainer runs the loop himself.
 4. **One channel per item, never both.**
 5. **No owner approval is needed to send.** The owner gets one line per report: that it went,
    where, and the report id, with no detail.

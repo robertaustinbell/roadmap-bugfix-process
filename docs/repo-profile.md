@@ -122,7 +122,7 @@ Clock-shift per fix: <timeshift.py (vitest) | the shifter for this runner, with 
 Complexity tool reads: <file types, and which functions in them>. For anything else the Fixer counts by hand
 Mutation tool reads: <file types, and which functions in them>. For anything else the Fixer mutates by hand
 Could not run on this machine: <gate>: <the missing tool>. Stand-in: <what the gate's own page allows | none: the item is held>
-Needs a device or a simulator: <the check>: due when <which paths a diff touches>. Runs here: <yes: the command | no: <why>. The Fixer records could_not_run with this reason, and the item goes to the owner as held for this check> | none
+Needs a device or a simulator: <the check>: due when <which paths a diff touches>. Runs here: <yes: the command | no: <why>. The Fixer records could_not_run with this reason. The item may go through the three checks while it waits, and it is held, not Ready, until the check has run or the owner's word for it is logged> | none
 N/A lines expected in gate logs: <each, word for word where known. With NO_FETCH=1: the lines of a run with --github-dir and of a run without it>
 
 ## 11. Hunting methods
@@ -175,10 +175,12 @@ Field notes:
   above: it applies, and no script in this kit runs it. The line says which check, which paths make it due,
   and whether it runs on this machine. Where it does not, the Fixer does not hold the item and does not pass
   over the check: it writes `could_not_run: <the check>: <the reason>` in `gates.md`, finishes every other
-  step and hands over, and the Coordinator takes the item to the owner as held for that one check
-  ([Coordinator prompt](../agents/coordinator-fix.md#steps-8-to-13)). It is never recorded N/A and never a
-  silent pass. Fill the line before the plan is written: a plan whose areas sit under those paths should
-  say that its fixes will be held for the check.
+  step and hands over, and the Coordinator takes the item to the owner as waiting for that one check
+  ([Coordinator prompt](../agents/coordinator-fix.md#steps-8-to-13)). The item may go through the three
+  checks while it waits (Austin decided 2026-12-02). It is not Ready and is not published until the check
+  has run or the owner's word for that item is logged: the Coordinator writes `HOLD.md` when the three
+  checks are clear. It is never recorded N/A and never a silent pass. Fill the line before the plan is
+  written: a plan whose areas sit under those paths should say that its fixes will be held for the check.
   Why: in the third dry run half the start scope was the roadmap repository's shared core, every fix there
   needs the iPhone simulator check, no simulator was set up, and nothing on any page said so before the
   Fixers started.
@@ -298,8 +300,8 @@ Clock-shift per fix: timeshift.py (vitest)
 Could not run on this machine: none, when the audit skill and a browser are installed. Check at Start
 Needs a device or a simulator: the iPhone simulator check: due when a diff touches packages/health-core
   (the engine the iPhone app shares). Runs here: no, where no simulator is set up or the owner keeps the
-  run out of ios/. The Fixer records could_not_run with that reason, and the item goes to the owner as held
-  for this check
+  run out of ios/. The Fixer records could_not_run with that reason. The item may go through the three
+  checks while it waits, and it is held, not Ready, until the check has run or the owner's word is logged
 Complexity tool reads: the TypeScript and JavaScript the coverage run covers. Hand counts for shell and
   markup
 N/A lines expected in gate logs: none, with the remote. On a local copy with NO_FETCH=1:
