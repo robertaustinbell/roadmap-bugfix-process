@@ -256,8 +256,8 @@ early. In the second dry run a run of two and a half hours would have dropped ou
   Then agree the start scope, in the owner's words: which part of the code or which kinds of finding, which run
   kinds ([process.md, section 5](../docs/process.md#5-running-parts-of-the-loop)), the budget, the most fixers
   at once, and whether publishing is on. Say that you sit outside the role launcher. For a first run, suggest a
-  manual run on a small scope with publishing off. Name no areas and no methods yet: they come from the map, and
-  the written plan follows it (step 6). When the owner agrees, run
+  manual run on a small scope with publishing off. Adjust the scope to what they say. Name no areas and no
+  methods yet: they come from the map, and the written plan follows it (step 6). When the owner agrees, run
   `session.py start --mode <mode> --by <owner> --request "<their words, verbatim>" --scope "<the start scope, in their words>"`,
   with `--exclude`, `--finders` and `--kinds` where they named any, and `--agreed "<what was agreed, in plain words>"`.
   If they do not agree, or stop answering, start nothing.
