@@ -3,10 +3,13 @@
 
 Agents append one line per tool/doc/check misbehaviour to <slug>/PAPERCUTS.md:
     - tried: ... | expected: ... | happened: ... | fix: ...
-This script gathers every such line under a pipeline root, groups repeats by the 'tried' text,
-and writes PAPERCUTS-ALL.md there. Run: python3 -I papercuts.py <pipeline-root>
+A Hunter writes the same lines, without the leading dash, as strings in the list `papercuts` at the top level of
+its run.json (agents/hunter.md, "run.json"). This script gathers every such line under a pipeline root, from both
+places, groups repeats by the 'tried' text, and writes PAPERCUTS-ALL.md there. It reads no folder named `private`
+and not the Coach's folder (`coach/` at the root: the Coach's count scripts keep copies of run files there, and a
+copy would count a line twice). Run: python3 -I papercuts.py <pipeline-root>
 """
-import os, re, sys
+import json, os, re, sys
 from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
 import gates as G  # noqa: E402  (safe_path: the root is agent-chosen)
@@ -38,22 +41,57 @@ def parse(line):
     return {'tried': tried, 'exp': exp, 'hap': hap, 'fix': rest.lstrip()}
 
 
+RUN_KEY = 'papercuts'      # the list in a Hunter's run.json, as agents/hunter.md names it
+SKIP_DIRS = ('node_modules', '.git', 'private')
+
+
+def run_json_lines(path):
+    """(lines, problem). The papercut strings of one run.json. A file that does not parse, or a `papercuts` value
+    that is not a list, gives no lines and a problem text; a file with no `papercuts` key gives neither."""
+    try:
+        with open(path, errors='ignore') as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return [], 'does not parse'
+    if not isinstance(data, dict) or RUN_KEY not in data:
+        return [], ''
+    lines = data[RUN_KEY]
+    if not isinstance(lines, list):
+        return [], f'`{RUN_KEY}` is not a list'
+    return lines, ''
+
+
 def collect(root):
     groups, bad = defaultdict(list), []
-    for d, _, fs in os.walk(root):
-        if 'node_modules' in d or '/.git' in d:
-            continue
+
+    def add(rel, n, line):
+        g = parse(line)
+        if g:
+            key = re.sub(r'\s+', ' ', g['tried'].lower()).strip()[:80]
+            groups[key].append((rel, n, g))
+        else:
+            bad.append(f'{rel}:{n}')
+
+    for d, dirs, fs in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not (d == root and x == 'coach'))
+        rel_dir = os.path.relpath(d, root)
         if 'PAPERCUTS.md' in fs:
             p = os.path.join(d, 'PAPERCUTS.md')
             for n, l in enumerate(open(p, errors='ignore'), 1):
                 if not l.strip() or l.lstrip().startswith('#'):
                     continue
-                g = parse(l)
-                if g:
-                    key = re.sub(r'\s+', ' ', g['tried'].lower()).strip()[:80]
-                    groups[key].append((os.path.relpath(p, root), n, g))
-                else:
-                    bad.append(f'{os.path.relpath(p, root)}:{n}')
+                add(os.path.relpath(p, root), n, l)
+        if 'run.json' in fs:
+            rel = os.path.normpath(os.path.join(rel_dir, 'run.json'))
+            lines, problem = run_json_lines(os.path.join(d, 'run.json'))
+            if problem:
+                bad.append(f'{rel}: {problem}')
+            for n, l in enumerate(lines, 1):       # n is the place in the list, from 1
+                if not isinstance(l, str):
+                    bad.append(f'{rel}:{RUN_KEY}[{n}]')
+                    continue
+                t = l.strip()
+                add(f'{rel} {RUN_KEY}', n, t if t.startswith('-') else '- ' + t)
     return groups, bad
 
 
