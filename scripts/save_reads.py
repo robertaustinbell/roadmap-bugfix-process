@@ -6,11 +6,14 @@ The Coordinator runs it, signed in, before each stage that starts a signed-out r
 and files written under the run's github/ folder. It never posts, pushes or edits anything on GitHub.
 
     save_reads.py --run RUN [--ledger-csv GLOB ...] [--pin SHA] [--pr N ...] [--own-prs]
-                  [--touch PATH ...] [--search NAME=WORDS ...] [--only PART,PART] [--branches PREFIX/*]
+                  [--touch PATH ...] [--search NAME=WORDS ...] [--searches-for FOLDER ...] [--phrases ID=FILE ...]
+                  [--only PART,PART] [--branches PREFIX/*]
 
-With no --only it saves open-prs, pr-diffs, branches and issues, and READ-AT.txt. --only names some of those four.
+With no --only it saves open-prs, pr-diffs, branches and issues, and READ-AT.txt. --only names some of those four,
+or is the one word `searches`: then none of the four is read and READ-AT.txt is left as it is.
 pr/<n>.json files are saved whenever a number is named (--ledger-csv, --pr, --own-prs), and a search whenever
---search is given. pr-diffs and --own-prs need the open pull requests, so they read open-prs.json afresh too.
+--search, --searches-for or --phrases is given. pr-diffs and --own-prs need the open pull requests, so they read
+open-prs.json afresh too.
 
 What it writes, and from which command:
 
@@ -35,8 +38,30 @@ What it writes, and from which command:
         gives another.
   issues.json
         `gh issue list -R <repo> --author <GH_FORK_OWNER> --state open --limit 1000 --json number,title,body,url,updatedAt,comments`.
-  searches/<NAME>.json
-        For each --search NAME=WORDS: `gh search issues WORDS --repo <repo> --include-prs --json number,title,state,url`.
+  searches/<NAME>.json, searches/<NAME>.json.exit, searches/INDEX.json
+        One issue search each: `gh search issues <words> --repo <repo> --include-prs --limit 100 --json
+        number,title,state,url`. No --state is given, so open and closed issues and pull requests are all searched
+        (`gh search issues --state` takes `open` or `closed` only, and leaving it out is how both are read). The
+        file is the list as gh printed it. The receipt holds 0, or the status of a search that failed, and then no
+        list is written. INDEX.json has one row per search: the file, the id, the words as given to gh, the time,
+        the receipt, the count of hits, and `may_be_cut` when a search returned all 100 it asked for.
+        Which searches:
+        --search NAME=WORDS       one search, the words as one phrase, saved as searches/<NAME>.json.
+        --phrases ID=FILE         the phrases a role asked for: FILE, inside the run folder, holds one phrase per
+                                  line. Each is searched as written, one phrase, and saved as searches/<ID>-<n>.json,
+                                  n counting on from the files that id already has.
+        --searches-for FOLDER     searches derived from what a stage wrote. FOLDER is inside the run folder and is
+                                  $RUN/hunt (each hunt/*/candidates.json) or $RUN/items (each items/<id>/SOURCE.md).
+                                  A path that is not written out in full is taken from the run folder: `hunt`.
+                                  For each candidate or item: one search per symbol it names (at most three: text
+                                  in backticks, and words with an inner capital or an underscore, from the title
+                                  and, for a candidate, the claim), and one search of the title's first six words
+                                  that are not small words, as separate words that must all match. Saved as
+                                  searches/<id>-<n>.json. A phrase already in INDEX.json for that id with receipt 0
+                                  is not searched again.
+        What is never sent to a search: a candidate marked `security_sensitive`, a candidate with a location in a
+        file that map/areas.json shapes `Boundary`, an item folder that holds SECURITY-ROUTE.md, and anything in a
+        folder named `private`. Each is counted in one line and nothing of it is read into a phrase.
   READ-AT.txt
         The time of the save, the base ref and its commit in the clone.
 
@@ -75,6 +100,13 @@ GLOB_RE = re.compile(r'[A-Za-z0-9._*][A-Za-z0-9._/*-]{0,254}')
 BRANCHES_RE = re.compile(r'[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*/\*')            # a folder of branches: claude/*
 NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}')
 WORDS_RE = re.compile(r'[^\s\x00-\x1f-][^\x00-\x1f]{0,300}')   # search words: one line that does not start like an option
+SEARCH_LIMIT = 100
+SMALL_WORDS = frozenset('a an the of to in on for and or is are as with no not by at it its that this be from when where '
+                        'than then so if but was were has have into out up'.split())
+TICK_RE = re.compile(r'`([A-Za-z_$][A-Za-z0-9_.$-]{2,60})`')
+IDENT_RE = re.compile(r'\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\b')
+WORD_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9'_.-]*[A-Za-z0-9])?")
+PRIVATE_FILE = 'SECURITY-ROUTE.md'
 PR_FIELDS = 'number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body'
 LIST_FIELDS = 'number,title,headRefName,headRefOid,body,author,files'
 ISSUE_FIELDS = 'number,title,body,url,updatedAt,comments'
@@ -117,12 +149,27 @@ def inside(path, root):
     return real
 
 
+def phrases_of(title, text=''):
+    """The searches derived from one candidate or item: a list of argv word lists. First one per symbol (at most
+    three), then the title's first six words that are not small words, as separate words."""
+    symbols = []
+    for sym in TICK_RE.findall(title + ' ' + text) + IDENT_RE.findall(title + ' ' + text):
+        if sym not in symbols and WORDS_RE.fullmatch(sym):
+            symbols.append(sym)
+    out = [[sym] for sym in symbols[:3]]
+    words = [w for w in WORD_RE.findall(title) if w.lower() not in SMALL_WORDS][:6]
+    if len(words) >= 2 and words not in out:
+        out.append(words)
+    return out
+
+
 class Saver:
     def __init__(self, out, repo, owner, story, base, clone, remote='upstream', runner=run_cmd, now=time.time):
         self.out, self.repo, self.owner, self.story = out, repo, owner, story
         self.base, self.clone, self.remote, self.run, self.now = base, clone, remote, runner, now
         self.written, self.failed = [], []
         self.open_prs = None          # the list as saved, or None when it was not read or the read failed
+        self._index = None            # the rows of searches/INDEX.json, once read
 
     # ---- files
     def path(self, rel):
@@ -299,11 +346,148 @@ class Saver:
             return
         self.write('issues.json', json.dumps(got, indent=1) + '\n')
 
-    def save_search(self, name, words):
+    # ---- searches
+    def index(self):
+        """The rows of searches/INDEX.json, read once. A file that is missing or does not parse gives none."""
+        if self._index is None:
+            try:
+                with open(self.path('searches/INDEX.json'), encoding='utf-8') as f:
+                    got = json.load(f)
+            except (OSError, ValueError, BadInput):
+                got = []
+            self._index = [r for r in got if isinstance(r, dict)] if isinstance(got, list) else []
+        return self._index
+
+    def save_search(self, name, words, item=''):
+        """One search. `words` is the list of words handed to gh: one entry is one phrase, several must all match.
+        Writes the list on success, the receipt always, and one INDEX row. True when the search worked."""
         rel = f'searches/{name}.json'
-        got = self.gh_json(['search', 'issues', words, '--repo', self.repo, '--include-prs', '--json', 'number,title,state,url'], rel)
-        if got is not None:
+        rc, out, err = self.run(['gh', 'search', 'issues'] + list(words) + ['--repo', self.repo, '--include-prs',
+                                 '--limit', str(SEARCH_LIMIT), '--json', 'number,title,state,url'])
+        got = None
+        if not rc:
+            try:
+                got = json.loads(out or 'null')
+            except ValueError:
+                rc, err = 1, 'gh printed something that is not JSON'
+            if not rc and not isinstance(got, list):
+                rc, err = 1, 'gh did not print a list'
+        if rc:
+            self.fail(rel, rc, err or out)
+        else:
             self.write(rel, json.dumps(got, indent=1) + '\n')
+        self.write(rel + '.exit', f'{rc}\n')
+        row = {'file': rel, 'id': item or name, 'words': list(words), 'exit': rc,
+               'saved_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(self.now())), 'states': 'open and closed',
+               'hits': len(got) if not rc else None, 'may_be_cut': bool(not rc and len(got) >= SEARCH_LIMIT)}
+        self._index = [r for r in self.index() if r.get('file') != rel] + [row]
+        return not rc
+
+    def write_index(self):
+        if self._index is not None:
+            self.write('searches/INDEX.json', json.dumps(self._index, indent=1) + '\n')
+
+    def next_number(self, item):
+        """The next free n for searches/<item>-<n>.json, from the folder and the index."""
+        used = [0]
+        folder = os.path.join(self.out, 'searches')
+        names = (os.listdir(folder) if os.path.isdir(folder) else []) + [os.path.basename(r.get('file', '')) for r in self.index()]
+        for n in names:
+            m = re.fullmatch(re.escape(item) + r'-(\d+)\.json(?:\.exit)?', n)
+            if m:
+                used.append(int(m.group(1)))
+        return max(used) + 1
+
+    def save_phrases(self, item, phrases):
+        """Search each phrase (a list of words) for one id, skipping one the index already has with receipt 0.
+        A phrase whose earlier search failed is searched again under the name it had. Returns how many were
+        searched now."""
+        done = [r.get('words') for r in self.index() if r.get('id') == item and r.get('exit') == 0]
+        n = 0
+        for words in phrases:
+            if words in done:
+                continue
+            was = next((re.fullmatch(r'searches/(' + re.escape(item) + r'-\d+)\.json', str(r.get('file'))) for r in self.index()
+                        if r.get('id') == item and r.get('words') == words), None)
+            self.save_search(was.group(1) if was else f'{item}-{self.next_number(item)}', words, item)
+            done.append(words)
+            n += 1
+        return n
+
+    def boundary_files(self, run_dir):
+        """The paths map/areas.json shapes `Boundary`. No map, or one that does not parse, gives none."""
+        try:
+            with open(inside(os.path.join(run_dir, 'map', 'areas.json'), run_dir), encoding='utf-8') as f:
+                areas = json.load(f).get('areas')
+        except (OSError, ValueError, AttributeError, BadInput):
+            return set()
+        out = set()
+        for area in areas if isinstance(areas, list) else []:
+            for f in (area.get('files') if isinstance(area, dict) else None) or []:
+                shapes = f.get('shapes') if isinstance(f, dict) else None
+                if any(isinstance(sh, dict) and sh.get('shape') == 'Boundary' for sh in shapes or []):
+                    out.add(f.get('path'))
+        return out
+
+    def searches_for(self, folder, run_dir):
+        """Derived searches for every candidate under a hunt folder, or every item under an items folder."""
+        boundary, searched, skipped, seen = self.boundary_files(run_dir), 0, 0, 0
+        for name in sorted(os.listdir(folder)):
+            sub = os.path.join(folder, name)
+            if name == 'private' or not os.path.isdir(sub) or not NAME_RE.fullmatch(name):
+                continue
+            cand, source = os.path.join(sub, 'candidates.json'), os.path.join(sub, 'SOURCE.md')
+            if os.path.exists(os.path.join(sub, PRIVATE_FILE)):
+                skipped += 1                       # a private item: no file in its folder is opened
+                continue
+            if os.path.isfile(cand):
+                try:
+                    with open(cand, encoding='utf-8') as f:
+                        data = json.load(f)
+                except (OSError, ValueError):
+                    self.fail(f'the candidates of {name}', 1, 'candidates.json cannot be read or does not parse')
+                    continue
+                rows = data.get('candidates') if isinstance(data, dict) else data
+                for c in rows if isinstance(rows, list) else []:
+                    if not isinstance(c, dict):
+                        continue
+                    seen += 1
+                    paths = {loc.get('path') for loc in c.get('locations') or [] if isinstance(loc, dict)}
+                    if c.get('security_sensitive') or paths & boundary:
+                        skipped += 1
+                        continue
+                    cid = c.get('id') if isinstance(c.get('id'), str) else ''
+                    m = NAME_RE.fullmatch(cid)
+                    if m is None or '..' in cid:
+                        self.fail(f'a candidate of {name}', 1, 'its id is not a plain name, so no file can be named for it')
+                        continue
+                    searched += self.save_phrases(m.group(0), phrases_of(str(c.get('title') or ''), str(c.get('claim') or '')))
+            elif os.path.isfile(source):
+                seen += 1
+                with open(source, encoding='utf-8', errors='replace') as f:
+                    lines = f.read().splitlines()
+                title = next((ln[2:].strip() for ln in lines if ln.startswith('# ')), '')
+                searched += self.save_phrases(name, phrases_of(title))
+        print(f'searches for {os.path.relpath(folder, run_dir)}: {seen} candidate(s) or item(s) read, {searched} search(es) made, '
+              f'{skipped} left out as private (marked, in a Boundary file, or on the private route); nothing of theirs was sent')
+
+    def phrases_file(self, item, path):
+        """The phrases a role asked for, one per line of a file inside the run folder, each searched as written."""
+        try:
+            with open(path, encoding='utf-8') as f:
+                lines = [ln.strip().strip('"').strip() for ln in f if ln.strip() and not ln.lstrip().startswith('#')]
+        except OSError as e:
+            self.fail(f'the phrases of {item}', 1, str(e))
+            return
+        phrases = []
+        for ln in lines:
+            m = WORDS_RE.fullmatch(ln)
+            if m is None:
+                self.fail(f'a phrase of {item}', 1, f'{ln[:60]!r} is not one line of words, or starts like an option')
+                continue
+            phrases.append([m.group(0)])
+        n = self.save_phrases(item, phrases)
+        print(f'phrases for {item}: {len(phrases)} asked for, {n} searched now')
 
     def read_at(self, extra=''):
         rc, sha, _ = self.git('rev-parse', '--verify', '--quiet', self.base + '^{commit}')
@@ -345,6 +529,10 @@ def main(argv, runner=run_cmd, environ=None):
     ap.add_argument('--touch', action='append', default=[], metavar='PATH',
                     help='also save the diff of each open pull request that changes this file (repeatable)')
     ap.add_argument('--search', action='append', default=[], metavar='NAME=WORDS', help='save one issue search (repeatable)')
+    ap.add_argument('--searches-for', action='append', default=[], metavar='FOLDER',
+                    help='derive and save searches for each candidate under $RUN/hunt or each item under $RUN/items (repeatable)')
+    ap.add_argument('--phrases', action='append', default=[], metavar='ID=FILE',
+                    help='save one search per line of FILE (inside the run folder) as searches/<ID>-<n>.json (repeatable)')
     ap.add_argument('--only', default='', help='comma-separated parts to save: ' + ', '.join(PARTS) + ' (default: all four)')
     ap.add_argument('--branches', default='claude/*', metavar='PREFIX/*', help="the maintainer's branches to read (default claude/*)")
     a = ap.parse_args(argv)
@@ -370,9 +558,26 @@ def main(argv, runner=run_cmd, environ=None):
                 raise BadInput(f'--search {s!r} is not NAME=WORDS')
             searches.append((checked(name, NAME_RE, '--search name'), checked(words, WORDS_RE, '--search words')))
         only = [p.strip() for p in a.only.split(',') if p.strip()]
-        for p in only:
+        only_searches = only == ['searches']
+        for p in [] if only_searches else only:
             if p not in PARTS:
-                raise BadInput(f'--only {p!r} is not one of {", ".join(PARTS)}')
+                raise BadInput(f'--only {p!r} is not one of {", ".join(PARTS)}, or the one word searches')
+        run_dir = os.path.dirname(out)
+        folders = []
+        for f in a.searches_for:
+            real = inside(f if os.path.isabs(f) else os.path.join(run_dir, f), run_dir)   # only a folder of this run
+            if not os.path.isdir(real) or os.path.basename(real) not in ('hunt', 'items'):
+                raise BadInput(f'--searches-for {f!r} is not the hunt or the items folder of this run')
+            folders.append(real)
+        phrase_files = []
+        for s in a.phrases:
+            name, eq, f = s.partition('=')
+            if not eq or not f:
+                raise BadInput(f'--phrases {s!r} is not ID=FILE')
+            real = inside(f if os.path.isabs(f) else os.path.join(run_dir, f), run_dir)
+            if not os.path.isfile(real):
+                raise BadInput(f'--phrases file {f!r} is not a file in this run\'s folder')
+            phrase_files.append((checked(name, NAME_RE, '--phrases id'), real))
         if any(n <= 0 for n in a.pr):
             raise BadInput('--pr takes a pull request number')
         clone = env.get('WORKDIR') or ''
@@ -396,7 +601,7 @@ def main(argv, runner=run_cmd, environ=None):
         return 0
 
     def want(part):
-        return part in only if only else True
+        return False if only_searches else (part in only if only else True)
 
     if want('open-prs') or want('pr-diffs') or a.own_prs:
         s.save_open_prs()
@@ -414,8 +619,14 @@ def main(argv, runner=run_cmd, environ=None):
     if want('issues'):
         s.save_issues()
     for name, words in searches:
-        s.save_search(name, words)
-    s.read_at()
+        s.save_search(name, [words])
+    for folder in folders:
+        s.searches_for(folder, run_dir)
+    for item, path in phrase_files:
+        s.phrases_file(item, path)
+    s.write_index()
+    if not only_searches:
+        s.read_at()
     print(f'save_reads: {len(s.written)} file(s) written, {len(s.failed)} read(s) failed')
     return 1 if s.failed else 0
 

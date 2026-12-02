@@ -329,5 +329,146 @@ class TheGateReadsWhatWasSaved(Base):
             self.assertTrue(b['story_diff'] is None or os.path.exists(os.path.join(self.out, b['story_diff'])))
 
 
+class Searches(Base):
+    """Issue searches saved before the Decider and before the Question writer, with receipts. All text is made up."""
+    HIT = [{'number': 3, 'title': 't', 'state': 'closed', 'url': 'u'}]
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = os.path.join(self.sd, 'runs', 'R1')
+        self.gh.answers['search issues'] = self.HIT
+
+    def put(self, rel, data):
+        p = os.path.join(self.run_dir, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'w') as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+        return p
+
+    def candidates(self, hid, rows):
+        self.put(f'hunt/{hid}/candidates.json', {'finder': 'break-it', 'round': 'R1', 'pinned_commit': 'a' * 40,
+                                                'coverage': {'scope': 'x', 'not_assessed': []}, 'candidates': rows})
+
+    def searches(self):
+        return [c for c in self.gh.calls if c[:2] == ['search', 'issues']]
+
+    def index(self):
+        return json.loads(self.read('searches/INDEX.json'))
+
+    def test_candidate_titles_and_the_symbols_they_name_are_searched_before_the_decider(self):
+        self.candidates('break-it-forms', [{'id': 'break-it-forms-1', 'title': 'The date box saves the 31st of a short month as the next month',
+                                            'claim': 'The rule `parseDayBox` keeps is broken where dayOfMonth is over the month length.',
+                                            'locations': [{'path': 'src/forms/day.ts', 'line': 4}], 'security_sensitive': False}])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(rc, 0, out)
+        got = [c[2:c.index('--repo')] for c in self.searches()]
+        self.assertEqual(got, [['parseDayBox'], ['dayOfMonth'], ['date', 'box', 'saves', '31st', 'short', 'month']])
+        for call in self.searches():
+            tail = call[call.index('--repo'):]
+            self.assertEqual(tail, ['--repo', 'up/repo', '--include-prs', '--limit', '100', '--json', 'number,title,state,url'])
+            self.assertNotIn('--state', call, 'no state filter: open and closed are both searched')
+        self.assertEqual(self.listing(), ['searches/INDEX.json'] + sorted(
+            f'searches/break-it-forms-1-{n}.json{ext}' for n in (1, 2, 3) for ext in ('', '.exit')))
+        self.assertEqual(self.read('searches/break-it-forms-1-1.json.exit'), '0\n')
+        self.assertEqual(json.loads(self.read('searches/break-it-forms-1-3.json')), self.HIT, 'saved as gh returned it')
+        row = self.index()[2]
+        self.assertEqual((row['file'], row['id'], row['words'], row['exit'], row['hits'], row['states'], row['may_be_cut']),
+                         ('searches/break-it-forms-1-3.json', 'break-it-forms-1', ['date', 'box', 'saves', '31st', 'short', 'month'], 0, 1,
+                          'open and closed', False))
+        self.assertIn('1 candidate(s) or item(s) read, 3 search(es) made, 0 left out as private', out)
+        self.assertFalse(os.path.exists(os.path.join(self.out, 'READ-AT.txt')), '--only searches reads none of the four parts')
+
+    def test_nothing_of_a_private_candidate_or_item_is_sent_to_a_search(self):
+        self.put('map/areas.json', {'areas': [{'area': 'forms', 'files': [
+            {'path': 'src/forms/session.ts', 'shapes': [{'shape': 'Boundary', 'lines': 'L1-L9'}]},
+            {'path': 'src/forms/day.ts', 'shapes': [{'shape': 'Value', 'lines': 'L1-L9'}]}]}]})
+        self.candidates('break-it-forms', [
+            {'id': 'P-break-it-forms-1', 'title': 'SECRET-MARKED title', 'security_sensitive': True},
+            {'id': 'break-it-forms-2', 'title': 'SECRET-BOUNDARY title about `guardThing`', 'locations': [{'path': 'src/forms/session.ts', 'line': 2}]},
+            {'id': 'break-it-forms-3', 'title': 'A plain public title', 'locations': [{'path': 'src/forms/day.ts', 'line': 2}]}])
+        self.put('hunt/break-it-forms/private/P-break-it-forms-1.md', 'SECRET-FILE `leakName`\n')
+        self.put('hunt/private/candidates.json', {'candidates': [{'id': 'x-1', 'title': 'SECRET-FOLDER title here'}]})
+        self.put('items/D-R1-2/SECURITY-ROUTE.md', 'SECRET-ROUTE\n')
+        self.put('items/D-R1-2/SOURCE.md', '# SECRET-ITEM title words\n')
+        self.put('items/D-R1-1/SOURCE.md', 'Harm: H2 (raters H2/H2) | axis clinical | reach unusual\nWhy: made up\n\n# The day box shows the wrong month\n\nbody `notInTitle`\n')
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', '--searches-for', os.path.join(self.run_dir, 'items'))
+        self.assertEqual(rc, 0, out)
+        sent = json.dumps(self.searches()) + json.dumps(self.index()) + ' '.join(self.listing())
+        self.assertNotIn('SECRET', sent)
+        self.assertNotIn('guardThing', sent)
+        self.assertNotIn('Harm', sent)
+        self.assertNotIn('H2', sent)
+        self.assertEqual([c[2:c.index('--repo')] for c in self.searches()],
+                         [['plain', 'public', 'title'], ['day', 'box', 'shows', 'wrong', 'month']])
+        self.assertIn('3 candidate(s) or item(s) read, 1 search(es) made, 2 left out as private', out)
+        self.assertIn('1 candidate(s) or item(s) read, 1 search(es) made, 1 left out as private', out)
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['D-R1-1', 'break-it-forms-3'])
+
+    def test_a_second_save_searches_only_what_is_new_and_numbers_on(self):
+        self.candidates('break-it-forms', [{'id': 'c-1', 'title': 'The day box shows the wrong month'}])
+        self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(len(self.searches()), 1)
+        self.candidates('break-it-forms', [{'id': 'c-1', 'title': 'The day box shows the wrong month'},
+                                           {'id': 'c-2', 'title': 'Another made up title'}])
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(len(self.searches()), 2, 'the phrase with a receipt of 0 was not searched again')
+        self.assertEqual(sorted(r['file'] for r in self.index()), ['searches/c-1-1.json', 'searches/c-2-1.json'])
+
+    def test_the_phrases_a_role_asked_for_are_searched_as_written(self):
+        self.candidates('break-it-forms', [{'id': 'D-R1-1', 'title': 'The day box shows the wrong month'}])
+        self.save('--only', 'searches', '--searches-for', 'hunt')
+        f = self.put('prompts/q-D-R1-1.phrases.txt', '# asked for by the Question writer\n"Inches must be 0 to 11"\nparseDayBox\n\nday box 31st\n')
+        rc, out = self.save('--only', 'searches', '--phrases', 'D-R1-1=' + f)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c[2:c.index('--repo')] for c in self.searches()[1:]], [['Inches must be 0 to 11'], ['parseDayBox'], ['day box 31st']])
+        self.assertEqual(sorted(r['file'] for r in self.index()), [f'searches/D-R1-1-{n}.json' for n in (1, 2, 3, 4)])
+        self.assertIn('phrases for D-R1-1: 3 asked for, 3 searched now', out)
+
+    def test_a_search_that_fails_has_a_receipt_that_is_not_0_and_no_list(self):
+        self.candidates('break-it-forms', [{'id': 'c-1', 'title': 'The day box shows the wrong month'}])
+        self.gh.fail.add('search issues')
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', '--search', 'D-9=some words')
+        self.assertEqual(rc, 1)
+        self.assertIn('FAILED: searches/c-1-1.json', out)
+        self.assertEqual(self.listing(), ['searches/D-9.json.exit', 'searches/INDEX.json', 'searches/c-1-1.json.exit'])
+        self.assertEqual(self.read('searches/c-1-1.json.exit'), '1\n')
+        self.assertEqual([(r['exit'], r['hits']) for r in self.index()], [(1, None), (1, None)])
+        self.gh.fail.clear()
+        self.save('--only', 'searches', '--searches-for', 'hunt')
+        self.assertEqual(self.read('searches/c-1-1.json.exit'), '0\n', 'a failed search is made again, under the same name')
+
+    def test_a_full_page_of_hits_is_marked_as_possibly_cut(self):
+        self.gh.answers['search issues'] = [{'number': n, 'title': 't', 'state': 'open', 'url': 'u'} for n in range(100)]
+        self.save('--only', 'searches', '--search', 'D-1=words here')
+        self.assertTrue(self.index()[0]['may_be_cut'])
+
+    def test_folders_and_files_outside_the_run_and_bad_ids_are_refused_before_any_read(self):
+        outside = os.path.join(self.tmp, 'outside', 'hunt')
+        os.makedirs(outside)
+        with open(os.path.join(self.tmp, 'outside', 'p.txt'), 'w') as f:
+            f.write('words\n')
+        self.put('prompts/p.txt', 'words\n')
+        self.put('map/x.json', '{}')
+        for argv in (['--searches-for', outside], ['--searches-for', 'map'], ['--searches-for', '../R2/hunt'],
+                     ['--phrases', 'D-1=' + os.path.join(self.tmp, 'outside', 'p.txt')], ['--phrases', 'nofile'],
+                     ['--phrases', '../x=prompts/p.txt'], ['--phrases', 'D-1=prompts/missing.txt']):
+            rc, out = self.save('--only', 'searches', *argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn('nothing was read or written', out)
+        self.assertEqual(self.gh.calls, [])
+
+    def test_a_phrase_that_starts_like_an_option_is_not_sent(self):
+        f = self.put('prompts/p.txt', '--repo evil/x\ngood words\n')
+        rc, out = self.save('--only', 'searches', '--phrases', 'D-1=' + f)
+        self.assertEqual(rc, 1)
+        self.assertEqual([c[2:c.index('--repo')] for c in self.searches()], [['good words']])
+
+    def test_phrases_of(self):
+        self.assertEqual(SR.phrases_of('The `a.b` reader', 'see `a.b`, `fooBar` and snake_case'), [['a.b'], ['fooBar'], ['snake_case'], ['a.b', 'reader']])
+        self.assertEqual(SR.phrases_of('`one` `two` `three` `four` of the day box'),
+                         [['one'], ['two'], ['three'], ['one', 'two', 'three', 'four', 'day', 'box']])
+        self.assertEqual(SR.phrases_of('One'), [])
+
+
 if __name__ == '__main__':
     unittest.main()
