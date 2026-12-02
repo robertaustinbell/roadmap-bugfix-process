@@ -236,17 +236,31 @@ class FailedReads(Base):
 
 
 class NoRemote(Base):
-    def test_no_fetch_writes_two_files_and_calls_nothing(self):
+    def test_no_fetch_writes_none_by_fact_and_calls_nothing(self):
         git(self.clone, 'branch', 'trunk', 'upstream/main')
         pin = git(self.clone, 'rev-parse', 'trunk')
         git(self.clone, 'remote', 'remove', 'upstream')
         rc, out = self.save(NO_FETCH='1', BASE_REF='trunk', GH_FORK_OWNER='')
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.listing(), ['NO-REMOTE.md', 'READ-AT.txt'])
+        lists = ['branches.json', 'issues.json', 'open-prs.json']
+        self.assertEqual(self.listing(), sorted(['NO-REMOTE.md', 'READ-AT.txt'] + lists + [n + '.exit' for n in lists]))
+        for n in lists:        # an empty list and a receipt of 0: what the text gate reads as "none, by fact"
+            self.assertEqual(json.loads(self.read(n)), [], n)
+            self.assertEqual(self.read(n + '.exit'), '0\n', n)
         self.assertIn('base commit ' + pin, self.read('READ-AT.txt'))
         self.assertEqual(self.gh.calls, [])
         self.assertIn('no remote', self.read('NO-REMOTE.md'))
-        self.assertIn('gh was not called', out)
+        self.assertIn('each with a receipt', self.read('NO-REMOTE.md'))
+        self.assertIn('gh was not called; 8 file(s) written, 0 read(s) failed', out)
+
+    def test_no_fetch_ignores_every_option_that_would_read(self):
+        git(self.clone, 'branch', 'trunk', 'upstream/main')
+        git(self.clone, 'remote', 'remove', 'upstream')
+        rc, out = self.save('--pr', '7', '--own-prs', '--search', 'a=some words', '--touch', 'app/x.ts',
+                            NO_FETCH='1', BASE_REF='trunk', GH_FORK_OWNER='')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.gh.calls, [])
+        self.assertEqual(len(self.listing()), 8)
 
 
 class Inputs(Base):

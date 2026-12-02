@@ -65,8 +65,12 @@ What it writes, and from which command:
   READ-AT.txt
         The time of the save, the base ref and its commit in the clone.
 
-Under NO_FETCH=1 (a repository with no remote) it calls neither gh nor git fetch: it writes READ-AT.txt and
-NO-REMOTE.md and nothing else.
+Under NO_FETCH=1 (a repository with no remote) it calls neither gh nor git fetch, whatever options it is given.
+It writes READ-AT.txt, NO-REMOTE.md, and the three lists as empty lists, each with a receipt holding 0:
+open-prs.json, branches.json and issues.json (and so open-prs.json.exit, branches.json.exit, issues.json.exit).
+An empty list with a receipt of 0 beside NO-REMOTE.md is how `gates/prepost_check.py --github-dir` reads "none, by
+fact", where an empty list alone would read the same as a read that failed. pr/, pr-diffs/ and searches/ are not
+written: there is no pull request and no issue to read, and NO-REMOTE.md says so.
 
 A read that fails is never written as an empty file. For the two lists the gate reads, the receipt
 (`open-prs.json.exit`, `branches.json.exit`) then holds a status that is not 0 and the older list, if any, stays as it
@@ -110,6 +114,13 @@ PRIVATE_FILE = 'SECURITY-ROUTE.md'
 PR_FIELDS = 'number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body'
 LIST_FIELDS = 'number,title,headRefName,headRefOid,body,author,files'
 ISSUE_FIELDS = 'number,title,body,url,updatedAt,comments'
+NO_REMOTE_LISTS = ('open-prs.json', 'branches.json', 'issues.json')
+NO_REMOTE_TEXT = ('This repository has no remote (NO_FETCH=1), so open pull requests, the maintainer\'s branches and issues '
+                  'do not exist, by fact. No read was made and none failed.\n\n'
+                  'open-prs.json, branches.json and issues.json in this folder are empty lists written by '
+                  'scripts/save_reads.py, each with a receipt (<file>.exit) holding 0. gates/prepost_check.py --github-dir '
+                  'reads them as "none, by fact". There is no pr/, pr-diffs/ or searches/ folder: where a role\'s page asks '
+                  'for a pull request, a diff or a search result, the role writes "no remote: none exist".\n')
 
 
 def _loop_settings():
@@ -595,8 +606,10 @@ def main(argv, runner=run_cmd, environ=None):
     s = Saver(out, repo, owner, story, base, clone, remote, runner)
     if no_fetch:
         s.read_at()
-        s.write('NO-REMOTE.md', 'This repository has no remote (NO_FETCH=1), so open pull requests, the maintainer\'s branches '
-                'and issues do not exist, by fact. No read was made and none failed.\n')
+        s.write('NO-REMOTE.md', NO_REMOTE_TEXT)
+        for name in NO_REMOTE_LISTS:          # "none, by fact": an empty list and a receipt that says its read is sound
+            s.write(name, '[]\n')
+            s.write(name + '.exit', '0\n')
         print(f'save_reads: NO_FETCH=1, gh was not called; {len(s.written)} file(s) written, 0 read(s) failed')
         return 0
 
