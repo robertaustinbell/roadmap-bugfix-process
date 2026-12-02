@@ -50,6 +50,15 @@ class OtherRunner(unittest.TestCase):
         self.assertIn('(shift +20) `tests/dated.py` > (exit status 1)', out)
         self.assertNotIn('frozen.py', out.split('## Dated failures')[1])
 
+    def test_tests_that_fail_with_no_shift_are_listed_by_name_and_not_counted(self):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/broken.py', 'import sys\nsys.exit(1)\n')
+        rc, out = r.run('--shifts', '1,31', 'tests/broken.py', 'tests/frozen.py')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Failing at shift 0 (not counted): 1\n- shift 0: `tests/broken.py` > (exit status 1)\n', out)
+        self.assertIn('## No dated failures', out)
+        self.assertNotIn('- shift 0:', Repo().run('--shifts', '1', 'tests/frozen.py')[1])
+
     def test_frozen_control_is_clean(self):
         rc, out = Repo().run('--shifts', '1,31,366', 'tests/frozen.py')
         self.assertEqual(rc, 0, out)

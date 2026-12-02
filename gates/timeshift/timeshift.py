@@ -258,6 +258,7 @@ def main():
     mode = "suite" if a.suite else "gate"
     lines = [f"# timeshift {mode} report, {today}, worktree HEAD {head}", "",
              f"Failing at shift 0 (not counted): {len(base)}"]
+    lines += [f"- shift 0: `{f}` > {t}" for f, t in sorted(base)]     # by name: the state of the suite, a lead
     if CMD is not None:
         lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}")
     found, skipped = [], 0
