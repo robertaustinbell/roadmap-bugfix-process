@@ -106,6 +106,91 @@ class Escape(unittest.TestCase):
             self.assertEqual(L.component_of(os.path.join(tmp, "missing.json")), "unknown")
 
 
+class RateSource(unittest.TestCase):
+    """rate-source with the raters replaced: what they are given, and where the two lines go."""
+    DETAIL = "PRIVATE-DETAIL: the guard can be passed by a synthetic request"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = os.path.join(self.tmp.name, "items", "P-1")
+        os.makedirs(self.folder)
+        self.given = []
+        self.old = (L.run_rater, L.CONTRIB)
+        self.addCleanup(lambda: (setattr(L, "run_rater", self.old[0]), setattr(L, "CONTRIB", self.old[1])))
+        L.CONTRIB = self.tmp.name
+
+        def fake(model, items):
+            self.given.append(items[0])
+            cls = "U" if "PRIVATE-DETAIL" not in items[0]["body"] and "wrong dose" not in items[0]["body"] else "H2"
+            return {1: {"class": cls, "axis": "security", "reach": "unusual", "why": "WHY " + items[0]["body"][:40]}}
+        L.run_rater = fake
+
+    def put(self, name, text, mode=None):
+        path = os.path.join(self.folder, name)
+        with open(path, "w") as f:
+            f.write(text)
+        if mode:
+            os.chmod(path, mode)
+        return path
+
+    def rate(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            L.rate_source(self.folder)
+        return out.getvalue()
+
+    def read(self, name):
+        with open(os.path.join(self.folder, name)) as f:
+            return f.read()
+
+    def test_a_public_item_is_rated_from_source_md_and_gets_the_lines_there(self):
+        self.put("SOURCE.md", "# Finding\nA person is shown the wrong dose.\n")
+        out = self.rate()
+        self.assertTrue(self.read("SOURCE.md").startswith("Harm: H2 (raters H2/H2) | axis security | reach unusual\nWhy: WHY"))
+        self.assertTrue(self.read("SOURCE.md").endswith("\n\n# Finding\nA person is shown the wrong dose.\n"))
+        self.assertIn("Harm: H2", out)
+        with self.assertRaises(SystemExit):
+            L.rate_source(self.folder)                      # a second run is refused
+
+    def test_a_private_item_is_rated_from_the_private_file_and_nothing_of_it_leaves_that_file(self):
+        source = "# private item\nSee SECURITY-ROUTE.md in this folder.\n"
+        self.put("SOURCE.md", source)
+        route = self.put("SECURITY-ROUTE.md", self.DETAIL + "\n", 0o600)
+        out = self.rate()
+        self.assertEqual(len(self.given), 2)
+        for item in self.given:
+            self.assertIn(self.DETAIL, item["body"], "the raters read the private text")
+            self.assertEqual(item["title"], "P-1")
+        self.assertEqual(self.read("SOURCE.md"), source, "SOURCE.md is not touched")
+        got = self.read("SECURITY-ROUTE.md")
+        self.assertTrue(got.startswith("Harm: H2 (raters H2/H2) | axis security | reach unusual\nWhy: WHY PRIVATE-DETAIL"))
+        self.assertTrue(got.endswith("\n\n" + self.DETAIL + "\n"))
+        self.assertEqual(os.stat(route).st_mode & 0o777, 0o600, "the private file keeps its mode")
+        self.assertEqual(out.strip(), L.PRIVATE_DONE)
+        for word in ("H2", "PRIVATE-DETAIL", "WHY", "security"):
+            self.assertNotIn(word, out.replace("SECURITY-ROUTE.md", ""), "neither the class nor the reason is printed")
+        self.assertEqual(sorted(os.listdir(self.folder)), ["SECURITY-ROUTE.md", "SOURCE.md"])
+        with self.assertRaises(SystemExit):
+            L.rate_source(self.folder)                      # the private file now has its Harm line
+
+    def test_an_item_rated_before_it_turned_private_is_not_rated_twice(self):
+        self.put("SOURCE.md", "Harm: H1 (raters H1/H1) | axis none | reach common\nWhy: w\n\n# Finding\n")
+        self.put("SECURITY-ROUTE.md", "review.md finding R3\n")
+        with self.assertRaises(SystemExit) as stop:
+            L.rate_source(self.folder)
+        self.assertIn("already has a Harm line", str(stop.exception))
+        self.assertEqual(self.given, [])
+
+    def test_the_raters_text_is_capped_and_the_private_file_comes_first(self):
+        text = L.rater_text("S" * 9000, "P" * 9000)
+        self.assertEqual((len(text), text[:5000], text[-10:]), (6000, "P" * 5000, "S" * 10))
+        self.assertEqual(L.rater_text("S" * 9000, None), "S" * 6000)
+        self.assertEqual(L.rater_text("src", "priv"), "priv\n\nsrc")
+
+
 class SafeFolder(unittest.TestCase):
     def test_a_folder_inside_the_root_is_returned_and_one_outside_is_refused(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:

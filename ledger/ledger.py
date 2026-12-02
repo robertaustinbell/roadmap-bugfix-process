@@ -8,7 +8,9 @@ work and scales checking. It is never a clinical judgment and never the maintain
   ledger.py refresh        fetch from GitHub, rate what is new, rebuild the ledger, log outcomes
   ledger.py report         print what changed in the open H3/H2 rows since the last report
                            (prints nothing when nothing changed)
-  ledger.py rate-source F  class one finding: put the Harm lines at the top of SOURCE.md in folder F
+  ledger.py rate-source F  class one finding: put the Harm lines at the top of SOURCE.md in folder F. A folder
+                           that holds SECURITY-ROUTE.md is a private item: it is rated from that file, the lines
+                           go to the top of that file, and neither the class nor the reason is printed
   ledger.py held           list test files from merged PRs that are gone from main
   ledger.py trend          count escape notes by class and component; report clusters
 
@@ -281,19 +283,47 @@ def safe_folder(folder, roots=None):
     raise SystemExit(f"rate-source: {folder!r} is outside {roots or (CONTRIB,)}")
 
 
+PRIVATE_FILE = "SECURITY-ROUTE.md"   # an item folder that holds it is on the private security route
+PRIVATE_DONE = "rated: private item; the Harm and Why lines are at the top of " + PRIVATE_FILE + " in the item folder"
+
+
+def rater_text(source, private):
+    """The text the raters get, 6,000 characters at most. For a private item SOURCE.md only points at the private
+    file, so the private file's text comes first and SOURCE.md fills what is left."""
+    if private is None:
+        return source[:6000]
+    head = private[:5000]
+    return head + "\n\n" + source[:6000 - len(head) - 2]
+
+
 def rate_source(folder):
+    """Class one item. A private item (its folder holds SECURITY-ROUTE.md) is rated from that file, and its two
+    lines go to the top of that file: SOURCE.md is left as it was, and neither the class nor the reason is printed."""
     folder = safe_folder(folder)
     path = os.path.join(folder, "SOURCE.md")
     with open(path) as f:
         text = f.read()
-    if text.startswith("Harm: "):
-        raise SystemExit(f"{path} already has a Harm line; remove it to rate again")
-    item = [{"id": 1, "kind": "finding", "title": os.path.basename(os.path.abspath(folder)), "body": text[:6000]}]
+    private_path = os.path.join(folder, PRIVATE_FILE)
+    private = None
+    if os.path.exists(private_path):
+        with open(private_path) as f:
+            private = f.read()
+    for where, body in ((path, text), (private_path, private)):
+        if body is not None and body.startswith("Harm: "):
+            raise SystemExit(f"{where} already has a Harm line; remove it to rate again")
+    item = [{"id": 1, "kind": "finding", "title": os.path.basename(os.path.abspath(folder)), "body": rater_text(text, private)}]
     first, second = (run_rater(model, item)[1] for _, model in RATERS)
     header = harm_header(combine(first, second))
-    with open(path, "w") as f:
-        f.write(header + text)
-    print(header.strip())
+    if private is None:
+        with open(path, "w") as f:
+            f.write(header + text)
+        print(header.strip())
+        return
+    with open(private_path, "r+") as f:      # written in place, so the file keeps its mode
+        f.seek(0)
+        f.write(header + private)
+        f.truncate()
+    print(PRIVATE_DONE)
 
 
 # ---------------------------------------------------------------- held
