@@ -191,6 +191,55 @@ class RateSource(unittest.TestCase):
         self.assertEqual(L.rater_text("src", "priv"), "priv\n\nsrc")
 
 
+class RateSourceReadsLoopEnv(unittest.TestCase):
+    """The bare command of the Coordinator's step 7: no setting exported, loop.env holds ROOT."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = os.path.realpath(self.tmp.name)
+        self.folder = os.path.join(self.root, "state", "runs", "R1", "items", "D-R1-1")
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "SOURCE.md"), "w") as f:
+            f.write("# A wrong dose is shown\n\nbody\n")
+        self.conf = os.path.join(self.root, "loop.env")
+        with open(self.conf, "w") as f:
+            f.write(f"ROOT={self.root}\n")
+        # a stand-in for the rater command line: it rates the one item in the folder it is started in
+        self.bin = os.path.join(self.root, "bin")
+        os.makedirs(self.bin)
+        with open(os.path.join(self.bin, "claude"), "w") as f:
+            f.write("#!/bin/sh\nprintf '%s\\n' '{\"id\": 1, \"class\": \"H2\", \"axis\": \"clinical\", "
+                    "\"reach\": \"unusual\", \"why\": \"stand-in\"}' > ratings.jsonl\n")
+        os.chmod(os.path.join(self.bin, "claude"), 0o755)
+        names = ("ROOT", "ROADMAP_CONTRIB", "LEDGER_STATE", "UPSTREAM_REPO", "LEDGER_REPO", "LOOP_CONFIG")
+        self.env = {k: v for k, v in os.environ.items() if k not in names}
+        self.env["PATH"] = self.bin + os.pathsep + self.env["PATH"]
+
+    def rate(self, **env):
+        return subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ledger.py"),
+                               "rate-source", self.folder], env=dict(self.env, **env), capture_output=True, text=True)
+
+    def test_the_bare_command_takes_root_from_loop_env(self):
+        r = self.rate(LOOP_CONFIG=self.conf)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(self.folder, "SOURCE.md")) as f:
+            self.assertTrue(f.read().startswith("Harm: H2 (raters H2/H2)"))
+
+    def test_without_the_file_the_folder_is_outside_the_default_root_and_nothing_is_written(self):
+        r = self.rate(LOOP_CONFIG=os.devnull, HOME=self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("is outside", r.stderr)
+        with open(os.path.join(self.folder, "SOURCE.md")) as f:
+            self.assertTrue(f.read().startswith("# A wrong dose"))
+
+    def test_a_variable_in_the_environment_wins_over_the_file(self):
+        other = os.path.join(self.root, "elsewhere")
+        os.makedirs(other)
+        r = self.rate(LOOP_CONFIG=self.conf, ROOT=other)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("is outside", r.stderr)
+
+
 class SafeFolder(unittest.TestCase):
     def test_a_folder_inside_the_root_is_returned_and_one_outside_is_refused(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as other:
@@ -275,7 +324,7 @@ class Repo(unittest.TestCase):
     def run_ledger(self, state, **env):
         base = {k: v for k, v in os.environ.items() if k not in ("UPSTREAM_REPO", "LEDGER_REPO")}
         return subprocess.run([sys.executable, "-I", os.path.join(self.HERE, "ledger.py"), "report"], capture_output=True,
-                              text=True, env=dict(base, LEDGER_STATE=state, **env))
+                              text=True, env=dict(base, LEDGER_STATE=state, LOOP_CONFIG=os.devnull, **env))
 
     def test_the_command_line_reads_the_environment_and_refuses_a_bad_value_before_it_writes(self):
         code = "import sys; sys.path.insert(0, sys.argv[1]); import ledger; print(ledger.REPO)"

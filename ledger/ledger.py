@@ -14,6 +14,11 @@ work and scales checking. It is never a clinical judgment and never the maintain
   ledger.py held           list test files from merged PRs that are gone from main
   ledger.py trend          count escape notes by class and component; report clusters
 
+Settings: run as a command, this script fills unset settings from the kit's loop.env through
+scripts/loopenv.py, as scripts/loop.py does, so `ledger.py rate-source <folder>` works in a shell that
+exported nothing. A variable set in the environment wins over the file. Imported as a module it reads
+the environment only. ledger/weekly_report.py does not read the file.
+
 State lives in $LEDGER_STATE (default: local-audits/problem-ledger beside the contributions
 folder). The GitHub repository is $UPSTREAM_REPO, as for the gates and the publisher; the older
 name $LEDGER_REPO is read when that is unset. Raters are Claude Code runs with Read and Write only,
@@ -30,6 +35,25 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _loop_settings():
+    """Fill unset settings from the kit's loop.env (scripts/loopenv.py). The file is found from this script's own
+    place, never from an argument."""
+    p = os.path.join(HERE, "..", "scripts", "loopenv.py")
+    if os.path.exists(p):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("loopenv", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.load()
+    elif os.environ.get("LOOP_CONFIG"):
+        sys.exit("LOOP_CONFIG is set but scripts/loopenv.py is not beside this kit's ledger folder")
+
+
+if __name__ == "__main__":
+    _loop_settings()      # before the settings below are read
+
 # The working root: ROADMAP_CONTRIB, else ROOT (the name the gates and the publisher use), else the first install's path.
 CONTRIB = os.environ.get("ROADMAP_CONTRIB") or os.environ.get("ROOT") or os.path.expanduser("~/Projects/roadmap-contributions")
 # The ledger state folder: LEDGER_STATE (weekly_report.py reads the same variable), else under the working root.
