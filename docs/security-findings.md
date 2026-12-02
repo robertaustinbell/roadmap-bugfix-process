@@ -121,7 +121,10 @@ A script refuses to publish a folder that holds `SECURITY-ROUTE.md`, and one tha
 `RELEASED-AWAITING-OWNER.md` (`publisher/new_pr.py`). `scripts/save_reads.py` sends nothing to a
 search of a candidate marked private, of a candidate that cites a line inside a `Boundary` range
 (or has no line number in such a file), or of an item folder that holds either file. With
-`PRIVATE_BY_FILE=1` it reads the file rule.
+`PRIVATE_BY_FILE=1` it reads the file rule. While the owner's guard on released items runs
+(`RELEASE_GUARD`, on unless set to `off`), it also sends nothing of a hunt candidate that cites a
+file with a `Boundary` part, whatever lines it cites, until the owner's word is logged for that
+candidate and the Coordinator names it with `--owner-read`: a search phrase leaves the machine.
 
 Everything else is asked ([enforced.md](enforced.md)). The private check itself, which decides
 whether a defect meets the security test and which lines an item cites, is asked of the Hunter,

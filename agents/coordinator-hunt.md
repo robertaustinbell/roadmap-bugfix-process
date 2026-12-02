@@ -71,7 +71,10 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    2. `python3 $KIT/scripts/manifest.py leads --count` ([Leads](#leads)).
    3. `python3 $KIT/scripts/save_reads.py --run <run id> --only searches --searches-for hunt`, so the Decider
       has an issue search for every candidate before its `prove` pass
-      ([GitHub reads](coordinator.md#github-reads-for-signed-out-roles)).
+      ([GitHub reads](coordinator.md#github-reads-for-signed-out-roles)). A candidate it prints under
+      `held for the owner:` cites a file with a `Boundary` part and gets no search while the owner's guard
+      on released items runs: copy the line into the run log, tell the Decider's prompt file which ids are
+      held, and do not pass phrases about them.
 
    Why: in the first run on the roadmap repository all 116 coverage rows still read `not-looked-at` after
    three full Hunter runs, the manifest said 0 leads in after 6 were resolved, and no search was saved.

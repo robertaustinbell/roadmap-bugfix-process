@@ -390,7 +390,16 @@ every role until the owner decides again. The file rule is the one that held unt
 `RELEASED-AWAITING-OWNER.md`, written by the Decider. The publisher refuses a folder that
 holds it, and the Coordinator deletes it only on the owner's logged word for that item.
 The Fixer, the three checks and the Question writer may work on the item locally in the
-meantime. The Coach counts the 10. The trial mark and its bar are in
+meantime. The Coach counts the 10.
+A search phrase is something that leaves the machine too. So while this guard runs,
+`scripts/save_reads.py` sends nothing of a hunt candidate that cites a file with a
+`Boundary` part to an issue search, also when every line it cites is outside the range,
+until the owner's word is logged for that candidate (Austin decided 2026-12-02). The
+Coordinator then names the candidate with `--owner-read`, and the script takes the name
+only when a line of `owner-talk.jsonl` written for the owner holds it. The Decider records
+such a candidate as "not searched: held for the owner". The setting `RELEASE_GUARD` says
+whether the guard is running: it is `on` unless the owner sets it to `off` when the trial
+ends. The trial mark and its bar are in
 [the Decider's page](../agents/decider.md#the-private-check).
 
 Where nobody is named to receive private items, a private item is held for the owner

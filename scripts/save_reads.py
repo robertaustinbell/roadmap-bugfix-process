@@ -7,6 +7,7 @@ and files written under the run's github/ folder. It never posts, pushes or edit
 
     save_reads.py --run RUN [--ledger-csv GLOB ...] [--pin SHA] [--pr N ...] [--own-prs]
                   [--touch PATH ...] [--search NAME=WORDS ...] [--searches-for FOLDER ...] [--phrases ID=FILE ...]
+                  [--owner-read ID ...]
                   [--only PART,PART] [--branches PREFIX/*]
 
 With no --only it saves open-prs, pr-diffs, branches and issues, and READ-AT.txt. --only names some of those four,
@@ -73,6 +74,18 @@ What it writes, and from which command:
         that part of the rule is the Hunter's mark and the Decider's check.
         With PRIVATE_BY_FILE=1 the file rule is back: every candidate with a location or a trace line in a file
         that has a `Boundary` part is left out, whatever line it cites.
+        While the owner's guard on released items is running (docs/process.md, section 4.5; the setting
+        RELEASE_GUARD, on unless it says off), --searches-for hunt also holds back every candidate with a location
+        or a trace line in a file that has a `Boundary` part, also when every line it cites is outside the range.
+        The guard says nothing about a released item leaves the machine before the owner has read it, and a search
+        phrase is something that leaves the machine. Such a candidate is searched once the owner's word is logged
+        for it and its id is given with --owner-read ID (repeatable). The script takes an id only when a line of
+        $STATE_DIR/owner-talk.jsonl written for the owner (`"who": "owner"`, through `session.py say` or
+        `session.py answer HR-<id>`) holds that id as a whole word; an id with no such line is refused before any
+        read. The script reads that he named the id, not what he said about it: passing the id only after a yes
+        is the Coordinator's part. --owner-read lifts the hold only:
+        a candidate that is marked, or cites a line inside the range, stays out, and so does every such candidate
+        under PRIVATE_BY_FILE=1. The held ids are printed in one line, and nothing of theirs is read into a phrase.
   READ-AT.txt
         The time of the save, the base ref and its commit in the clone.
 
@@ -89,7 +102,7 @@ was: the gate refuses a list whose receipt is not 0. Every failed read is printe
 the last line is `save_reads: N file(s) written, M read(s) failed`, and the exit status is 1 when M is not 0.
 
 Settings (loop.env, or the environment): STATE_DIR, WORKDIR (the clone), UPSTREAM_REPO, GH_FORK_OWNER, STORY_FILE,
-BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE. Unset, the repository settings keep the first repository's values, as in the gates.
+BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE, RELEASE_GUARD. Unset, the repository settings keep the first repository's values, as in the gates.
 """
 import argparse
 import csv
@@ -221,12 +234,39 @@ def cites_boundary(cand, boundary):
     return False
 
 
+def owner_named(talk_file, ids):
+    """The ids, of those given, that the owner's logged words name: a line of owner-talk.jsonl with `who` owner whose
+    `text` or `item` holds the id as a whole word, with or without the `HR-` that `session.py answer` asks for in
+    front. A file that is missing, or a line that does not parse, names none. It reads that a line names the id, not
+    what the line says about it."""
+    named = set()
+    try:
+        with open(talk_file, encoding='utf-8') as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return named
+    for ln in lines:
+        try:
+            row = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or row.get('who') != 'owner':
+            continue
+        said = ' '.join(str(row.get(k) or '') for k in ('text', 'item'))
+        for i in ids:
+            if re.search(r'(?<![A-Za-z0-9._-])(?:HR-)?' + re.escape(i) + r'(?![A-Za-z0-9_-])(?!\.[A-Za-z0-9])', said):
+                named.add(i)
+    return named
+
+
 class Saver:
     def __init__(self, out, repo, owner, story, base, clone, remote='upstream', runner=run_cmd, now=time.time):
         self.out, self.repo, self.owner, self.story = out, repo, owner, story
         self.base, self.clone, self.remote, self.run, self.now = base, clone, remote, runner, now
         self.written, self.failed = [], []
         self.by_file = False       # PRIVATE_BY_FILE=1: a file with a Boundary part is Boundary as a whole
+        self.guard = True          # RELEASE_GUARD: the owner's guard on released items is running (process.md 4.5)
+        self.owner_read = frozenset()   # candidate ids the owner's logged word names (--owner-read)
         self.open_prs = None          # the list as saved, or None when it was not read or the read failed
         self._index = None            # the rows of searches/INDEX.json, once read
 
@@ -473,10 +513,11 @@ class Saver:
             n += 1
         return n
 
-    def boundary_ranges(self, run_dir):
+    def boundary_ranges(self, run_dir, whole=False):
         """{path: line ranges} for every file map/areas.json gives a `Boundary` shape. A shape whose `lines` is
         missing or is not `L<a>-L<b>` (several, with commas, are read too) makes the whole file Boundary. No map, or
-        one that does not parse, gives none."""
+        one that does not parse, gives none. With whole, or under PRIVATE_BY_FILE=1, every such file is Boundary as
+        a whole: the file rule."""
         try:
             with open(inside(os.path.join(run_dir, 'map', 'areas.json'), run_dir), encoding='utf-8') as f:
                 areas = json.load(f).get('areas')
@@ -488,11 +529,14 @@ class Saver:
                 for sh in (f.get('shapes') if isinstance(f, dict) else None) or []:
                     if isinstance(sh, dict) and sh.get('shape') == 'Boundary' and isinstance(f.get('path'), str):
                         out[f['path']] = out.get(f['path'], ()) + line_ranges(sh.get('lines'))
-        return {path: WHOLE_FILE for path in out} if self.by_file else out
+        return {path: WHOLE_FILE for path in out} if self.by_file or whole else out
 
     def searches_for(self, folder, run_dir):
         """Derived searches for every candidate under a hunt folder, or every item under an items folder."""
         boundary, searched, skipped, seen = self.boundary_ranges(run_dir), 0, 0, 0
+        # While the owner's guard on released items runs, a hunt candidate in a file with a Boundary part is held
+        # back by the file rule's own test, until the owner's logged word names it.
+        by_file, held = self.boundary_ranges(run_dir, whole=True) if self.guard else {}, []
         for name in sorted(os.listdir(folder)):
             sub = os.path.join(folder, name)
             if name == 'private' or not os.path.isdir(sub) or not NAME_RE.fullmatch(name):
@@ -518,6 +562,9 @@ class Saver:
                         continue
                     cid = c.get('id') if isinstance(c.get('id'), str) else ''
                     m = NAME_RE.fullmatch(cid)
+                    if cites_boundary(c, by_file) and cid not in self.owner_read:
+                        held.append(m.group(0) if m else 'one with no plain id')
+                        continue
                     if m is None or '..' in cid:
                         self.fail(f'a candidate of {name}', 1, 'its id is not a plain name, so no file can be named for it')
                         continue
@@ -531,6 +578,10 @@ class Saver:
         print(f'searches for {os.path.relpath(folder, run_dir)}: {seen} candidate(s) or item(s) read, {searched} search(es) made, '
               f'{skipped} left out as private (marked, citing a line inside a Boundary range, on the private route, or '
               f'released and not yet read by the owner); nothing of theirs was sent')
+        if held:
+            print(f'held for the owner: {len(held)} candidate(s) cite a file with a Boundary part, all lines outside its range. '
+                  f'While his guard on released items runs, nothing of them is sent to a search until his word is logged '
+                  f'for each and its id is given with --owner-read: {", ".join(held)}')
 
     def phrases_file(self, item, path):
         """The phrases a role asked for, one per line of a file inside the run folder, each searched as written."""
@@ -594,6 +645,9 @@ def main(argv, runner=run_cmd, environ=None):
                     help='derive and save searches for each candidate under $RUN/hunt or each item under $RUN/items (repeatable)')
     ap.add_argument('--phrases', action='append', default=[], metavar='ID=FILE',
                     help='save one search per line of FILE (inside the run folder) as searches/<ID>-<n>.json (repeatable)')
+    ap.add_argument('--owner-read', action='append', default=[], metavar='ID',
+                    help="a hunt candidate in a file with a Boundary part that the owner's logged word names: it is searched "
+                         'while his guard on released items runs (repeatable; refused when owner-talk.jsonl has no such line)')
     ap.add_argument('--only', default='', help='comma-separated parts to save: ' + ', '.join(PARTS) + ' (default: all four)')
     ap.add_argument('--branches', default='claude/*', metavar='PREFIX/*', help="the maintainer's branches to read (default claude/*)")
     a = ap.parse_args(argv)
@@ -644,6 +698,12 @@ def main(argv, runner=run_cmd, environ=None):
         clone = env.get('WORKDIR') or ''
         no_fetch = env.get('NO_FETCH') == '1'
         by_file = checked(env.get('PRIVATE_BY_FILE') or '0', re.compile('[01]'), 'setting PRIVATE_BY_FILE') == '1'
+        guard = checked(env.get('RELEASE_GUARD') or 'on', re.compile('on|off'), 'setting RELEASE_GUARD') == 'on'
+        owner_read = [checked(i, NAME_RE, '--owner-read') for i in a.owner_read]
+        unnamed = sorted(set(owner_read) - owner_named(os.path.join(os.path.dirname(runs), 'owner-talk.jsonl'), owner_read))
+        if unnamed:
+            raise BadInput(f'--owner-read {", ".join(unnamed)}: no line of owner-talk.jsonl written for the owner names '
+                           'that id (session.py say --who owner)')
         if not clone or not os.path.isdir(clone):
             raise BadInput('WORKDIR is not set or is not a folder (loop.env): the clone the base ref and the branches are read in')
         clone = os.path.realpath(clone)
@@ -655,7 +715,7 @@ def main(argv, runner=run_cmd, environ=None):
         return 2
     os.makedirs(out, exist_ok=True)
     s = Saver(out, repo, owner, story, base, clone, remote, runner)
-    s.by_file = by_file
+    s.by_file, s.guard, s.owner_read = by_file, guard, frozenset(owner_read)
     if no_fetch:
         s.read_at()
         s.write('NO-REMOTE.md', NO_REMOTE_TEXT)

@@ -358,7 +358,11 @@ It comes first: before merging, before any shared file, and again before any rou
     `SOURCE.md`, with its number. Write for each candidate which of the two sources you searched. A source
     that is missing, or a search whose receipt is not `0`, is written as "not searched", never as "none
     found". A private candidate has no saved search, by rule: nothing of it is sent to GitHub, so write
-    "not searched: private".
+    "not searched: private". While the owner's guard on released items runs, a candidate that cites a file
+    with a `Boundary` part has no saved search either, whatever lines it cites, until the owner's word is
+    logged for it: write "not searched: held for the owner", search `issues.json` yourself as for any
+    candidate, and do not ask the Coordinator for phrases about it. If you release it by rule 3, its item
+    is searched after the owner has read it.
     Why: in the first run on the roadmap repository no search was saved, this page named `searches/` only,
     and the one candidate that was already an open issue was found by a keyword pass over `issues.json`.
 - **A candidate in a file the safe list marks `blocked` is not fixed this run.** Prove it if you can, then park

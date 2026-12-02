@@ -447,13 +447,15 @@ class Searches(Base):
             {'id': 'c-norange', 'title': 'SECRET whole file', 'locations': [{'path': 'src/forms/norange.ts', 'line': 900}]},
             {'id': 'c-odd', 'title': 'SECRET unread range', 'locations': [{'path': 'src/forms/odd.ts', 'line': 900}]},
             {'id': 'c-plain', 'title': 'Plain four words', 'locations': [{'path': 'src/forms/day.ts'}]}])
-        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt')
+        # RELEASE_GUARD=off: the owner's guard on released items has ended, so the line rule alone decides
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', RELEASE_GUARD='off')
         self.assertEqual(rc, 0, out)
         sent = json.dumps(self.searches()) + json.dumps(self.index()) + ' '.join(self.listing())
         self.assertNotIn('SECRET', sent)
         self.assertEqual(sorted(r['id'] for r in self.index()), ['c-after', 'c-between', 'c-out', 'c-plain'])
         self.assertIn('16 candidate(s) or item(s) read, 4 search(es) made, 12 left out as private (marked, citing a line '
                       'inside a Boundary range, on the private route, or released and not yet read by the owner)', out)
+        self.assertNotIn('held for the owner', out)
 
     def test_the_file_rule_comes_back_with_one_setting(self):
         self.put('map/areas.json', {'areas': [{'area': 'forms', 'files': [
@@ -471,8 +473,114 @@ class Searches(Base):
         self.assertEqual(rc, 2, out)
         self.assertIn('nothing was read or written', out)
         self.assertEqual([r['id'] for r in self.index()], ['c-plain'], 'a value that is not 0 or 1 sends nothing')
-        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', PRIVATE_BY_FILE='0')      # the control
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', PRIVATE_BY_FILE='0', RELEASE_GUARD='off')      # the control
         self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain', 'c-trace'], out)
+
+    GUARD_MAP = {'areas': [{'area': 'forms', 'files': [
+        {'path': 'src/forms/session.ts', 'shapes': [{'shape': 'Value', 'lines': 'L1-L19'}, {'shape': 'Boundary', 'lines': 'L20-L40'}]},
+        {'path': 'src/forms/day.ts', 'shapes': [{'shape': 'Value', 'lines': 'L1-L9'}]}]}]}
+    GUARD_ROWS = [
+        {'id': 'c-out', 'title': 'HELD outside the range', 'locations': [{'path': 'src/forms/session.ts', 'line': 3}]},
+        {'id': 'c-trace', 'title': 'HELD by its trace', 'locations': [{'path': 'src/forms/day.ts', 'line': 3}],
+         'trace': ['src/forms/session.ts:3 calls it']},
+        {'id': 'c-in', 'title': 'SECRET inside the range', 'locations': [{'path': 'src/forms/session.ts', 'line': 25}]},
+        {'id': 'c-marked', 'title': 'SECRET marked by the Hunter', 'security_sensitive': True,
+         'locations': [{'path': 'src/forms/session.ts', 'line': 3}]},
+        {'id': 'c-plain', 'title': 'Plain four words', 'locations': [{'path': 'src/forms/day.ts', 'line': 3}]}]
+
+    def say(self, who, words, **extra):
+        os.makedirs(self.sd, exist_ok=True)
+        with open(os.path.join(self.sd, 'owner-talk.jsonl'), 'a') as f:
+            f.write(json.dumps(dict({'at': '2026-12-02T10:00:00Z', 'who': who, 'name': 'x', 'kind': 'answer', 'text': words}, **extra)) + '\n')
+
+    def test_while_the_guard_runs_a_hunt_candidate_in_a_boundary_file_is_held_for_the_owner(self):
+        # Austin decided 2026-12-02: the guard says nothing of a released item leaves the machine before he reads it,
+        # and a search phrase leaves the machine. Unset, the guard is running.
+        self.put('map/areas.json', self.GUARD_MAP)
+        self.candidates('break-it-forms', self.GUARD_ROWS)
+        for env in ({}, {'RELEASE_GUARD': 'on'}):
+            with self.subTest(env=env):
+                rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', **env)
+                self.assertEqual(rc, 0, out)
+                sent = json.dumps(self.searches()) + json.dumps(self.index()) + ' '.join(self.listing())
+                self.assertNotIn('HELD', sent)
+                self.assertNotIn('SECRET', sent)
+                self.assertEqual([r['id'] for r in self.index()], ['c-plain'])
+                self.assertIn('5 candidate(s) or item(s) read, ', out)
+                self.assertIn(' search(es) made, 2 left out as private', out)
+                self.assertIn('held for the owner: 2 candidate(s) cite a file with a Boundary part', out)
+                self.assertTrue(out.strip().splitlines()[-2].endswith('--owner-read: c-out, c-trace'), out)
+        rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', RELEASE_GUARD='off')       # the control
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain', 'c-trace'], out)
+        self.assertNotIn('SECRET', json.dumps(self.searches()))
+
+    def test_a_held_candidate_is_searched_once_the_owners_logged_word_names_it(self):
+        self.put('map/areas.json', self.GUARD_MAP)
+        self.candidates('break-it-forms', self.GUARD_ROWS)
+        args = ('--only', 'searches', '--searches-for', 'hunt')
+        for talk in (None, ('coordinator', 'c-out is fine to search'), ('owner', 'c-outer and xc-out and c-out.2 are fine')):
+            with self.subTest(talk=talk):                       # no file, the Coordinator's own words, another id
+                if talk:
+                    self.say(*talk)
+                rc, out = self.save(*args, '--owner-read', 'c-out')
+                self.assertEqual(rc, 2, out)
+                self.assertIn('--owner-read c-out: no line of owner-talk.jsonl written for the owner names that id', out)
+                self.assertIn('nothing was read or written', out)
+                self.assertEqual(self.searches(), [])
+        self.say('owner', 'Read c-out. Release it.')
+        rc, out = self.save(*args, '--owner-read', 'c-out')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain'])
+        self.assertIn('held for the owner: 1 candidate(s)', out)
+        self.assertIn('--owner-read: c-trace', out)
+        rc, out = self.save(*args, '--owner-read', 'c-out', '--owner-read', 'c-trace')
+        self.assertEqual(rc, 2, out)                               # one id he did not name refuses the whole call
+        self.assertIn('--owner-read c-trace:', out)
+        self.say('owner', 'yes', item='c-trace')                    # the id in the line's item field counts too
+        rc, out = self.save(*args, '--owner-read', 'c-out', '--owner-read', 'c-trace')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain', 'c-trace'])
+        self.assertNotIn('held for the owner', out)
+
+    def test_the_owners_word_lifts_the_hold_and_never_the_private_rule(self):
+        self.put('map/areas.json', self.GUARD_MAP)
+        self.candidates('break-it-forms', self.GUARD_ROWS)
+        self.say('owner', 'c-in c-marked c-out c-trace: all read')
+        args = ('--only', 'searches', '--searches-for', 'hunt', '--owner-read', 'c-in', '--owner-read', 'c-marked',
+                '--owner-read', 'c-out', '--owner-read', 'c-trace')
+        rc, out = self.save(*args, PRIVATE_BY_FILE='1')             # the file rule is back: his word releases nothing
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([r['id'] for r in self.index()], ['c-plain'])
+        self.assertIn('4 left out as private', out)
+        rc, out = self.save(*args)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sorted(r['id'] for r in self.index()), ['c-out', 'c-plain', 'c-trace'])
+        self.assertNotIn('SECRET', json.dumps(self.searches()) + json.dumps(self.index()))
+        self.assertIn('2 left out as private', out)
+
+    def test_bad_guard_values_and_bad_ids_are_refused_before_any_read(self):
+        self.put('map/areas.json', self.GUARD_MAP)
+        self.candidates('break-it-forms', self.GUARD_ROWS)
+        self.say('owner', 'c-out')
+        for extra, env in (((), {'RELEASE_GUARD': 'no'}), ((), {'RELEASE_GUARD': '0'}), ((), {'RELEASE_GUARD': 'OFF'}),
+                           (('--owner-read', '../c-out'), {}), (('--owner-read', 'a..b'), {}), (('--owner-read', 'c out'), {})):
+            with self.subTest(extra=extra, env=env):
+                rc, out = self.save('--only', 'searches', '--searches-for', 'hunt', *extra, **env)
+                self.assertEqual(rc, 2, out)
+                self.assertIn('nothing was read or written', out)
+                self.assertEqual(self.searches(), [])
+
+    def test_owner_named(self):
+        p = os.path.join(self.tmp, 'talk.jsonl')
+        with open(p, 'w') as f:
+            f.write('not json\n[1]\n' + json.dumps({'who': 'coordinator', 'text': 'a-1'}) + '\n'
+                    + json.dumps({'who': 'owner', 'text': 'go on with b-2, and (c-3).'}) + '\n'
+                    + json.dumps({'who': 'owner', 'text': 'yes', 'item': 'd-4'}) + '\n'
+                    + json.dumps({'who': 'owner', 'text': 'yes', 'item': 'HR-f-6'}) + '\n'
+                    + json.dumps({'who': 'owner', 'text': 'XHR-g-7 and HR-g-70'}) + '\n'
+                    + json.dumps({'who': 'owner', 'text': 'e-55 and xe-5 and e-5_x and e-5.1'}) + '\n')
+        self.assertEqual(SR.owner_named(p, ['a-1', 'b-2', 'c-3', 'd-4', 'e-5', 'f-6', 'g-7']), {'b-2', 'c-3', 'd-4', 'f-6'})
+        self.assertEqual(SR.owner_named(os.path.join(self.tmp, 'none.jsonl'), ['b-2']), set())
 
     def test_a_released_item_the_owner_has_not_read_is_sent_to_no_search(self):
         self.put('items/D-R1-1/SOURCE.md', '# SECRET-RELEASED title words\n')
