@@ -78,6 +78,7 @@ KEYS = {
     'SCRATCH': (False, 'second folder the gates accept paths in, beside ROOT and the system temp folder'),
     'AGENT_NAME': (False, 'agent name in the "Prepared by" line of every PR body; the publisher refuses while it is unset'),
     'PUBLISH_LEDGER_DIR': (False, 'where the publisher keeps published.jsonl, ci.jsonl and outbox.txt (default: beside publisher/new_pr.py, inside the kit)'),
+    'RATER_MODELS': (False, "the harm raters' two models for ledger/ledger.py, two names with one comma, rater A's first. Keep one pair from run to run: ratings are comparable only within a pair. The owner changes it as new models come out, and a change is logged with the run as breaking comparability with earlier ratings (default opus,sonnet)"),
     'LEDGER_STATE': (False, 'problem-ledger state folder of ledger/ledger.py and ledger/weekly_report.py (default $ROOT/local-audits/problem-ledger)'),
     # The repository the gates run on (gates/GATES.md, "On another repository"). Unset keeps the first repository's values.
     'BASE_REF': (False, 'ref a fix is cut from and compared with by the gates and the publisher; a local ref or a sha on a repository with no remote (default upstream/main)'),
@@ -95,7 +96,7 @@ KEYS = {
 # Settings the scripts under gates/, publisher/ and ledger/ read from the environment. Only ledger/ledger.py, run as a
 # command, loads the file too.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
-          'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER')
+          'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER', 'AI_TRAILER_CHECK', 'RATER_MODELS')
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
 # Read by scripts but never from the file: set per process, not per installation.
 INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH'}

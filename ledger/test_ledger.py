@@ -211,7 +211,7 @@ class RateSourceReadsLoopEnv(unittest.TestCase):
             f.write("#!/bin/sh\nprintf '%s\\n' '{\"id\": 1, \"class\": \"H2\", \"axis\": \"clinical\", "
                     "\"reach\": \"unusual\", \"why\": \"stand-in\"}' > ratings.jsonl\n")
         os.chmod(os.path.join(self.bin, "claude"), 0o755)
-        names = ("ROOT", "ROADMAP_CONTRIB", "LEDGER_STATE", "UPSTREAM_REPO", "LEDGER_REPO", "LOOP_CONFIG")
+        names = ("ROOT", "ROADMAP_CONTRIB", "LEDGER_STATE", "UPSTREAM_REPO", "LEDGER_REPO", "LOOP_CONFIG", "RATER_MODELS")
         self.env = {k: v for k, v in os.environ.items() if k not in names}
         self.env["PATH"] = self.bin + os.pathsep + self.env["PATH"]
 
@@ -224,6 +224,53 @@ class RateSourceReadsLoopEnv(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(self.folder, "SOURCE.md")) as f:
             self.assertTrue(f.read().startswith("Harm: H2 (raters H2/H2)"))
+
+    def models_started(self):
+        with open(os.path.join(self.root, "models.txt")) as f:
+            return f.read().split()
+
+    def record_models(self):
+        """The stand-in also writes down the name after --model, one per start."""
+        with open(os.path.join(self.bin, "claude"), "a") as f:
+            f.write('while [ $# -gt 0 ]; do if [ "$1" = "--model" ]; then echo "$2" >> "%s"; fi; shift; done\n'
+                    % os.path.join(self.root, "models.txt"))
+
+    def test_the_raters_start_on_the_default_pair_and_no_note_is_printed(self):
+        self.record_models()
+        r = self.rate(LOOP_CONFIG=self.conf)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.models_started(), ["opus", "sonnet"])
+        self.assertNotIn("NOTE:", r.stdout)
+
+    def test_the_pair_from_loop_env_reaches_the_rater_command_and_is_said_once(self):
+        self.record_models()
+        with open(self.conf, "a") as f:
+            f.write("RATER_MODELS=fable,opus\n")
+        r = self.rate(LOOP_CONFIG=self.conf)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.models_started(), ["fable", "opus"])
+        self.assertEqual(r.stdout.count("NOTE: the raters are fable and opus (setting RATER_MODELS)"), 1)
+        self.assertIn("not comparable", r.stdout)
+
+    def test_a_private_item_rated_by_another_pair_prints_the_pair_and_still_no_class(self):
+        with open(os.path.join(self.folder, "SECURITY-ROUTE.md"), "w") as f:
+            f.write("the private text\n")
+        r = self.rate(LOOP_CONFIG=self.conf, RATER_MODELS="fable,opus")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = r.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 2, r.stdout)
+        self.assertTrue(lines[1].startswith("NOTE: the raters are fable and opus"))
+        for word in ("H2", "clinical", "stand-in"):
+            self.assertNotIn(word, r.stdout, "neither the class nor the reason is printed")
+
+    def test_a_bad_pair_is_refused_and_no_rater_starts(self):
+        self.record_models()
+        r = self.rate(LOOP_CONFIG=self.conf, RATER_MODELS="opus,opus")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("RATER_MODELS='opus,opus' is not two different plain model names", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "models.txt")))
+        with open(os.path.join(self.folder, "SOURCE.md")) as f:
+            self.assertTrue(f.read().startswith("# A wrong dose"))
 
     def test_without_the_file_the_folder_is_outside_the_default_root_and_nothing_is_written(self):
         r = self.rate(LOOP_CONFIG=os.devnull, HOME=self.root)
@@ -343,6 +390,94 @@ class Repo(unittest.TestCase):
             good = self.run_ledger(state, UPSTREAM_REPO="up/repo")       # quiet: a plain name runs the command
             self.assertEqual(good.returncode, 0, good.stderr)
             self.assertEqual(os.listdir(state), ["reported.json"])
+
+
+class RaterModels(unittest.TestCase):
+    """The raters' pair is the setting RATER_MODELS (2026-12-02). Unset keeps the pair the script always had."""
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    DEFAULT = (("A", "opus"), ("B", "sonnet"))
+
+    def test_unset_or_empty_is_the_pair_the_script_always_had(self):
+        self.assertEqual(L.DEFAULT_RATER_MODELS, ("opus", "sonnet"))
+        self.assertEqual(L.raters_setting({}), (self.DEFAULT, None))
+        self.assertEqual(L.raters_setting({"RATER_MODELS": ""}), (self.DEFAULT, None))
+
+    def test_two_plain_names_become_rater_a_and_rater_b_in_that_order(self):
+        self.assertEqual(L.raters_setting({"RATER_MODELS": "fable,opus"}), ((("A", "fable"), ("B", "opus")), None))
+        self.assertEqual(L.raters_setting({"RATER_MODELS": " model-x.1 , vendor:model_y "}),
+                         ((("A", "model-x.1"), ("B", "vendor:model_y")), None))
+
+    def test_anything_else_is_an_error_and_gives_the_default_pair(self):
+        for bad in ("opus", "opus,opus", "opus,sonnet,fable", "opus,", ",sonnet", "--model=x,sonnet", "opus,-p",
+                    "opus sonnet", "opus,son net", "opus;rm,sonnet", "../x,sonnet", "opus,$(id)", "a" * 101 + ",b"):
+            with self.subTest(bad=bad):
+                pair, error = L.raters_setting({"RATER_MODELS": bad})
+                self.assertEqual(pair, self.DEFAULT)
+                self.assertIn("is not two different plain model names", error)
+
+    def test_the_pair_note_is_silent_for_the_default_and_names_another_pair(self):
+        old = L.RATERS
+        self.addCleanup(lambda: setattr(L, "RATERS", old))
+        L.RATERS = self.DEFAULT
+        self.assertEqual(L.pair_note(), "")
+        L.RATERS = (("A", "fable"), ("B", "opus"))
+        note = L.pair_note()
+        self.assertTrue(note.startswith("NOTE: the raters are fable and opus (setting RATER_MODELS)"))
+        self.assertIn("Log this pair with the run", note)
+        self.assertIn("not comparable", note)
+        L.RATERS = (("A", "sonnet"), ("B", "opus"))            # the default's two names the other way round is a change too
+        self.assertNotEqual(L.pair_note(), "")
+
+    def test_cached_ratings_by_another_model_are_counted(self):
+        rows = [{"id": 1}, {"id": 2, "model": "opus"}, {"id": 3, "model": "fable"}]
+        self.assertEqual(L.other_model_rows(rows, "A", "opus"), 1)       # no model: written by the seat's default
+        self.assertEqual(L.other_model_rows(rows, "A", "fable"), 2)
+        self.assertEqual(L.other_model_rows(rows, "B", "sonnet"), 2)
+        self.assertEqual(L.other_model_rows([], "B", "sonnet"), 0)
+
+    def test_a_new_rating_is_cached_with_its_model_and_an_old_pair_is_said(self):
+        import contextlib
+        import io
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        old = (L.RATERS, L.STATE, L.run_rater)
+        self.addCleanup(lambda: (setattr(L, "RATERS", old[0]), setattr(L, "STATE", old[1]), setattr(L, "run_rater", old[2])))
+        L.STATE = tmp.name
+        started = []
+
+        def fake(model, items):
+            started.append(model)
+            return {i["id"]: {"id": i["id"], "class": "H1"} for i in items}
+        L.run_rater = fake
+        item = {"id": 7, "kind": "issue", "title": "t", "body": "b"}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            L.rate_new([item])
+        self.assertEqual(started, ["opus", "sonnet"])
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual([r["model"] for n in "AB" for r in L.read_jsonl(os.path.join(tmp.name, "ratings", n + ".jsonl"))],
+                         ["opus", "sonnet"])
+        L.RATERS = (("A", "opus"), ("B", "fable"))               # the owner changes rater B
+        with contextlib.redirect_stdout(out):
+            L.rate_new([item, dict(item, id=8)])
+        self.assertEqual(started[2:], ["opus", "fable"])
+        self.assertIn("NOTE: 1 cached rating(s) of rater B were made by another model than fable", out.getvalue())
+        self.assertNotIn("rater A", out.getvalue())
+
+    def run_ledger(self, state, **env):
+        base = {k: v for k, v in os.environ.items() if k not in ("UPSTREAM_REPO", "LEDGER_REPO", "RATER_MODELS")}
+        return subprocess.run([sys.executable, "-I", os.path.join(self.HERE, "ledger.py"), "report"], capture_output=True,
+                              text=True, env=dict(base, LEDGER_STATE=state, LOOP_CONFIG=os.devnull, **env))
+
+    def test_the_command_line_refuses_a_bad_pair_before_it_writes(self):
+        with tempfile.TemporaryDirectory() as state:
+            bad = self.run_ledger(state, RATER_MODELS="opus,--dangerously")
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("ledger: setting RATER_MODELS='opus,--dangerously' is not two different plain model names", bad.stderr)
+            self.assertNotIn("Traceback", bad.stderr)
+            self.assertEqual(os.listdir(state), [], "refused before reported.json was written")
+            good = self.run_ledger(state, RATER_MODELS="fable,opus")
+            self.assertEqual(good.returncode, 0, good.stderr)
 
 
 if __name__ == "__main__":

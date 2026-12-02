@@ -36,7 +36,7 @@ severity. He owns those.
 This section is for the Coordinator and the Decider. A rater does not need it.
 
 - **`python3 -I $KIT/ledger/ledger.py rate-source $ITEM`** classes one item. It runs two raters, on two models (the
-  pair is set in `RATERS` in `ledger.py`; today they are two models of one family), and writes the result at the
+  pair is the setting `RATER_MODELS`, default `opus,sonnet`: two models of one family), and writes the result at the
   top of `$ITEM/SOURCE.md`:
 
       Harm: H2 (raters H2/H2) | axis data-integrity | reach unusual
@@ -92,8 +92,9 @@ vendor's command line (`claude`), so on a machine without that tool it cannot ru
    `{"id": 1, "kind": "finding", "title": "<the item folder's name>", "body": "<the first 6,000 characters of SOURCE.md>"}`.
    Nothing else goes in the folder.
 2. Start two Rater roles through the launcher, each with this page as its prompt and `--cwd` set to its own
-   folder: `run-role rater --run <run id> --id rater-a-<item id> ...` and `rater-b-<item id>`. They run on two
-   different models: give the second one `--model <name>` on its call. Neither
+   folder: `run-role rater --run <run id> --id rater-a-<item id> ...` and `rater-b-<item id>`. They run on the
+   two models of the setting `RATER_MODELS` (default `opus,sonnet`), rater A on the first and rater B on the
+   second: give each its model with `--model <name>` on its call, so that both paths rate with one pair. Neither
    sees the other's folder.
 3. Read each folder's `ratings.jsonl`. Each must hold one line for id 1 with a class of `H3`, `H2`, `H1`, `H0`
    or `U`. A missing line or another class: write nothing and start that rater again fresh.
@@ -116,9 +117,14 @@ Your rules on this path:
 
 - You are the only writer of the `Harm:` lines: through the script, or by this copy. You copy what two raters
   wrote. You never pick, round or correct a class.
-- The two paths are not the same. The script picks its own two models (`RATERS` in `ledger.py`: two models of
-  one vendor, `opus` and `sonnet` today) and starts its raters itself, outside the launcher, with your full
-  environment. This fallback starts them through the launcher, on the models you name. Write in `RUN-LOG.md`
+- The two paths are not the same. The script takes its two models from the setting `RATER_MODELS` (default
+  `opus,sonnet`, two models of one vendor) and starts its raters itself, outside the launcher, with your full
+  environment. This fallback starts them through the launcher, on the models you name, and you name that
+  same pair.
+- **The pair does not change from run to run.** Ratings are comparable only within one pair. The owner
+  changes `RATER_MODELS` when he wants a newer model, and nobody else does. A change is logged with the run
+  (the script prints a `NOTE:` line for a pair that is not the default) and noted as breaking comparability
+  with earlier ratings (Austin decided 2026-12-02). Write in `RUN-LOG.md`
   which path classed each item, and use one path for a whole run where you can.
 - The fallback is asked, not enforced: the launcher's raters are held to the item text by this page alone.
 

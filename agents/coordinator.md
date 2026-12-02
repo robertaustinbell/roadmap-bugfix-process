@@ -180,9 +180,15 @@ id and the variable names it got in `$RUN/dispatch.json`. The role's output goes
   Reviewer ([The Reviewer's model](coordinator-fix.md#the-reviewers-model)), to rater B in the fallback of
   step 7, and to a checker that recomputes a value
   ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). No page asks for one for any
-  other role. Why: with no per-role setting, the first run on the roadmap repository overrode `ROLE_CMD` by hand.
-  The raters of `ledger.py rate-source` are not started this way: the script keeps its own pair of models
-  (`RATERS` in `ledger.py`), whatever the run's second model is. Write that pair in the manifest's `limits`.
+  other role. The Decider stays on the Hunters' model: whether it should get a second one was deferred by
+  the owner on 2026-12-02 ([open-questions.md](../docs/open-questions.md#parked)), so do not give it one. Why: with no per-role setting, the first run on the roadmap repository overrode `ROLE_CMD` by hand.
+  The raters of `ledger.py rate-source` are not started this way: the script takes its pair of models from
+  the setting `RATER_MODELS` (default `opus,sonnet`), whatever the run's second model is. Write that pair
+  in the manifest's `limits`. The pair stays the same from run to run, so that ratings can be compared.
+  Only the owner changes it, when he wants a newer model. You never set it yourself. When it is not the
+  default pair the script prints a `NOTE:` line that names it: copy that line into the run log, write the
+  pair and "ratings are not comparable with those of an earlier pair" in the manifest's `limits` and in
+  `$STATE_DIR/config-changes.md`, and say it in the report (Austin decided 2026-12-02).
 
 | Role | Prompt | `--id` |
 |---|---|---|
@@ -824,7 +830,7 @@ read GitHub again at publish time, so a stale save cannot publish a clash; it ca
 ### Raters without the script
 
 `ledger.py rate-source` is the default. It starts its two raters with one vendor's command line (`claude`), on
-the two models named in `RATERS` in `ledger.py`, outside the launcher. Only on a machine without that tool,
+the two models of the setting `RATER_MODELS` (default `opus,sonnet`), outside the launcher. Only on a machine without that tool,
 follow [rater.md, "Raters without the script"](rater.md#raters-without-the-script), which holds the steps and
 your rules for them. Either way you are the only writer of the `Harm:` lines, you copy what two raters wrote,
 and you never pick, round or correct a class. Write in the run log which path classed each item.

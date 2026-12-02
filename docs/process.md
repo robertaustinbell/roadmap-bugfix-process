@@ -336,7 +336,11 @@ rebuilt on every refresh, so no per-item fact is ever typed into a row.
 
 **Class.** Two fresh raters on two models class every proved item with the
 [harm rubric](../ledger/HARM-RUBRIC.md), reading only the item text. Where they
-differ, the higher class stands and the `Harm:` line says so. `ledger.py rate-source`
+differ, the higher class stands and the `Harm:` line says so. The pair of models is a
+setting (`RATER_MODELS`, default `opus,sonnet`). It stays the same from run to run, so that
+ratings can be compared across runs. The owner changes it as new models come out, and a
+change is logged with the run and noted as breaking comparability with earlier ratings
+(Austin decided 2026-12-02). `ledger.py rate-source`
 runs them and writes the line (for a private item, from and into `SECURITY-ROUTE.md`). Where that script cannot run, the Coordinator starts the
 two raters through the launcher and copies their result into the same line. The
 Coordinator is the only writer of that line, and it never chooses a class. The class is

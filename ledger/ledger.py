@@ -22,7 +22,10 @@ the environment only. ledger/weekly_report.py does not read the file.
 State lives in $LEDGER_STATE (default: local-audits/problem-ledger beside the contributions
 folder). The GitHub repository is $UPSTREAM_REPO, as for the gates and the publisher; the older
 name $LEDGER_REPO is read when that is unset. Raters are Claude Code runs with Read and Write only,
-in a temporary folder.
+in a temporary folder. Their two models are the setting $RATER_MODELS (two names with one comma, rater A's
+first; unset: opus,sonnet). The pair stays the same from run to run so that ratings can be compared. When
+it is not the default pair, rate-source and refresh print one NOTE line that names it, for the run's record:
+ratings made with another pair are not comparable with these.
 """
 import datetime as dt
 import glob
@@ -80,7 +83,40 @@ REPO, REPO_ERROR = repo_setting(os.environ)
 # Whose PRs the ledger follows: LEDGER_AUTHOR, else the fork owner setting GH_FORK_OWNER, else the first install's login.
 AUTHOR = os.environ.get("LEDGER_AUTHOR") or os.environ.get("GH_FORK_OWNER") or "robertaustinbell"
 CLONE = os.environ.get("LEDGER_CLONE", os.path.join(CONTRIB, "repo"))
-RATERS = (("A", "opus"), ("B", "sonnet"))
+# The raters' two models: the setting RATER_MODELS, two names with one comma, the first for rater A (Austin decided
+# 2026-12-02). Unset keeps the pair this script has always used. Ratings are comparable only within one pair, so the
+# pair stays the same from run to run until the owner changes it, and a change is said out loud (pair_note()).
+DEFAULT_RATER_MODELS = ("opus", "sonnet")
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}")   # a plain model name, as scripts/loop.py checks --model
+
+
+def raters_setting(env):
+    """(the two raters as ((seat, model), (seat, model)), error). RATER_MODELS names the two models, A first; unset or
+    empty keeps the default pair. Each name goes into the rater's command line, so each must be a plain model name,
+    and the two must differ: one model rating twice is not two raters. A value that is not that gives the default
+    pair and an error text, and the command line refuses to run while there is one."""
+    default = (("A", DEFAULT_RATER_MODELS[0]), ("B", DEFAULT_RATER_MODELS[1]))
+    value = env.get("RATER_MODELS")
+    if not value:
+        return default, None
+    found = [MODEL_RE.fullmatch(part.strip()) for part in value.split(",")]
+    if len(found) != 2 or None in found or found[0].group(0) == found[1].group(0):
+        return default, f"setting RATER_MODELS={value!r} is not two different plain model names with one comma between them"
+    return (("A", found[0].group(0)), ("B", found[1].group(0))), None   # the matched text is what reaches the command
+
+
+RATERS, RATERS_ERROR = raters_setting(os.environ)
+
+
+def pair_note():
+    """'' for the default pair. For another pair, one line for the Coordinator to log with the run: it names the two
+    models and says that ratings made with another pair are not comparable with these. It never holds a class."""
+    pair = tuple(model for _, model in RATERS)
+    if pair == DEFAULT_RATER_MODELS:
+        return ""
+    return (f"NOTE: the raters are {pair[0]} and {pair[1]} (setting RATER_MODELS), not the default pair "
+            f"{DEFAULT_RATER_MODELS[0]} and {DEFAULT_RATER_MODELS[1]}. Log this pair with the run. Ratings made with "
+            "another pair are not comparable with these.")
 RANK = {"U": -1, "H0": 0, "H1": 1, "H2": 2, "H3": 3}
 STALE_DAYS = 14
 TEST_FILE = re.compile(r"\.test\.[tj]sx?$|Tests?\.swift$")
@@ -158,6 +194,13 @@ def combine(first, second):
             "axis": top.get("axis", "none"), "reach": top.get("reach", "unusual"), "why": top.get("why", "")}
 
 
+def other_model_rows(rows, seat, model):
+    """How many cached ratings of one seat were made by another model than the one it has now. A row with no `model`
+    was written before the pair became a setting, by that seat's default model."""
+    was = dict(zip(("A", "B"), DEFAULT_RATER_MODELS))[seat]
+    return sum(1 for row in rows if (row.get("model") or was) != model)
+
+
 def rate_new(items):
     """Rate items with no cached rating; the cache is one file per rater."""
     for name, model in RATERS:
@@ -166,8 +209,15 @@ def rate_new(items):
         todo = [{"id": i["id"], "kind": i["kind"], "title": i["title"], "body": (i.get("body") or "")[:1800]}
                 for i in items if i["id"] not in cache]
         if todo:
-            cache.update(run_rater(model, todo))
+            new = run_rater(model, todo)
+            for row in new.values():
+                row["model"] = model               # so a later change of pair can be seen in the cache
+            cache.update(new)
             write_jsonl(path, [cache[k] for k in sorted(cache)])
+        other = other_model_rows(cache.values(), name, model)
+        if other:
+            print(f"NOTE: {other} cached rating(s) of rater {name} were made by another model than {model}. They are "
+                  "kept, and they are not comparable with ratings by this pair.")
     return [{r["id"]: r for r in read_jsonl(os.path.join(STATE, "ratings", f"{n}.jsonl"))} for n, _ in RATERS]
 
 
@@ -239,6 +289,8 @@ def refresh():
     known = {r["id"] for r in old_rows}
     items = [i for i in fetch() if in_scope(i, known)]
     rows = build_rows(items, rate_new(items))
+    if pair_note():
+        print(pair_note())
     events = outcome_events(old_rows, rows)
     with open(os.path.join(STATE, "outcomes.jsonl"), "a") as f:
         for event in events:
@@ -338,16 +390,19 @@ def rate_source(folder):
     item = [{"id": 1, "kind": "finding", "title": os.path.basename(os.path.abspath(folder)), "body": rater_text(text, private)}]
     first, second = (run_rater(model, item)[1] for _, model in RATERS)
     header = harm_header(combine(first, second))
+    note = pair_note()                       # names the two models only, never a class
     if private is None:
         with open(path, "w") as f:
             f.write(header + text)
         print(header.strip())
-        return
-    with open(private_path, "r+") as f:      # written in place, so the file keeps its mode
-        f.seek(0)
-        f.write(header + private)
-        f.truncate()
-    print(PRIVATE_DONE)
+    else:
+        with open(private_path, "r+") as f:      # written in place, so the file keeps its mode
+            f.seek(0)
+            f.write(header + private)
+            f.truncate()
+        print(PRIVATE_DONE)
+    if note:
+        print(note)
 
 
 # ---------------------------------------------------------------- held
@@ -441,8 +496,8 @@ def trend(days=30):
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    if REPO_ERROR:
-        raise SystemExit(f"ledger: {REPO_ERROR}; nothing was read or written")
+    if REPO_ERROR or RATERS_ERROR:
+        raise SystemExit(f"ledger: {REPO_ERROR or RATERS_ERROR}; nothing was read or written")
     if command == "rate-source":
         rate_source(sys.argv[2])
     elif command in ("refresh", "report", "held", "trend"):

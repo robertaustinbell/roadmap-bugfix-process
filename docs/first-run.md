@@ -328,7 +328,7 @@ export NODE22_BIN="$ROOT/tools/node22/node_modules/node/bin/node"
 
 `loopenv.py export` prints an `export` line for each of these that has a value: `GH_FORK_OWNER`,
 `UPSTREAM_REPO`, `ROOT`, `SCRATCH`, `AGENT_NAME`, `PUBLISH_LEDGER_DIR`, `LEDGER_STATE`, `BASE_REF`, `NO_FETCH`,
-`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH` and `ALLOW_AI_TRAILER`. A value already in the environment wins over the file.
+`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH`, `ALLOW_AI_TRAILER`, `AI_TRAILER_CHECK` and `RATER_MODELS`. A value already in the environment wins over the file.
 Why: the pages once said the repository settings were environment-only, while `loop.env` accepted them and
 `run-role` handed them to roles. In the second dry run the Coordinator set them in both places by hand.
 
@@ -619,8 +619,8 @@ The steps, in order:
    `loop.env` itself, so no setting has to be exported for it. It writes `Harm:` and
    `Why:` at the top of `SOURCE.md`. For a private item (a folder that holds `SECURITY-ROUTE.md`) it rates
    from that file, writes the two lines at the top of that file and prints neither. It starts its raters with
-   one vendor's command line (`claude`), on two models of that vendor: `opus` and `sonnet` today (`RATERS` in
-   `ledger.py`). Without
+   one vendor's command line (`claude`), on the two models of the setting `RATER_MODELS` (unset: `opus` and
+   `sonnet`). Keep one pair from run to run, because ratings are comparable only within a pair. Without
    that tool the Coordinator starts two Rater roles through the launcher, on two different models, and writes
    the two lines itself: the steps are in
    [the Coordinator prompt, "Raters without the script"](../agents/coordinator.md#raters-without-the-script).

@@ -162,10 +162,13 @@ model.
 - **The Fixer and the Repair run on A. The Reviewer runs on B,** for every fix, not only H3. The
   Adversary and the Maintainer's-reviewer pass run on either. Each of the three is still its own
   fresh process.
-- **The raters.** `ledger.py rate-source` starts `claude` itself, on two models it names (`RATERS` in
-  `ledger.py`, `opus` and `sonnet` today). It works as written for a Claude Code user. That pair is fixed:
-  it is not the run's models A and B, and `--model` does not reach it. Write the raters' pair in the
-  manifest's `limits` beside A and B.
+- **The raters.** `ledger.py rate-source` starts `claude` itself, on the two models of the setting
+  `RATER_MODELS` in `loop.env` (two names with one comma, rater A's first; unset: `opus,sonnet`). It works
+  as written for a Claude Code user. The pair is its own setting on purpose: it is not the run's models A
+  and B, and `--model` does not reach it, because ratings are comparable only within one pair and the
+  run's models change more often. The owner changes the pair when a newer model comes out. The script
+  then prints a `NOTE:` line that names it, and the change is logged with the run as breaking
+  comparability with earlier ratings. Write the raters' pair in the manifest's `limits` beside A and B.
 - **This is weaker independence than two vendors, and it is recorded as such.** Two models of one
   family share training and blind spots. Write this line in the manifest's `limits` and say it in the
   report to the owner: "One vendor: every second-model check ran on a second model of the same
