@@ -41,6 +41,11 @@ Every task file gives the method card, the area and its files, the leads for the
   build; find its script in the repo's `package.json` files at `$PIN`) in a scratch copy, and serve the built
   folder with a static file server bound to 127.0.0.1. Load the first screen once and confirm it before you
   start a lens. Never the production site, never a deployed preview.
+  Serve it with a small Node static server (Node's own `http` module, a dozen lines in your scratch folder),
+  not `python3 -m http.server`. Start the server, and any other process the lens keeps running, with a time
+  limit that covers your whole budget, not the runtime's default for a background command: say the limit in
+  `bounds`. Why: in dry run R20261202-1 `python3 -m http.server` hung twice (its connections timed out), and
+  background servers died at the runtime's 10-minute limit in the middle of a 35-minute budget.
   Why: process rule 13, and the server app must not be started at all (hunter.md, "What you may not do").
 - **Synthetic accounts and data.** No real sign-in, no real key, nothing sent outside the machine. The sneaky lens
   uses its own two synthetic test accounts and nothing else.
@@ -53,8 +58,12 @@ Every task file gives the method card, the area and its files, the leads for the
   Why: in the second dry run a block set on the first page let a second tab load a live third-party script,
   one read and nothing posted. The block is asked of you, and no script enforces it.
 - **The browser driver is the one the repo pins.** Use the Playwright copy in the repo's own `node_modules`
-  (its version comes from the lockfile at `$PIN`). If its bundled browsers are missing, use the installed
-  system Chrome and say WebKit was not run. Do not download browsers. An accessibility scanner, if the repo does
+  (its version comes from the lockfile at `$PIN`). If its bundled browsers are missing, or the installed
+  build is not the one that Playwright version names (a Chromium build number that differs from the
+  lockfile's), use the installed system Chrome (`channel: 'chrome'`) and say in `bounds` which, and that
+  WebKit was not run. Do not download browsers.
+  Why: in dry run R20261202-1 the installed Chromium build was 1254 while the lockfile's Playwright wanted 1248,
+  and the Hunter found that out by failing. An accessibility scanner, if the repo does
   not carry one, is pinned to an exact version and installed outside the roadmap repo with install scripts off.
 - **One browser session per lens,** with a fresh context and empty storage for each case.
   Why: testers sharing one session overwrote each other's tabs and storage in the persona hunts.

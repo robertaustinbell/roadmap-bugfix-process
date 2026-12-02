@@ -210,6 +210,11 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
 - Where no Hunter is planned for that area, start one extra Hunter with the `--id` `leads-<area>`, under the
   method that fits the file's shape, with those leads in its task file. It checks the leads only, and its
   folder is `$RUN/hunt/leads-<area>/`. It is not a look at the area: coverage keeps its state.
+  Where no card can run on the lead's file on this machine (a language with no runner here, a device or a
+  simulator that is missing), still start it, under the card whose shape fits, with the line "no card can run
+  on this file here: read the code and its tests, run nothing, and say so in bounds" in its task file.
+  Why: in dry run R20261202-1 the one lead was in Swift step-order code, no card could run on Swift on that
+  machine, and the page did not say what to start.
 - A private lead is passed only as its line number in the private file, and the task file says to treat it as
   private from the first line.
 - A lead in a file that is off the safe list goes to no Hunter. Its outcome is `blocked`, with the safe

@@ -245,7 +245,10 @@ and a reason. The Mapper proved nothing about them.
   thing under `map/private/` you open, and only that line. Everything you write about it follows
   [Private candidates](#private-candidates), and `run.json` names it by its number only.
 - **Leads do not replace your method.** Do your card's own pass as well, unless your `--id` is `leads-$AREA`:
-  that run checks the leads only, says so in `bounds`, and counts as no look at the area.
+  that run checks the leads only, says so in `bounds`, and counts as no look at the area. Where your task file
+  says no card can run on the lead's file here, read the code and its tests, run nothing you cannot run, and
+  say in `bounds` that the lead was checked by reading only. A candidate from reading alone is still a
+  candidate: say in `unchecked` what no run showed.
 
 Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
 a real fault it saw while mapping. No Hunter was given it, and it was a planted defect the run then missed.

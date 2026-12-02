@@ -743,7 +743,7 @@ The steps, in order:
 
 ## What a first run costs
 
-Budget a run from what the roles took, not from what a plan hopes. These are the three dry runs of 2026-12-01
+Budget a run from what the roles took, not from what a plan hopes. These are the four dry runs of 2026-12-01
 and 2026-12-02 whose records are kept, all with publishing off, all on one machine with one vendor's models
 (the roles on `opus`, the Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Minutes are wall
 time per role start. A number that no file holds is written "not recorded".
@@ -754,27 +754,35 @@ time per role start. A number that no file holds is written "not recorded".
   writers. No item was routed `fix`.
 - **Run C:** the third dry run, on a local copy of the roadmap repository with three planted defects
   (R20261202-1 in its own state folder, 2026-12-02). Three Fixers, one round of checks, one Repair.
+- **Run D:** the fourth dry run, blind, on a local copy of the roadmap repository (R20261202-1 in a third
+  state folder, 2026-12-02, kit `d505a0c`). Every role on `opus`, the Reviewer included. Two Fixers, two
+  rounds of the three checks on each, two Repairs, five Question writers that each built a packet with patch
+  options. No fix reached Ready: both stalled on wording.
 
-| Role | Run A, static site | Run B, roadmap | Run C, roadmap copy |
-|---|---|---|---|
-| Isolation probe | 0.1 | 0.1 | 0.2 |
-| Mapper | 4.8 | 12.3 | 6.6 (ended `MAP: PARTIAL`), then 3.8 for a fresh one |
-| Hunter, per method and area | 4.7, 6.3, 13.2, and 23.9 and 23.2 for the two that ended `truncated` | 11.3, 12.6, 45.1 | 6.7, and 13.9 (`out_of_budget`) and 7.2 (`truncated`) |
-| Decider, prove pass | 17.9 | 13.6 | 9.2 |
-| Raters, per item | not recorded | not recorded | about 16 seconds (from the run log; not in the manifest) |
-| Decider, route pass | 2.7 | 5.8 | 6.9 |
-| Fixer, per item | 16.0, 25.3 | none started | 46.4, 28.3 (ended on a hold), 25.2 |
-| Adversary, per round | 4.9 and 13.7 in round 1, 3.5 in round 2 | none started | 17.1 |
-| Reviewer, per round (second model) | 3.2 and 8.2 in round 1, 2.9 in round 2 | none started | 27.3 |
-| Maintainer's-reviewer pass, per round | 3.8 and 11.3 in round 1, 3.1 in round 2 | none started | 10.2 |
-| Repair | 2.4 | none started | 23.3 |
-| Question writer, per item | 2.7, 1.9 | 12.9, 7.4 | none started |
-| The whole run, first manifest time to end | 151 | 103 | 156 |
+| Role | Run A, static site | Run B, roadmap | Run C, roadmap copy | Run D, roadmap copy |
+|---|---|---|---|---|
+| Isolation probe | 0.1 | 0.1 | 0.2 | 0.2 |
+| Mapper | 4.8 | 12.3 | 6.6 (ended `MAP: PARTIAL`), then 3.8 for a fresh one | 14.2 |
+| Hunter, per method and area | 4.7, 6.3, 13.2, and 23.9 and 23.2 for the two that ended `truncated` | 11.3, 12.6, 45.1 | 6.7, and 13.9 (`out_of_budget`) and 7.2 (`truncated`) | 7.7, 32.0, 2.1 (leads only), 15.8 and 25.2 for the two that ended `truncated`, and 9.3 for the one restart |
+| Decider, prove pass | 17.9 | 13.6 | 9.2 | 20.0 |
+| Raters, per item | not recorded | not recorded | about 16 seconds (from the run log; not in the manifest) | 12 to 18 seconds (from the run log) |
+| Decider, route pass | 2.7 | 5.8 | 6.9 | 5.5 |
+| Fixer, per item | 16.0, 25.3 | none started | 46.4, 28.3 (ended on a hold), 25.2 | 34.5, 39.0 |
+| Adversary, per round | 4.9 and 13.7 in round 1, 3.5 in round 2 | none started | 17.1 | 9.6 and 9.4 in round 1, 10.5 and 8.7 in round 2 |
+| Reviewer, per round (second model; run D: the same model) | 3.2 and 8.2 in round 1, 2.9 in round 2 | none started | 27.3 | 9.6 and 9.4 in round 1, 4.7 and 8.7 in round 2 |
+| Maintainer's-reviewer pass, per round | 3.8 and 11.3 in round 1, 3.1 in round 2 | none started | 10.2 | 5.9 and 6.6 in round 1, 6.0 and 8.7 in round 2 |
+| Repair | 2.4 | none started | 23.3 | 18.9, 8.1 |
+| Question writer, per item | 2.7, 1.9 | 12.9, 7.4 | none started | 14.4, 28.4, 22.9, 22.0, 10.7 |
+| The whole run, first manifest time to end | 151 | 103 | 156 | 206 |
 
-Where the numbers come from: runs A and C, `wall_minutes` of each role in the run's `MANIFEST.json`. Run B's
+**A Question writer that builds a decision packet with patch options takes about 20 minutes.** In run D the
+five took 11 to 28 minutes, 22 in the middle, each for an H2 or H3 question, with its options and a patch for
+each. Budget that, not the 2 to 13 minutes of runs A and B.
+
+Where the numbers come from: runs A, C and D, `wall_minutes` of each role in the run's `MANIFEST.json`. Run B's
 manifest recorded no role times (it was typed by hand, before `manifest.py` existed), so its minutes are the
 launcher's own line `wall seconds` in each role's log, divided by 60, and its start times are in
-`dispatch.json`. The Coordinator's own time and the Coach's are in none of the three records: not recorded.
+`dispatch.json`. The Coordinator's own time and the Coach's are in none of the four records: not recorded.
 
 What one fix took, from its Fixer's start:
 
@@ -799,10 +807,12 @@ for time, and the task file sizes the budget from the card); and a fix held over
 message (the launcher now starts the agent with attribution off, and the text gate names the line before
 any checker runs: a warning, until its replay).
 
-**Leave room for one restart of a Hunter.** A Hunter that is cut short is restarted once where the budget
-allows, so the Hunt stage is planned at the sum of the Hunters' budgets plus the largest of them once
-more. From the table: three Hunters at 20 minutes each are planned at 80 minutes, not 60. Where the run's
-time cannot hold that, hunt one area fewer
+**Leave room for restarts of Hunters: one for every three Hunters.** A Hunter that is cut short is
+restarted once where the budget allows, so the Hunt stage is planned at the sum of the Hunters' budgets plus
+the largest of them once for each restart in the reserve. From the table: three Hunters at 20 minutes each
+are planned at 80 minutes, not 60; five at 30 minutes at 210, not 150. Size each Hunter's file list from its
+card's cost per file first, so that a restart is rarely needed. Where the run's time cannot hold that, hunt
+one area fewer
 ([coordinator-hunt.md, step 6](../agents/coordinator-hunt.md#steps-5-and-6)).
 
 The kit's own tests: about 4 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
