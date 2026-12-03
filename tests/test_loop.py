@@ -91,7 +91,7 @@ class Preflight(Base):
 
 class LoopenvCheckDryRun(unittest.TestCase):
     """loopenv.py check: GH_FORK_OWNER is not required under NO_FETCH=1 and PUBLISH=off (cold-start run R20261203-1)."""
-    FULL = {'STATE_DIR': '/s', 'WORKDIR': '/w', 'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad', 'COACH_CMD': 'coach',
+    FULL = {'STATE_DIR': '/s', 'WORKDIR': '/w', 'OWNERS': 'owner1', 'MAINTAINER_LOGINS': 'maint1', 'COACH_CMD': 'coach',
             'ROLE_CMD': 'agent'}
 
     def check(self, file_text, **env):
