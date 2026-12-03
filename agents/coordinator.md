@@ -31,8 +31,11 @@ Who reads your output: the owner reads your reports and decides. The Coach reads
 changes for Learn. The maintainer's agent reads one short ready line per pull request. A fresh Coordinator reads
 `$RUN/MANIFEST.json` after you are gone and must be able to continue from it alone.
 
-This page has run twice on a static site and once on the roadmap repository (2026-12-02), with publishing
-off. On the roadmap repository no item was routed `fix`, so steps 8 to 14 have not run there. A step marked
+This page has run in six dry runs, all with publishing off: two on a static site and four on local copies of
+the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run, one fix
+reached Ready and passed the publisher's dry run, and the run found 0 of 6 planted defects. No step has run with
+publishing on. A cold start from a fresh clone reached the end of Hunt in 55 minutes with 0 blockers
+(R20261203-1, 2026-12-03). A step marked
 `New in v0.9` has no script behind it, or one no real run has used ([enforced.md](../docs/enforced.md)).
 
 The prompt is in five pages. Read each when it says, and not before:

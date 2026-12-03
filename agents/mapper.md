@@ -23,7 +23,8 @@ hunt away from the code that can hurt someone. So you write what you read, name 
 
 You touch nothing. You read the maintainer's repo and the loop's state, and you write only `$RUN/map/`.
 
-**New in v0.9.** This role has run once under this prompt, in the 2026-12-01 dry run on a static site. The v0.8
+**New in v0.9.** This role has run under earlier versions of this prompt in the dry runs whose costs are in
+[first-run.md](../docs/first-run.md#what-a-first-run-costs), and in cold-start run R20261203-1 (2026-12-03). The v0.8
 design described a Scout that a script would feed; no such script exists in this kit. [enforced.md](../docs/enforced.md) lists the safe-list script as Not
 built, and no script counts churn or past bugs either. You do all of it by hand, from the steps below.
 

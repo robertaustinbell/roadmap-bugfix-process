@@ -19,6 +19,9 @@ maintainer. The maintainer (Brad) is the only person who merges.
   a fix cleared all three checks on its second round, reached Ready and passed the publisher's dry run
   (`0 REFUSED, 0 WARN`). The run also proved nine defects in a snapshot of the maintainer's code; none was published from the run.
   So the pipeline works end to end once.
+- **A cold start, 2026-12-03.** An agent given only this kit and a local copy of the roadmap repository went
+  from a fresh clone to the end of Hunt in 55 minutes with 0 blockers (run R20261203-1). It hit 8 points of
+  friction, and its install worked only because the machine's npm cache was already full.
 - **What v0.9 has not shown.** That blind run found **0 of the 6 planted defects**: it had time to hunt 3 of
   the map's 19 areas, and all six plants sat in areas it never looked at. An earlier, non-blind run found 3 of
   5, with a Hunter rule written after seeing the plants. So the Hunt's recall is unmeasured, and coverage per

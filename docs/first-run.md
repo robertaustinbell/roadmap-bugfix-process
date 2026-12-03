@@ -3,27 +3,17 @@
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **Draft on a branch: v0.9 as of 2026-12-02.** This page serves the v0.9 loop in [process.md](process.md).
-> It has had four dry runs, all with publishing off: two on a static site, and two on the roadmap repository
-> (the kit's home repository). The first of those two went through Map, Hunt, Prove, Class and route, and the
-> Question writer, and no item of it was routed `fix`.
-> The second ran on a local copy of that repository with no remote and three planted defects, and it ran
-> every stage. These pages call it the third dry run: it is the third of the three runs of 2026-12-01 and
-> 2026-12-02 whose records the table under [What a first run costs](#what-a-first-run-costs) is drawn from. Two of the three planted defects were proved and
-> fixed locally: each fix restored the planted line and added tests. No fix cleared all three checks inside
-> the run's time (2 hours 37 minutes from the session's start, three Fixers started): one fix went through one round of checks and a
-> Repair and was then held, one was held at its gate, and one was handed over with no time left for its
-> checks. The publisher's dry run did not pass: under `NO_FETCH=1` the text gate still started `gh` and failed.
-> That defect is fixed, with tests (under `NO_FETCH=1` no gate and no publisher script starts `gh` or
-> fetches), and the run has not been repeated since. So no fix has yet reached Ready on the roadmap
-> repository under v0.9, and a clean publisher dry run there has not been seen.
-> The defects were planted as one commit on top of the maintainer's history, so from Prove on the roles could
-> read them from that commit's diff: the run's recall is blind for the Hunt only
-> ([why](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)). No recall measure
-> exists on real code: nothing yet says what the Hunters miss.
-> The scripts added after the first roadmap run (the manifest, the run log, the trial rows) were used as
-> written in the third dry run. The saved searches, and everything built after the third dry run
-> ([enforced.md](enforced.md), the end of the not-built list), have tests and have not been used in a run.
+> **v0.9, on main since 2026-12-03.** This page serves the v0.9 loop in [process.md](process.md). The status
+> is the one in [README.md](../README.md#status).
+> It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
+> copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
+> fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
+> planted defects: the Hunt's recall is unmeasured.
+> These pages call the third of the runs of 2026-12-01 and 2026-12-02 the third dry run: a local copy of the
+> roadmap repository with three planted defects. The table under [What a first run costs](#what-a-first-run-costs)
+> is drawn from the runs of those two days whose records are kept.
+> A cold start from a fresh clone of the kit, by an agent given only these pages, reached the end of Hunt in
+> 55 minutes with 0 blockers (R20261203-1, 2026-12-03).
 > The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 

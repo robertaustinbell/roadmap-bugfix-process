@@ -1,6 +1,6 @@
 # The bug-fix loop, v0.9
 
-> **This is the v0.9 draft.** The pinned release is still the v0.3.1 tag, and its pages are
+> **This is v0.9, merged to main on 2026-12-03** ([status](../README.md#status)). The pinned release is still the v0.3.1 tag, and its pages are
 > kept under [docs/v0.3.1/](v0.3.1/README.md). Nothing runs from v0.9 until the owner tags
 > it, except a dry run with publishing off, on the checked-out head of the kit
 > ([coordinator.md, step 1](../agents/coordinator.md)). Why: cold-start run R20261203-1 found the two pages
