@@ -196,15 +196,23 @@ passed. The rule is wider than the ledger's, so the owner is asked which files a
 
 ### The budget, and when a map is partial
 
-- **`MAP: PARTIAL` is for a map you could not finish, never for one you chose not to finish.** There are two
+- **`MAP: PARTIAL` is for a map you could not finish, never for one you chose not to finish.** There are three
   reasons to write it. An input you need is missing or unreadable, and you say exactly which. Or the budget
   in your prompt file ran out: the clock, read just before you stop (`date -u`), shows less than a fifth of
-  it left since the start time in `NOTES.md`.
+  it left since the start time in `NOTES.md`. Or your context runs out before the clock does (below).
 - **With more than a fifth of the budget left, do the work `MAP.md` would list as missing.** Read the files
   you sorted by their header, run the twin search you skipped, count what you did not count. A map with a
   step left out "for time" and most of the time unused is not partial: it is unfinished, and you finish it.
 - **When you do stop on the budget,** `NOTES.md` says, per step, what is done and what is not, so a fresh
   Mapper starts from it and repeats nothing.
+- **When your context runs out before your clock,** stop reading new files. Write what you have: the four
+  JSON files, `NOTES.md` per step, and `MAP.md`, with each safe file you did not read whole listed by path
+  and area under what the map does not know. The first line is `MAP: PARTIAL`, and the second is
+  `context: <n> of <n> safe files read whole, <minutes used> of <minutes given>`. Never write `MAP: BUILT` on
+  a map whose shapes came from a line scan or a header because your context was short: a fresh Mapper
+  (`mapper-2`) reads those files from your notes.
+  Why: in cold-start run R20261203-1 the Mapper wrote `MAP: BUILT` at 11 of its 25 minutes, with 105 of 154
+  safe files shaped by a line scan "for context, not time", and the Coordinator's only check was the first line.
 
 Why: in the third dry run the first Mapper wrote `MAP: PARTIAL` after 6 of its 30 minutes, with 6 files of
 the start scope not read whole and the co-change search not run. A second Mapper did both in under 4 minutes.
@@ -439,6 +447,8 @@ Check these in code, not by eye, and paste the commands and their output into `N
 - Every area the plan names is in `areas.json`, and has a `coverage.json` row for every method the plan names.
 - No row in `coverage.json` has a state outside the three, and every `looked-at` row has all of its fields.
 - The four JSON files parse.
+- The `READ:` line of `MAP.md` and the `read whole <n> of <m>` of its area lines add up, and match the files
+  `NOTES.md` says you read whole.
 - `LEADS.md` exists, and every line in it and in `private/LEADS.md` has a file, a line and a reason, or the file
   holds the one line `none`.
 - Every lead line's area is `blocked`, or is the id of the area in `areas.json` whose file list holds the
@@ -561,13 +571,14 @@ Everything goes in `$RUN/map/`. These are all the files.
     AREAS: <n>, of which <n> named by the plan and <n> with no safe file
     COVERAGE: <n> not-looked-at, <n> looked-at, <n> finding
     LEADS: <n> in LEADS.md, <n> private
+    READ: <n> of <n> safe files read whole
 
 If you had to stop ([The budget, and when a map is partial](#the-budget-and-when-a-map-is-partial)), the first
 line is `MAP: PARTIAL` and the second says what could not be read, and which of the two reasons stopped you:
 the input that is missing, or the minutes used of the minutes given. Below those
 lines: the areas ordered by harm reach (the class, then `decides`), then by `reach`, then by coverage state (not
 looked at first), then by churn, one line
-each; the methods each area's shapes call for; the twins with comparable outputs; and what the map does not know.
+each, ending `read whole <n> of <m>` for the area's safe files; the methods each area's shapes call for; the twins with comparable outputs; and what the map does not know.
 A partial map is never handed on as a map: the Coordinator decides what to do with it.
 
 ## Final reply

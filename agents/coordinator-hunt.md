@@ -27,8 +27,10 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    where the saved reads are; and the budget in minutes of wall time. Do not tell it to write `MAP: PARTIAL`
    when it cannot finish every file: its own page says when a map is partial, and that is at the end of
    the budget or on a missing input, never before.
-   Read the first line of `$RUN/map/MAP.md`: `MAP: BUILT` lets the plan be written. `MAP: PARTIAL` means the
-   map could not be finished: read what it names in `MAP.md` and `map/NOTES.md`, fix the input, and start a
+   Read the first line of `$RUN/map/MAP.md`: `MAP: BUILT` lets the plan be written, after the two checks
+   below. `MAP: PARTIAL` means the
+   map could not be finished: read what it names in `MAP.md` and `map/NOTES.md`, fix the input (none to fix
+   when the Mapper's context ran out), and start a
    fresh Mapper under the id `mapper-2` (then `mapper-3`), which starts from those notes. Record the first
    one with `manifest.py role-end mapper --id mapper --status truncated --budget-minutes <n>`. Never plan
    or hunt on a partial map.
@@ -36,9 +38,22 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    file had told it to write PARTIAL rather than guess when it could not finish every file, the start scope
    named what the code does and not where it is, and the Mapper sorted 42 files out by their header
    comments. A second Mapper read the six doubtful files whole and built the map in under 4 minutes.
+   **Two checks on a built map, beyond its first line.** Read its `READ:` line (`<n> of <n> safe files read
+   whole`) and the `read whole <n> of <m>` at the end of each area's line.
+   - Where some safe files were not read whole and the Mapper ended with more than a fifth of its budget left
+     (`wall_minutes` of its manifest entry against the budget of its prompt file), the map is unfinished, by
+     the Mapper's own rule ([mapper.md](mapper.md#the-budget-and-when-a-map-is-partial)): handle it as
+     `MAP: PARTIAL`.
+   - Plan only on an area whose safe files were all read whole (`read whole <m> of <m>`). Name any other area
+     in the plan as not mapped, and start `mapper-2` on its files where the run's time allows.
+   A `MAP.md` with no `READ:` line is counted from `map/NOTES.md`. Where the notes do not say which files were
+   read whole, no area of it is planned on.
+   Why: in cold-start run R20261203-1 the map said `MAP: BUILT` with 49 of 154 safe files read whole, at 11
+   of 25 minutes, and only the first line was checked.
    The safe-list script is not built: the Mapper builds the safe list by hand, by the rule in the profile's
    field 8.
-   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`.
+   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`, it passed the two checks, and every area the plan will
+   name was read whole.
 6. **Plan the run in writing, then Hunt.** The plan comes after the map, because its areas and methods are
    read from the map. It names the run kinds; the areas, by their ids in `$RUN/map/areas.json`, with one
    reason each; the method for each area, by the shapes of its files; the budget; the most fixers at once; and

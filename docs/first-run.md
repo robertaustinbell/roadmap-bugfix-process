@@ -638,7 +638,8 @@ The steps, in order:
    ([step 2 of the Coordinator prompt](../agents/coordinator.md#steps)). Start a Mapper
    ([agents/mapper.md](../agents/mapper.md)), with the session's start scope and a budget in its prompt file.
    A map whose first line is `MAP: PARTIAL` is not planned on: fix what it names and start a fresh Mapper as
-   `--id mapper-2`. When the map is built, write the plan: the areas by their ids in
+   `--id mapper-2`. On a `MAP: BUILT` map, plan only on areas whose safe files were all read whole (the
+   `READ:` line and each area's line; [step 5](../agents/coordinator-hunt.md#steps-5-and-6)). When the map is built, write the plan: the areas by their ids in
    the map, the method for each by the shapes of its files, the budget and what is left out. Record the areas
    (`python3 scripts/coordinator/session.py plan-areas <id>,<id>`, the ids with commas or with spaces), and
    in manual mode the owner agrees to the

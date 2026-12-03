@@ -457,7 +457,8 @@ one.
 5. **Map** (runs that include it). Steps 5 and 6 are stages 2 and 3, written out in
    [coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6): read that page in full now. It is part of this
    prompt. Step 5 saves the Mapper's reads and starts the Mapper.
-   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`.
+   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`, and its `READ:` line and area lines pass the two checks
+   of [step 5](coordinator-hunt.md#steps-5-and-6).
 6. **Plan the run in writing, then Hunt.** The written plan comes after the map, because its areas and
    methods are read from the map. Then every Mapper lead goes to a Hunter, and one fresh Hunter starts per
    method and area. A run that does not map (a Fix run on items already routed) has no areas to choose: its
