@@ -16,8 +16,12 @@ it took). Every time written is UTC, from the clock.
     manifest.py start [--preflight TEXT] [--probe TEXT] [--self-test TEXT]
                                                   fill `start.preflight`, `start.isolation_probe` and
                                                   `start.harness_self_test`, which `init` leaves as placeholders
-    manifest.py role-end ROLE --id ID [--status S] [--turns N] [--budget-minutes N]
-                                                  close that entry: end time, minutes, status, turns. A Hunter's
+    manifest.py role-end ROLE --id ID [--status S] [--turns N] [--budget-minutes N] [--pid-file P]
+                                                  close that entry: end time, minutes, status, turns. The end time
+                                                  is the `ended` of the role's pid file when that file says the role
+                                                  ended, after this entry's start and not after now: P (a path
+                                                  inside the run folder), else $RUN/pids/<id>.json. Else it is now,
+                                                  and the line printed says why. A Hunter's
                                                   status is read from the key `run_status` at the top level of
                                                   $RUN/hunt/<id>/run.json (agents/hunter.md; the older key `status`
                                                   is read when that one is absent). --status may then only repeat
@@ -308,6 +312,34 @@ class Run:
             return '', f'hunt/{hid}/run.json has no `run_status` a Hunter may write (found {got!r})'
         return got, ''
 
+    def pid_end(self, rid, given, began):
+        """(unix seconds, where they came from): the role's end from its pid file, else now. A detached role is often
+        read after it ended: in cold-start run R20261203-1 a Hunter that ran 9.4 minutes was recorded at 18.7."""
+        rel = given or os.path.join('pids', f'{rid}.json')
+        try:
+            path = inside(os.path.join(self.dir, rel), self.dir)
+        except BadInput as e:
+            raise BadInput(f'--pid-file: {e}; give a path inside the run folder')
+        if not os.path.exists(path):
+            if given:
+                raise BadInput(f'--pid-file {given!r} does not exist')
+            return self.now, f'now: no pid file at {rel}'
+        data, why = read_json(path)
+        if not isinstance(data, dict):
+            return self.now, f'now: the pid file {rel} {why or "is not a JSON object"}'
+        if data.get('id') not in (None, rid) or data.get('run') not in (None, self.id):
+            return self.now, f'now: the pid file {rel} is of another role or run'
+        if data.get('state') != 'ended':
+            return self.now, f'now: the pid file {rel} does not say the role ended'
+        at = seconds(data.get('ended'))
+        if at is None:
+            return self.now, f'now: the pid file {rel} has no end time'
+        if began is not None and at < began:
+            return self.now, f'now: the pid file {rel} ended before this start, so it is of an earlier run of the role'
+        if at > self.now:
+            return self.now, f'now: the pid file {rel} ends after now'
+        return at, f'from the pid file {rel}'
+
     def log_turns(self, role, rid):
         try:
             with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
@@ -404,16 +436,17 @@ def cmd_role_end(run, a):
         raise BadInput(f'--status for a {role} is one of {", ".join(STATUS)}')
     if a.budget_minutes is not None and a.budget_minutes <= 0:
         raise BadInput('--budget-minutes is the wall time the task file gave the role, in minutes, more than 0')
-    ended = stamp(run.now)
     began = seconds(entry.get('started'))
-    wall = round((run.now - began) / 60, 1) if began is not None else None
+    end_at, end_note = run.pid_end(rid, a.pid_file, began)
+    ended = stamp(end_at)
+    wall = round((end_at - began) / 60, 1) if began is not None else None
     entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
                  wall_minutes=wall)
     if a.budget_minutes is not None:
         entry['budget_minutes'] = a.budget_minutes
     rc = run.save(m)
     if not rc:
-        print(f'manifest: {role} {rid} ended {ended}, status {status}' + (f' ({note})' if note else ''))
+        print(f'manifest: {role} {rid} ended {ended} ({end_note}), status {status}' + (f' ({note})' if note else ''))
         early = early_stop(status, wall, a.budget_minutes)
         if early:
             print(f'WARN: {role} {rid} {early}')
@@ -788,6 +821,8 @@ def parser():
     p.add_argument('--turns', type=int, default=None)
     p.add_argument('--budget-minutes', type=float, default=None,
                    help='the wall time the task file gave the role; a WARN when it stopped early on most of it unused')
+    p.add_argument('--pid-file', default='',
+                   help='the role\'s pid file, inside the run folder (default pids/<id>.json); its end time is used')
     p = add('start', cmd_start)
     p.add_argument('--preflight', default='', help='what preflight printed last: ready, and the count of NOTE lines')
     p.add_argument('--probe', default='', help='what the isolation probe showed')

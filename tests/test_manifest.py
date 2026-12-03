@@ -95,6 +95,58 @@ class Roles(Base):
         self.assertEqual((r['ended'], r['status'], r['wall_minutes'], r['turns'], r['model']), ('2026-12-02T05:22:29Z', 'ok', 12.5, 63, 'opus'))
         self.assertIn('status ok', out)
 
+    def pid(self, rid, ended, state='ended', name=None, **more):
+        self.put(f'pids/{name or rid}.json', dict({'role': 'hunter', 'id': rid, 'run': 'R1', 'pid': 42, 'state': state,
+                                                   'exit': 0, 'ended': ended}, **more))
+
+    def test_the_end_time_is_read_from_the_pid_file(self):
+        # cold-start run R20261203-1: a detached Hunter that ran 9.4 minutes was recorded at 18.7, read late
+        self.ok('role-start', 'mapper', '--id', 'mapper')
+        self.pid('mapper', '2026-12-02T05:19:23Z', role='mapper')        # 9.4 minutes after T0
+        self.clock = T0 + 1122                                             # read 18.7 minutes after T0
+        out = self.ok('role-end', 'mapper', '--id', 'mapper', '--status', 'ok')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:19:23Z', 9.4))
+        self.assertIn('from the pid file pids/mapper.json', out)
+
+    def test_a_named_pid_file_is_read_and_must_lie_in_the_run_folder(self):
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.hunter('break-it-on-forms', 'ok')
+        self.pid('break-it-on-forms', '2026-12-02T05:14:59Z', name='break-it-on-forms-r2')
+        self.clock = T0 + 900
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', '../../../elsewhere.json')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('inside the run folder', out)
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', 'pids/none.json')
+        self.assertEqual(rc, 2, out)
+        self.assertIsNone(self.manifest()['roles'][0]['ended'])
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', 'pids/break-it-on-forms-r2.json')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:14:59Z', 5.0))
+
+    def test_the_clock_is_used_when_the_pid_file_cannot_give_the_end(self):
+        cases = (
+            ('no pid file', None, 'no pid file at pids/m.json'),
+            ('still running', dict(ended=None, state='running'), 'does not say the role ended'),
+            ('no time', dict(ended='soon'), 'has no end time'),
+            ('earlier run', dict(ended='2026-12-02T05:00:00Z'), 'of an earlier run of the role'),
+            ('after now', dict(ended='2026-12-02T06:00:00Z'), 'ends after now'),
+            ('another role', dict(ended='2026-12-02T05:12:00Z', id='other'), 'of another role or run'),
+            ('another run', dict(ended='2026-12-02T05:12:00Z', run='R0'), 'of another role or run'),
+        )
+        for n, (label, pid, why) in enumerate(cases):
+            rid = f'm{n}' if n else 'm'
+            self.ok('role-start', 'mapper', '--id', rid)
+            if pid is not None:
+                self.pid(rid, **pid)
+            self.clock = T0 + 600
+            out = self.ok('role-end', 'mapper', '--id', rid, '--status', 'ok')
+            r = self.manifest()['roles'][-1]
+            self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:19:59Z', 10.0), label)
+            self.assertIn('now: ', out, label)
+            self.assertIn(why.replace('pids/m.json', f'pids/{rid}.json'), out, label)
+            self.clock = T0
+
     def test_a_hunters_status_is_read_from_run_status_in_its_run_json(self):
         # the first dry run on the home repository: the Coordinator looked for `status` and the Hunters wrote `run_status`
         self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
