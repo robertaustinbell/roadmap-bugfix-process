@@ -235,6 +235,32 @@ npm install --prefix "$ROOT/tools/node22" node@22
 mkdir -p "$ROOT/worktrees" "$ROOT/state/publish" "$SCRATCH"
 ```
 
+### A local copy with no remote
+
+Use this block in place of the one above when you were given a local copy of the repository and no GitHub:
+`NO_FETCH=1` and `PUBLISH=off` in `loop.env`.
+
+- No fork step. Skip `gh repo fork`, the clone from GitHub and `remote add upstream`, and no `gh` sign-in is
+  needed. Leave the copy where it is and name it in `WORKDIR` and field 1 of the repo profile.
+- Node: set `NODE_BIN_DIR` to the folder of a Node of CI's major version that is already on the machine.
+  `npm install --prefix "$ROOT/tools/node22" node@22` needs the network.
+- Install the dependencies from npm's cache, with no network:
+
+  ```sh
+  (cd "$WORKDIR" && npm ci --ignore-scripts --no-audit --no-fund --offline)
+  ```
+
+- When that fails with `ENOTCACHED`, the cache is cold: it lacks a package the lock file names. Run the same
+  command once without `--offline` on a machine with the network. That fills the cache. Every later install
+  works with `--offline`. Where the machine can never reach the network, stop and tell the owner: preflight's
+  `MISSING:` line for `node_modules` stops a run.
+- The scanner of the next section and the folders are made as on any other machine:
+  `mkdir -p "$ROOT/worktrees" "$ROOT/state/publish" "$SCRATCH"`.
+
+Why: in cold-start run R20261203-1 (a local copy, no remote) preflight said `node_modules` was missing, and no
+page had an install without the network. `--offline` worked only because the machine's npm cache already held
+every package.
+
 Why the Node path matters: `gates/gates.py` and `gates/presync_check.py` put CI's Node first on `PATH` for their
 own checks, whatever your shell has. They take `NODE_BIN_DIR` from `loop.env` when it is set, and
 `$ROOT/tools/node22/node_modules/node/bin` when it is not. Preflight checks the Node that `NODE_BIN_DIR` (or
@@ -426,7 +452,7 @@ the manifest's limits. It checks exactly this:
 | The clone's remotes: `upstream` names `UPSTREAM_REPO`, `origin` names a repository of `GH_FORK_OWNER` | One is absent or points elsewhere | `NO_FETCH=1` (neither is expected). `PUBLISH=off` and no `origin` at all (an `origin` that points elsewhere is still `MISSING:`) |
 | The GitHub account: `gh` is signed in as `GH_FORK_OWNER`, and that account has no write role on `UPSTREAM_REPO` | Signed out, another account, the role unreadable, or the account can write | `NO_FETCH=1` (no `gh` call is made), or `--offline` |
 | Open pull requests opened by `GH_FORK_OWNER` that this state folder did not open and no owner adopted | Any is found, or the list cannot be read | `NO_FETCH=1`, or `--offline`. Under `PUBLISH=off` each one found is a `NOTE:` (a list that cannot be read is still `MISSING:`) |
-| Node at the major version the repository's CI names (`.nvmrc`, `.node-version`, or `node-version:` in a workflow), and `node_modules` not older than `package-lock.json` | Node does not run, is another major version, or the version CI uses cannot be told; `node_modules` is missing or old | The clone has no `package.json` |
+| Node at the major version the repository's CI names (`.nvmrc`, `.node-version`, or `node-version:` in a workflow), and `node_modules` not older than `package-lock.json` | Node does not run, is another major version, or the version CI uses cannot be told; `node_modules` is missing or old (on a copy with no network, install it as in [A local copy with no remote](#a-local-copy-with-no-remote)) | The clone has no `package.json` |
 | OpenSSL 3 or later first on `PATH` (with `EXTRA_PATH`) | `openssl version` does not print `OpenSSL` and a version of 3 or more | The repository does not need it: `NEEDS_OPENSSL=0`, or that setting unset on any repository but the default `UPSTREAM_REPO`. Also with that setting unset under `NO_FETCH=1`, on any repository: the note then says that nothing tells which repository the copy is, and that a copy whose tests need OpenSSL sets `NEEDS_OPENSSL=1` |
 | `PUBLISH_LEDGER_DIR` | Never | It is unset: the publisher would keep its ledger and `outbox.txt` inside the kit |
 | `gitleaks` on `PATH` (`GITLEAKS_BIN`) | It does not run | |
