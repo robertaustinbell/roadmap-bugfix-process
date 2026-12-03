@@ -430,7 +430,8 @@ A lead is something that looks wrong while you map. You prove nothing about it, 
   Why: in the second dry run one lead named an area that did not exist, and its file sat in another area.
 - **A lead in a blocked file is still written,** with `blocked` in place of the area.
 - **With no lead, write the file with the one line `none`.** A missing file reads as a Mapper that did not look.
-- The Coordinator gives every line to a Hunter in this run, and counts leads in and leads resolved at close
+- The Coordinator gives every line to a Hunter in this run, or, for a public lead outside the session's start
+  scope, to the Sweep, and counts leads in and leads resolved at close
   ([coordinator.md](coordinator-hunt.md#leads)). A Hunter ends each one as a candidate or as "looked wrong and is
   fine".
 

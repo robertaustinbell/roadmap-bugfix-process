@@ -95,7 +95,7 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    "the whole site", and chose the Hunters afterwards.
    Then prepare the Hunters' reading copy, once for all of them
    ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), give every Mapper lead to a
-   Hunter ([Leads](#leads)), and start one fresh Hunter per method and area,
+   Hunter, or a public lead outside the start scope to `$RUN/sweep/LEADS.md` ([Leads](#leads)), and start one fresh Hunter per method and area,
    each with only the areas the plan gives it, each with the `--id` `<method>-<area>` (`<method>-<area>-part<n>`
    for a part) and a full task file
    ([The Hunter's task file](#the-hunters-task-file)). Hunters may run side by side. See
