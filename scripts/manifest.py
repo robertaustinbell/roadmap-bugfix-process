@@ -52,7 +52,10 @@ it took). Every time written is UTC, from the clock.
                                                   each hunt/*/run.json whose outcome starts `candidate` or `fine`.
                                                   A public lead with no such row is listed in `open` by its
                                                   file:line, a private one only as a count. More outcomes than
-                                                  leads is refused: the files disagree
+                                                  leads is refused: the files disagree. A public lead with no such
+                                                  row whose file:line is on a line of sweep/LEADS.md that says
+                                                  `outside scope` is resolved too, and listed in `outside_scope`:
+                                                  it was outside the session's start scope and went to the Sweep
     manifest.py limit "<text>"                    add one line to `limits` (once)
     manifest.py next "<step>" ["<step>"...]       replace the `next` list
     manifest.py end --state S [--left TEXT]... [--coach-report NAME]
@@ -256,6 +259,8 @@ def problems(m, run):
             out.append('`leads.resolved` is more than `leads.in`')
         if not isinstance(leads.get('open'), list):
             out.append('`leads.open` is not a list')
+        if 'outside_scope' in leads and not isinstance(leads['outside_scope'], list):
+            out.append('`leads.outside_scope` is not a list')
     end = m.get('end')
     if end is not None:
         if not isinstance(end, dict) or end.get('state') not in END_STATES or seconds(end.get('at')) is None:
@@ -557,8 +562,27 @@ def lead_lines(path):
         return []
 
 
+OUTSIDE_SCOPE = re.compile(r'outside scope', re.I)
+
+
+def outside_scope_lines(run):
+    """The lines of sweep/LEADS.md that mark a lead as outside the session's start scope. Cold-start run R20261203-1:
+    a one-area scope left three Mapper leads in other areas with no Hunter allowed, and the run closed partial."""
+    try:
+        with open(run.path('sweep', 'LEADS.md'), encoding='utf-8', errors='replace') as f:
+            return [ln for ln in f if OUTSIDE_SCOPE.search(ln)]
+    except OSError:
+        return []
+
+
+def names_site(line, site):
+    """Whether line names file:line `site` exactly: `a.ts:1` is not named by `a.ts:12` or `xa.ts:1`."""
+    return bool(site) and re.search(r'(?<![\w./-])' + re.escape(site) + r'(?![\w])', line) is not None
+
+
 def count_leads(run):
-    """(leads in, leads resolved, open). Counted from the lead files and each Hunter's run.json."""
+    """(leads in, leads resolved, open, outside scope). Counted from the lead files, each Hunter's run.json, and the
+    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved."""
     public = lead_lines(run.path('map', 'LEADS.md'))
     private = len(lead_lines(run.path('map', 'private', 'LEADS.md')))     # counted, never copied
     rows = []
@@ -570,14 +594,17 @@ def count_leads(run):
         for row in (data.get('leads') if isinstance(data, dict) and isinstance(data.get('leads'), list) else []):
             if isinstance(row, dict) and str(row.get('outcome', '')).startswith(('candidate', 'fine')):
                 rows.append(str(row.get('lead', '')))
-    open_, used = [], 0
+    open_, used, outside = [], 0, []
+    sweep = outside_scope_lines(run)
     for line in public:
         site, area = (line.split(' | ') + [''])[:2]
         site = site.lstrip('-* ').strip()
         hit = next((r for r in rows if r.lstrip('-* ').startswith(site)), None)
         if area.strip() == 'blocked':
             continue
-        if hit is None:
+        if hit is None and any(names_site(ln, site) for ln in sweep):
+            outside.append(site)
+        elif hit is None:
             open_.append(site)
         else:
             rows.remove(hit)
@@ -588,21 +615,25 @@ def count_leads(run):
                        'private lead(s): the files disagree, so nothing was counted')
     if private - len(rows):
         open_.append(f'private: {private - len(rows)} without an outcome')
-    return len(public) + private, used + blocked + len(rows), open_
+    return len(public) + private, used + blocked + len(rows) + len(outside), open_, outside
 
 
 def cmd_leads(run, a):
     m = run.load()
+    outside = []
     if a.count:
-        n, k, open_ = count_leads(run)
+        n, k, open_, outside = count_leads(run)
     elif a.leads_in is None or a.resolved is None:
         raise BadInput('give --count, or both --in and --resolved')
     else:
         n, k, open_ = a.leads_in, a.resolved, [' '.join(t.split()) for t in a.open]
     m['leads'] = {'in': n, 'resolved': k, 'open': open_}
+    if outside:
+        m['leads']['outside_scope'] = outside
     rc = run.save(m)
     if not rc:
-        print(f'manifest: leads in {n}, resolved {k}, open {len(open_)}')
+        print(f'manifest: leads in {n}, resolved {k}' + (f' ({len(outside)} outside scope, in sweep/LEADS.md)'
+                                                          if outside else '') + f', open {len(open_)}')
     return rc
 
 

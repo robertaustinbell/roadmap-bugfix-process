@@ -322,6 +322,36 @@ class ItemsLeadsLimitsNext(Base):
         self.assertEqual(rc, 2)
         self.assertIn('the files disagree', out)
 
+    def test_a_lead_outside_the_start_scope_sent_to_the_sweep_is_resolved(self):
+        # cold-start run R20261203-1: a one-area scope left three Mapper leads in other areas, and the run closed partial
+        self.put('map/LEADS.md', 'src/a.ts:12 | forms | looks off\nsrc/d.ts:1 | lists | hm\nsrc/e.ts:7 | grid | odd\n')
+        self.hunter('break-it-on-forms', leads=[{'lead': 'src/a.ts:12 | forms | looks off', 'outcome': 'fine'}])
+        self.put('sweep/LEADS.md', '- Mapper lead, src/d.ts:1, area lists: Outside scope (start scope: forms)\n'
+                                   '- Mapper lead, src/e.ts:70, area grid: outside scope\n'
+                                   '- Mapper lead, src/e.ts:7, area grid: no Hunter this run\n')
+        out = self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 3, 'resolved': 2, 'open': ['src/e.ts:7'], 'outside_scope': ['src/d.ts:1']})
+        self.assertIn('leads in 3, resolved 2 (1 outside scope, in sweep/LEADS.md), open 1', out)
+        self.put('sweep/LEADS.md', '- Mapper lead, src/d.ts:1, area lists: outside scope\n'
+                                   '- Mapper lead, `src/e.ts:7`, area grid: outside scope\n')
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 3, 'resolved': 3, 'open': [], 'outside_scope': ['src/d.ts:1', 'src/e.ts:7']})
+        self.assertEqual(M.clean_end_problems(dict(self.manifest(), coach_report='coach/REPORT-1.md')), [])
+
+    def test_only_a_public_lead_can_be_outside_scope(self):
+        self.put('map/LEADS.md', 'none\n')
+        self.put('map/private/LEADS.md', 'x.ts:1 | forms | (made up)\n')
+        self.put('sweep/LEADS.md', '1 private lead, see the private route: x.ts:1 outside scope\n')
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 1, 'resolved': 0, 'open': ['private: 1 without an outcome']})
+
+    def test_the_site_is_matched_whole(self):
+        for line, want in (('src/a.ts:1 outside scope', True), ('`src/a.ts:1`, outside scope', True),
+                           ('src/a.ts:12 outside scope', False), ('xsrc/a.ts:1 outside scope', False),
+                           ('lib/src/a.ts:1 outside scope', False)):
+            self.assertEqual(M.names_site(line, 'src/a.ts:1'), want, line)
+        self.assertFalse(M.names_site('anything outside scope', ''))
+
     def test_an_open_private_lead_is_a_count_and_nothing_more(self):
         self.put('map/LEADS.md', 'none\n')
         self.put('map/private/LEADS.md', 'x.ts:1 | forms | (made up detail)\n')

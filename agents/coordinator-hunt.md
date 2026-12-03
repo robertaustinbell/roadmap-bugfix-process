@@ -204,7 +204,8 @@ to 4 hours.
 
 A lead is something a role noticed and did not prove. No lead ends without an outcome.
 
-**A Mapper lead goes to a Hunter in the same run.** The Mapper writes one line per lead, with the file, the
+**A Mapper lead goes to a Hunter in the same run,** unless its file is outside the session's start scope
+(below). The Mapper writes one line per lead, with the file, the
 line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/private/LEADS.md`
 (security-flavoured). It proves nothing. Before the first Hunter starts:
 
@@ -223,6 +224,15 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
   on this file here: read the code and its tests, run nothing, and say so in bounds" in its task file.
   Why: in dry run R20261202-1 the one lead was in Swift step-order code, no card could run on Swift on that
   machine, and the page did not say what to start.
+- **A public lead outside the session's start scope goes to no Hunter.** Where the area that holds its file
+  (by `areas.json`) is outside the start scope, copy the lead line into `$RUN/sweep/LEADS.md` before the first
+  Hunter starts, with its `file:line` and the words `outside scope`. `manifest.py leads --count` counts it as
+  resolved and lists it under `outside_scope`, so it does not make the run partial. Name each one in the
+  report, so the owner can aim a later run at it. A lead in an area inside the start scope that the plan does
+  not hunt still gets a `leads-<area>` Hunter, and a private lead is never sent to the Sweep this way: it goes
+  to a Hunter or stays open.
+  Why: in cold-start run R20261203-1 a one-area start scope with a cap of three Hunters left three Mapper leads
+  in other areas with no Hunter allowed, and the run closed `partial` for them.
 - A private lead is passed only as its line number in the private file, and the task file says to treat it as
   private from the first line.
 - A lead in a file that is off the safe list goes to no Hunter. Its outcome is `blocked`, with the safe
@@ -231,7 +241,8 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
 A Hunter ends each lead as a candidate, or as a "looked wrong and is fine" line with the reason
 ([hunter.md](hunter.md#leads-from-the-mapper)). After Hunt and again at close (step 17), run
 `manifest.py leads --count`: it counts the leads in (the lines of the two lead files) and the leads resolved
-(`blocked`, or a `candidate` or `fine` outcome in a Hunter's `run.json`), lists each open public lead by its
+(`blocked`, a `candidate` or `fine` outcome in a Hunter's `run.json`, or an `outside scope` line in
+`$RUN/sweep/LEADS.md`), lists each open public lead by its
 file and line and the private ones as a count, and writes all three in the manifest. A lead with no outcome makes the run `partial`, and `left` names it, a private one by number
 only.
 Why: in the 2026-12-01 dry run on a static site the Mapper wrote down
