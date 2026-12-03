@@ -413,12 +413,19 @@ From the kit root. Run all of them and read the whole output before going on.
 
 Notes:
 
-- **How long the kit's own tests take.** Measured on the machine the kit is written on, 2026-12-02: the unit
-  tests (`unittest discover -s tests`) about 2 minutes in the third dry run, beside running roles, and 61
-  seconds outside a run; the whole gate test list of [README.md](../README.md#checking-the-kit) about 4 minutes; and
-  `run_mutants.py` about 6 minutes. The last line of `run_mutants.py` gives the count of mutants per script,
-  and [gates/GATES.md](../gates/GATES.md) gives the same counts. Start them before the session and read the
-  results before the first role.
+- **How long the kit's own tests take.** Measured on the machine the kit is written on, 2026-12-02 and
+  2026-12-03: the unit tests (`unittest discover -s tests`) about 2 minutes in the third dry run, beside
+  running roles, and 61 seconds outside a run; the whole gate test list of
+  [README.md](../README.md#checking-the-kit) 4 to 10 minutes, longer beside running roles; and
+  `run_mutants.py` about 6 minutes, longer beside running roles. The last line of `run_mutants.py` gives the
+  count of mutants per script, and [gates/GATES.md](../gates/GATES.md) gives the same counts.
+- **When the first role may start.** Start the tests before the session. Read the kit check, the settings check,
+  preflight and the unit tests before the first role. A Map and Hunt pass may start its first roles (the probe,
+  the self-test, the Mapper, the Hunters) before the gate tests and `run_mutants.py` finish: Map and Hunt use no
+  publish gate. Nothing reaches Fix until both have passed. A failure that shows after roles started stops the
+  run before Fix, as any other failure does.
+  Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes beside running roles, not the 4 the pages said,
+  and no page said whether the Mapper could start before they finished.
 - **Run the kit's own tests in a shell without the run's exports.** Open a fresh shell for the three test
   rows above (`unittest discover`, the two `gates/test_*.py` files and `run_mutants.py`), with none of the
   exports of section 3 in it, `AGENT_NAME` above all. The tests expect their own defaults.
@@ -844,8 +851,9 @@ card's cost per file first, so that a restart is rarely needed. Where the run's 
 one area fewer
 ([coordinator-hunt.md, step 6](../agents/coordinator-hunt.md#steps-5-and-6)).
 
-The kit's own tests: about 4 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
-`run_mutants.py` ([section 4](#4-the-checks-to-run)).
+The kit's own tests: 4 to 10 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
+`run_mutants.py`, each longer beside running roles. Map and Hunt may start before the gate tests end; Fix may
+not ([section 4](#4-the-checks-to-run)).
 
 ## 7. What a good first pass looks like
 

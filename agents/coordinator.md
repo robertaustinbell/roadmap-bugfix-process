@@ -663,6 +663,9 @@ own comments), so you can say that no outside write happened.
   A tool that did not fail on the planted violation is dropped from the run and named in the manifest's limits.
   Why: one blocking publish gate could not fire for any existing story until a test showed it, and one model
   checker run carried an invariant that was true by construction.
+  Map and Hunt use no publish gate, so their roles may start while the gate tests and `run_mutants.py` still
+  run (4 to 10 minutes and about 6, longer beside roles). No item goes to a Fixer until both have passed.
+  Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes, and no page said whether Map could start.
 - **A first finding from a new instrument is checked against the instrument first,** and **a harness failure
   is not a test result**: it is "could not run", never a witness and never a pass. Both rules are the roles'
   ([hunter.md](hunter.md#instruments)). Yours is to hold a role to them when its reply shows neither.

@@ -197,9 +197,14 @@ cd ../ledger
 python3 -m unittest test_ledger
 ```
 
-How long to expect, measured 2026-12-02 on the machine the kit is written on: the unit tests
-(`unittest discover -s tests`) 1 to 2 minutes, the gate tests about 4 minutes, and `run_mutants.py`
-about 6 minutes. `run_mutants.py` ends with one line: how many mutants were killed, how many
+How long to expect, measured 2026-12-02 and 2026-12-03 on the machine the kit is written on: the unit tests
+(`unittest discover -s tests`) 1 to 2 minutes, the gate tests 4 to 10 minutes, and `run_mutants.py`
+about 6 minutes. Each takes longer beside running roles. A Map and Hunt pass may start its first roles
+before the gate tests and `run_mutants.py` finish: Map and Hunt use no publish gate. Nothing reaches Fix until
+both have passed.
+Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes beside running roles, not the 4 the pages said,
+and no page said whether the Mapper could start before they finished.
+`run_mutants.py` ends with one line: how many mutants were killed, how many
 survived, and the count per script (96 in all: 44, 17, 33 and 2). [gates/GATES.md](gates/GATES.md)
 gives the same counts per script, so the totals can be matched.
 

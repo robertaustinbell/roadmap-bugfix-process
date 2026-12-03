@@ -373,7 +373,8 @@ Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing w
 Run: `python3 -m unittest test_gates test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts
 test_surfaces test_new_pr test_other_repo test_timeshift test_run_mutants` (measured 2026-12-02 on the machine the
 kit is written on: 311 tests in just under 4 minutes; 324 since the changes of dry run R20261202-1, which took 9
-minutes in one run that day on a busier machine; `test_new_pr` needs `node`, as `test_presync_check` and one
+minutes in one run that day on a busier machine; plan on 4 to 10 minutes, longer beside running roles (the
+gate tests took 9.5 minutes beside roles in cold-start run R20261203-1); `test_new_pr` needs `node`, as `test_presync_check` and one
 test of `test_other_repo` do) and `python3 run_mutants.py` (96 mutants, about 6 minutes; its last line gives the
 count per script: `prepost_check.py` 44, `presync_check.py` 17, `new_pr.py` 33, `pr_facts.py` 2) from this folder.
 Run them with `BASE_REF`, `NO_FETCH`, `STORY_FILE`, `SCANNER_TESTS`, `ALLOW_AI_TRAILER` and `AI_TRAILER_CHECK` unset: the first three
