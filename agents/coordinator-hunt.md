@@ -50,6 +50,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    ([The Hunter's task file](#the-hunters-task-file), the budget slot). An area whose files do not fit one
    Hunter's budget is split into parts, each its own Hunter, and never handed whole to one Hunter that cannot
    read it.
+   **A Hunter given fewer than all of an area's files is a part**, whatever the reason: a split for the budget,
+   or a subset you chose. Its id is `<method>-<area>-part<n>`, and the plan names the area's other files, as
+   another part or as not looked at ([The parts of a split area](#the-hunters-id-and-folder)).
+   Why: in cold-start run R20261203-1 a Hunter given 4 of an area's 6 files under the plain `<method>-<area>`
+   id marked the other 2 as not read and ended `truncated` on a full job, and the run's one restart went to them.
    **The Hunt budget keeps a restart reserve: one restart for every three Hunters, rounded up** (one for 1 to
    3 Hunters, two for 4 to 6). Add the Hunters' budgets, then add the largest one once for each restart in
    the reserve, and plan the Hunt stage at that sum. A Hunter that is cut short is restarted once where the
@@ -76,7 +81,8 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    Then prepare the Hunters' reading copy, once for all of them
    ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), give every Mapper lead to a
    Hunter ([Leads](#leads)), and start one fresh Hunter per method and area,
-   each with only the areas the plan gives it, each with the `--id` `<method>-<area>` and a full task file
+   each with only the areas the plan gives it, each with the `--id` `<method>-<area>` (`<method>-<area>-part<n>`
+   for a part) and a full task file
    ([The Hunter's task file](#the-hunters-task-file)). Hunters may run side by side. See
    [Honest coverage](coordinator.md#honest-coverage).
    Record each Hunter with `manifest.py role-start hunter --id <method>-<area>` right before it starts and
