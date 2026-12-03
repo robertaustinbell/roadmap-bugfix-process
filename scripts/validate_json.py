@@ -221,7 +221,15 @@ def load(path, what):
         raise SchemaError(f'the {what} {path} cannot be read as JSON ({e})')
 
 
+def _loop_settings():
+    """Fill unset settings (ROOT, SCRATCH, STATE_DIR) from the kit's loop.env (scripts/loopenv.py)."""
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import loopenv
+    loopenv.load()
+
+
 def main(argv=None):
+    _loop_settings()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--each', action='store_true', help='the file is a JSON list; check each entry')
     ap.add_argument('schema')

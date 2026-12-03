@@ -155,6 +155,9 @@ def copy_of(script, line=None):
     try:
         for h in HELPERS:
             shutil.copy(os.path.join(HERE, h), d)
+        # The scripts read the kit's loop.env when run as commands (scripts/loopenv.py); a copy here has no kit
+        # around it, so loopenv.py goes beside it. The temp folder holds no loop.env, so no setting is read from a file.
+        shutil.copy(os.path.join(HERE, '..', 'scripts', 'loopenv.py'), d)
         if line is None:
             shutil.copy(source(script), d)
         else:

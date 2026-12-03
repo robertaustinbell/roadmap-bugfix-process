@@ -33,6 +33,17 @@ a receipt of 0, they are read as none, by fact), ALLOW_AI_TRAILER (1: a commit m
 AI_TRAILER_CHECK (warn, the default: check 14 prints a WARN; block: it prints a FAIL; anything else is refused).
 """
 import argparse, json, os, re, subprocess, sys, time, traceback
+if __name__ == '__main__':
+    # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
+    # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
+    # Coordinator's shell, did not see the run's NO_FETCH=1 and its text gate fetched the maintainer's branches.
+    # Importing this module (the tests do) reads no file.
+    # loopenv.py is looked for in the kit's scripts/ folder, then beside this file (a mutant copy in a temp folder
+    # has it there: gates/run_mutants.py copies it in).
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'),
+                    os.path.dirname(os.path.abspath(__file__))]
+    import loopenv  # noqa: E402
+    loopenv.load()
 
 out = []
 files, add, ac_ids_story, ac_in_title = [], 0, [], []   # the summary line prints these, also when the run stops early

@@ -29,6 +29,17 @@ to the worktree; the word none when the repository has none), UPSTREAM_REPO (the
 Usage: presync_check.py --worktree W [--state STATE.json] [--head SHA] [--pr N] [--no-tests] [--repo OWNER/NAME]
 """
 import argparse, glob, json, os, subprocess, sys, tempfile
+if __name__ == '__main__':
+    # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
+    # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
+    # Coordinator's shell, did not see the run's NO_FETCH=1 and its text gate fetched the maintainer's branches.
+    # Importing this module (the tests do) reads no file.
+    # loopenv.py is looked for in the kit's scripts/ folder, then beside this file (a mutant copy in a temp folder
+    # has it there: gates/run_mutants.py copies it in).
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'),
+                    os.path.dirname(os.path.abspath(__file__))]
+    import loopenv  # noqa: E402
+    loopenv.load()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 

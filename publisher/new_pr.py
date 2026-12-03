@@ -33,6 +33,17 @@ SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go i
 value that is not on or off refuses --go too. The dry run is unchanged).
 """
 import datetime, glob, json, os, re, sys
+if __name__ == '__main__':
+    # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
+    # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
+    # Coordinator's shell, did not see the run's NO_FETCH=1 and its text gate fetched the maintainer's branches.
+    # Importing this module (the tests do) reads no file.
+    # loopenv.py is looked for in the kit's scripts/ folder, then beside this file (a mutant copy in a temp folder
+    # has it there: gates/run_mutants.py copies it in).
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'),
+                    os.path.dirname(os.path.abspath(__file__))]
+    import loopenv  # noqa: E402
+    loopenv.load()
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 CS = os.path.join(ROOT, 'code-standard')
 # Gates folder: GATES_DIR if set, else the kit layout (gates beside this folder), else the private run layout.
