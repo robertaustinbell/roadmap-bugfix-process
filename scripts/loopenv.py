@@ -11,7 +11,8 @@ are accepted, so a typo fails loudly instead of being ignored. Secrets never go 
 a name that looks like a token, key or password is refused.
 
     python3 scripts/loopenv.py show     effective settings and where each came from
-    python3 scripts/loopenv.py check    exit 1 if the file is invalid or a required key is missing
+    python3 scripts/loopenv.py check    exit 1 if the file is invalid or a required key is missing. Under NO_FETCH=1
+                                        and PUBLISH=off, GH_FORK_OWNER is not required (DRY_RUN_OPTIONAL)
     python3 scripts/loopenv.py export   print one `export KEY=value` line for each setting in EXPORT that has a value
                                         (the environment first, else the file), quoted for a POSIX shell. The scripts
                                         under gates/ and publisher/, and ledger/weekly_report.py, read the environment
@@ -94,6 +95,22 @@ KEYS = {
     'METHOD_TOOLS': (False, 'comma-separated commands or paths the method cards of this run need (the repo profile, field 11); preflight checks each exists. Unset: preflight checks none and says so'),
     'NEEDS_OPENSSL': (False, '1: the repository needs OpenSSL 3 or later first on PATH and preflight checks it; 0: it does not (default: 1 for the default UPSTREAM_REPO with a remote, else 0; a local copy under NO_FETCH=1 sets it to 1 when its tests need OpenSSL)'),
 }
+# Required keys a dry run may leave unset: under NO_FETCH=1 and PUBLISH=off nothing pushes, opens a pull request or
+# calls gh, so nothing reads the fork owner. Why: cold-start run R20261203-1 had no fork and set a placeholder.
+DRY_RUN_OPTIONAL = ('GH_FORK_OWNER',)
+
+
+def dry_run(get):
+    """NO_FETCH=1 and PUBLISH=off, read through get(key) (the environment first, else the file)."""
+    return (get('NO_FETCH') or '') == '1' and (get('PUBLISH') or '').strip().lower() == 'off'
+
+
+def required(get):
+    """The required keys for these settings: every key KEYS marks required, less DRY_RUN_OPTIONAL on a dry run."""
+    skip = DRY_RUN_OPTIONAL if dry_run(get) else ()
+    return [k for k, (req, _) in KEYS.items() if req and k not in skip]
+
+
 # Settings the scripts under gates/, publisher/ and ledger/ read from the environment. Only ledger/ledger.py, run as a
 # command, loads the file too.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
@@ -166,9 +183,14 @@ def main(argv):
     except ConfigError as e:
         print(f'invalid: {e}')
         return 1
+
+    def get(k):
+        return os.environ.get(k) or vals.get(k)
+    need = required(get)
     if cmd == 'show':
         print(f'file: {path()}{"" if os.path.exists(path()) else " (missing)"}')
-        for k, (req, what) in KEYS.items():
+        for k in KEYS:
+            req = k in need
             if os.environ.get(k):
                 src, v = 'environment', os.environ[k]
             elif k in vals:
@@ -184,7 +206,7 @@ def main(argv):
                 print(f'export {k}={shlex.quote(v)}')
         return 0
     if cmd == 'check':
-        missing = [k for k, (req, _) in KEYS.items() if req and not os.environ.get(k) and k not in vals]
+        missing = [k for k in need if not get(k)]
         if missing:
             print('missing: ' + ', '.join(missing))
             return 1

@@ -320,9 +320,9 @@ cd "$KIT" && cp loop.env.example loop.env
 |---|---|
 | `STATE_DIR` | `$ROOT/state`, written out in full. Never shared with another copy of the loop |
 | `WORKDIR` | The clone: `$ROOT/repo` on the roadmap repository, written out in full |
-| `GH_FORK_OWNER` | The GitHub login that owns the fork |
+| `GH_FORK_OWNER` | The GitHub login that owns the fork. Under `NO_FETCH=1` with `PUBLISH=off` there is no fork: leave it unset. `loopenv.py check` and preflight do not ask for it then, and preflight prints a `NOTE:` (no script pushes, opens a pull request or calls `gh`). Under `NO_FETCH=1` alone it is still required |
 | `OWNERS` | The names who may start, stop or aim the loop, comma separated. A name here is what you type after `--by` and `--name`. Always set it: unset, two scripts fall back to the first owner's name |
-| `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's |
+| `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's. Under `NO_FETCH=1` it is still required: set it to the maintainer's public login (`DrBradStanfield` on a copy of the roadmap repository). No script of a v0.9 run reads GitHub with it then |
 | `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` With Claude Code: `<kit path>/launchers/claude-code.sh <model> "Read and follow <kit path>/agents/coach.md exactly."`, every path written out in full |
 | `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates. With Claude Code: `<kit path>/launchers/claude-code.sh <model>`, written out in full ([launchers/README.md](../launchers/README.md)). That launcher sets no turn limit, so the Coordinator's wall-time cap is the budget. Give the command as a full path: a role started with `--cwd` does not find a relative one |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
@@ -447,7 +447,7 @@ the manifest's limits. It checks exactly this:
 
 | Check | `MISSING:` when | Not checked, with a `NOTE:`, when |
 |---|---|---|
-| The required settings: `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `GH_FORK_OWNER`, `COACH_CMD`, `ROLE_CMD` | One is unset | |
+| The required settings: `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `GH_FORK_OWNER`, `COACH_CMD`, `ROLE_CMD` | One is unset | `GH_FORK_OWNER` unset under `NO_FETCH=1` and `PUBLISH=off` together |
 | The agent commands: the first word of `ROLE_CMD` and of `COACH_CMD` | It is not on `PATH`; it is a path that does not exist, is not executable, or is not written in full; the value cannot be split as a command line; or it is the kit's `launchers/claude-code.sh` and `claude` is not on `PATH`. It does not check that the agent is signed in to its model | |
 | The clone's remotes: `upstream` names `UPSTREAM_REPO`, `origin` names a repository of `GH_FORK_OWNER` | One is absent or points elsewhere | `NO_FETCH=1` (neither is expected). `PUBLISH=off` and no `origin` at all (an `origin` that points elsewhere is still `MISSING:`) |
 | The GitHub account: `gh` is signed in as `GH_FORK_OWNER`, and that account has no write role on `UPSTREAM_REPO` | Signed out, another account, the role unreadable, or the account can write | `NO_FETCH=1` (no `gh` call is made), or `--offline` |
@@ -469,6 +469,9 @@ Two settings change what a run may expect, and each is the owner's to set, in hi
 - **`PUBLISH=off`: a copy that never publishes.** For a dry run, and for a clone whose push URL is dead on
   purpose. A clone with no `origin`, and open pull requests this state folder does not know, are `NOTE:` lines.
   The publisher refuses `--go` (`REFUSED: --go is not available under PUBLISH=off`).
+
+Why `GH_FORK_OWNER` may be unset on a dry run: in cold-start run R20261203-1 (no GitHub, no fork) preflight asked
+for it, no page said what to set, and the Coordinator invented a placeholder login.
 
 Why: preflight once knew only the roadmap repository and the four v0.3.1 finder tools. In the dry runs on a
 static site it listed six problems that were facts about another repository, and on the roadmap repository

@@ -89,6 +89,43 @@ class Preflight(Base):
         self.assertIn('signed in as loopbot', r.stdout)
 
 
+class LoopenvCheckDryRun(unittest.TestCase):
+    """loopenv.py check: GH_FORK_OWNER is not required under NO_FETCH=1 and PUBLISH=off (cold-start run R20261203-1)."""
+    FULL = {'STATE_DIR': '/s', 'WORKDIR': '/w', 'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad', 'COACH_CMD': 'coach',
+            'ROLE_CMD': 'agent'}
+
+    def check(self, file_text, **env):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cfg = os.path.join(tmp, 'loop.env')
+        with open(cfg, 'w') as f:
+            f.write(file_text)
+        e = {'PATH': os.environ['PATH'], 'HOME': tmp, 'LOOP_CONFIG': cfg, **env}
+        return sp.run([sys.executable, '-I', os.path.join(ROOT, 'scripts', 'loopenv.py'), 'check'], env=e,
+                      capture_output=True, text=True, timeout=60)
+
+    def text(self, **extra):
+        return ''.join(f'{k}={v}\n' for k, v in dict(self.FULL, **extra).items())
+
+    def test_a_dry_run_in_the_file_needs_no_fork_owner(self):
+        r = self.check(self.text(NO_FETCH='1', PUBLISH='off'))
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'ok'), r.stdout)
+
+    def test_the_environment_can_make_the_dry_run(self):
+        r = self.check(self.text(), NO_FETCH='1', PUBLISH='OFF')
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_either_setting_alone_still_needs_it(self):
+        for extra in ({'NO_FETCH': '1'}, {'PUBLISH': 'off'}, {'NO_FETCH': '0', 'PUBLISH': 'off'}):
+            r = self.check(self.text(**extra))
+            self.assertEqual((r.returncode, r.stdout.strip()), (1, 'missing: GH_FORK_OWNER'), extra)
+
+    def test_a_dry_run_still_needs_every_other_required_key(self):
+        r = self.check('NO_FETCH=1\nPUBLISH=off\n')
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.strip(), 'missing: STATE_DIR, WORKDIR, OWNERS, MAINTAINER_LOGINS, COACH_CMD, ROLE_CMD')
+
+
 class ReadyBase(Base):
     """A machine on which preflight prints `ready`: a clone with both remotes, stand-in tools, the scanner folder."""
     def setUp(self):
@@ -168,6 +205,19 @@ class PreflightV09(ReadyBase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, 'gh-calls')))
         # without the setting the same clone is not ready
         self.assertEqual(self.pre()[0].returncode, 1)
+
+    def test_a_dry_run_needs_no_fork_owner(self):
+        # cold-start run R20261203-1: a local copy with no fork had to invent a GH_FORK_OWNER for preflight
+        for remote in ('upstream', 'origin'):
+            sp.run(['git', '-C', self.wd, 'remote', 'remove', remote], check=True)
+        r, missing, notes = self.pre(NO_FETCH='1', PUBLISH='off', GH_FORK_OWNER='')
+        self.assertEqual((r.returncode, missing), (0, []), r.stdout)
+        self.assertTrue(any(n.startswith('NOTE: GH_FORK_OWNER is not set') for n in notes), r.stdout)
+        # either setting alone still needs it, and so does MAINTAINER_LOGINS on a dry run
+        r, missing, _ = self.pre(NO_FETCH='1', GH_FORK_OWNER='')
+        self.assertIn('MISSING: GH_FORK_OWNER is not set (loop.env)', missing)
+        r, missing, _ = self.pre(NO_FETCH='1', PUBLISH='off', MAINTAINER_LOGINS='')
+        self.assertIn('MISSING: MAINTAINER_LOGINS is not set (loop.env)', missing)
 
     def test_no_fetch_on_the_default_repository_says_openssl_was_not_checked_and_why(self):
         for remote in ('upstream', 'origin'):

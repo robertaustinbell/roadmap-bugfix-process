@@ -6,7 +6,7 @@
         lines that start `MISSING:` (each one stops a run), then the lines that start `NOTE:`
         (a check that was not made, or a fact the run goes on with). Exit 1 if anything is
         MISSING. --offline skips the GitHub checks (for a local self-test). What it checks:
-        - the required settings, and that the first word of ROLE_CMD and COACH_CMD is a command
+        - the required settings (GH_FORK_OWNER only a NOTE under NO_FETCH=1 and PUBLISH=off), and that the first word of ROLE_CMD and COACH_CMD is a command
           that exists (a path must be written in full; the kit's launchers/claude-code.sh also
           needs `claude` on PATH);
         - the clone's remotes `upstream` and `origin`, the gh account (the fork owner, with no
@@ -307,8 +307,14 @@ def preflight(finders, offline):
     a fact the run goes on with."""
     probs, notes = [], []
     with_path = dict(os.environ, PATH=tool_path())
+    dry = LE.dry_run(env)
     for k in ('STATE_DIR', 'WORKDIR', 'OWNERS', 'MAINTAINER_LOGINS', 'GH_FORK_OWNER', 'COACH_CMD', 'ROLE_CMD'):
-        if not env(k):
+        if env(k):
+            continue
+        if dry and k in LE.DRY_RUN_OPTIONAL:
+            # cold-start run R20261203-1: a local copy with no fork had to invent a login for this
+            notes.append(f'{k} is not set: under NO_FETCH=1 and PUBLISH=off nothing pushes, opens a pull request or calls gh')
+        else:
             probs.append(f'{k} is not set (loop.env)')
     # ATTRIBUTION is read only by the v0.3.1 publish driver (scripts/publish/driver.py); a v0.9 run's sign-off line
     # is AGENT_NAME's. Preflight no longer notes it (2026-12-02, dry run R20261202-1: a NOTE about a key no page listed).
