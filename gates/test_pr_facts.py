@@ -2,6 +2,7 @@
 """Tests for pr_facts.py and the 2026-11-19 prepost_check rules (generated facts, claims-first, readers).
 Local temp git repos only, no network. Run: python3 -I test_pr_facts.py
 PR_FACTS=/path/to/copy.py points the tests at another copy of pr_facts.py (used by the mutation run)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import importlib.util, json, os, subprocess as sp, sys, tempfile, time, unittest
 from unittest import mock
 

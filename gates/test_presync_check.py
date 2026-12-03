@@ -4,6 +4,7 @@ case (no such FAIL) per check. Local temp git repos only: remote 'upstream' is a
 prints the live PR head, and a fake node_modules/vitest/vitest.mjs (run by the real node) marks a test file failed when
 it contains FAILME. Run: /opt/homebrew/bin/python3 -m unittest test_presync_check -v
 PRESYNC_CHECK=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import json, os, subprocess as sp, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

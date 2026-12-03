@@ -8,6 +8,7 @@ exported in the caller's shell changes nothing. Every seeded and clean case also
 has exactly one summary line and that its FAIL count is the number of FAIL lines.
 Run: /opt/homebrew/bin/python3 -m unittest test_prepost_check -v
 PREPOST_CHECK=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import difflib, json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

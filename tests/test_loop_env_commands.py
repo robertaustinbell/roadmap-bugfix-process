@@ -50,5 +50,41 @@ class LoopEnvCommands(unittest.TestCase):
                     sys.path.remove(os.path.join(KIT, folder))
 
 
+class GateTestsReadNoLoopEnv(unittest.TestCase):
+    """The gate tests start the gates as commands, so a filled loop.env in the kit (or a LOOP_CONFIG the person
+    running the tests has set) reached every command under test. Why (2026-12-03, dry run R20261202-1): a set-up kit
+    gave 37 failures and 1 error in the gate tests, which passed in a clean clone. gates/hermetic.py points
+    LOOP_CONFIG at an empty file, and each gate test module imports it before anything else."""
+
+    GATES = os.path.join(KIT, 'gates')
+
+    def test_every_gate_test_module_imports_hermetic_first(self):
+        import ast
+        names = sorted(f for f in os.listdir(self.GATES) if f.startswith('test_') and f.endswith('.py'))
+        self.assertTrue(names)
+        for name in names:
+            with self.subTest(module=name):
+                with open(os.path.join(self.GATES, name), encoding='utf-8') as fh:
+                    body = ast.parse(fh.read()).body
+                first = next(n for n in body if isinstance(n, (ast.Import, ast.ImportFrom)))
+                self.assertIsInstance(first, ast.Import)
+                self.assertEqual([a.name for a in first.names], ['hermetic'])
+
+    def test_a_command_started_after_hermetic_reads_no_settings_file(self):
+        fd, bad = tempfile.mkstemp(prefix='loop-env-', suffix='.env')
+        with os.fdopen(fd, 'w') as f:
+            f.write('NOT_A_SETTING=1\n')   # read, it would make the command refuse to start
+        self.addCleanup(os.remove, bad)
+        code = ('import hermetic, subprocess, sys; '
+                'p = subprocess.run([sys.executable, "-I", "prepost_check.py", "--help"], capture_output=True, '
+                'text=True); print(p.returncode); print(p.stderr[-300:])')
+        env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': os.environ.get('HOME', '/tmp'),
+               'LOOP_CONFIG': bad}
+        p = subprocess.run([sys.executable, '-c', code], cwd=self.GATES, env=env, capture_output=True, text=True,
+                           timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.split('\n')[0], '0', p.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

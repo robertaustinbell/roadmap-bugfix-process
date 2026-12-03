@@ -10,6 +10,7 @@ class Holds:  shapes that were attacked and the check handles correctly (pass on
 
 Run: /opt/homebrew/bin/python3 -m unittest test_story_labels
 """
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import os, re, shutil, subprocess, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for netloc.py and prepost_check check 12 (2026-11-29). Local temp repos only. Run: python3 -m unittest test_netloc"""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import os, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

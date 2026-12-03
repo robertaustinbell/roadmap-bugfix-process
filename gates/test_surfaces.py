@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for surfaces.py (2026-12-01). Synthetic strings for the pure parts; a small git repository in the system temp
 folder for the argument and STATE.json sources. Run: python3 -m unittest test_surfaces"""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import contextlib, io, json, os, subprocess as sp, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

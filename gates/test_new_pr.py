@@ -7,6 +7,7 @@ worktree, the fix folder, the title and body) plus what only the publisher needs
 the secret-rule files on upstream main, a fake vitest, and the fork remote.
 Run: python3 -m unittest test_new_pr -v      (needs git and node, as test_presync_check does)
 NEW_PR=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import hashlib, json, os, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
 Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import json, os, subprocess as sp, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gates as G  # noqa: E402

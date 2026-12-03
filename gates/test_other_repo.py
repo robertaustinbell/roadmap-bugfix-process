@@ -10,6 +10,7 @@ presync_check.py, pr_facts.py and the publisher start no gh process, with and wi
 scripts/save_reads.py writes for a repository with no remote.
 Run: python3 -m unittest test_other_repo -v      (needs git; one presync test needs node)
 PREPOST_CHECK, PRESYNC_CHECK and NEW_PR point the tests at another copy of a script, as in the other test files."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import hashlib, json, os, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

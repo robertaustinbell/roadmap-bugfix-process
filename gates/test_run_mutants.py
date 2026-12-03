@@ -2,6 +2,7 @@
 """Tests for run_mutants.py itself (2026-12-01): the list still matches the scripts, a mutant is a temp copy and never
 the real file, and the temp folder is removed when a run is interrupted. Fast: no mutant is run here.
 Run: python3 -m unittest test_run_mutants -v"""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import hashlib, os, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -4,6 +4,7 @@ small script that reads SHIFT_DAYS (the stand-in for a fake-clock variable a rea
 once its dated value has passed. One planted dated test, one frozen control, and the three ways a run cannot be
 measured: no probe, a probe whose clock does not move, a command that does not start. The vitest path is not run here.
 Run: python3 -m unittest test_timeshift -v"""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
 import json, os, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
