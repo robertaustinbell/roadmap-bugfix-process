@@ -113,6 +113,14 @@ Two plants, both required:
 **Zero killed overall is a setup signal first:** fix the harness before you read any result. A run where every
 mutant is killed and plant 2 was not tried proves nothing about the tests.
 
+## Cost per file
+
+About 5 minutes per file, mutation runs and reading together: 343 mutation sites in 4 files took about 20
+minutes. The Coordinator still sizes your list by the budget slot's rule for this card, the time cap of one
+mutation run plus the reading ([the budget slot](../coordinator-hunt.md#the-hunters-task-file)).
+Where the number comes from: cold-start run R20261203-1, on the roadmap repository, one Hunter, one model.
+Why: that run's Coordinator found no measured cost on this card and took the 1.5-minute fallback.
+
 ## Bounds and coverage
 
 Record in `run.json`: per file, the mutation sites, killed, survived, and timed out; the test files in the

@@ -135,11 +135,16 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 For the role `hunter` the launcher makes a private
 folder outside `$STATE_DIR`, puts a copy of the known list in it, and replaces the words `$OUT` and `$KNOWN` in
 the prompt file with that folder and that copy. When the Hunter exits, the launcher moves the folder to
-`$RUN/hunt/<id>/`. So the id is always `<method>-<area>`: the card's file name without `.md`, a hyphen, and the
+`$RUN/hunt/<id>/` and prints that path, in its output and in the role's log. The Hunter's final reply names
+the private folder, which is gone after the move: read `$RUN/hunt/<id>/`.
+Why: in cold-start run R20261203-1 each Hunter's reply named a temp folder that no longer existed. So the id is always `<method>-<area>`: the card's file name without `.md`, a hyphen, and the
 area id from the map. Every reader (the Decider, the next Mapper, the Coach) looks in
 `$RUN/hunt/<method>-<area>/`. The launcher refuses to start a Hunter whose folder already holds output.
 To start a Hunter again after a failed run, first move its folder to `$RUN/hunt-superseded/<id>-attempt<n>/`,
-then start it under the same id. The failed run keeps its own status in the manifest, and it is not a look by
+and move its prompt file `$RUN/prompts/<id>.md` into that folder with it. Then write the restart's prompt file
+and start it under the same id. The restart appends to the same log, `$RUN/logs/hunter-<id>.log`.
+Why: in cold-start run R20261203-1 the restart's prompt file overwrote the first run's, and the Coach found the
+first task file lost. The failed run keeps its own status in the manifest, and it is not a look by
 itself. Two things still read that folder:
 - **Its candidates reach the Decider.** Name the folder in the Decider's prompt file beside `$RUN/hunt/`
   ([decider.md](decider.md#what-you-are-given)), and add `--searches-for hunt-superseded` when you save the

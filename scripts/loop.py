@@ -615,6 +615,12 @@ def run_role(a):
             if os.path.exists(final_out):
                 os.rmdir(final_out)  # empty, checked above
             shutil.move(out, final_out)
+            # cold-start run R20261203-1: each Hunter's reply named its private folder, gone after the move
+            moved = (f'{a.role} {mid}: its output is now in {final_out}; the folder its reply names was moved '
+                     'there')
+            print(moved)
+            with open(log_path, 'a') as log:
+                log.write(moved + '\n')
         if pid_file:
             write_pid(pid_file, dict(record, pid=os.getpid(), state='ended', exit=rc, ended=now_utc()))
     print(f'{a.role} {mid} exit {rc}')

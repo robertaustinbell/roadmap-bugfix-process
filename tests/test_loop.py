@@ -465,6 +465,11 @@ class RunRoleV09(RoleBase):
             self.assertEqual(json.load(f), {'items': ['m']}, 'its own copy of memory/known.json')
         with open(os.path.join(self.sd, 'runs', 'RUN1', 'dispatch.json')) as f:
             self.assertEqual(json.load(f)['agents'][0]['writes'], out)
+        # cold-start run R20261203-1: the launcher names the final folder, in its output and in the role's log
+        moved = f'hunter break-it.sleep: its output is now in {os.path.realpath(out)}'
+        self.assertIn(moved, r.stdout.replace(self.sd, os.path.realpath(self.sd)))
+        with open(os.path.join(self.sd, 'runs', 'RUN1', 'logs', 'hunter-break-it.sleep.log')) as f:
+            self.assertIn(moved, f.read().replace(self.sd, os.path.realpath(self.sd)))
         again = self.run_('run-role', 'hunter', '--run', 'RUN1', '--id', 'break-it.sleep', '--prompt-file', self.prompt)
         self.assertNotEqual(again.returncode, 0)
         self.assertIn('never overwrites another run', again.stderr)
