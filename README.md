@@ -6,21 +6,22 @@ maintainer. The maintainer (Brad) is the only person who merges.
 
 ## Status
 
-- **This branch holds the v0.9 draft.** It is one loop, described in [docs/process.md](docs/process.md).
+- **Main holds v0.9** (merged 2026-12-03). It is one loop, described in [docs/process.md](docs/process.md).
   Nothing runs from v0.9 until the owner tags it.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
-- **v0.9 as of 2026-12-02 is a draft that has had four dry runs,** all with publishing off: two on a
-  static site, and two on the roadmap repository. The first of those two went through Map, Hunt, Prove,
-  Class and route, and the Question writer. The second, which these pages call the third dry run, ran every
-  stage on a local copy of the repository with no remote and three planted defects. Two of the three were
-  proved and fixed locally, each with the planted line restored and tests added. No fix cleared all three
-  checks inside the run's time, and the publisher's dry run did not pass, because under `NO_FETCH=1` the
-  text gate still started `gh`. That defect is fixed, with tests, and the run has not been repeated since.
-  So no fix has reached Ready on the roadmap repository under v0.9. The plants sat in one commit on top of
-  the maintainer's history, so the run's recall is blind for the Hunt only, and no recall measure exists on
-  real code: nothing yet says what the Hunters miss ([open questions](docs/open-questions.md),
+- **What v0.9 has shown, as of 2026-12-03.** Six dry runs, all with publishing off and nothing pushed: two on
+  a static site, four on local copies of the roadmap repository with no remote. In the last, a blind run
+  (a separate agent planted six defects and sealed the answers; the operator read them only after the run),
+  a fix cleared all three checks on its second round, reached Ready and passed the publisher's dry run
+  (`0 REFUSED, 0 WARN`). The run also proved nine defects in a snapshot of the maintainer's code; none was published from the run.
+  So the pipeline works end to end once.
+- **What v0.9 has not shown.** That blind run found **0 of the 6 planted defects**: it had time to hunt 3 of
+  the map's 19 areas, and all six plants sat in areas it never looked at. An earlier, non-blind run found 3 of
+  5, with a Hunter rule written after seeing the plants. So the Hunt's recall is unmeasured, and coverage per
+  run is the known weak point. All three checks ran on one model. Two of the twenty notes from the
+  third dry run are still open ([open questions](docs/open-questions.md),
   [what a first run costs](docs/first-run.md#what-a-first-run-costs)).
 - **The maintainer has reviewed none of v0.9.**
 - **This is not a medical-device claim.** The app gives people a prevention plan and stores health
