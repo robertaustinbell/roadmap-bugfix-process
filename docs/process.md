@@ -2,7 +2,9 @@
 
 > **This is the v0.9 draft.** The pinned release is still the v0.3.1 tag, and its pages are
 > kept under [docs/v0.3.1/](v0.3.1/README.md). Nothing runs from v0.9 until the owner tags
-> it. What ran from 2026-11-26 is the fixes pipeline
+> it, except a dry run with publishing off, on the checked-out head of the kit
+> ([coordinator.md, step 1](../agents/coordinator.md)). Why: cold-start run R20261203-1 found the two pages
+> saying two things. What ran from 2026-11-26 is the fixes pipeline
 > ([its record](../evidence/lessons/PIPELINE-HISTORY.md)). This page joins the two with the
 > v0.8 design ([design/v0.8](design/v0.8/PROCESS-v0.8.md)) into one loop.
 

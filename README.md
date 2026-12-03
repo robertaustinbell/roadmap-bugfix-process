@@ -7,7 +7,9 @@ maintainer. The maintainer (Brad) is the only person who merges.
 ## Status
 
 - **Main holds v0.9** (merged 2026-12-03). It is one loop, described in [docs/process.md](docs/process.md).
-  Nothing runs from v0.9 until the owner tags it.
+  Nothing runs from v0.9 until the owner tags it, except a dry run with publishing off, on the checked-out head
+  of the kit ([agents/coordinator.md, step 1](agents/coordinator.md)). Why: cold-start run R20261203-1 found
+  this line and the Coordinator's page saying two things.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
