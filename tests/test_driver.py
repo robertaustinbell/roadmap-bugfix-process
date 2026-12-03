@@ -292,7 +292,7 @@ class StopFiles(unittest.TestCase):
         self.assertIn('if stopped(d):', ready.split('try:')[0])
 
     def test_docs_list_the_same_stop_files(self):
-        with open(os.path.join(ROOT, 'docs', 'human-review-and-escalation.md')) as f:
+        with open(os.path.join(ROOT, 'docs', 'v0.3.1', 'human-review-and-escalation.md')) as f:
             doc = f.read()
         para = doc[doc.index('Stop files every role'):]
         para = para[:para.index('\n\n')]

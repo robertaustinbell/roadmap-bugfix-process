@@ -1,5 +1,7 @@
 # Diagrams
 
+> These diagrams show the v0.3.1 loop: rounds, four finders, a start gate and a human review list. They are kept as history. The v0.9 loop is the eight stages in [docs/process.md](../docs/process.md#4-the-eight-stages), and it has no diagram yet.
+
 | File | What |
 |---|---|
 | [bug-fix-loop.png](bug-fix-loop.png) | Still of the whole loop |
@@ -65,4 +67,4 @@ flowchart LR
 
 The Coach's arrows to and from the Coordinator, Decider and Bug fixer stand for every role:
 finders, the reviewer, repair and the OCR agent read and answer their items the same way
-([roles.md](../docs/roles.md#how-coach-feedback-reaches-a-role)).
+([roles.md](../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).

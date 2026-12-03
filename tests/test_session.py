@@ -5,13 +5,16 @@ os.environ['LOOP_CONFIG'] = os.devnull  # never read a real loop.env in tests
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = os.path.join(ROOT, 'scripts', 'coordinator', 'session.py')
 
 
-class Session(unittest.TestCase):
+class Base(unittest.TestCase):
+    WATCH = os.path.join(ROOT, 'scripts', 'coach', 'watch.py')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -24,6 +27,12 @@ class Session(unittest.TestCase):
     def state(self):
         with open(os.path.join(self.tmp.name, 'session.json')) as f:
             return json.load(f)
+
+    def watch(self, *args):
+        return subprocess.run([sys.executable, '-I', self.WATCH, *args], env=self.env, capture_output=True, text=True)
+
+
+class Session(Base):
 
     def test_nothing_runs_before_the_owner_starts_it(self):
         self.assertEqual(self.run_('gate').returncode, 1)
@@ -66,12 +75,36 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_('may-open-round').returncode, 1)
         self.assertEqual(self.run_('round-opened', 'R2').returncode, 1)
 
+    def test_a_manual_start_takes_the_owners_scope_words_before_any_map_and_the_areas_after_it(self):
+        r = self.run_('plan-areas', 'sleep-import')
+        self.assertIn('no active session', r.stderr)
+        r = self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'go', '--scope', '  ')
+        self.assertIn('needs a scope', r.stderr)
+        self.assertEqual(self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'go',
+                                   '--scope', 'the sleep import code').returncode, 0)
+        st = self.state()
+        self.assertEqual((st['start_scope'], st['scope']['areas']), ('the sleep import code', []))
+        self.assertNotEqual(self.run_('plan-areas', ' , ').returncode, 0)
+        r = self.run_('plan-areas', 'sleep-import, sleep-sync', '--exclude', 'ios', '--agreed', 'two areas, break-it')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = self.state()
+        self.assertEqual(st['scope']['areas'], ['sleep-import', 'sleep-sync'])
+        self.assertEqual(st['scope']['exclude'], ['ios'])
+        self.assertEqual((st['agreed'], st['start_scope'], st['request_verbatim']),
+                         ('two areas, break-it', 'the sleep import code', 'go'))
+        self.assertEqual(self.run_('plan-areas', 'value-editing', 'value-display,value-grading').returncode, 0)
+        self.assertEqual(self.state()['scope']['areas'], ['value-editing', 'value-display', 'value-grading'],
+                         'ids given with spaces are taken like ids given with commas')
+        self.assertEqual(self.run_('may-open-round').returncode, 0)
+
     def test_open_prs_keep_the_follow_up_running_after_stop(self):
         self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'iPhone app only',
                   '--areas', 'ios-app')
         self.run_('round-opened', 'R1')
         self.run_('pass-done', 'R1')
         self.run_('prs', '2')
+        self.assertEqual(self.run_('gate').returncode, 1, 'the Coordinator that opened R1 is still registered')
+        self.watch('end', 'coordinator', '--id', 'R1')          # its close, step 17
         self.assertEqual(self.run_('gate').returncode, 0, 'follow up on PRs Brad has not addressed')
         self.assertEqual(self.run_('may-open-round').returncode, 1, 'but never a new round')
         self.run_('prs', '0')
@@ -98,6 +131,7 @@ class Session(unittest.TestCase):
         for rnd in ('R1', 'R2'):
             self.run_('round-opened', rnd)
             self.run_('pass-done', rnd)
+            self.watch('end', 'coordinator', '--id', rnd)       # the Coordinator ends its watch at each close
         r = self.run_('may-open-round')
         self.assertEqual(r.returncode, 1)
         self.assertIn('expired', r.stdout)
@@ -145,9 +179,57 @@ class Session(unittest.TestCase):
     def test_owner_talk_counts_as_activity_for_the_coach(self):
         self.run_('start', '--mode', 'automated', '--by', 'austin', '--request', 'go')
         self.assertTrue(os.path.isdir(os.path.join(self.tmp.name, 'activity')))
-        w = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'scripts', 'coach', 'watch.py'),
-                            'status'], env=self.env, capture_output=True, text=True)
-        self.assertIn('cooldown', w.stdout)
+        self.assertIn('active', self.watch('status').stdout, 'the start registers the Coordinator')
+        self.run_('stop', '--by', 'austin')
+        self.assertIn('cooldown', self.watch('status').stdout, 'and with nobody working, owner talk still counts')
+
+
+class CoordinatorIsWatchedFromTheStart(Base):
+    """session.py registers the Coordinator with the Coach watch when a session starts and when a run opens."""
+
+    def markers(self):
+        d = os.path.join(self.tmp.name, 'activity')
+        return sorted(n for n in os.listdir(d) if n.startswith('coordinator--')) if os.path.isdir(d) else []
+
+    def test_start_registers_the_coordinator_before_any_run_is_open(self):
+        self.assertEqual(self.watch('status').stdout.strip(), 'idle')
+        r = self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'look', '--scope', 'the forms')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('watch: the Coordinator is registered as coordinator--session', r.stdout)
+        self.assertEqual(self.markers(), ['coordinator--session.json'])
+        self.assertEqual(self.watch('status').stdout.strip(), 'active')
+
+    def test_round_opened_registers_the_run_and_leaves_one_marker(self):
+        self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'look', '--scope', 'the forms')
+        before = time.time()
+        r = self.run_('round-opened', 'R20261202-1')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('watch: the Coordinator is registered as coordinator--R20261202-1', r.stdout)
+        self.assertEqual(self.markers(), ['coordinator--R20261202-1.json'])
+        with open(os.path.join(self.tmp.name, 'activity', 'coordinator--R20261202-1.json')) as f:
+            self.assertLess(abs(json.load(f)['t'] - before), 5, 'the marker is written when the run opens')
+        self.assertEqual(json.loads(self.watch('status', '--json').stdout)['working'], ['coordinator'])
+        # the Coordinator ends its own watch at close, by the id the script used
+        self.watch('end', 'coordinator', '--id', 'R20261202-1')
+        self.assertEqual(self.watch('status').stdout.strip(), 'cooldown')
+
+    def test_a_refused_open_registers_nothing(self):
+        r = self.run_('round-opened', 'R1')                     # no session
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.markers(), [])
+
+    def test_a_run_id_that_is_not_a_plain_name_is_refused_and_nothing_opens(self):
+        self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'look', '--scope', 'the forms')
+        for bad in ('../x', 'a b', '-R1', 'a/b'):
+            r = self.run_('round-opened', bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+        self.assertIsNone(self.state()['round_in_progress'])
+        self.assertEqual(self.markers(), ['coordinator--session.json'])
+
+    def test_stop_before_any_run_ends_the_session_marker(self):
+        self.run_('start', '--mode', 'automated', '--by', 'austin', '--request', 'go')
+        self.run_('stop', '--by', 'austin')
+        self.assertEqual(self.markers(), [])
 
 
 if __name__ == '__main__':

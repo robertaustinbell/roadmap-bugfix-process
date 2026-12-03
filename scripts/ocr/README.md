@@ -8,7 +8,7 @@ Sanitized from a working implementation; review before running. All three need o
 | `mech.py` | scheduler, every 15 min | one mechanics tick: scans while a round is open, keeps the publish driver running, sends notices. Also `mech.py scan-part <name>` and `mech.py list` |
 | `monitor.py` | scheduler, before the agent job | prints `idle` or a `work ...` line; `--gate` for plain cron |
 
-How they fit together: [docs/open-code-review-pipeline.md](../../docs/open-code-review-pipeline.md) and [docs/scheduling.md](../../docs/scheduling.md).
+How they fit together: [docs/v0.3.1/open-code-review-pipeline.md](../../docs/v0.3.1/open-code-review-pipeline.md) and [docs/v0.3.1/scheduling.md](../../docs/v0.3.1/scheduling.md).
 
 ## Configuration
 
@@ -59,7 +59,7 @@ python3 scripts/ocr/st.py show
 ocr llm test        # must pass the connection and the tool-call round trip
 ```
 
-Then set up the two jobs ([docs/scheduling.md](../../docs/scheduling.md)) and let the Coordinator open a round: `python3 scripts/ocr/st.py round open`.
+Then set up the two jobs ([docs/v0.3.1/scheduling.md](../../docs/v0.3.1/scheduling.md)) and let the Coordinator open a round: `python3 scripts/ocr/st.py round open`.
 
 ## Files the scripts write
 

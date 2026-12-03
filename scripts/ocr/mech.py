@@ -13,7 +13,7 @@ What one tick does:
   round_open=false and leaves the stopped part `queued`; that part resumes from its saved OCR session
   next round. There is no timed retry.
 
-Agent stages (scanned / reviewing) belong to the agent job (agents/ocr-pipeline-agent.md).
+Agent stages (scanned / reviewing) belong to the agent job (agents/v0.3.1/ocr-pipeline-agent.md).
 
 Subcommands:
   mech.py                 one tick (what the scheduler runs)
@@ -180,6 +180,10 @@ def stop_group(pgid):
 def scan_part(name):
     if not REPO:
         sys.exit('ROADMAP_WORKTREE is not set')
+    part = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}', name)
+    if not part or '..' in name:
+        sys.exit(f'Not a part name: {name!r}')
+    name = part.group(0)   # the text the pattern matched: one plain file name part, so every path below stays in place
     lst = os.path.join(B, 'parts', f'{name}.txt')
     if not os.path.exists(lst):
         sys.exit(f'No such part: {name}')

@@ -1,5 +1,7 @@
 <!--
-Loop PR body template. Explained in docs/pr-description-template.md.
+PR body template of the v0.3.1 loop, which scripts/publish/driver.py checks.
+The v0.9 body is different: its section list is in agents/fixer.md,
+"The PR title and body", and docs/pr-description-template.md repeats it.
 Replace every <...>. Delete optional sections that are empty.
 Before publishing: no "VERDICT:" string anywhere, no local paths, no tokens,
 no account identifiers, synthetic examples only, every SHA and count matches

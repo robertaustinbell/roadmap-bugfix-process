@@ -10,7 +10,7 @@ Source: [trailofbits/skills](https://github.com/trailofbits/skills) (CC-BY-SA 4.
 Run the skills from outside the roadmap repo. Never commit their files, rules or long
 passages into the roadmap repo or into loop PRs.
 
-Spec: [process.md](../../docs/process.md#33-find). Hands off to the
+Spec: [v0.3.1/process.md](../../docs/v0.3.1/process.md#33-find). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -29,14 +29,14 @@ with enough evidence for the Decider to prove or refute it.
 
 - `$PIN_WORKTREE` at `$PIN` (read-only).
 - `$SKILLS_DIR` with the pinned skill plugins.
-- Coach feedback: your open items, from `python3 scripts/coach/items.py open trail-of-bits`. Use them inside this template and reply to each before you finish ([how](../../docs/roles.md#how-coach-feedback-reaches-a-role)).
+- Coach feedback: your open items, from `python3 scripts/coach/items.py open trail-of-bits`. Use them inside this template and reply to each before you finish ([how](../../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
 - `$KNOWN`: already raised, declined, parked or privately reported items.
 - The relevant user stories (`docs/user-stories.md`) for spec checks.
 
 ## Outputs
 
 - `$OUT/<plugin>/findings.json` per plugin, then `$OUT/findings.json` merged, in the
-  [common finding schema](../../docs/process.md#7-common-finding-schema).
+  [common finding schema](../../docs/v0.3.1/process.md#7-common-finding-schema).
 - `$OUT/<plugin>/notes.md` (method notes, coverage, what was not assessed).
 - `$OUT/private/` for any candidate with `security_sensitive: true`: full details
   there; the public-shaped `findings.json` holds only the id, paths and

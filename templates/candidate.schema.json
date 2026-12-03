@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "candidate.schema.json",
-  "title": "Finder output: candidates from one finder in one round (process.md section 7)",
+  "title": "Finder output: candidates from one finder in one round (docs/v0.3.1/process.md section 7)",
   "description": "What a finder writes. Candidates are claims, not findings: the Decider confirms or refutes each one and writes a decision record in finding.schema.json. Extra fields are allowed.",
   "type": "object",
   "required": [
@@ -55,7 +55,7 @@
           }
         },
         "run_status": {
-          "description": "ok and empty_valid mean scanned. Anything else is never a clean scan (process.md, Partial is never clean).",
+          "description": "ok and empty_valid mean scanned. Anything else is never a clean scan (docs/v0.3.1/process.md, Partial is never clean).",
           "type": "string",
           "enum": [
             "ok",

@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""List every sentence a fix ships, so round 1 checks all of them (look-back 2026-12-01, TRIAL).
+
+Why: in the bug-property batch 8 of 15 wording blocks sat in the PR title, a commit subject, a test
+describe title or a test header comment, which the adversary's clause table did not cover. Both
+over-claims of one issue pair were in the first commit and were caught one copy at a time over four rounds.
+
+Usage: python3 -I surfaces.py <fix-folder> [--out surfaces.md]
+       python3 -I surfaces.py --worktree W --base REF [--head REF] [--title-file T] [--body-file B] [--out surfaces.md]
+       python3 -I surfaces.py <fix-folder> --since <an earlier saved list> [--out F]
+Reads <fix-folder>/STATE.json (worktree, base, head), pr-title.txt and pr-body.md. Each of --worktree, --base, --head,
+--title-file and --body-file replaces the value the folder would give, so the script also runs before STATE.json
+exists: then --worktree and --base are required, and --head defaults to the worktree's HEAD.
+Lines with a universal word are marked [U]: each needs a claim property (generate the class the
+sentence names) or a closed list. Also warns about test files git ignores (they never get committed).
+Helper only: prints, never fails a publish.
+
+--since (2026-12-02): compare with a list this script saved earlier (the Coordinator keeps the list of the round the
+checkers read as surfaces-round<k>.md when it writes REMEDY-<k>.md). Prints only the lines whose text is new or changed
+since then, and under "Removed since" the lines that are gone. A line counts as the same when its surface and its text
+are the same, whatever its line number. Why: in dry run R20261202-1 both fixes stalled in round 2 on words the round-1
+remedy brought in, and round 2 judges what the Repair changed (agents/checker-common.md, "Round 2 judges the change").
+
+Every path that enters from argv or STATE.json must resolve inside $ROOT, $SCRATCH or the system temp
+folder (gates.safe_path); base and head must be plain refs or shas (gates.checked).
+"""
+import argparse, json, os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
+import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+
+UNIVERSAL = re.compile(r"\b(any|every|each|all|always|never|cannot|can't|no|none|nothing|only|whole|as on main)\b", re.I)
+TITLE_CALL = re.compile(r"""\b(?:describe|it|test)(?:\.each\([^)]*\))?\s*\(\s*(['"`])(.+?)\1""")
+TEST_FILE = re.compile(r"\.test\.[cm]?[jt]sx?$")
+HUNK_START = re.compile(r"\+(\d+)")
+CODE_EXT = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".py")
+
+
+def comment_text(line):
+    """Text of a comment line ('//', '/*', or a '*' continuation), else None.
+
+    A plain string parser, not a regex: Sonar rule S8786 flagged the regex form as super-linear.
+    Same results as the old r"^\\s*(//+|/\\*+|\\*(?!/))\\s?(.*)$" on 200,000 random lines and
+    203,944 real added lines (2026-12-01).
+    """
+    s = line.lstrip()
+    if s.startswith("//"):
+        body = s.lstrip("/")
+    elif s.startswith("/*"):
+        body = s[1:].lstrip("*")
+    elif s.startswith("*") and not s.startswith("*/"):
+        body = s[1:]
+    else:
+        return None
+    if body[:1].isspace():
+        body = body[1:]
+    return body
+
+
+def git(wt, *args):
+    """stdout of one git call in the checked worktree (cwd=, never -C). args: fixed words and checked refs only."""
+    wt = G.safe_path(wt)
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
+    return subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True, env=env, check=True).stdout
+
+
+def read(path):
+    """Text of a file that lies inside an allowed folder (checked again here, where it is opened)."""
+    with open(G.safe_path(path), encoding="utf-8") as f:
+        return f.read()
+
+
+def added_lines(diff_text):
+    """Yield (path, line_no, text) for every added line of a -U0 diff."""
+    path, n = None, 0
+    for line in diff_text.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@"):
+            m = HUNK_START.search(line)
+            n = int(m.group(1)) if m else 0
+        elif line.startswith("+") and path:
+            yield path, n, line[1:]
+            n += 1
+
+
+def mark(text):
+    return "[U] " if UNIVERSAL.search(text) else ""
+
+
+def diff_rows(diff_text):
+    """Story lines, test titles and comments from the added lines of a diff, as (surface, where, text)."""
+    rows = []
+    for path, n, text in added_lines(diff_text):
+        is_test = TEST_FILE.search(path) is not None
+        if path.endswith("user-stories.md") and text.strip():
+            rows.append(("story line", f"{path}:{n}", text.strip()))
+            continue
+        if not path.endswith(CODE_EXT):
+            continue
+        if is_test:
+            for m in TITLE_CALL.finditer(text):
+                rows.append(("test title", f"{path}:{n}", m.group(2)))
+        c = comment_text(text)
+        if c and c.strip():
+            rows.append(("test comment" if is_test else "code comment", f"{path}:{n}", c.strip()))
+    return rows
+
+
+def body_rows(body_text, name="pr-body.md"):
+    """Every visible line of a PR body, with its section heading."""
+    rows, section = [], ""
+    for i, line in enumerate(body_text.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("#"):
+            section = s.lstrip("# ")
+        elif s and not s.startswith(("<!--", "|---", "```")):
+            rows.append(("PR body", f"{name}:{i} ({section})", s))
+    return rows
+
+
+def sources(folder=None, worktree=None, base=None, head=None, title_file=None, body_file=None):
+    """(worktree, base, head, title file, body file), each checked where it enters. STATE.json in the folder is the
+    default source; a value given on the command line replaces the folder's. Without a folder, or with a folder that
+    has no STATE.json yet, --worktree and --base must be given."""
+    st = {}
+    if folder is not None:
+        folder = G.safe_path(folder)
+        state = G.safe_path(os.path.join(folder, "STATE.json"), [folder])   # joined, then checked to lie in the folder
+        if os.path.exists(state):
+            st = json.loads(read(state))
+            if not isinstance(st, dict):
+                raise G.GateError("STATE.json is not an object")
+        elif worktree is None or base is None:
+            raise G.GateError(f"no STATE.json in {folder}: give --worktree and --base")
+    elif worktree is None or base is None:
+        raise G.GateError("give a fix folder, or --worktree and --base")
+    wt = G.safe_path(worktree if worktree is not None else st["worktree"])
+    # base and head are the text REF_RE matched (a plain name, never an option), not the argument passed through
+    base = G.REF_RE.fullmatch(G.checked(base if base is not None else st["base"], G.REF_RE, "base ref")).group(0)
+    head = G.REF_RE.fullmatch(G.checked(head if head is not None else (st.get("head") or "HEAD"), G.REF_RE, "head ref")).group(0)
+    title, body = (os.path.join(folder, "pr-title.txt"), os.path.join(folder, "pr-body.md")) if folder else (None, None)
+    title = G.safe_path(title_file) if title_file is not None else (G.safe_path(title, [folder]) if title else None)
+    body = G.safe_path(body_file) if body_file is not None else (G.safe_path(body, [folder]) if body else None)
+    for given, path in ((title_file, title), (body_file, body)):
+        if given is not None and not os.path.isfile(path):
+            raise G.GateError(f"no such file: {given!r}")
+    return wt, base, head, title, body
+
+
+def collect(folder=None, worktree=None, base=None, head=None, title_file=None, body_file=None):
+    wt, base, head, title, body = sources(folder, worktree, base, head, title_file, body_file)
+    rows = []  # (surface, where, text)
+    if title and os.path.exists(title):
+        rows.append(("PR title", os.path.basename(title), read(title).strip()))
+    for sha_subj in git(wt, "log", "--format=%h %s", f"{base}..{head}", "--").splitlines():
+        sha, _, subj = sha_subj.partition(" ")
+        rows.append(("commit subject", sha, subj))
+    rows += diff_rows(git(wt, "diff", "-U0", "--no-color", f"{base}..{head}", "--"))
+    if body and os.path.exists(body):
+        rows += body_rows(read(body), os.path.basename(body))
+    ignored = [p for p in git(wt, "ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
+               if TEST_FILE.search(p) and "node_modules/" not in p]
+    return rows, ignored
+
+
+def render(rows, ignored):
+    out = ["# Shipped surfaces (surfaces.py)", "",
+           "Every line below ships. Each needs a clause-table row: the test row or labelled probe that",
+           "fails if it is false. [U] = universal word: needs a claim property or a closed list.", ""]
+    last = None
+    for surface, where, text in rows:
+        if surface != last:
+            out += ["", f"## {surface}", ""]
+            last = surface
+        out.append(f"- {mark(text)}`{where}`: {text}")
+    if ignored:
+        out += ["", "## WARN: test files git ignores (they are not in the commit)", ""]
+        out += [f"- {p}" for p in ignored]
+    u = sum(1 for _, _, t in rows if UNIVERSAL.search(t))
+    out += ["", f"{len(rows)} surface lines, {u} with a universal word, {len(ignored)} ignored test files."]
+    return "\n".join(out) + "\n"
+
+
+def saved_row(line):
+    """(where, text) of one listed line render() wrote, or None. Split by hand, not a backtracking pattern."""
+    if not line.startswith("- "):
+        return None
+    rest = line[2:]
+    if rest.startswith("[U] "):
+        rest = rest[4:]
+    if not rest.startswith("`"):
+        return None
+    end = rest.find("`: ", 1)
+    if end < 0:
+        return None
+    return rest[1:end], rest[end + 3:]
+
+
+def saved_rows(text):
+    """(surface, where, text) for every listed line of a file render() wrote. The WARN section is not a surface."""
+    rows, surface = [], None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            surface = None if line.startswith("## WARN") else line[3:].strip()
+        elif surface is not None:
+            row = saved_row(line)
+            if row:
+                rows.append((surface, row[0], row[1]))
+    return rows
+
+
+def since(rows, earlier):
+    """(new or changed rows, removed rows): a row is kept when its surface and text are the same, wherever it sits."""
+    old = {(s, t) for s, _, t in earlier}
+    now = {(s, t) for s, _, t in rows}
+    return [r for r in rows if (r[0], r[2]) not in old], [r for r in earlier if (r[0], r[2]) not in now]
+
+
+def render_since(new, removed, name):
+    out = [f"# Surfaces changed or added since {name} (surfaces.py --since)", "",
+           "Round 2 and later judge these lines for wording (checker-common.md, \"Round 2 judges the change\").",
+           "Each needs a clause-table row. [U] = universal word.", ""]
+    last = None
+    for surface, where, text in new:
+        if surface != last:
+            out += ["", f"## {surface}", ""]
+            last = surface
+        out.append(f"- {mark(text)}`{where}`: {text}")
+    if removed:
+        out += ["", "## Removed since (not a surface any more)", ""]
+        out += [f"- {surface}, `{where}`: {text}" for surface, where, text in removed]
+    out += ["", f"{len(new)} changed or added surface lines, {len(removed)} removed."]
+    return "\n".join(out) + "\n"
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("folder", nargs="?", help="fix folder with STATE.json, pr-title.txt and pr-body.md")
+    p.add_argument("--worktree", help="the fix worktree (default: STATE.json worktree)")
+    p.add_argument("--base", help="base ref or sha (default: STATE.json base)")
+    p.add_argument("--head", help="head ref or sha (default: STATE.json head, else HEAD)")
+    p.add_argument("--title-file", help="PR title file (default: pr-title.txt in the folder)")
+    p.add_argument("--body-file", help="PR body file (default: pr-body.md in the folder)")
+    p.add_argument("--since", help="an earlier list this script saved: print only what changed since")
+    p.add_argument("--out")
+    a = p.parse_args(argv)
+    try:
+        rows, ignored = collect(a.folder, a.worktree, a.base, a.head, a.title_file, a.body_file)
+        out = G.safe_path(a.out) if a.out is not None else None
+        earlier = saved_rows(read(a.since)) if a.since is not None else None
+    except (G.GateError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
+        sys.exit(f"surfaces.py: {e}")
+    if earlier is not None and not earlier:
+        sys.exit(f"surfaces.py: {a.since} lists no surface line: give a list this script saved")
+    text = render(rows, ignored) if earlier is None else render_since(*since(rows, earlier), os.path.basename(a.since))
+    if out is not None:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+    print(text, end="")
+
+
+if __name__ == "__main__":
+    main()

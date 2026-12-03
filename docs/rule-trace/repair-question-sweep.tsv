@@ -1,0 +1,55 @@
+# Rule trace for agents/repair.md, agents/question.md and agents/sweep.md
+# id	status	home	note
+REPAIR:3	kept	agents/repair.md#inputs-and-setup	One item at a time, not its checker, own worktree and branch, Node 22 environment written out in full.
+REPAIR:6	merged	agents/repair.md#steps	Step 2 reads the blocking and residual lines; residual placement is under The remedy; no new behaviour and narrower wording are under Case 1. Narrower wording now has the exception of REPAIR:47 (three code rules).
+REPAIR:10	kept	agents/repair.md#steps	Step 3.
+REPAIR:11	kept	agents/repair.md#steps	Step 5.
+REPAIR:14	kept	agents/repair.md#steps	Step 6; the ban on rewriting the reviewed commit is also under What you may not do.
+REPAIR:16	merged	agents/repair.md#steps	Steps 8 and 10. The row per new sentence became a row per clause (REPAIR:59 is later). The merge-tree check runs against every sibling head with a STATE.json, as this block has it. The script moved to $KIT/gates. drop: publish-gates/prepost_check.py
+REPAIR:19	merged	agents/repair.md#steps	Step 11 (REPAIR file, STATE.json head last, marker); no pushes and no checker files under What you may not do; house prose under Runs and tools; the reply under Final reply.
+REPAIR:25	kept	agents/repair.md#runs-and-tools	The look-up is required and only the tool is a choice. Context7 is named as one example of a documentation lookup tool; the tool-call names are left out because they belong to one runtime.
+REPAIR:26	kept	agents/repair.md#runs-and-tools	The check is required and only the tool is a choice. Wolfram is named as one example; with no tool the working is shown from a short script or by hand.
+REPAIR:27	kept	agents/repair.md#runs-and-tools	
+REPAIR:30	kept	agents/repair.md#what-the-tests-must-show	Repo-wide scanners, with the #2262 evidence.
+REPAIR:33	merged	agents/repair.md#case-2-a-repair-on-a-published-pr	Orient steps 1 and 2 of Case 2; the start and end runs are steps 1 and 11. The Repair runs signed out, so it runs the script without the PR flag and compares the live head by hand from the saved read; the Coordinator runs it with the flag, signed in, before the push. drop: presync_check.py --worktree W --state STATE.json --pr N
+REPAIR:34	kept	agents/repair.md#what-the-words-may-claim	Class, not instance. REPAIR:59 moves wording-wider-than-tests findings to the first repair; this rule stays for other kinds.
+REPAIR:35	merged	agents/repair.md#the-remedy	Applied verbatim stays when one text is offered; REPAIR:58 replaces it where reports disagree or a REMEDY file exists.
+REPAIR:36	kept	agents/repair.md#the-fixers-rules-still-apply	Edges, security routing; claim from the test and universal claims are under What the words may claim.
+REPAIR:39	kept	agents/repair.md#when-to-stop	The operator agent is now the Coordinator and the owner.
+REPAIR:40	kept	agents/repair.md#what-the-words-may-claim	Local-only files are notes.
+REPAIR:41	kept	agents/repair.md#the-fixers-rules-still-apply	Docs follow behaviour, real content, every hint must work.
+REPAIR:44	merged	agents/repair.md#the-fixers-rules-still-apply	Same rule elsewhere and import boundaries here; flip every new condition is under What the tests must show.
+REPAIR:47	kept	agents/repair.md#a-send-back-that-names-a-code-rule-is-fixed-in-code	
+REPAIR:48	kept	agents/repair.md#runs-and-tools	
+REPAIR:51	kept	agents/repair.md#runs-and-tools	The folder is now the item folder. drop: <folder>/PAPERCUTS.md
+REPAIR:54	merged	agents/repair.md#counts	Net prod-LOC for the whole branch here; one row per case and wrong-fix mutants (trial) are under What the tests must show.
+REPAIR:57	kept	agents/repair.md#role-repair	The evidence line at the top of the page.
+REPAIR:58	kept	agents/repair.md#the-remedy	The parent is now the Coordinator.
+REPAIR:59	kept	agents/repair.md#what-the-words-may-claim	The class rule, from the first repair.
+REPAIR:60	kept	agents/repair.md#what-the-words-may-claim	
+REPAIR:61	kept	agents/repair.md#what-the-tests-must-show	
+REPAIR:62	kept	agents/repair.md#steps	Opening paragraph of Steps.
+REPAIR:63	kept	agents/repair.md#steps	Step 11.
+REPAIR:64	kept	agents/repair.md#steps	Step 7.
+REPAIR:65	kept	agents/repair.md#counts	
+REPAIR:66	kept	agents/repair.md#runs-and-tools	'This Mac' is now any machine whose system git config sets the two keys. drop: /usr/bin/git
+REPAIR:69	kept	agents/repair.md#every-copy-of-a-sentence	The evidence and the trial bar, unchanged.
+REPAIR:70	kept	agents/repair.md#every-copy-of-a-sentence	
+REPAIR:71	kept	agents/repair.md#every-copy-of-a-sentence	
+REPAIR:72	kept	agents/repair.md#every-copy-of-a-sentence	
+ISSUE:3	kept	agents/question.md#role-question-writer	The parent is now the Coordinator.
+ISSUE:7	kept	agents/question.md#inputs-and-setup	The pinned commit of one run became the placeholder. drop: 2d6457faef3953623dfe62070f45391b430ecfaf
+ISSUE:8	kept	agents/question.md#inputs-and-setup	The batch worktree prefix became the item id.
+ISSUE:12	merged	agents/question.md#inputs-and-setup	The audit evidence is now the item folder (SOURCE.md and witness/). The skill and its three reference files are private. Their steps now have a kit home, docs/repo-guide.md, section 'Filing an issue or a decision question', which the prompt tells the role to read and follow step by step, beside the maintainer's own rule files. drop: roadmap-contribution, references/decision-issues.md, references/issue-filing.md, references/design-gap-issues.md, code-standard/bughunt-settled-20261126/parts/*.json
+ISSUE:14	kept	agents/question.md#role-question-writer	
+ISSUE:17	kept	agents/question.md#output-a-a-new-issue-draft	Step 1.
+ISSUE:19	kept	agents/question.md#output-a-a-new-issue-draft	Step 2.
+ISSUE:21	kept	agents/question.md#output-a-a-new-issue-draft	Step 3. The short sha is a commit of one run and differs from that brief's own pin; the prompt says the short sha of the pin. drop: 5cff6ee8
+ISSUE:29	kept	agents/question.md#output-a-a-new-issue-draft	Step 4. The command now names the placeholder. drop: git cat-file -e PIN:<path>
+ISSUE:30	kept	agents/question.md#output-a-a-new-issue-draft	Step 5.
+SWEEP:3	merged	agents/sweep.md#when-the-sweep-runs	Trigger here; the read-only Scanner and the SCAN.md columns under Output; scope and Never act on under their own headings. The procedure it cited from a private skill and from the run plan (section 9) is written out in Steps and What each group gets. The two-check rule for merge and wording rounds is replaced by all three checks on every new commit (docs/process.md rule 9 and section 4.6). A repaired head is no longer pushed by a script: no repair push script is in the kit, so it stops at Ready and the Coordinator pushes by hand on the owner's go. The reads are saved files under $RUN/github/, because the Scanner runs signed out.
+SWEEP:9	cut		A lead of the 2026-11-27 run, not a rule; the general rule (re-check a lead on current main, reuse the existing helper, private when it is about a link or an escape) is kept at agents/sweep.md#leads. The lead itself is routed privately and is not described here.
+SWEEP:11	cut		A lead of the 2026-11-27 run, not a rule; it is routed privately and is not described here, and the general rule is kept at agents/sweep.md#leads.
+SWEEP:13	cut		A lead of the 2026-11-27 run about two blog titles, not a rule; the general rule for leads is kept at agents/sweep.md#leads and the lead itself belongs in the ledger.
+SWEEP:16	cut		A one-time build task of the 2026-11-27 run (one glossary check wired into CI); its reusable rule (re-read the maintainer's lead and recent main before building, skip if he started it, normal stages) is kept at agents/sweep.md#leads.
+SWEEP:17	merged	agents/sweep.md#leads	Kept as the general rule that only what the owner approved is sent; the one suggestion it named belongs to the 2026-11-27 run.

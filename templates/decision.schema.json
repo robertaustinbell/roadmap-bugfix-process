@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:roadmap-bugfix-process:decision",
   "title": "Decision record",
-  "description": "One entry of decider/decisions.json: the Decider's ruling on one merged candidate group. Shape matches agents/decider.md; statuses and routes match docs/evidence-bar.md and docs/process.md section 3.4. tests/test_kit_contracts.py keeps the three in step.",
+  "description": "One entry of decider/decisions.json in the run folder: the Decider's ruling on one merged candidate group. Shape matches agents/decider.md; statuses match docs/v0.3.1/evidence-bar.md; routes match the route table of docs/process.md section 4.5. tests/test_kit_contracts.py keeps the three in step.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,7 @@
     "root_cause_key",
     "status",
     "route",
+    "expectation_source",
     "evidence_level",
     "reason"
   ],
@@ -64,10 +65,18 @@
       "enum": [
         "fix",
         "question",
-        "human-review",
         "security-private",
         "park",
+        "prevent",
         "drop"
+      ]
+    },
+    "expectation_source": {
+      "description": "Who wrote the behaviour the witness expects. maintainer-written: a story line, the algorithm doc, his test, his comment or his answer, opened and quoted. loop-inferred: an invariant or contract the loop wrote; it goes to a question before any fix. A clinical expectation is never loop-inferred.",
+      "type": "string",
+      "enum": [
+        "maintainer-written",
+        "loop-inferred"
       ]
     },
     "witness_runner": {
@@ -286,6 +295,15 @@
     },
     "question_for_brad": {
       "type": "string"
+    },
+    "released_from_private": {
+      "description": "true when a file the record cites has a Boundary part in the map, every line the record cites is outside that part's line range, and the defect itself does not meet the security test, so the record is not private (agents/decider.md, The private check, rule 3). Under the rule before 2026-12-02 such a record was private. The Coach counts these for the trial, and the publisher refuses the item's folder while it holds RELEASED-AWAITING-OWNER.md. Left out, or false, on every other record.",
+      "type": "boolean"
+    },
+    "release_reason": {
+      "description": "For a released record: each cited file that has a Boundary part, the map's line range for that part, and the lines the record cites there, which are all outside it. Nothing about what the Boundary lines guard.",
+      "type": "string",
+      "minLength": 1
     }
   },
   "allOf": [
@@ -373,6 +391,34 @@
         "required": [
           "independent_checks"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "released_from_private": {
+            "const": true
+          }
+        },
+        "required": [
+          "released_from_private"
+        ]
+      },
+      "then": {
+        "required": [
+          "release_reason"
+        ],
+        "properties": {
+          "route": {
+            "enum": [
+              "fix",
+              "question",
+              "park",
+              "prevent",
+              "drop"
+            ]
+          }
+        }
       }
     }
   ]

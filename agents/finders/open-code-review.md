@@ -8,7 +8,7 @@ Source: [alibaba/open-code-review](https://github.com/alibaba/open-code-review)
 (the `ocr` CLI). Configure its model provider and sign-in yourself; never copy
 another tool's credentials into its config.
 
-Spec: [process.md](../../docs/process.md#33-find). Hands off to the
+Spec: [v0.3.1/process.md](../../docs/v0.3.1/process.md#33-find). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -32,7 +32,7 @@ out, and the part it stopped in resumes next round.
 - `$OCR_STATE/state.json`: per part `stage` (`queued | scanning | usage-wait |
   scanned | done`), `session_id`, `base`, files done.
 - `$KNOWN`.
-- Coach feedback: your open items, from `python3 scripts/coach/items.py open open-code-review`. Use them inside this template and reply to each before you finish ([how](../../docs/roles.md#how-coach-feedback-reaches-a-role)).
+- Coach feedback: your open items, from `python3 scripts/coach/items.py open open-code-review`. Use them inside this template and reply to each before you finish ([how](../../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
 
 ## Outputs
 
@@ -41,7 +41,7 @@ out, and the part it stopped in resumes next round.
 - `$OCR_STATE/results/BASES.txt`: the commit each part was scanned at.
 - `$OCR_STATE/state.json` updated.
 - `$OUT/findings.json` in the
-  [common finding schema](../../docs/process.md#7-common-finding-schema): one
+  [common finding schema](../../docs/v0.3.1/process.md#7-common-finding-schema): one
   candidate per scanner comment that survives the pre-filter (below), with the
   scanner's comment id kept in the candidate id.
 - `$OUT/private/` for `security_sensitive` items.

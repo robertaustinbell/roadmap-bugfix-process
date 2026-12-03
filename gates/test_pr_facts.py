@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Tests for pr_facts.py and the 2026-11-19 prepost_check rules (generated facts, claims-first, readers).
+Local temp git repos only, no network. Run: python3 -I test_pr_facts.py
+PR_FACTS=/path/to/copy.py points the tests at another copy of pr_facts.py (used by the mutation run)."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
+import importlib.util, json, os, subprocess as sp, sys, tempfile, time, unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+if os.environ.get('PR_FACTS'):
+    _spec = importlib.util.spec_from_file_location('pr_facts_copy', os.environ['PR_FACTS'])
+    PF = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(PF)
+else:
+    import pr_facts as PF  # noqa: E402
+
+PREPOST = os.path.join(HERE, 'prepost_check.py')
+SCRATCH = os.environ.get('SCRATCH') or tempfile.gettempdir()   # the agent's scratch folder; any temp dir works
+os.makedirs(SCRATCH, exist_ok=True)
+AGENT = 'TestAgent'   # the sign-off name each prepost_check run here is given, whatever the caller's shell exports
+
+
+def git(cwd, *a):
+    return sp.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *a], cwd=cwd, check=True,
+                  capture_output=True, text=True).stdout.strip()
+
+
+def write(p, t):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w') as f:
+        f.write(t)
+
+
+class Repo:
+    """upstream bare repo + clone with remote 'upstream'; one fix commit on a branch."""
+    def __init__(self, code_path='app/x.ts'):
+        self.t = tempfile.mkdtemp(prefix='prfacts-', dir=SCRATCH)
+        up, seed, self.wt = f'{self.t}/up.git', f'{self.t}/seed', f'{self.t}/wt'
+        git(self.t, 'init', '-q', '--bare', '-b', 'main', up); git(self.t, 'clone', '-q', up, seed)
+        write(f'{seed}/docs/user-stories.md', '# Stories\n### US-01 · One\n- AC1: one\n')
+        write(f'{seed}/{code_path}', 'export const a = 1;\n')
+        git(seed, 'add', '.'); git(seed, 'commit', '-q', '-m', 'm0'); git(seed, 'push', '-q', 'origin', 'HEAD:main')
+        git(self.t, 'clone', '-q', '-o', 'upstream', up, self.wt)
+        git(self.wt, 'checkout', '-q', '-b', 'fix/x')
+        write(f'{self.wt}/{code_path}', 'export const a = 2;\n')
+        write(f'{self.wt}/docs/user-stories.md', '# Stories\n### US-01 · One\n- AC1: one\n- AC2: two\n')
+        git(self.wt, 'commit', '-q', '-am', 'fix'); self.head = git(self.wt, 'rev-parse', 'HEAD')
+        self.folder = f'{self.t}/fixes/slug'; os.makedirs(self.folder)
+
+
+class Facts(unittest.TestCase):
+    def test_render_replaces_marker_and_regenerates_old_block(self):
+        b = f'Intro\n\n{PF.MARKER}\n\nEnd'
+        first = PF.render(b, f'{PF.START}\nA\n{PF.END}')
+        self.assertIn('\nA\n', first); self.assertNotIn(PF.MARKER, first)
+        second = PF.render(first, f'{PF.START}\nB\n{PF.END}')
+        self.assertIn('\nB\n', second); self.assertNotIn('\nA\n', second)
+        self.assertEqual(PF.render('no marker', 'X'), 'no marker')
+        self.assertNotIn('A', PF.outside_block(first).replace('Intro', ''))
+
+    def test_build_no_overlap_lists_files_and_skips_story_overlap(self):
+        r = Repo()
+        story_only = dict(number=7, title='docs', headRefOid='0' * 40, files=[{'path': 'docs/user-stories.md'}])
+        block = PF.build(r.wt, r.head, r.folder, prs=[story_only], now='T')
+        self.assertIn('`app/x.ts` (+1 / -1)', block)
+        self.assertIn('Open PRs on the same code files: none', block)
+        self.assertIn('0 commits behind', block)
+        self.assertNotIn('Targeted test', block)   # 2026-11-30: no agent-facing line in a public body
+        self.assertNotIn('rerun', block)
+
+    def test_build_names_overlapping_pr_with_merge_result(self):
+        r = Repo()
+        pr = dict(number=42, title='Other fix', headRefOid='1' * 40, files=[{'path': 'app/x.ts'}])
+        orig = PF.merge_with
+        PF.merge_with = lambda wt, head, p: 'CONFLICTS'
+        try:
+            block = PF.build(r.wt, r.head, r.folder, prs=[pr], now='T')
+        finally:
+            PF.merge_with = orig
+        self.assertIn('- #42 Other fix: `app/x.ts`; CONFLICTS with this branch', block)
+
+    def test_green_log_counts_only_after_head(self):
+        r = Repo()
+        log = f'{r.folder}/green.log'
+        write(log, ' Test Files  3 passed (3)\n      Tests  41 passed (41)\n')
+        old = int(git(r.wt, 'log', '-1', '--format=%ct', r.head)) - 100
+        os.utime(log, (old, old))
+        self.assertIn('older than the head commit', PF.latest_green(r.folder, r.wt, r.head)[1])
+        os.utime(log, (time.time(), time.time()))
+        self.assertEqual(PF.latest_green(r.folder, r.wt, r.head)[0], 'test files 3 passed; tests 41 passed')
+
+
+class OpenPrs(unittest.TestCase):
+    """open_prs(): the live read behind the block's overlap lines. A fake gh on PATH prints the list."""
+    def read(self, prs):
+        t = tempfile.mkdtemp(prefix='prfacts-gh-', dir=SCRATCH)
+        write(f'{t}/list.json', json.dumps(prs))
+        write(f'{t}/bin/gh', f'#!/bin/sh\necho "$*" > "{t}/call"\ncat "{t}/list.json"\n'); os.chmod(f'{t}/bin/gh', 0o755)
+        with mock.patch.dict(os.environ, PATH=f'{t}/bin:' + os.environ['PATH']):
+            try:
+                return PF.open_prs()
+            finally:
+                with open(f'{t}/call') as fh:
+                    self.assertIn('--limit 200 ', fh.read())
+
+    def test_full_list_is_reported_and_never_read_as_the_whole_list(self):
+        many = [dict(number=n, title='t', headRefOid='0' * 40, files=[]) for n in range(1, 201)]
+        with self.assertRaises(RuntimeError) as cm:
+            self.read(many)
+        self.assertIn('gh pr list printed 200 open PRs, the number one read asks for (--limit 200)', str(cm.exception))
+        self.assertEqual(len(self.read(many[:199])), 199)
+        self.assertEqual(self.read([]), [])
+
+
+class NoFetch(unittest.TestCase):
+    """NO_FETCH=1 (a repository with no remote): no gh process and no fetch from this file (2026-12-02)."""
+    def test_open_prs_starts_no_gh_under_no_fetch(self):
+        with mock.patch.object(PF, 'NO_FETCH', True), mock.patch.object(PF.sp, 'run') as started:
+            with self.assertRaises(RuntimeError) as cm:
+                PF.open_prs()
+            self.assertIn('under NO_FETCH=1 gh is never called', str(cm.exception))
+            with self.assertRaises(RuntimeError):
+                PF.merge_with('.', '0' * 40, {'number': 7})
+            self.assertEqual(started.call_count, 0, 'no process was started')
+
+    def test_build_says_not_checked_without_being_told_and_reads_nothing(self):
+        r = Repo()
+        with mock.patch.object(PF, 'NO_FETCH', True), mock.patch.object(PF, 'open_prs', side_effect=AssertionError('read')):
+            block = PF.build(r.wt, r.head, r.folder)
+        self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', block)
+
+
+BODY_OK = f"""## What happens
+x
+
+{PF.MARKER}
+
+## Not tested
+Real browser.
+
+Prepared by TestAgent, Austin's AI agent.
+"""
+
+
+def prepost(r, body, claims=None, title='US-01 AC2: two'):
+    write(f'{r.folder}/pr-title.txt', title); write(f'{r.folder}/pr-body.md', body)
+    if claims is not None:
+        write(f'{r.folder}/claims.md', claims)
+    env = dict(os.environ, PATH=f'{r.t}/bin:' + os.environ['PATH'], AGENT_NAME=AGENT, GIT_CONFIG_COUNT='1',   # no network: GitHub URLs
+               GIT_CONFIG_KEY_0='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_0='https://github.com/')
+    write(f'{r.t}/bin/gh', '#!/bin/sh\necho "[]"\n'); os.chmod(f'{r.t}/bin/gh', 0o755)
+    p = sp.run([sys.executable, '-I', PREPOST, '--worktree', r.wt, '--title-file', f'{r.folder}/pr-title.txt',
+                '--body-file', f'{r.folder}/pr-body.md'], capture_output=True, text=True, env=env)
+    return p.stdout + p.stderr
+
+
+class Prepost(unittest.TestCase):
+    def test_clean_body_has_no_new_fails(self):
+        out = prepost(Repo(), BODY_OK, claims='| claim | test |\n')
+        for s in ('generated-facts', 'by hand', 'claims.md', 'Not tested', 'Readers'):
+            self.assertNotIn(s, '\n'.join(l for l in out.splitlines() if l.startswith('FAIL')), out)
+
+    def test_hand_written_overlap_and_missing_pieces_fail(self):
+        body = 'No open PR edits `app/x.ts`.\n\nPrepared by TestAgent, Austin\'s AI agent.\n'
+        out = prepost(Repo(), body)
+        self.assertIn('no "<!-- generated-facts -->" line', out)
+        self.assertIn('an open-PR count or overlap claim by hand ("No open PR")', out)
+        self.assertIn('no claims.md', out)
+        self.assertIn('no "Not tested"', out)
+
+    def test_generated_block_text_is_not_flagged(self):
+        body = BODY_OK.replace(PF.MARKER, f'{PF.START}\nOpen PRs on the same code files: none. 2 commits behind\n'
+                                          f'- #9 x: `a`; 3 open PRs\n{PF.END}')
+        out = prepost(Repo(), body, claims='x\n')
+        self.assertNotIn('by hand', out, out)
+
+    def test_health_core_change_needs_readers(self):
+        r = Repo(code_path='packages/health-core/src/rule.ts')
+        out = prepost(r, BODY_OK, claims='x\n')
+        self.assertIn('needs a "## Readers" section', out)
+        out = prepost(r, BODY_OK, claims='## Readers\n- plan: test a\n')
+        self.assertNotIn('Readers', '\n'.join(l for l in out.splitlines() if l.startswith('FAIL')), out)
+
+
+if __name__ == '__main__':
+    unittest.main()

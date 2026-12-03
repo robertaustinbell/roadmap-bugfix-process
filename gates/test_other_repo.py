@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""The gates on a repository they were not written for (2026-12-01). The fixture is a tiny throwaway repository with
+NO remote and NO story file: two commits on one branch, a fix folder beside it. The settings are the ones GATES.md
+lists under "On another repository": BASE_REF=<the base sha>, NO_FETCH=1, STORY_FILE=none, SCANNER_TESTS=none.
+For prepost_check.py, presync_check.py and ../publisher/new_pr.py each general check trips on a seeded fault and stays
+quiet on the clean input, and the N/A lines are there and counted in the summary line. A `gh` that fails and records
+every call is first on PATH: a test that reads GitHub fails. timeshift.py runs a caller's command (python3 here).
+Class NoGhUnderNoFetch (2026-12-02) is the same repository with a story file: under NO_FETCH=1 prepost_check.py,
+presync_check.py, pr_facts.py and the publisher start no gh process, with and without the saved reads
+scripts/save_reads.py writes for a repository with no remote.
+Run: python3 -m unittest test_other_repo -v      (needs git; one presync test needs node)
+PREPOST_CHECK, PRESYNC_CHECK and NEW_PR point the tests at another copy of a script, as in the other test files."""
+import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
+import hashlib, json, os, subprocess as sp, sys, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gates as G  # noqa: E402
+import pr_facts as PF  # noqa: E402
+import test_prepost_check as TP  # noqa: E402  (sets SCRATCH and AGENT_NAME; _tmp, git, write)
+import test_presync_check as TS  # noqa: E402
+import test_new_pr as TN  # noqa: E402
+
+EM, LB, VERDICT, HARM = TP.EM, TP.LB, TP.VERDICT, TP.HARM + '2'
+NA = 'N/A: no story file on this repository (STORY_FILE=none)'
+TITLE = 'Keep Send off while a note is sending'
+BODY = f"""## What happens
+The button stays off until the note is sent.
+
+{PF.MARKER}
+
+## Not tested
+A real browser.
+
+Prepared by Agent Example, the owner's AI agent.
+"""
+TOKEN = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'      # token-shaped, assembled here so this file holds no such text
+FAILING_GH = '#!/bin/sh\necho "$*" >> "{log}"\necho "gh must not be called on this repository" >&2\nexit 9\n'
+
+
+class Plain:
+    """site (a repository with no remote and no story file, on branch fix/x one commit above its base), items/D-1 (the
+    fix folder: title, body, claims, STATE.json, the three checks) and tools/gitleaks (a stand-in binary)."""
+    def __init__(self, files=None, msg='Keep Send off while a note is sending', leaks_exit=0, base_files=None):
+        self.t = TP._tmp('other-')
+        self.wt, self.folder = f'{self.t}/site', f'{self.t}/items/D-1'
+        os.makedirs(self.wt); os.makedirs(self.folder); os.makedirs(f'{self.t}/bin'); os.makedirs(f'{self.t}/ledger')
+        TP.git(self.wt, 'init', '-q', '-b', 'trunk')
+        TP.write(f'{self.wt}/index.html', '<p>hello</p>\n'); TP.write(f'{self.wt}/assets/form.js', 'var a = 1;\nvar b = 1;\n')
+        for p, c in (base_files or {}).items():
+            TP.write(f'{self.wt}/{p}', c)
+        TP.git(self.wt, 'add', '.'); TP.git(self.wt, 'commit', '-q', '-m', 'snapshot')
+        self.base = TP.git(self.wt, 'rev-parse', 'HEAD')
+        TP.git(self.wt, 'checkout', '-q', '-b', 'fix/x')
+        self.head = self.commit({'assets/form.js': 'var a = 2;\nvar b = 1;\n', **(files or {})}, msg)
+        assert TP.git(self.wt, 'remote') == ''
+        self.gh_log = f'{self.t}/gh-calls.log'
+        TP.write(f'{self.t}/bin/gh', FAILING_GH.format(log=self.gh_log)); os.chmod(f'{self.t}/bin/gh', 0o755)
+        self.leaks(leaks_exit)
+        F = self.folder
+        TP.write(f'{F}/pr-title.txt', TITLE); TP.write(f'{F}/pr-body.md', BODY); TP.write(f'{F}/claims.md', '## Claims\n- x\n')
+        self.state(); self.checks()
+
+    def commit(self, files, msg):
+        for p, c in files.items():
+            TP.write(f'{self.wt}/{p}', c)
+        TP.git(self.wt, 'add', '-A'); TP.git(self.wt, 'commit', '-q', '-m', msg)
+        self.head = TP.git(self.wt, 'rev-parse', 'HEAD')
+        return self.head
+
+    def state(self, head=None):
+        TP.write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'branch': 'fix/x', 'head': head or self.head}))
+
+    def checks(self, head=None, **first):
+        for name, line in (('review.md', 'APPROVE'), ('adversary.md', 'ADVERSARY: CLEAR'), ('brad-adversary.md', 'BRAD-ADVERSARY: CLEAR')):
+            TP.write(f'{self.folder}/{name}', f'{first.get(name, line)}\nHEAD: {head or self.head}\n')
+
+    def leaks(self, exit_status):
+        """the stand-in gitleaks: it prints its arguments and leaves with exit_status; None removes the binary."""
+        d = f'{self.t}/tools/gitleaks'
+        if exit_status is None:
+            if os.path.exists(f'{d}/gitleaks'):
+                os.remove(f'{d}/gitleaks')
+            return
+        TP.write(f'{d}/gitleaks', f'#!/bin/sh\necho "args: $*"\nexit {exit_status}\n'); os.chmod(f'{d}/gitleaks', 0o755)
+        with open(f'{d}/gitleaks', 'rb') as fh:
+            TP.write(f'{d}/gitleaks.sha256', hashlib.sha256(fh.read()).hexdigest() + '\n')
+
+    def env(self, **over):
+        env = dict(os.environ, ROOT=self.t, PATH=f'{self.t}/bin:' + os.environ['PATH'], GATES_DIR=HERE,
+                   PUBLISH_LEDGER_DIR=f'{self.t}/ledger', AGENT_NAME='Agent Example',
+                   BASE_REF=self.base, NO_FETCH='1', STORY_FILE='none', SCANNER_TESTS='none')
+        for k in ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'PUBLISH'):
+            env.pop(k, None)
+        for k, v in over.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
+        return env
+
+    def _run(self, args, over):
+        p = sp.run([sys.executable, '-I', *args], capture_output=True, text=True, env=self.env(**over), timeout=180)
+        return p.returncode, p.stdout + p.stderr
+
+    def prepost(self, *extra, **over):
+        return self._run([TP.SCRIPT, '--worktree', self.wt, '--title-file', f'{self.folder}/pr-title.txt',
+                          '--body-file', f'{self.folder}/pr-body.md', *extra], over)
+
+    def presync(self, *extra, **over):
+        return self._run([TS.SCRIPT, '--worktree', self.wt, *extra], over)
+
+    def publish(self, *extra, **over):
+        return self._run([TN.SCRIPT, self.folder, '--gates-20261104', *extra], over)
+
+    def gh_calls(self):
+        return open(self.gh_log).read() if os.path.exists(self.gh_log) else ''
+
+
+def lines(out, start):
+    return [l for l in out.splitlines() if l.startswith(start)]
+
+
+class Base(unittest.TestCase):
+    def summary(self, out, name, word='FAIL'):
+        """exactly one summary line; its first count is the number of FAIL (REFUSED) lines and its N/A count the
+        number of N/A lines. Returns the line."""
+        s = lines(out, name + ': ')
+        self.assertEqual(len(s), 1, out)
+        self.assertRegex(s[0], rf'^{name}: {len(lines(out, word + ": "))} {word}, \d+ WARN, {len(lines(out, "N/A: "))} N/A; ')
+        return s[0]
+
+
+# ---------------------------------------------------------------- prepost_check.py
+PREPOST_NA = 4      # check 1, check 2, check 4 (story ids) and the shared health logic rule
+
+
+class Prepost(Base):
+    def seeded(self, rc_out, needle, n_na=PREPOST_NA):
+        rc, out = rc_out
+        self.summary(out, 'prepost_check')
+        self.assertTrue(lines(out, 'FAIL: '), out)
+        self.assertTrue(all(needle in l for l in lines(out, 'FAIL: ')), out)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(len(lines(out, 'N/A: ')), n_na, out)     # what does not apply is still said
+        return out
+
+    def test_clean_fix_passes_and_says_what_does_not_apply(self):
+        f = Plain()
+        rc, out = f.prepost()
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertEqual(len(lines(out, NA + ': check ')), 3, out)
+        self.assertIn('N/A: this repository has no packages/health-core/src on the base', out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r'^prepost_check: 0 FAIL, \d+ WARN, 4 N/A; files=1 added=1 ')
+        self.assertNotIn('title names no AC id', out)             # a story check: not run, not half run
+        self.assertEqual(f.gh_calls(), '', 'no GitHub read on a repository with no story file')
+
+    def test_each_general_text_check_trips_on_its_seeded_fault(self):
+        f = Plain()
+        cases = (
+            ('body', BODY.replace('The button', 'The button ' + EM), 'body contains an em dash'),
+            ('title', TITLE + ' (' + LB + ')', 'title says "' + LB + '"'),
+            ('body', BODY.replace('Prepared by Agent Example', 'Prepared by me'), 'lacks the "Prepared by Agent Example" attribution'),
+            ('body', BODY.replace(PF.MARKER, ''), 'body has no "<!-- generated-facts -->" line'),
+            ('body', BODY.replace('The button', 'It is 3 commits behind main. The button'), 'body states a behind-main count by hand'),
+            ('body', BODY.replace('## Not tested', 'Not tested:'), 'body has no "Not tested"'),
+            ('body', BODY.replace('The button', 'It covers every input form. The button'), 'universal claim(s) in the body/story'),
+            ('body', BODY + '\n`assets/form.js` is untouched.\n', 'body says `assets/form.js` is untouched'),
+            ('body', BODY.replace('The button', 'Net prod-LOC: +7. The button'), 'body states net prod-LOC +7 by hand'),
+            ('body', BODY + f'\n{VERDICT} APPROVE\n', 'body has a line starting "' + VERDICT + '"'),
+            ('title', TITLE + ' (' + HARM + ')', 'title names the private harm class'),
+        )
+        for which, text, needle in cases:
+            with self.subTest(needle):
+                TP.write(f'{f.folder}/pr-title.txt', text if which == 'title' else TITLE)
+                TP.write(f'{f.folder}/pr-body.md', text if which == 'body' else BODY)
+                self.seeded(f.prepost(), needle)
+
+    def test_each_general_folder_check_trips_on_its_seeded_fault(self):
+        f = Plain()
+        TP.write(f'{f.folder}/HOLD.md', 'held\n')
+        self.seeded(f.prepost(), 'HOLD.md in ')
+        os.remove(f'{f.folder}/HOLD.md')
+        TP.write(f'{f.t}/items/POSTING-PAUSED.md', 'pause\n')
+        self.seeded(f.prepost(), 'POSTING-PAUSED.md in ')
+        os.remove(f'{f.t}/items/POSTING-PAUSED.md')
+        os.remove(f'{f.folder}/claims.md')
+        self.seeded(f.prepost(), 'no claims.md beside the PR text')
+        TP.write(f'{f.folder}/claims.md', '## Claims\n- x\n')
+        self.seeded(f.prepost(AGENT_NAME=''), 'AGENT_NAME is not set')
+
+    def test_each_general_diff_check_trips_on_its_seeded_fault(self):
+        big = ''.join(f'var v{i} = {i};\n' for i in range(260))
+        self.seeded(Plain(files={'assets/big.js': big}, msg='big\n\nNet prod-LOC: +260').prepost(),
+                    '261 added lines outside the story (budget 150; over 250 is split)')
+        mid = ''.join(f'var v{i} = {i};\n' for i in range(200))
+        self.seeded(Plain(files={'assets/mid.js': mid}, msg='mid\n\nNet prod-LOC: +200').prepost(),
+                    '201 added lines outside the story (budget 150): add a body line')
+        self.seeded(Plain(msg='fix\n\nNet prod-LOC: +5').prepost(), 'newest commit message states net prod-LOC +5')
+        self.seeded(Plain(msg=f'fix\n\n{VERDICT} APPROVE').prepost(), 'commit message ')
+        self.seeded(Plain(msg=f'fix\n\n{HARM}').prepost(), 'names the private harm class')
+
+    def test_base_that_does_not_resolve_is_one_fail_after_the_text_checks_ran(self):
+        f = Plain()
+        TP.write(f'{f.folder}/pr-body.md', BODY.replace('The button', 'The button ' + EM))
+        rc, out = f.prepost(BASE_REF='no-such-ref')
+        self.summary(out, 'prepost_check')
+        got = lines(out, 'FAIL: ')
+        self.assertEqual(len(got), 2, out)
+        self.assertIn('body contains an em dash', got[0])         # the general text check ran first
+        self.assertIn('could not run to the end, so this is not a pass: the base no-such-ref and HEAD have no merge base', got[1])
+        self.assertEqual(rc, 1)
+        self.assertNotIn('Traceback', out)
+
+    def test_story_file_that_should_be_there_and_is_not_is_a_fail_not_a_stop(self):
+        f = Plain()
+        TP.write(f'{f.folder}/HOLD.md', 'held\n')
+        rc, out = f.prepost(STORY_FILE=None)          # the default: docs/user-stories.md, which this repository lacks
+        self.summary(out, 'prepost_check')
+        got = lines(out, 'FAIL: ')
+        self.assertEqual(len(got), 2, out)
+        self.assertIn('HOLD.md in ', got[0])
+        self.assertIn('the story file docs/user-stories.md is not on ', got[1])
+        self.assertIn('did not run and this is not a pass', got[1])
+        self.assertEqual(lines(out, NA), [], out)     # nothing is called N/A that was only missing
+        self.assertEqual(rc, 1)
+        self.assertEqual(f.gh_calls(), '')
+        os.remove(f'{f.folder}/HOLD.md')
+        rc, out = f.prepost(STORY_FILE='notes/stories.md')
+        self.assertIn('FAIL: the story file notes/stories.md is not on ', out)
+
+    def test_settings_that_are_not_plain_names_are_refused(self):
+        f = Plain()
+        for over, needle in (({'UPSTREAM_REPO': '--repo=x'}, "setting UPSTREAM_REPO='--repo=x' is not a plain repository name"),
+                             ({'BASE_REF': '--upload-pack=x'}, "setting BASE_REF='--upload-pack=x' is not a plain name"),
+                             ({'STORY_FILE': '../x.md'}, "setting STORY_FILE='../x.md' is not a plain name")):
+            with self.subTest(needle):
+                rc, out = f.prepost(**over)
+                self.summary(out, 'prepost_check')
+                self.assertEqual([needle in l for l in lines(out, 'FAIL: ')], [True], out)
+                self.assertEqual(rc, 1)
+
+    def test_story_repository_under_no_fetch_says_the_branches_were_not_read(self):
+        # the first repository's fixture (a story file, an upstream remote), with NO_FETCH=1 and nothing else set
+        f = TP.Fix()
+        f.brad_branch('claude/brad-a', TP.STORY0.replace('- AC1: one\n', '- AC1: one\n- AC2: brads\n'))
+        self.assertIn("Brad's branch brad/claude/brad-a adds US-01 AC2", f.run()[1])     # control: read when fetching
+        os.environ['NO_FETCH'] = '1'
+        try:
+            rc, out = f.run()
+        finally:
+            del os.environ['NO_FETCH']
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn("N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read", out)
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1): gh is never called', out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r', 3 N/A; ')      # these two, and the shared health logic rule
+
+
+# ---------------------------------------------------------------- presync_check.py
+class Presync(Base):
+    def seeded(self, rc_out, *needles):
+        rc, out = rc_out
+        self.summary(out, 'presync_check')
+        got = lines(out, 'FAIL: ')
+        self.assertEqual(len(got), len(needles), out)
+        for l, needle in zip(got, needles):
+            self.assertIn(needle, l)
+        self.assertEqual(rc, 1, out)
+        return out
+
+    def test_clean_branch_passes_and_says_what_does_not_apply(self):
+        f = Plain()
+        rc, out = f.presync('--state', f'{f.folder}/STATE.json')
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn(f'N/A: fetch not run (NO_FETCH=1): the base {f.base} is used as it stands locally', out)
+        self.assertIn('N/A: this repository has no widget-src/src at HEAD', out)
+        self.assertIn('N/A: no repo-wide scanner tests on this repository (SCANNER_TESTS=none)', out)
+        self.assertEqual(self.summary(out, 'presync_check'),
+                         f'presync_check: 0 FAIL, 0 WARN, 3 N/A; HEAD {f.head[:12]}; {f.base} {f.base[:12]}')
+        self.assertIn('N/A: scanner tests not run (--no-tests)', f.presync('--no-tests')[1])
+
+    def test_each_general_check_trips_on_its_seeded_fault(self):
+        f = Plain()
+        self.seeded(f.presync('--head', f.base), f'--head {f.base[:12]} != worktree HEAD {f.head[:12]}')
+        TP.write(f'{f.t}/STATE.json', json.dumps({'head': f.base}))
+        self.seeded(f.presync('--state', f'{f.t}/STATE.json'), f'STATE head {f.base[:12]} != worktree HEAD')
+        TP.git(f.wt, 'checkout', '-q', '-b', 'moved', f.base)      # a base that changed the same line
+        moved = f.commit({'assets/form.js': 'var a = 3;\nvar b = 1;\n'}, 'moved')
+        TP.git(f.wt, 'checkout', '-q', 'fix/x')
+        out = self.seeded(f.presync(BASE_REF=moved), f'HEAD conflicts with {moved} {moved[:12]} in: assets/form.js')
+        self.assertEqual(len(lines(out, 'N/A: ')), 3, out)
+        TP.write(f'{f.wt}/index.html', 'dirty\n')
+        self.seeded(f.presync(), 'worktree has uncommitted changes to tracked files')
+
+    def test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks(self):
+        f = Plain(); TP.write(f'{f.wt}/index.html', 'dirty\n')
+        # the first repository's defaults on a repository with no remote: nothing is N/A, each missing piece is a FAIL
+        out = self.seeded(f.presync(BASE_REF=None, NO_FETCH=None), 'worktree has uncommitted changes',
+                          'the base was not fetched (git fetch -q upstream', 'the base upstream/main does not name a commit')
+        self.assertIn('upstream/main unresolved', self.summary(out, 'presync_check'))
+        self.assertEqual(lines(out, 'N/A: '), [], out)
+        # a base that names no remote, and no word that fetching is off: refused, and the merge check still runs
+        out = self.seeded(Plain().presync(NO_FETCH=None), 'the base was not fetched: the base ', )
+        self.assertIn('is not <remote>/<branch>', out)
+        self.assertEqual(len(lines(out, 'N/A: ')), 2, out)
+        # NO_FETCH=1 and a base that is not there
+        self.seeded(Plain().presync(BASE_REF='no-such-ref'), 'the base no-such-ref does not name a commit')
+
+    def test_scanner_tests_named_by_the_setting(self):
+        f = Plain(files={'checks/scan.test.ts': "it('ok', () => {});\n", 'node_modules/vitest/vitest.mjs': TS.FAKE_VITEST})
+        self.seeded(f.presync(SCANNER_TESTS='checks/none.test.ts,other/*.test.ts'), 'SCANNER_TESTS names no file in this worktree')
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts')
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn('INFO: 1 scanner test files pass at HEAD', out)
+        f.commit({'checks/scan.test.ts': "it('FAILME', () => {});\n"}, 'break the scanner')
+        self.seeded(f.presync(SCANNER_TESTS='checks/*.test.ts'), 'checks/scan.test.ts fails at HEAD and passes on ')
+        rc, out = f.presync(SCANNER_TESTS='/etc/passwd')
+        self.assertIn("FAIL: presync_check could not run to the end, so this is not a pass: setting SCANNER_TESTS holds '/etc/passwd'", out)
+
+    def test_the_node_of_node_bin_dir_runs_the_scanner_tests(self):
+        # 2026-12-02, dry run R20261202-1: the gates looked only at $ROOT/tools/node22, and loop.env's NODE_BIN_DIR
+        # was not read. A stand-in node in NODE_BIN_DIR records each call and hands it to the real one.
+        import shutil
+        real = shutil.which('node')
+        if not real:
+            self.skipTest('needs node')
+        f = Plain(files={'checks/scan.test.ts': "it('ok', () => {});\n", 'node_modules/vitest/vitest.mjs': TS.FAKE_VITEST})
+        d, log = f'{f.t}/node-bin', f'{f.t}/node-calls.log'
+        TP.write(f'{d}/node', f'#!/bin/sh\necho called >> "{log}"\nexec "{real}" "$@"\n'); os.chmod(f'{d}/node', 0o755)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertTrue(os.path.exists(log), 'the node in NODE_BIN_DIR ran')
+        os.remove(log)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=None)     # the control: unset, not that one
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.exists(log))
+
+    def test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line(self):
+        f = Plain()
+        rc, out = f._run([TS.SCRIPT, '--worktree', '/etc'], {})
+        self.seeded((rc, out), 'presync_check could not run to the end, so this is not a pass: path')
+        TP.write(f'{f.t}/STATE.json', '{"head": ')
+        rc, out = f.presync('--state', f'{f.t}/STATE.json')
+        self.seeded((rc, out), 'presync_check stopped on an error it does not handle (JSONDecodeError')
+        self.assertIn('Traceback', out)
+        rc, out = f.presync('--no-such-flag')
+        self.assertEqual(rc, 2); self.assertIn('FAIL: presync_check could not run to the end, so this is not a pass: bad arguments', out)
+
+
+# ---------------------------------------------------------------- ../publisher/new_pr.py
+class Publisher(Base):
+    def refused(self, rc_out, *needles):
+        rc, out = rc_out
+        self.summary(out, 'new_pr', 'REFUSED')
+        self.assertEqual(rc, 1, out)
+        for needle in needles:
+            self.assertIn('REFUSED: ' + needle, out)
+        return out
+
+    def test_clean_folder_runs_every_gate_in_a_dry_run(self):
+        f = Plain()
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertIn(f'N/A: fetch not run (NO_FETCH=1): the base {f.base} is used as it stands locally', out)
+        self.assertIn(NA + ': the story checks', out)
+        self.assertIn('N/A: the push and the pull request are not available on this repository (NO_FETCH=1', out)
+        self.assertIn("WARN: the repository's own secret rules were not found (tools/secret-rules.mjs is not on", out)
+        self.assertIn("WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml in the worktree)", out)
+        self.assertIn('presync_check: 0 FAIL, 0 WARN, 3 N/A; ', out)
+        self.assertIn('prepost_check: 0 FAIL, ', out)
+        self.assertIn(f'fix/x @{f.head[:8]} (0 commits behind {f.base}; merge clean): {TITLE}; '
+                      'secret check ok (kit shape rules): no secret-shaped text on 1 added lines', out)
+        self.assertEqual(self.summary(out, 'new_pr', 'REFUSED'), 'new_pr: 0 REFUSED, 2 WARN, 3 N/A; dry run (nothing pushed)')
+        for log in ('presync-check.log', 'prepost-check.log'):
+            self.assertIn('_check: 0 FAIL, ', TN.read(f'{f.folder}/{log}'))
+        final = TN.read(f'{f.folder}/pr-body.final.md')
+        self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', final)
+        self.assertNotIn('user-stories', final)
+        self.assertEqual(f.gh_calls(), '')
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED')); self.assertFalse(os.path.exists(f'{f.t}/ledger/published.jsonl'))
+
+    def test_each_folder_gate_trips_on_its_seeded_fault(self):
+        f = Plain()
+        for name in ('HOLD.md', 'STALLED.md', 'SECURITY-ROUTE.md'):
+            TP.write(f'{f.folder}/{name}', 'x\n')
+            self.refused(f.publish(), f'{name} present')
+            os.remove(f'{f.folder}/{name}')
+        TP.write(f'{f.folder}/TEXT-DEFERRED.md', 'x\n')
+        self.refused(f.publish(), 'TEXT-DEFERRED.md present: v0.9 does not honour it')
+        os.remove(f'{f.folder}/TEXT-DEFERRED.md')
+        TP.write(f'{f.t}/ledger/published.jsonl', json.dumps({'branch': 'fix/x', 'number': 1}) + '\n')
+        self.refused(f.publish(), 'already published')
+        os.remove(f'{f.t}/ledger/published.jsonl')
+        for name, first, needle in (('review.md', 'CHANGES REQUESTED', 'review check: latest review is not APPROVE'),
+                                    ('adversary.md', 'ADVERSARY: BLOCKING', 'adversary check: adversary: BLOCKING'),
+                                    ('brad-adversary.md', 'BRAD-ADVERSARY: BLOCKING', 'maintainer pass: brad-adversary.md is not')):
+            f.checks(**{name: first})
+            self.refused(f.publish(), needle)
+        f.checks(head=f.base)                                     # all three clear, on another commit
+        self.refused(f.publish(), 'review check: latest review HEAD line does not match', 'adversary check: adversary HEAD line',
+                     'maintainer pass: ')
+        f.checks()
+        f.state(head=f.base); f.checks(head=f.base)
+        self.refused(f.publish(), 'worktree HEAD != STATE head')
+        f.state(); f.checks()
+        TP.write(f'{f.wt}/index.html', 'dirty\n')
+        self.refused(f.publish(), 'worktree dirty')
+
+    def test_words_check_trips_before_any_fetch(self):
+        f = Plain(); TP.write(f'{f.folder}/pr-body.md', BODY + f'\n{VERDICT} APPROVE\n')
+        self.refused(f.publish(), 'words check: body has a line starting "' + VERDICT + '"', 'prepost_check failed')
+        f = Plain(msg=f'fix\n\n{HARM}')
+        self.refused(f.publish(), 'words check: commit message ')
+        # with a base that is not there the title and the body are still read, and the run says the commits were not
+        f = Plain(); TP.write(f'{f.folder}/pr-title.txt', TITLE + ' (' + HARM + ')')
+        out = self.refused(f.publish(BASE_REF='no-such-ref'), 'words check: title names the private harm class',
+                           'the base no-such-ref does not name a commit in the worktree')
+        self.assertIn('WARN: words check: the base no-such-ref does not resolve, so only the title and the body were read', out)
+
+    def test_secret_scan_is_never_skipped(self):
+        f = Plain(files={'assets/cfg.js': f"var t = '{TOKEN}';\n"})
+        out = self.refused(f.publish(), "SECRET-SHAPED text on added lines (the kit's shape rules; gate 8):\nassets/cfg.js:1 github_token")
+        self.assertNotIn(TOKEN, out)                              # the value is never printed
+        f = Plain(leaks_exit=1)
+        out = self.refused(f.publish(), 'gitleaks flags this tree (values redacted):')
+        self.assertNotIn('--config', out)                         # no .gitleaks.toml: gitleaks ran with its default rules
+        self.assertIn('gitleaks ran with its default rules', out)
+        f = Plain(leaks_exit=1); TP.write(f'{f.wt}/.gitleaks.toml', '# rules\n')       # untracked: the worktree stays clean
+        self.assertIn('args: dir . --redact --no-banner --exit-code 1 --config .gitleaks.toml', self.refused(f.publish(), 'gitleaks flags this tree'))
+        f = Plain(leaks_exit=2)
+        self.refused(f.publish(), 'gitleaks could not run (exit 2):')
+        f = Plain(leaks_exit=None)
+        self.refused(f.publish(), 'gitleaks could not run: binary or gitleaks.sha256 missing in ')
+        f = Plain(); TP.write(f'{f.t}/tools/gitleaks/gitleaks', '#!/bin/sh\nexit 0\n# changed\n')
+        self.refused(f.publish(), 'gitleaks could not run: binary hash does not match gitleaks.sha256')
+
+    def test_one_run_shows_everything_that_is_wrong(self):
+        f = Plain()
+        TP.write(f'{f.folder}/HOLD.md', 'x\n'); TP.write(f'{f.folder}/DUPLICATE.md', 'x\n')
+        os.remove(f'{f.folder}/review.md')
+        TP.write(f'{f.folder}/pr-body.md', BODY + f'\n{VERDICT} APPROVE\n')
+        TP.write(f'{f.wt}/index.html', 'dirty\n')
+        out = self.refused(f.publish(), 'HOLD.md present', 'DUPLICATE.md present', 'worktree dirty', 'review check: no review*.md',
+                           'words check: body has a line starting', 'presync_check failed', 'prepost_check failed')
+        self.assertEqual(len(lines(out, 'REFUSED: ')), 7, out)
+        self.assertIn('new_pr: 7 REFUSED, ', out)
+
+    def test_fetch_failure_is_its_own_refusal_after_the_folder_gates(self):
+        f = Plain(); TP.write(f'{f.folder}/HOLD.md', 'x\n')
+        # the first repository's defaults: a fetch of upstream that cannot run, on a repository with no remote
+        out = self.refused(f.publish(BASE_REF=None, NO_FETCH=None), 'HOLD.md present',
+                           'the base upstream/main was not fetched, so it may be stale or missing',
+                           'the base upstream/main does not name a commit in the worktree',
+                           'presync_check failed', 'prepost_check failed')
+        self.assertLess(out.index('REFUSED: HOLD.md present'), out.index('REFUSED: the base upstream/main was not fetched'))
+        self.assertIn('gitleaks ran with its default rules', out)             # the tree scan ran without the base
+        self.assertEqual(lines(out, 'N/A: '), [], out)
+        out = self.refused(Plain().publish(NO_FETCH=None), 'the base was not fetched: the base ')
+        self.assertIn('is not <remote>/<branch>', out)
+
+    def test_gates_that_read_the_base_trip_on_their_seeded_fault(self):
+        f = Plain()
+        TP.git(f.wt, 'checkout', '-q', '-b', 'moved', f.base)      # a base that changed the same line
+        moved = f.commit({'assets/form.js': 'var a = 3;\nvar b = 1;\n'}, 'moved')
+        TP.git(f.wt, 'checkout', '-q', 'fix/x'); f.head = TP.git(f.wt, 'rev-parse', 'HEAD')
+        self.refused(f.publish(BASE_REF=moved), f'conflicts with current {moved}:', 'presync_check failed')
+        f = Plain()
+        TP.git(f.wt, 'checkout', '-q', 'trunk'); f.state(head=f.base); f.checks(head=f.base)   # nothing above the base
+        self.refused(f.publish(), f'head has no commits above {f.base}')
+
+    def test_push_and_ci_steps_are_refused_under_no_fetch(self):
+        f = Plain()
+        fork = f'{f.t}/fork.git'                                  # a remote a push could reach, to show none is made
+        TP.git(f.t, 'init', '-q', '--bare', fork); TP.git(f.wt, 'remote', 'add', 'origin', fork)
+        out = self.refused(f.publish('--go'), '--go is not available under NO_FETCH=1')
+        self.assertEqual(len(lines(out, 'REFUSED: ')), 1, out)   # every gate ran and passed; only the push is refused
+        self.assertEqual(TP.git(fork, 'for-each-ref'), '', 'nothing was pushed')
+        self.assertEqual(f.gh_calls(), '')
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.refused(f.publish('--ci'), '--ci is not available under NO_FETCH=1')
+
+
+# ---------------------------------------------------------------- NO_FETCH=1: no gh process and no fetch, anywhere
+STORY_BASE = '# Stories\n### US-01 · Send\n- AC1: the button sends the note\n'
+STORY_HEAD = STORY_BASE + '- AC2: the button stays off while a note is sending\n'
+STORY_TITLE = 'US-01 AC2: keep Send off while a note is sending'
+SAVE_READS = os.path.join(HERE, '..', 'scripts', 'save_reads.py')
+PR_FACTS = os.environ.get('PR_FACTS', os.path.join(HERE, 'pr_facts.py'))
+NO_REMOTE_FILES = ['NO-REMOTE.md', 'READ-AT.txt', 'branches.json', 'branches.json.exit', 'issues.json', 'issues.json.exit',
+                   'open-prs.json', 'open-prs.json.exit']
+
+
+class Storied(Plain):
+    """Plain with a story file: the fixture of the third dry run (2026-12-02), a copy of a repository that has story
+    ids and no remote. Before that run's fixes the text gate started `gh pr list` here, twice, and the publisher's dry
+    run could not pass. Every GitHub URL leads to a folder that does not exist, so a script that tried to read
+    GitHub would fail and not reach the network."""
+    def __init__(self):
+        super().__init__(files={'docs/stories.md': STORY_HEAD}, base_files={'docs/stories.md': STORY_BASE})
+        TP.write(f'{self.folder}/pr-title.txt', STORY_TITLE)
+        for name in ('edges.md', 'surfaces.md', 'mutants.log', 'probes.log', 'timeshift.log', 'gates.md'):
+            TP.write(f'{self.folder}/{name}', 'x\n')
+
+    def env(self, **over):
+        return super().env(**{'STORY_FILE': 'docs/stories.md', 'GIT_CONFIG_COUNT': '1',
+                              'GIT_CONFIG_KEY_0': 'url.file:///nonexistent/.insteadOf',
+                              'GIT_CONFIG_VALUE_0': 'https://github.com/', **over})
+
+    def save_reads(self):
+        """what the Coordinator runs before the first signed-out role; returns the run's github/ folder."""
+        env = {k: v for k, v in self.env().items() if k not in ('GH_FORK_OWNER',)}
+        env.update(STATE_DIR=f'{self.t}/state', WORKDIR=self.wt, LOOP_CONFIG=os.devnull)
+        p = sp.run([sys.executable, '-I', SAVE_READS, '--run', 'R1'], capture_output=True, text=True, env=env, timeout=60)
+        assert p.returncode == 0, p.stdout + p.stderr
+        return f'{self.t}/state/runs/R1/github'
+
+
+class NoGhUnderNoFetch(Base):
+    def test_prepost_without_saved_reads_starts_no_gh_and_says_what_was_not_read(self):
+        f = Storied()
+        rc, out = f.prepost()
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertEqual(f.gh_calls(), '', 'no gh process under NO_FETCH=1')
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1): gh is never called on a repository with no remote', out)
+        self.assertIn("N/A: fetch not run (NO_FETCH=1): the maintainer's recent claude/* branches were not read", out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r'^prepost_check: 0 FAIL, \d+ WARN, 3 N/A; ')
+        self.assertIn("AC(story)=['2'] title AC=['2']", out)       # the story checks ran: this is not STORY_FILE=none
+        # control: the same fix where fetching is on. The stand-in gh is started, fails, and that is a FAIL
+        rc, out = f.prepost(NO_FETCH=None)
+        self.assertIn('FAIL: GitHub reads could not run (gh pr list -R: exit 9', out)
+        self.assertIn('pr list -R ', f.gh_calls())
+
+    def test_prepost_reads_none_by_fact_from_what_save_reads_writes(self):
+        f = Storied()
+        d = f.save_reads()
+        self.assertEqual(sorted(os.listdir(d)), NO_REMOTE_FILES)
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn('INFO: the saved reads say this repository has no remote (NO-REMOTE.md): open PRs none and the '
+                      "maintainer's branches none, by fact", out)
+        self.assertRegex(self.summary(out, 'prepost_check'), r'^prepost_check: 0 FAIL, \d+ WARN, 1 N/A; ')
+        self.assertEqual(f.gh_calls(), '')
+        # a list that holds something beside NO-REMOTE.md: the two cannot both be true
+        TP.write(f'{d}/open-prs.json', json.dumps([{'number': 5, 'files': [{'path': 'assets/form.js'}]}]))
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual([('says this repository has no remote, yet open-prs.json holds 1 and branches.json 0' in l)
+                          for l in lines(out, 'FAIL: ')], [True], out)
+        self.assertEqual(rc, 1)
+        self.assertNotIn('by fact', out)
+        # the folder an older save_reads.py wrote (two files, no lists): each missing list is named, with what to run
+        for name in NO_REMOTE_FILES[2:]:
+            os.remove(f'{d}/{name}')
+        rc, out = f.prepost('--github-dir', d)
+        got = lines(out, 'FAIL: ')
+        self.assertEqual(len(got), 2, out)
+        for l, name in zip(got, ('open-prs.json', 'branches.json')):
+            self.assertIn(f'{name} is missing or unreadable', l)
+            self.assertIn('scripts/save_reads.py writes the empty lists and their receipts', l)
+        # an empty list written by hand with no receipt is still not "none"
+        TP.write(f'{d}/open-prs.json', '[]\n'); TP.write(f'{d}/branches.json', '[]\n')
+        rc, out = f.prepost('--github-dir', d)
+        self.assertEqual(len(lines(out, 'FAIL: ')), 2, out)
+        self.assertIn('is an empty list with no receipt', out)
+        self.assertEqual(f.gh_calls(), '')
+
+    def test_presync_with_a_pr_number_starts_no_gh(self):
+        f = Storied()
+        rc, out = f.presync('--pr', '7', '--state', f'{f.folder}/STATE.json')
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertIn('N/A: live head of PR #7 not read (NO_FETCH=1): gh is never called', out)
+        self.assertRegex(self.summary(out, 'presync_check'), r'^presync_check: 0 FAIL, 0 WARN, 4 N/A; ')
+        self.assertEqual(f.gh_calls(), '')
+        self.assertNotIn('live head of PR', f.presync()[1])       # quiet without --pr
+
+    def test_pr_facts_command_starts_no_gh(self):
+        f = Storied()
+        rc, out = f._run([PR_FACTS, '--worktree', f.wt, '--head', f.head, '--folder', f.folder], {})
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', out)
+        self.assertEqual(f.gh_calls(), '')
+
+    def test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh(self):
+        f = Storied()
+        # no saved reads in the run folder: every gate runs, the text gate says what it did not read
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertEqual(f.gh_calls(), '', 'no gh process under NO_FETCH=1, here or in a gate the publisher runs')
+        log = TN.read(f'{f.folder}/prepost-check.log')
+        self.assertIn('N/A: open PRs not read (NO_FETCH=1)', log)
+        self.assertEqual(lines(out, 'NO_FETCH=1: the text gate'), [], out)
+        self.assertIn('N/A: the push and the pull request are not available on this repository (NO_FETCH=1', out)
+        # the run's saved reads are there ($RUN/github, beside items/): the text gate is given them
+        import shutil
+        shutil.copytree(f.save_reads(), f'{f.t}/github')
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertIn(f'NO_FETCH=1: the text gate read the saved GitHub reads in {f.t}/github', out)
+        log = TN.read(f'{f.folder}/prepost-check.log')
+        self.assertIn('open PRs none and the maintainer\'s branches none, by fact', log)
+        self.assertNotIn('open PRs not read', log)
+        self.assertRegex(self.summary(out, 'new_pr', 'REFUSED'), r'^new_pr: 0 REFUSED, \d+ WARN, 2 N/A; dry run')
+        self.assertEqual(f.gh_calls(), '')
+        # a folder named by hand is used in place of the run's own; with a remote the flag is refused
+        os.rename(f'{f.t}/github', f'{f.t}/elsewhere')
+        rc, out = f.publish('--github-dir', f'{f.t}/elsewhere')
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        self.assertIn(f'the text gate read the saved GitHub reads in {f.t}/elsewhere', out)
+        rc, out = f.publish('--github-dir', f'{f.t}/elsewhere', NO_FETCH=None)
+        self.assertIn('REFUSED: --github-dir is only for NO_FETCH=1', out)
+        self.assertIn("REFUSED: path '/etc' is outside the allowed folders", f.publish('--github-dir', '/etc')[1])
+        self.assertIn(f"REFUSED: --github-dir '{f.t}/nowhere' is not a folder", f.publish('--github-dir', f'{f.t}/nowhere')[1])
+        self.assertIn('REFUSED: --github-dir needs a folder', f.publish('--github-dir')[1])
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+
+    def test_gates_py_starts_no_gh_under_no_fetch(self):
+        from unittest import mock
+        with mock.patch.object(G, 'NO_FETCH', True), mock.patch.object(G.sp, 'run', side_effect=AssertionError('gh was started')):
+            with self.assertRaises(G.GateError) as cm:
+                G.gh_json(['pr', 'view', '7'])
+            self.assertIn('under NO_FETCH=1 gh is never called', str(cm.exception))
+            self.assertEqual(G.job_log(1), '')
+
+
+# ---------------------------------------------------------------- gates.py: the pieces the scripts share
+class Shared(unittest.TestCase):
+    def test_node_bin_is_node_bin_dir_when_set(self):
+        code = 'import sys; sys.path.insert(0, sys.argv[1]); import gates; print(gates.NODE_BIN)'
+        for over, want in (({'NODE_BIN_DIR': '/opt/ci-node/bin'}, '/opt/ci-node/bin'),
+                           ({'NODE_BIN_DIR': ''}, '/r/tools/node22/node_modules/node/bin')):
+            env = dict(os.environ, ROOT='/r', **over)
+            got = sp.run([sys.executable, '-I', '-c', code, HERE], capture_output=True, text=True, env=env).stdout.strip()
+            self.assertEqual(got, want)
+
+    def test_fetch_plan(self):
+        self.assertEqual(G.fetch_plan('upstream/main', no_fetch=False), ('fetch', 'upstream', 'main'))
+        self.assertEqual(G.fetch_plan('origin/release/2', no_fetch=False), ('fetch', 'origin', 'release/2'))
+        self.assertEqual(G.fetch_plan('upstream/main', no_fetch=True)[0], 'na')
+        self.assertEqual(G.fetch_plan('a' * 40, no_fetch=False)[0], 'error')
+        for plan in (G.fetch_plan('upstream/main', no_fetch=True), G.fetch_plan('a' * 40, no_fetch=False)):
+            self.assertEqual((len(plan), plan[2]), (3, ''))   # every plan has three values; a reason fills the second
+            self.assertIn('NO_FETCH=1', plan[1])
+        self.assertEqual(G.base_branch('upstream/main'), 'main')
+
+    def test_kit_shape_rules_catch_token_shapes_and_leave_words_alone(self):
+        self.assertEqual(G.kit_shape_rules(f"var t = '{TOKEN}';"), ['github_token'])
+        self.assertEqual(G.kit_shape_rules('key = ' + 'AK' + 'IA' + 'ABCDEFGHIJKLMNOP'), ['aws_key_id'])
+        self.assertEqual(G.kit_shape_rules('-----BEGIN RSA ' + 'PRIVATE KEY-----'), ['private_key'])
+        self.assertEqual(G.kit_shape_rules('k = "sk-' + 'aB3dE6gH9jK2mN5pQ8sT1v"'), ['sk_key'])
+        for plain in ('<div class="task-list-item-checkbox-wrapper-large">', '.mask-image-gradient-to-bottom-right {}',
+                      'class="sk-loader-spinning-circle-fade-large"', "const t = 'test-token-good';",
+                      'commit 12194a85a7f7c90d06104f487d88cb8d83dc4246', 'the ghp_ prefix names a token'):
+            with self.subTest(plain):
+                self.assertEqual(G.kit_shape_rules(plain), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

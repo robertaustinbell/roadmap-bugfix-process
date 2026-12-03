@@ -112,7 +112,7 @@ def suite_env(base, home):
     as our user, so it gets only SUITE_KEEP plus a throwaway HOME: no push token, no SSH agent, and
     no path to ~/.config/gh, ~/.ssh or ~/.npmrc. What this does not stop: code that opens files by
     absolute path, the macOS keychain, or the network. The container in
-    docs/validation-and-sandbox.md stops those; this driver does not use it yet."""
+    docs/v0.3.1/validation-and-sandbox.md stops those; this driver does not use it yet."""
     _path = [p for p in (base.get('NODE_BIN_DIR'), base.get('EXTRA_PATH')) if p]
     env = {k: base[k] for k in SUITE_KEEP if k in base}
     env.update(PATH=':'.join(_path + [base.get('PATH', '')]), TZ='UTC', CI='1',
@@ -643,7 +643,7 @@ def addressed(ledgers):
 # ---------------------------------------------------------------------------------------------
 
 # Any one of these in a fix folder stops the driver from touching it. Roles write different ones
-# (docs/human-review-and-escalation.md); the driver honours them all, whatever wrote them.
+# (docs/v0.3.1/human-review-and-escalation.md); the driver honours them all, whatever wrote them.
 STOP_FILES = ('HOLD.md', 'HELD-FOR-HUMAN.md', 'DECISION-NEEDED.md', 'NOT-REPRODUCED.md', 'PARKED.md',
               'PUSH-REFUSED.md')
 

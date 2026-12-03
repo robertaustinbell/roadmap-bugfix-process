@@ -62,15 +62,51 @@ class DecisionContract(unittest.TestCase):
         self.assertTrue(set(self.s['required']) <= set(keys))
 
     def test_statuses_match_evidence_bar(self):
-        statuses = table_column(text('docs/evidence-bar.md'), '## Reachability and status labels')
+        statuses = table_column(text('docs/v0.3.1/evidence-bar.md'), '## Reachability and status labels')
         self.assertEqual(sorted(statuses), sorted(self.s['properties']['status']['enum']))
 
     def test_routes_match_process(self):
-        routes = table_column(text('docs/process.md'), '### 3.4 Decide')
+        md, heading = text('docs/process.md'), '### 4.5 Class and route'
+        after = md[md.index(heading):].split('\n')[1:]
+        header = next(ln for ln in after if ln.startswith('|'))
+        self.assertTrue(header.startswith('| Route |'), 'the first table under 4.5 must be the route table')
+        routes = table_column(md, heading)
         self.assertEqual(sorted(routes), sorted(self.s['properties']['route']['enum']))
+        self.assertNotIn('human-review', routes)
+
+    def test_expectation_source_is_recorded_for_every_decision(self):
+        self.assertIn('expectation_source', self.s['required'])
+        self.assertEqual(self.s['properties']['expectation_source']['enum'], ['maintainer-written', 'loop-inferred'])
+        block = first_json_block(text('agents/decider.md'), '## Outputs')
+        self.assertIn('"expectation_source": "maintainer-written | loop-inferred"', block)
+
+    def test_a_released_record_gives_its_reason_and_is_not_on_the_private_route(self):
+        # Austin approved 2026-12-02: a record the line rule released says so, with the line ranges, and is counted.
+        props = self.s['properties']
+        self.assertEqual(props['released_from_private']['type'], 'boolean')
+        self.assertEqual((props['release_reason']['type'], props['release_reason']['minLength']), ('string', 1))
+        self.assertNotIn('released_from_private', self.s['required'], 'left out on every other record')
+        rule = [r for r in self.s['allOf'] if 'released_from_private' in r['if'].get('properties', {})]
+        self.assertEqual(len(rule), 1)
+        self.assertEqual(rule[0]['if'], {'properties': {'released_from_private': {'const': True}}, 'required': ['released_from_private']})
+        self.assertEqual(rule[0]['then']['required'], ['release_reason'])
+        routes = rule[0]['then']['properties']['route']['enum']
+        self.assertEqual(sorted(routes + ['security-private']), sorted(props['route']['enum']))
+        block = first_json_block(text('agents/decider.md'), '## Outputs')
+        self.assertIn('"released_from_private": false', block)
+        for page in ('agents/decider.md', 'agents/coordinator.md', 'agents/coach.md', 'docs/process.md'):
+            self.assertTrue('released_from_private' in text(page), page)
+
+    def test_the_hold_on_a_released_item_has_one_name_everywhere(self):
+        name = 'RELEASED-AWAITING-OWNER.md'
+        for path in ('publisher/new_pr.py', 'scripts/save_reads.py', 'scripts/manifest.py', 'agents/decider.md',
+                     'agents/coordinator.md', 'agents/coordinator-fix.md', 'agents/coordinator-publish.md',
+                     'agents/fixer.md', 'agents/coach.md', 'docs/process.md', 'docs/security-findings.md',
+                     'docs/enforced.md', 'gates/GATES.md'):
+            self.assertTrue(name in text(path), path)
 
     def test_status_routes_in_evidence_bar_are_known_routes(self):
-        md = text('docs/evidence-bar.md')
+        md = text('docs/v0.3.1/evidence-bar.md')
         routes = set(table_column(md, '## Reachability and status labels', col=2))
         self.assertTrue(routes <= set(self.s['properties']['route']['enum']), routes)
 
@@ -78,7 +114,7 @@ class DecisionContract(unittest.TestCase):
 class ReviewContract(unittest.TestCase):
     def test_reviewer_example_fields_exist(self):
         s = schema('review-verdict.schema.json')
-        keys = top_keys(first_json_block(text('agents/independent-reviewer.md'), '## Outputs'))
+        keys = top_keys(first_json_block(text('agents/v0.3.1/independent-reviewer.md'), '## Outputs'))
         self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
         self.assertTrue(set(s['required']) | {'text_sha256'} <= set(keys))
 
@@ -86,12 +122,12 @@ class ReviewContract(unittest.TestCase):
 class CandidateContract(unittest.TestCase):
     def test_process_example_fields_exist(self):
         s = schema('candidate.schema.json')
-        keys = top_keys(first_json_block(text('docs/process.md'), '## 7. Common finding schema'))
+        keys = top_keys(first_json_block(text('docs/v0.3.1/process.md'), '## 7. Common finding schema'))
         self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
 
     def test_run_status_matches_process(self):
         s = schema('candidate.schema.json')
-        md = text('docs/process.md')
+        md = text('docs/v0.3.1/process.md')
         sec = md[md.index('#### Partial is never clean'):md.index('### 3.4 Decide')]
         line = [ln for ln in sec.split('\n') if 'Every finder run records a status' in ln][0]
         i = sec.index(line)
@@ -104,12 +140,15 @@ class CandidateContract(unittest.TestCase):
 class CoachFeedbackContract(unittest.TestCase):
     TEMPLATES = {
         'coordinator': 'agents/coordinator.md', 'decider': 'agents/decider.md',
-        'bug-fixer': 'agents/bug-fixer.md', 'repair': 'agents/repair.md',
-        'independent-reviewer': 'agents/independent-reviewer.md',
-        'ocr-pipeline-agent': 'agents/ocr-pipeline-agent.md',
+        'bug-fixer': 'agents/v0.3.1/bug-fixer.md', 'repair': 'agents/repair.md',
+        'independent-reviewer': 'agents/v0.3.1/independent-reviewer.md',
+        'ocr-pipeline-agent': 'agents/v0.3.1/ocr-pipeline-agent.md',
         'fmsm': 'agents/finders/fmsm.md', 'tech-debt-audit': 'agents/finders/tech-debt-audit.md',
         'trail-of-bits': 'agents/finders/trail-of-bits.md',
         'open-code-review': 'agents/finders/open-code-review.md',
+        'fixer': 'agents/fixer.md', 'adversary': 'agents/adversary.md', 'reviewer': 'agents/reviewer.md',
+        'maintainer-pass': 'agents/maintainer-pass.md', 'question': 'agents/question.md', 'sweep': 'agents/sweep.md',
+        'mapper': 'agents/mapper.md', 'hunter': 'agents/hunter.md', 'rater': 'agents/rater.md',
     }
 
     def roles_in_items_py(self):
@@ -123,7 +162,7 @@ class CoachFeedbackContract(unittest.TestCase):
                 self.assertIn(f'items.py open {role}', text(path))
 
     def test_roles_md_lists_the_same_role_names(self):
-        md = text('docs/roles.md')
+        md = text('docs/v0.3.1/roles.md')
         sec = md[md.index('#### How Coach feedback reaches a role'):md.index('## Authority matrix')]
         names = re.findall(r'`([a-z-]+)`', sec.split('Role names for `items.py`:')[1])
         self.assertEqual(sorted(names), sorted(self.TEMPLATES))
@@ -193,7 +232,7 @@ class SkillIsPortable(unittest.TestCase):
             'no approved kit': ok.replace('  kit_ref: "v1.2.3"\n', '  other: "x"\n'),
             'kit_ref is a branch': ok.replace('v1.2.3', 'main'),
             'kit_ref is a short sha': ok.replace('v1.2.3', 'abc1234'),
-            'link out of the folder': ok.replace('Body', 'See [x](../../docs/process.md)'),
+            'link out of the folder': ok.replace('Body', 'See [x](../../docs/v0.3.1/process.md)'),
             'leading blank line': '\n' + ok,
             'empty body': '---\nname: demo-skill\ndescription: Short.\n---\n',
             'missing script': ok.replace('Body', 'Run scripts/nope.py'),
@@ -239,6 +278,19 @@ class SettingsInOneFile(unittest.TestCase):
         for k in self.le.KEYS:
             with self.subTest(k):
                 self.assertRegex(ex, r'(?m)^(# )?' + k + '=')
+
+    def test_settings_of_the_gates_publisher_and_ledger_are_accepted(self):
+        names = ('ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
+        got = self.le.parse('ROOT=~/work\nSCRATCH=/s\nAGENT_NAME="Agent Example"\nPUBLISH_LEDGER_DIR=~/pub\nLEDGER_STATE=/l\n')
+        self.assertEqual(sorted(got), sorted(names))
+        self.assertEqual(got['ROOT'], os.path.expanduser('~/work'), 'a folder setting has ~ expanded')
+        self.assertEqual(got['PUBLISH_LEDGER_DIR'], os.path.expanduser('~/pub'))
+        self.assertEqual(got['AGENT_NAME'], 'Agent Example')
+        ex = text('loop.env.example')
+        for k in names:
+            with self.subTest(k):
+                self.assertFalse(self.le.KEYS[k][0], 'optional: the v0.3.1 loop runs without it')
+                self.assertRegex(ex, r'(?m)^# [^\n]+\n# ' + k + '=$', 'one comment line, then the key')
 
     def test_file_rules(self):
         P, E = self.le.parse, self.le.ConfigError
@@ -339,7 +391,7 @@ class CheckKit(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def test_em_dash(self):
-        self.edit('docs/roles.md', lambda s: s + '\nA \u2014 B\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nA \u2014 B\n')
         self.assertCaught('em dash')
 
     def test_phone_number_and_finding_does_not_echo_it(self):
@@ -348,7 +400,7 @@ class CheckKit(unittest.TestCase):
         self.assertNotIn('555', out)
 
     def test_local_path(self):
-        self.edit('docs/process.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
+        self.edit('docs/v0.3.1/process.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
         self.assertCaught('local path')
 
     def test_private_runtime_name_in_file_name(self):
@@ -357,15 +409,15 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('file name matches "private agent name"')
 
     def test_broken_link(self):
-        self.edit('docs/roles.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
         self.assertCaught('broken link')
 
     def test_missing_anchor(self):
-        self.edit('docs/roles.md', lambda s: s + '\nSee [x](process.md#no-such-heading).\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#no-such-heading).\n')
         self.assertCaught('no heading #no-such-heading')
 
     def test_rule_moved_into_comment(self):
-        self.edit('docs/publishing.md', lambda s: s.replace('- **The loop never merges.**', '<!-- - **The loop never merges.** -->'))
+        self.edit('docs/v0.3.1/publishing.md', lambda s: s.replace('- **The loop never merges.**', '<!-- - **The loop never merges.** -->'))
         self.assertCaught('rule "The loop never merges"')
 
     def test_rule_moved_to_another_section(self):
@@ -393,13 +445,70 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('symlink')
 
     def test_transport_artifact(self):
-        self.edit('docs/roles.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
         self.assertCaught('transport artifact')
 
     def test_orphan_agent_template(self):
         with open(os.path.join(self.repo, 'agents', 'orphan.md'), 'w') as f:
             f.write('# Agent template: Orphan\n')
         self.assertCaught('no page links to this agent template')
+
+    def not_a_checkout(self, folder):
+        r = sp.run([sys.executable, '-I', os.path.join(self.repo, 'scripts', 'check_kit.py'), folder],
+                   capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(r.stderr, '', 'no traceback')
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+        self.assertIn(f'check_kit: {folder} is not a git checkout, so nothing was checked. '
+                      'The kit must be a git checkout at the approved release', r.stdout)
+
+    def test_plain_copy_is_one_plain_line_and_not_a_traceback(self):
+        git = os.path.join(self.repo, '.git')       # a folder in a clone, a file in a linked worktree
+        shutil.rmtree(git) if os.path.isdir(git) else os.remove(git)
+        self.not_a_checkout(self.repo)
+
+    def test_folder_inside_a_checkout_is_not_the_kit_checkout(self):
+        # git finds the checkout above docs/; the kit's own top folder is what must be the checkout
+        self.not_a_checkout(os.path.join(self.repo, 'docs'))
+
+    def test_anchor_with_an_underscore_is_found_and_a_wrong_one_is_caught(self):
+        self.edit('docs/v0.3.1/process.md', lambda s: s + '\n## The `check_kit.py` run and snake_case names\n\nText.\n')
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#the-check_kitpy-run-and-snake_case-names).\n')
+        out = self.run_check()[1]
+        self.assertNotIn('no heading #the-check_kitpy', out)
+        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [y](process.md#the-checkkitpy-run-and-snakecase-names).\n')
+        self.assertCaught('no heading #the-checkkitpy-run-and-snakecase-names in docs/v0.3.1/process.md')
+
+
+class HeadingAnchors(unittest.TestCase):
+    """check_kit.slug gives the anchor GitHub gives a heading."""
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+        import check_kit
+        self.ck = check_kit
+
+    def test_slug_matches_github(self):
+        for heading, anchor in (
+                ('Hard nevers', 'hard-nevers'),
+                ('8. How a rule changes', '8-how-a-rule-changes'),
+                ('The `check_kit.py` script', 'the-check_kitpy-script'),
+                ('Settings: UPSTREAM_REPO and LEDGER_REPO', 'settings-upstream_repo-and-ledger_repo'),
+                ('snake_case stays', 'snake_case-stays'),
+                ('An _emphasised_ and a **bold** word', 'an-emphasised-and-a-bold-word'),
+                ('A __strong__ word', 'a-strong-word'),
+                ('Where the verdict lives (and where it must not)', 'where-the-verdict-lives-and-where-it-must-not'),
+                ('Map & Hunt', 'map--hunt'),
+                ('Fix - and check', 'fix---and-check'),
+                ('The [register](../gates/GATES.md) of gates', 'the-register-of-gates'),
+                ('What `N/A:` means', 'what-na-means'),
+                ('Caf\u00e9 notes', 'caf\u00e9-notes'),
+                ('  Padded heading  ', 'padded-heading')):
+            with self.subTest(heading):
+                self.assertEqual(self.ck.slug(heading), anchor)
+
+    def test_a_repeated_heading_gets_a_number(self):
+        md = '# Notes\n\n## Limits\n\n## Limits\n\n```\n## Limits\n```\n\n## Limits\n'
+        self.assertEqual(self.ck.anchors(md), {'notes', 'limits', 'limits-1', 'limits-2'})
 
 
 if __name__ == '__main__':

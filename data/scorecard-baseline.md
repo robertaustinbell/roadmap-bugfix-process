@@ -6,6 +6,9 @@ Snapshot taken 2026-11-02 from public GitHub data for PRs by `robertaustinbell` 
 
 The Coach reads this. See [docs/scorecard-and-test-set.md](../docs/scorecard-and-test-set.md) for what each measure means.
 
+This snapshot is from the v0.3.1 loop, so it counts by finder and uses that loop's words (rounds, the human
+review list). v0.9 counts by method and by harm class, from the ledger.
+
 ## PRs by finder
 
 | Finder | Merged | Closed | Open | Open but already addressed | Median days to merge/close |
