@@ -260,10 +260,34 @@ def node_major_wanted(workdir):
     wf = os.path.join(workdir, '.github', 'workflows')
     if os.path.isdir(wf):
         for f in sorted(os.listdir(wf)):
-            m = re.search(r'node-version:\s*["\']?(\d+)', open(os.path.join(wf, f), errors='replace').read())
+            text = yaml_without_comments(open(os.path.join(wf, f), errors='replace').read())
+            m = re.search(r'node-version:\s*["\']?(\d+)', text)
             if m:
                 return m.group(1), f'.github/workflows/{f}'
     return None, None
+
+
+def yaml_without_comments(text):
+    """The text with every YAML comment cut off: a # at the start of a line or after a space or tab, outside a quoted
+    string. CI does not read a comment, so a version named in one is not a version CI uses."""
+    lines = []
+    for line in text.splitlines():
+        quote, i, cut = '', 0, len(line)
+        while i < len(line):
+            c = line[i]
+            if quote:
+                if quote == '"' and c == '\\':
+                    i += 1                                   # an escaped character inside "..."
+                elif c == quote:
+                    quote = ''
+            elif c in '"\'' and (i == 0 or line[i - 1] in ' \t:[{,-'):
+                quote = c                                    # a quoted string starts only where a value can start
+            elif c == '#' and (i == 0 or line[i - 1] in ' \t'):
+                cut = i
+                break
+            i += 1
+        lines.append(line[:cut])
+    return '\n'.join(lines)
 
 
 def tool_path():
