@@ -20,7 +20,14 @@
           $ROOT/tools/gitleaks/ (the binary, gitleaks.sha256, and that the hash matches);
         - each command or path in METHOD_TOOLS, the tools the method cards of this run need.
           Unset, none is checked and a NOTE says so;
-        - each v0.3.1 finder tool named with --finders (default: none).
+        - each v0.3.1 finder tool named with --finders (default: none);
+        - HUNT_SKILLS, or the owner's words for the run given with --skills (they win): a name that is not a
+          checklist-audit skill is an `ERROR:` line, a skill whose setting is empty or names nothing is MISSING.
+          Unset and no --skills: a NOTE;
+        - ROLE_MODELS (scripts/loopenv.py): a pair written wrong is a line that starts `ERROR:`; a launcher file that
+          is not in launchers/, or whose `--check` fails (its command line not installed or not signed in), is
+          MISSING; a launcher with no --check mode is a NOTE. A kit launcher in ROLE_CMD or COACH_CMD that has a
+          --check mode is checked the same way.
         Two settings change what is expected:
         - NO_FETCH=1 (a repository with no remote): no `upstream` and no `origin` is expected,
           and the GitHub account and open-PR checks are skipped with a NOTE. No gh call is made.
@@ -39,7 +46,12 @@
     loop.py run-role ROLE (--round R | --run RUN) --prompt-file F [--id ID] [--cwd DIR] [--model NAME]
                      [--pid-file P [--detach]]
         Start one role as its own process, from ROLE_CMD plus the prompt, with an environment
-        built from a short allow-list. See "What run-role enforces" below. ROLE is a v0.9 name
+        built from a short allow-list. In a v0.9 run (--run), where ROLE_MODELS names the role (role=launcher:model), the command is
+        the kit's launchers/<launcher>.sh with that model as its first argument instead, --model replaces the
+        model, and the start is refused until an isolation probe of that launcher is recorded as passed in this
+        run or round (`probe-result`). A start whose --id is isolation-probe or isolation-probe-<launcher> is the
+        probe itself and is not refused. dispatch.json records the launcher, the model and which setting chose
+        them (`via`). See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
         independent-reviewer, drop-recheck). --round R records the start under
@@ -56,6 +68,18 @@
         starts `<role> <id> started detached` and exits 0 without waiting. P must sit inside the state folder,
         ROOT or SCRATCH. (2026-12-02, dry run R20261202-1: the Coordinator wrote its own starter scripts to run
         roles in the background.)
+
+    loop.py hunt-skills --run RUN [--skills a,b]
+        Record in <run folder>/hunt-skills.json the checklist-audit skills this run's Hunters may use, in order: the
+        owner's words for the run (--skills) first, else HUNT_SKILLS, else every skill of the card. Exit 1 with a
+        MISSING line for a skill that is not set up here. run-role then holds a Hunter whose --id starts
+        `checklist-audit-` to it: its task file names one skill on a line `Skill: <name>`, and that skill must be
+        on the run's list and set up. With neither the file nor HUNT_SKILLS, a task file with no such line still
+        starts, as before.
+    loop.py probe-result --run RUN --launcher NAME (--pass | --fail) --note TEXT
+        Record what the isolation probe of one launcher showed in this run, in <run folder>/probes/<NAME>.json
+        (each result is kept, the newest counts). The Coordinator reads the probe's log and decides; the script
+        holds only that no role starts through ROLE_MODELS on a launcher whose newest probe did not pass.
 
 What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
@@ -102,12 +126,9 @@ PRIVATE_OUT = {'finder': 'findings', 'hunter': 'hunt'}
 ROLE_KEEP = ('PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR')
 NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
 DEFAULT_UP = 'DrBradStanfield/roadmap'
-FINDER_TOOLS = {  # finder: (setting, must be a folder or a file)
-    'fmsm': ('FMSM_SKILL_DIR', 'dir'),
-    'trail-of-bits': ('TOB_SKILLS_DIR', 'dir'),
-    'tech-debt-audit': ('TECH_DEBT_SKILL', 'file'),
-    'open-code-review': ('OCR_BIN', 'cmd'),
-}
+sys.path.insert(0, HERE)
+import tools as tooltable  # noqa: E402  (the one table of outside tools; reads no settings when imported)
+FINDER_TOOLS = {t.name: (t.setting, t.form) for t in tooltable.TOOLS if t.skill}  # finder: (setting, form)
 
 
 def _loop_settings():
@@ -267,6 +288,13 @@ def command_problem(key):
                 'not find a relative one')
     if not shutil.which(first):
         return f'{key}: {first} is not on PATH' if os.sep not in first else f'{key}: {first} does not exist or is not executable'
+    real = os.path.realpath(first)
+    if real.startswith(LE.LAUNCHERS.rstrip(os.sep) + os.sep) and LE.has_check_mode(real):
+        rc, out, err = sh([real, '--check'], timeout=60)
+        if rc:
+            last = ((out + '\n' + err).strip().splitlines() or [''])[-1][:200]
+            return f'{key}: {first} --check: {last or f"exit {rc}"}'
+        return ''
     if os.path.basename(first) == 'claude-code.sh' and not shutil.which('claude'):
         return f'{key}: {first} starts the `claude` command, which is not on PATH'
     return ''
@@ -302,7 +330,7 @@ def scanner_folder_problem(root):
     return ''
 
 
-def preflight(finders, offline):
+def preflight(finders, offline, skills=''):
     """(problems, notes). A problem is printed as MISSING and stops a run. A note is a check that was not made, or
     a fact the run goes on with."""
     probs, notes = [], []
@@ -377,6 +405,11 @@ def preflight(finders, offline):
         why = command_problem(k)
         if why:
             probs.append(why)
+    owner = bool(skills.strip())
+    for line in LE.role_model_lines(env) + tooltable.skill_lines(skills if owner else env('HUNT_SKILLS'), env,
+                                                             source='--skills' if owner else 'HUNT_SKILLS'):
+        kind, _, text = line.partition(': ')
+        (notes if kind == 'NOTE' else probs).append(text if kind != 'ERROR' else line)
     tools = [t.strip() for t in env('METHOD_TOOLS').split(',') if t.strip()]
     for t in tools:
         if not (shutil.which(t, path=tool_path()) or os.path.exists(os.path.expanduser(t))):
@@ -423,7 +456,7 @@ def preflight(finders, offline):
 
 # ---------------------------------------------------------------- run-role
 
-def role_env(sd, ghdir):
+def role_env(sd, ghdir, role=''):
     keep = {k: os.environ[k] for k in ROLE_KEEP if k in os.environ}
     keep.update({k: os.environ[k] for k in LE.KEYS if os.environ.get(k)})
     for name in filter(None, env('ROLE_PASS').split(',')):
@@ -441,6 +474,8 @@ def role_env(sd, ghdir):
     tmp = scratch_tmp()
     if tmp:
         keep['TMPDIR'] = tmp   # a role's temp files land under $SCRATCH, which every page allows, not in the system temp folder
+    if role:
+        keep['LOOP_ROLE'] = role   # a role is running: scripts/tools.py refuses to update a tool from inside one
     keep.update(GH_CONFIG_DIR=ghdir, GH_PROMPT_DISABLED='1', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_NOSYSTEM='1',
                 GIT_CONFIG_COUNT=str(len(cfg)), LOOP_CONFIG=LE.path() if os.path.exists(LE.path()) else os.devnull)
     for i, (k, v) in enumerate(cfg):
@@ -497,16 +532,180 @@ def renew_coordinator():
 MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
 
 
+def kit_launcher(word):
+    """Whether this command word is one of the kit's launchers: a file in launchers/ (or named claude-code.sh). Every
+    kit launcher takes an optional model as its first argument and the prompt as its last (launchers/README.md)."""
+    real = os.path.realpath(word)
+    return os.path.basename(word) == 'claude-code.sh' or real.startswith(LE.LAUNCHERS.rstrip(os.sep) + os.sep)
+
+
 def role_argv(cmd, model, prompt):
     """The role's command line: the words of ROLE_CMD, the model as the first argument when one is named, then the
-    prompt. For the kit's launcher followed by one word, that word is its default model and the named one replaces it."""
+    prompt. For a kit launcher followed by one word, that word is its default model and the named one replaces it."""
     words = shlex.split(cmd)
     if model:
         rest = words[1:]
-        if os.path.basename(words[0]) == 'claude-code.sh' and len(rest) == 1:
+        if kit_launcher(words[0]) and len(rest) == 1:
             rest = []
         words = [words[0], model] + rest
     return words + [prompt]
+
+
+def launcher_name(word):
+    """The launcher's name for the record: the file name of the command's first word, without `.sh`."""
+    base = os.path.basename(word)
+    return base[:-3] if base.endswith('.sh') else base
+
+
+class RoleCommand:
+    """How one role starts: the argv before the prompt, the launcher's name, the model and where they came from."""
+    def __init__(self, words, launcher, model, via):
+        self.words, self.launcher, self.model, self.via = words, launcher, model, via
+
+
+def role_command(role, model, v09=True):
+    """The command for this role. In a v0.9 run (--run), where ROLE_MODELS names it: launchers/<launcher>.sh and its model, which --model replaces.
+    Else ROLE_CMD, as before. Exits when ROLE_MODELS is written wrong or ROLE_CMD is needed and unset."""
+    pairs, probs = LE.role_models(env('ROLE_MODELS') if v09 else '')
+    if probs:
+        sys.exit('loop.py: ROLE_MODELS cannot be used, so no role starts:\n' + '\n'.join(probs))
+    pair = pairs.get(role)
+    if pair:
+        used = model or pair.model
+        return RoleCommand([pair.path, used], pair.launcher, used, 'ROLE_MODELS' + (' and --model' if model else ''))
+    cmd = env('ROLE_CMD')
+    if not cmd:
+        sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
+    words = shlex.split(cmd)
+    default = words[1] if kit_launcher(words[0]) and len(words) == 2 else ''
+    return RoleCommand(role_argv(cmd, model, '')[:-1], launcher_name(words[0]), model or default or 'as ROLE_CMD has it',
+                       'ROLE_CMD' + (' and --model' if model else ''))
+
+
+PROBE_ID = re.compile(r'isolation-probe(-[a-z0-9-]+)?')
+
+
+def probe_file(rd, launcher):
+    return os.path.join(rd, 'probes', launcher + '.json')     # launcher: the text LAUNCHER_RE matched
+
+
+def probe_problem(rd, launcher):
+    """'' when the newest isolation probe recorded for this launcher in this run passed, else why no role may start."""
+    try:
+        with open(probe_file(rd, launcher)) as f:
+            results = json.load(f).get('results') or []
+    except (OSError, ValueError, AttributeError):
+        results = []
+    last = results[-1] if results and isinstance(results[-1], dict) else {}
+    if last.get('result') == 'pass':
+        return ''
+    if last.get('result') == 'fail':
+        return (f'the isolation probe of launcher {launcher} failed in this run ({last.get("note", "")[:120]}): no role '
+                'starts on it. Change the launcher or ROLE_MODELS, log it in config-changes.md, tell the owner and probe '
+                'again')
+    return (f'no isolation probe of launcher {launcher} is recorded as passed in this run. Start '
+            f'`run-role <role> --id isolation-probe-{launcher}` first, read its log, and record what it showed with '
+            f'`loop.py probe-result --run <run id> --launcher {launcher} --pass|--fail --note "<what it showed>"` '
+            '(agents/coordinator.md, "The isolation probe")')
+
+
+def probe_result(a):
+    """Record what the isolation probe of one launcher showed, in <run folder>/probes/<launcher>.json."""
+    lm, rm = LE.LAUNCHER_RE.fullmatch(a.launcher), re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.run)
+    if not lm or not rm:
+        sys.exit('loop.py: --launcher is a launcher name (lower-case letters, digits, -) and --run a run id')
+    if a.passed == a.failed:
+        sys.exit('loop.py: give exactly one of --pass and --fail')
+    note = ' '.join(a.note.split())
+    if not note:
+        sys.exit('loop.py: --note says what the probe showed: gh signed out or not, GH_CONFIG_DIR set, the push refused')
+    rd = os.path.join(state_dir(), 'runs', rm.group(0))
+    if not os.path.isdir(rd):
+        sys.exit(f'loop.py: there is no run folder for {rm.group(0)}')
+    path = probe_file(rd, lm.group(0))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    results = data.get('results') if isinstance(data.get('results'), list) else []
+    results.append({'result': 'pass' if a.passed else 'fail', 'note': note, 'at': now_utc()})
+    with open(path + '.tmp', 'w') as f:
+        json.dump({'launcher': lm.group(0), 'results': results}, f, indent=1)
+    os.replace(path + '.tmp', path)
+    print(f'probe of launcher {lm.group(0)} in {rm.group(0)}: {results[-1]["result"]}'
+          + ('' if a.passed else '; no role starts on it in this run until a probe passes'))
+    return 0
+
+
+SKILL_LINE = re.compile(r'(?m)^Skill: ([a-z][a-z0-9-]{0,40})[ \t]*$')
+
+
+def run_skills(rd):
+    """(skills, source): the skills this run's Hunters may use. $RUN/hunt-skills.json (written by `hunt-skills`) first,
+    else HUNT_SKILLS, else every skill of the card with the source `default`."""
+    try:
+        with open(os.path.join(rd, 'hunt-skills.json')) as f:
+            data = json.load(f)
+        got = [s for s in data.get('skills') or [] if s in tooltable.SKILLS]
+        if got:
+            return got, str(data.get('source') or 'hunt-skills.json')
+    except (OSError, ValueError, AttributeError):
+        pass
+    named, _ = tooltable.hunt_skills(env('HUNT_SKILLS'))
+    return (named, 'HUNT_SKILLS') if named else (list(tooltable.SKILLS), 'default')
+
+
+def hunter_skill(rd, mid, prompt):
+    """The skill a checklist-audit Hunter's task file names on its `Skill: <name>` line ('' for any other start), or
+    exit when the run does not allow it: a skill outside the run's list, one not set up here, or no skill named
+    where the run's list was chosen (HUNT_SKILLS or hunt-skills.json)."""
+    if not mid.startswith('checklist-audit-'):
+        return ''
+    allowed, source = run_skills(rd)
+    named = SKILL_LINE.findall(prompt)
+    if len(named) > 1:
+        sys.exit(f'loop.py: the task file of hunter {mid} names {len(named)} skills; one Hunter runs one skill')
+    if not named:
+        if source != 'default':
+            sys.exit(f'loop.py: the task file of hunter {mid} names no skill; this run\'s skills are {", ".join(allowed)} '
+                     f'({source}). Write the line `Skill: <name>` (agents/coordinator-hunt.md, the slot "The skill")')
+        return 'not named'
+    skill = next((s for s in allowed if s == named[0]), '')
+    if not skill:
+        sys.exit(f'loop.py: hunter {mid} names the skill {named[0]}, which is not one this run may use: '
+                 f'{", ".join(allowed)} ({source})')
+    why = tooltable.setup_problem(tooltable.tool(skill), env)
+    if why:
+        sys.exit(f'loop.py: hunter {mid} names the skill {skill}, which is not set up here ({why})')
+    return skill
+
+
+def hunt_skills_cmd(a):
+    """Write $RUN/hunt-skills.json: the skills this run's Hunters may use, in order, and whose words chose them."""
+    rm = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.run)
+    if not rm:
+        sys.exit('loop.py: --run is a run id (letters, digits, . _ -)')
+    owner = bool(a.skills.strip())
+    text = a.skills if owner else env('HUNT_SKILLS')
+    named, probs = tooltable.hunt_skills(text)
+    if probs:
+        sys.exit('loop.py: ' + '; '.join(probs))
+    skills, source = (named, "the owner's words for this run" if owner else 'HUNT_SKILLS') if named else \
+        (list(tooltable.SKILLS), 'default: HUNT_SKILLS is not set')
+    missing = [f'{s} ({tooltable.setup_problem(tooltable.tool(s), env)})' for s in skills
+               if tooltable.setup_problem(tooltable.tool(s), env)]
+    rd = os.path.join(state_dir(), 'runs', rm.group(0))
+    os.makedirs(rd, exist_ok=True)
+    data = {'skills': skills, 'source': source, 'not_set_up': missing, 'at': now_utc()}
+    with open(os.path.join(rd, 'hunt-skills.json.tmp'), 'w') as f:
+        json.dump(data, f, indent=1)
+    os.replace(os.path.join(rd, 'hunt-skills.json.tmp'), os.path.join(rd, 'hunt-skills.json'))
+    print(f'hunt skills for {rm.group(0)}: {", ".join(skills)} ({source})')
+    for m in missing:
+        print(f'MISSING: {m}: a Hunter on this skill is refused until it is set up')
+    return 1 if missing else 0
 
 
 def run_role(a):
@@ -531,9 +730,7 @@ def run_role(a):
         sys.exit(f'loop.py: --prompt-file {a.prompt_file!r} is not a file')
     if role_cwd is not None and not os.path.isdir(role_cwd):
         sys.exit(f'loop.py: --cwd {a.cwd!r} is not a folder')
-    cmd = env('ROLE_CMD')
-    if not cmd:
-        sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
+    how = role_command(role, model, v09=bool(a.run))
     sd = state_dir()
     # the prompt file must sit in a folder the loop owns: the state folder, the working root or scratch
     roots = [os.path.realpath(r) for r in (sd, env('ROOT'), env('SCRATCH')) if r]
@@ -552,9 +749,14 @@ def run_role(a):
         if alive:
             sys.exit(f'loop.py: {pid_file} names process {alive}, which is still running: never two copies of one role')
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
+    if how.via.startswith('ROLE_MODELS') and not PROBE_ID.fullmatch(mid):
+        why = probe_problem(rd, how.launcher)
+        if why:
+            sys.exit(f'loop.py: {role} {mid} is not started: {why}')
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(prompt_file) as f:
         prompt = f.read()
+    skill = hunter_skill(rd, mid, prompt) if a.role == 'hunter' else ''
     private = PRIVATE_OUT.get(a.role)
     final_out = os.path.join(rd, private, mid) if private else ''
     out = ''
@@ -580,12 +782,12 @@ def run_role(a):
         if known:
             shutil.copy(known, os.path.join(out, 'known.json'))
         prompt = prompt.replace('$OUT', out).replace('$KNOWN', os.path.join(out, 'known.json'))
-    e = role_env(sd, os.path.join(sd, '.no-gh'))
+    e = role_env(sd, os.path.join(sd, '.no-gh'), role)
     if out:
         e.update(OUT=out, KNOWN=os.path.join(out, 'known.json'))
-    argv = role_argv(cmd, model, prompt)
-    record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': shlex.split(cmd)[0], 'started': time.time(),
-                         'model': model or 'as ROLE_CMD has it',
+    argv = how.words + [prompt]
+    record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
+                         'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); git credential '
                          'helpers off; github.com push URLs rewritten to fail; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
@@ -668,6 +870,12 @@ def main(argv):
     pf.add_argument('--finders', default='', help='v0.3.1 finder tools to check, comma separated (default: none): '
                     + ', '.join(FINDER_TOOLS))
     pf.add_argument('--offline', action='store_true')
+    pf.add_argument('--skills', default='', help="the owner's words for this run: the checklist-audit skills, comma "
+                    'separated, in place of HUNT_SKILLS')
+    hs = sub.add_parser('hunt-skills', help="record the checklist-audit skills this run's Hunters may use")
+    hs.add_argument('--run', required=True)
+    hs.add_argument('--skills', default='', help="the owner's words for this run, comma separated; they win over "
+                    'HUNT_SKILLS')
     sub.add_parser('reconcile')
     rp = sub.add_parser('record-pr')
     rp.add_argument('round')
@@ -686,12 +894,18 @@ def main(argv):
     rr.add_argument('--model', default='', help='the model for this one role: handed to the ROLE_CMD command as its first argument')
     rr.add_argument('--pid-file', default='', help='write the role process id here at the start, and its exit at the end')
     rr.add_argument('--detach', action='store_true', help='start the role in the background and return at once (needs --pid-file)')
+    pr = sub.add_parser('probe-result', help='record what the isolation probe of one launcher showed in a run')
+    pr.add_argument('--run', required=True)
+    pr.add_argument('--launcher', required=True, help='the launcher name, as ROLE_MODELS writes it (claude-code, codex)')
+    pr.add_argument('--pass', dest='passed', action='store_true')
+    pr.add_argument('--fail', dest='failed', action='store_true')
+    pr.add_argument('--note', default='', help='what the probe showed')
     a = ap.parse_args(argv)
 
     if a.cmd == 'preflight':
-        probs, notes = preflight([f for f in a.finders.split(',') if f], a.offline)
-        for p in probs:
-            print('MISSING: ' + p)
+        probs, notes = preflight([f for f in a.finders.split(',') if f], a.offline, a.skills)
+        for p in sorted(probs, key=lambda x: not x.startswith('ERROR: ')):   # a setting written wrong comes first
+            print(p if p.startswith('ERROR: ') else 'MISSING: ' + p)
         for n in notes:
             print('NOTE: ' + n)
         print('ready' if not probs else f'{len(probs)} problem(s); fix them before starting')
@@ -721,6 +935,10 @@ def main(argv):
         return 0
     if a.cmd == 'run-role':
         return run_role(a)
+    if a.cmd == 'probe-result':
+        return probe_result(a)
+    if a.cmd == 'hunt-skills':
+        return hunt_skills_cmd(a)
     return 2
 
 

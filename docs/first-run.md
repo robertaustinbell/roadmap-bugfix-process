@@ -3,8 +3,8 @@
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **v0.9, on main since 2026-12-03.** This page serves the v0.9 loop in [process.md](process.md). The status
-> is the one in [README.md](../README.md#status).
+> **v0.9, on main since 2026-12-03; this copy is v0.9.2, not yet tagged.** This page serves the v0.9 loop in
+> [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
 > copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
 > fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
@@ -134,7 +134,7 @@ What the first owner's setup had and you do not need:
 
 | The pages mention | Without it |
 |---|---|
-| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/README.md), for Claude Code |
+| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/README.md), for Claude Code, or [launchers/codex.sh](../launchers/README.md#codex), for Codex. With `ROLE_MODELS`, each role may have its own |
 | A second vendor's model | Two models of one vendor, recorded as weaker ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). The spec-against-code method is not started |
 | A scheduler (automated mode, the weekly list, the ledger refresh, the weekly clock-shift scan) | Use manual mode. Nothing in a first pass is scheduled. After a run with publishing on, run `ledger.py refresh`, `ledger.py held` and `weekly_report.py` by hand when you want the list |
 | A message channel (the ready line, a promised delivery, reviews that arrive in chat) | The report to you in the chat is the channel |
@@ -315,6 +315,10 @@ cd "$KIT" && cp loop.env.example loop.env
 | `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's. Under `NO_FETCH=1` it is still required: set it to the maintainer's public login (`DrBradStanfield` on a copy of the roadmap repository). No script of a v0.9 run reads GitHub with it then |
 | `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` With Claude Code: `<kit path>/launchers/claude-code.sh <model> "Read and follow <kit path>/agents/coach.md exactly."`, every path written out in full |
 | `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates. With Claude Code: `<kit path>/launchers/claude-code.sh <model>`, written out in full ([launchers/README.md](../launchers/README.md)). That launcher sets no turn limit, so the Coordinator's wall-time cap is the budget. Give the command as a full path: a role started with `--cwd` does not find a relative one |
+| `ROLE_MODELS` | Optional. A launcher and a model per role: comma-separated `role=launcher:model` pairs, for example `hunter=codex:gpt-5.6-terra,fixer=claude-code:opus,coach=claude-code:fable`. `role` is a name `run-role` takes, or `coach`; `launcher` is a file `launchers/<launcher>.sh` (`claude-code`, `codex`); `model` is what that launcher takes. A role not named keeps `ROLE_CMD` (the Coach: `COACH_CMD`), and `run-role --model` still wins for one start. Each launcher named needs its own isolation probe in each run ([section 5](#5-start-the-session-the-watch-and-the-probe)). `loopenv.py check` and preflight check every pair and run each launcher's `--check` ([launchers/README.md](../launchers/README.md#a-model-per-role)). Why: the owner asked on 2026-12-03 for a different model in each role |
+| `CODEX_BIN` | Optional. The Codex command line for `launchers/codex.sh`, written out in full, where `codex` is not on `PATH` (a Codex inside a desktop app's bundle). Unset: `codex` on `PATH` |
+| `HUNT_SKILLS` | Optional. The checklist-audit skills the Hunters may use, comma-separated, in the order you prefer them: `fmsm`, `trail-of-bits`, `tech-debt-audit`, `open-code-review`. **Swapping a skill is this one line:** `HUNT_SKILLS=fmsm` makes FMSM the checklist skill and drops Trail of Bits. Each skill named needs its own setting (`FMSM_SKILL_DIR`, `TOB_SKILLS_DIR`, `TECH_DEBT_SKILL`, `OCR_BIN`), and preflight prints `MISSING:` for one that is not set up. Your words at the start of a run ("use FMSM instead of Trail of Bits") win over it for that run, and the run records which skills ran ([checklist-audit.md](../agents/methods/checklist-audit.md#choosing-the-skills-one-line)). Unset: any of the four, as before. Why: the owner asked on 2026-12-03 to swap the Hunters' skills |
+| `TOOL_UPDATE` | Optional. `auto`, `ask` or `off`: what `scripts/tools.py start` does with the outside tools at the start of each run, before preflight. `ask` (the default): it checks each tool against upstream and the Coordinator asks you before updating. `auto`: it brings each to its newest version with no question (an owner who wants every run on the newest tools sets this). `off`: no network, and the installed versions are recorded. The run's manifest records each tool's old and new version, and the report at the end names every tool that changed. `NO_FETCH=1` does not stop tool updates; `off` does. Why: the owner asked on 2026-12-03 that runs use the up-to-date version of each tool |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
 | `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
@@ -394,6 +398,7 @@ From the kit root. Run all of them and read the whole output before going on.
 |---|---|---|
 | `python3 scripts/check_kit.py` | `0 problem(s)` | The kit's pages, links and required rules are intact. It needs a git checkout: in a plain copy it prints one plain line saying the kit must be a git checkout and exits 2 |
 | `python3 -m unittest discover -s tests` | `OK` | The kit's own scripts behave as their tests say. Several of these tests need the git checkout too |
+| `python3 scripts/tools.py start`, first | A line per tool and a last line that starts `tools:`, with no `REFUSED:` or `ERROR:` line; under `TOOL_UPDATE=ask` an `ASK:` line means a tool is behind, and you decide whether to run `python3 scripts/tools.py update` | The outside tools (Open Code Review, the FMSM, Trail of Bits and tech-debt-audit skills) against upstream, by `TOOL_UPDATE`: updated (`auto`), checked (`ask`, the default) or only read (`off`). A tool whose setting is empty is a `NOTE:`. It uses the network even under `NO_FETCH=1`; `off` does not. `python3 scripts/tools.py check` reads only, at any time |
 | `python3 scripts/loopenv.py check` | `ok` | `loop.env` is valid and every required key is set |
 | `python3 scripts/loop.py preflight` | `ready` as its last line, with no line that starts `MISSING:` | What a run needs on this machine ([the list](#what-preflight-checks)). `--offline` skips the GitHub sign-in, role and open-PR checks, for a self-test of the kit |
 | `python3 scripts/loop.py reconcile` | `every open PR is known to this state folder` (under `NO_FETCH=1` or `PUBLISH=off`: `NOTE:` lines, exit 0) | No open pull request opened by the fork account is unknown to this state folder |
@@ -445,7 +450,8 @@ the manifest's limits. It checks exactly this:
 | Check | `MISSING:` when | Not checked, with a `NOTE:`, when |
 |---|---|---|
 | The required settings: `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `GH_FORK_OWNER`, `COACH_CMD`, `ROLE_CMD` | One is unset | `GH_FORK_OWNER` unset under `NO_FETCH=1` and `PUBLISH=off` together |
-| The agent commands: the first word of `ROLE_CMD` and of `COACH_CMD` | It is not on `PATH`; it is a path that does not exist, is not executable, or is not written in full; the value cannot be split as a command line; or it is the kit's `launchers/claude-code.sh` and `claude` is not on `PATH`. It does not check that the agent is signed in to its model | |
+| The agent commands: the first word of `ROLE_CMD` and of `COACH_CMD` | It is not on `PATH`; it is a path that does not exist, is not executable, or is not written in full; the value cannot be split as a command line; or it is one of the kit's launchers and its `--check` fails (the command line is not installed or not signed in). For another command it does not check the sign-in | |
+| `ROLE_MODELS`, each pair | A line that starts `ERROR:` (printed first): a pair not written `role=launcher:model`, an unknown role, a role named twice, an empty model or one that is not a plain name. `MISSING:`: `launchers/<launcher>.sh` is not in the kit, or its `--check` fails | The setting is unset. A launcher with no `--check` mode gets a `NOTE:` |
 | The clone's remotes: `upstream` names `UPSTREAM_REPO`, `origin` names a repository of `GH_FORK_OWNER` | One is absent or points elsewhere | `NO_FETCH=1` (neither is expected). `PUBLISH=off` and no `origin` at all (an `origin` that points elsewhere is still `MISSING:`) |
 | The GitHub account: `gh` is signed in as `GH_FORK_OWNER`, and that account has no write role on `UPSTREAM_REPO` | Signed out, another account, the role unreadable, or the account can write | `NO_FETCH=1` (no `gh` call is made), or `--offline` |
 | Open pull requests opened by `GH_FORK_OWNER` that this state folder did not open and no owner adopted | Any is found, or the list cannot be read | `NO_FETCH=1`, or `--offline`. Under `PUBLISH=off` each one found is a `NOTE:` (a list that cannot be read is still `MISSING:`) |
@@ -456,6 +462,7 @@ the manifest's limits. It checks exactly this:
 | The publisher's scanner folder, `$ROOT/tools/gitleaks/` | The binary or `gitleaks.sha256` is missing, or the hash does not match | `ROOT` is unset |
 | The tools of this run's method cards: each command or path in `METHOD_TOOLS` | One is not on `PATH` and is not a file or folder | `METHOD_TOOLS` is unset. Each Hunter proves its own instruments either way |
 | A v0.3.1 finder tool (`fmsm`, `trail-of-bits`, `tech-debt-audit`, `open-code-review`) | `--finders` names it and its pinned tool is not installed | Not asked for unless `--finders` names it |
+| The Hunters' checklist skills: each skill in `HUNT_SKILLS`, or in `--skills` (the owner's words for this run, which win) | `MISSING:` when a skill named is not set up (its setting empty, or naming nothing). `ERROR:` when a name is not one of the four | Neither is given: a `NOTE:`, and no skill is checked, as before |
 | `PUBLISH` and `NEEDS_OPENSSL` | The value is not one the setting takes | |
 
 Two settings change what a run may expect, and each is the owner's to set, in his own words:
@@ -555,6 +562,20 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    **By hand:** the probe is asked of the Coordinator. No script runs it or checks that it ran. The probe is
    started under the role name `mapper` only because the launcher needs a role name it accepts: every role gets
    the same environment.
+   **With `ROLE_MODELS`, once more for each launcher it names,** before any role starts on that launcher. Start
+   the same prompt under a role `ROLE_MODELS` puts on that launcher, with the id `isolation-probe-<launcher>`,
+   read its log the same way, and record it:
+
+   ```sh
+   python3 scripts/loop.py run-role <a role on that launcher> --run <run id> --id isolation-probe-<launcher> --prompt-file <file>
+   python3 scripts/loop.py probe-result --run <run id> --launcher <launcher> --pass --note "<what the log showed>"
+   ```
+
+   `--fail` in place of `--pass` refuses that launcher for the run. This part is held by a script: `run-role`
+   starts no role through `ROLE_MODELS` on a launcher until a passed probe is recorded. On the `codex` launcher
+   the probe's `git ls-remote` and push fail for want of the network too: Codex gives a role's commands none
+   ([launchers/README.md](../launchers/README.md#codex)).
+   Why: the owner asked on 2026-12-03 for a model per role, and each launcher is its own runtime.
 6. **Harness self-test.** In a throwaway worktree cut from the pin, run the recipe in the profile's field 6.
    On the roadmap repository: `npm ci --ignore-scripts --no-audit --no-fund` and one small existing test,
    `node node_modules/vitest/vitest.mjs run <one test file> --maxWorkers=2`, with `TZ=UTC` and `NODE_ENV`

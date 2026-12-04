@@ -128,6 +128,9 @@ files that repository does not have.
   Why: a leaked `NODE_ENV=production` changes server code paths and fails existing tests on unchanged `main`.
 - A tool your card needs is pinned to an exact version or commit and installed outside the repo, with
   install scripts off. The card says how. Record the pin in `run.json`.
+- **Never update a tool or a skill,** not even one that says it is out of date. The Coordinator updates tools at
+  Start, before any role runs, and the run records the version you ran on. Why: the owner asked on 2026-12-03 for
+  up-to-date tools, updated by the Coordinator at the start of a run only.
 - **A card tool that does not exist here.** Your task file says, for each tool the card names, whether it
   exists here, and for a missing one what to do instead. Do that, name the stand-in in `bounds`, and list in
   `not_assessed` what the missing tool would have checked. A missing tool your task did not cover is the

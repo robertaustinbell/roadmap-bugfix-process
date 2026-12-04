@@ -125,6 +125,16 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    on a relayed approval, and writes its questions to a file with the path it took. It
    never treats its own proposal as the owner's words, and publishing still needs the
    owner's own go at the time.
+   **Up-to-date tools.** Before preflight, the Coordinator runs `scripts/tools.py start`. By the setting
+   `TOOL_UPDATE` it brings the outside tools (Open Code Review, the FMSM, Trail of Bits and
+   tech-debt-audit skills) to their newest versions (`auto`), checks them and asks the owner
+   (`ask`, the default), or only records what is installed, with no network (`off`). Each
+   tool's version before and after, its source, and the files that changed in a skill
+   folder go into the run manifest's `tools`, and the report at the end of the run names
+   every tool that changed. A role never updates a tool. `NO_FETCH=1` does not stop tool
+   updates; `TOOL_UPDATE=off` does.
+   Why: the owner asked on 2026-12-03 that every run use the up-to-date version of each
+   tool, with old and new versions recorded.
 2. **Preflight** (`scripts/loop.py preflight`) checks what a run needs, at once: settings,
    the agent commands, the clone's remotes, Node matching the repo's CI, both copies of
    the secret scanner, the tools the method cards need when the setting `METHOD_TOOLS`
@@ -519,6 +529,15 @@ way. None of them is ever cut for a low harm class: every checker has had catche
 other checker made, and low-harm fixes took 43.7% of checker runs against a bar of 50%
 for lightening them.
 
+**The three checks may run on three different models, and should where the owner has them.** The setting
+`ROLE_MODELS` gives each role its own launcher and model ([launchers/README.md](../launchers/README.md#a-model-per-role)),
+so the Adversary, the Reviewer and the Maintainer's-reviewer pass can each run on another vendor's model. A run
+records which model each check used: `dispatch.json` and the manifest's `roles` hold the launcher and the model of
+every check. Checks that all ran on models of one family are weaker evidence than checks on two families, because
+models of one family share training and blind spots. The report to the owner says which it was.
+Why: the owner asked on 2026-12-03 to use different models in different roles, and a check is worth something
+because it did not share the first agent's reasoning.
+
 **Repair.** A block sends the item to a fresh Repair agent with one merged remedy per
 sentence. Before publishing, four things start a Repair and nothing else does: a blocking
 result from one of the three checks; a FAIL from the text gate or the presync gate on the
@@ -779,6 +798,8 @@ expire when their code changes, so one Hunter cannot hide a bug from later runs.
   Disposable machines per role, as the v0.8 design asked, are not built.
 - The harm class comes from text by two models of one family. It orders work. It is not a
   safety evaluation.
+- The three checks may all run on models of one family. A run records the model of each
+  check, and one family is weaker evidence than two.
 - Several numbers are starting guesses for Learn to tune: 30 minutes to give up a proof,
   50 timing runs, three bugs of a class before `prevent`, three send-back rounds.
 - The gates were written on the roadmap repository. On another repository a check that

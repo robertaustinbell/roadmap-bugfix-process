@@ -10,6 +10,9 @@ it took). Every time written is UTC, from the clock.
                                                   empty lists, and the start time. Refused when the file exists.
                                                   The words in angle brackets it leaves are yours to fill, by hand
     manifest.py check                             print every way the file differs from the shape; exit 1 if any
+    manifest.py tools                             copy what scripts/tools.py found at Start ($STATE_DIR/tools/LAST.json:
+                                                  each tool's name, version before and after, source, the files that
+                                                  changed in a skill folder) into `tools` (v0.9.2)
     manifest.py role-start ROLE --id ID [--item ITEM] [--model NAME]
                                                   add one entry to `roles`, with its start time and its log path.
                                                   Refused while an entry of that role and id has no end
@@ -30,6 +33,11 @@ it took). Every time written is UTC, from the clock.
                                                   status is `empty_invalid`. Every other role needs --status.
                                                   Turns come from --turns, else from the launcher's line
                                                   `turns N | wall seconds S` in the role's log, else stay null.
+                                                  `launcher` and `model` are copied from the newest entry of
+                                                  dispatch.json for this role and id (what run-role started,
+                                                  ROLE_MODELS or ROLE_CMD), with `skill` for a checklist-
+                                                  audit Hunter, and `model_reported` from the launcher's line
+                                                  `<launcher>.sh: model <name>` in the log.
                                                   --budget-minutes is the wall time its task file gave it: it is
                                                   kept in the entry, and a role that ended `out_of_budget` or
                                                   `truncated` on less than 80% of it gets a line that starts `WARN:`
@@ -124,12 +132,14 @@ END_STATES = ('done', 'nothing_found', 'partial', 'stalled', 'out_of_budget', 'b
 CLEAN_ENDS = ('done', 'nothing_found')
 KEYS = ('run', 'kinds', 'session', 'profile', 'kit', 'pin', 'options', 'seats', 'start', 'dispatch', 'roles', 'items',
         'go', 'last_item_settled', 'held_private', 'leads', 'coach_report', 'limits', 'next', 'end', 'left')
-OPTIONAL_KEYS = ('released_from_private',)      # in the template; a manifest from before the key is valid without it
+OPTIONAL_KEYS = ('released_from_private', 'tools')   # in the template; a manifest from before a key is valid without it
+TOOL_KEYS = ('name', 'before', 'after', 'source', 'changed')
 RELEASED_FILE = 'RELEASED-AWAITING-OWNER.md'
 DICTS = ('session', 'kit', 'options', 'seats', 'start', 'go', 'leads')
 LISTS = ('kinds', 'roles', 'items', 'limits', 'next', 'left')
 CLASS_RE = re.compile(r'\bHarm:|\bH[0-3]\b')
 TURNS_RE = re.compile(r'turns (\d+) \| wall seconds \d+')
+REPORTED_MODEL_RE = re.compile(r'(?m)^[a-z0-9-]{1,40}\.sh: model ([A-Za-z0-9][A-Za-z0-9._:-]{0,99})$')
 COV_STATES = ('not-looked-at', 'looked-at', 'finding')
 
 
@@ -250,6 +260,8 @@ def problems(m, run):
     rp = m.get('released_from_private')
     if 'released_from_private' in m and (not isinstance(rp, int) or isinstance(rp, bool) or rp < 0):
         out.append('`released_from_private` is not a count')
+    if 'tools' in m:
+        out += tools_problems(m['tools'])
     leads = m.get('leads')
     if isinstance(leads, dict):
         n, k = leads.get('in'), leads.get('resolved')
@@ -267,6 +279,19 @@ def problems(m, run):
             out.append(f'`end` is not null and not {{"at": <UTC time>, "state": one of {", ".join(END_STATES)}}}')
         elif end['state'] in CLEAN_ENDS:
             out += [f'`end` is {end["state"]}, but {why}' for why in clean_end_problems(m)]
+    return out
+
+
+def tools_problems(tools):
+    """The shape of `tools`: a list of objects, each with a name, before, after, source and the files that changed."""
+    if not isinstance(tools, list):
+        return ['`tools` is not a list']
+    out = []
+    for i, t in enumerate(tools):
+        if not isinstance(t, dict) or not isinstance(t.get('name'), str) or any(k not in t for k in TOOL_KEYS):
+            out.append(f'tools[{i}] is not an object with {", ".join(TOOL_KEYS)}')
+        elif not isinstance(t.get('changed'), list):
+            out.append(f'tools[{i}].changed is not a list')
     return out
 
 
@@ -345,6 +370,22 @@ class Run:
             return self.now, f'now: the pid file {rel} ends after now'
         return at, f'from the pid file {rel}'
 
+    def dispatched(self, role, rid):
+        """The newest entry of dispatch.json for this role and id (what run-role started), or {}."""
+        data, _ = read_json(self.path('dispatch.json'))
+        agents = data.get('agents') if isinstance(data, dict) else None
+        return next((d for d in reversed(agents or []) if isinstance(d, dict) and d.get('role') == role
+                     and d.get('id') == rid), {})
+
+    def log_model(self, role, rid):
+        """The model the launcher's summary names in the role's log (`<launcher>.sh: model <name>`), or None."""
+        try:
+            with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
+                found = REPORTED_MODEL_RE.findall(f.read())
+        except OSError:
+            return None
+        return found[-1] if found else None
+
     def log_turns(self, role, rid):
         try:
             with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
@@ -372,7 +413,7 @@ def cmd_init(run, a):
          'start': {'at': stamp(run.now), 'preflight': '<ready, or what it printed>', 'isolation_probe': 'pending',
                    'harness_self_test': 'pending', 'instruments': 'instruments.md'},
          'dispatch': 'dispatch.json', 'roles': [], 'items': [], 'go': {'words': None, 'at': None},
-         'last_item_settled': None, 'held_private': 0, 'released_from_private': 0,
+         'last_item_settled': None, 'held_private': 0, 'released_from_private': 0, 'tools': [],
          'leads': {'in': 0, 'resolved': 0, 'open': []},
          'coach_report': None, 'limits': [], 'next': [], 'end': None, 'left': []}
     rc = run.save(m)
@@ -447,6 +488,18 @@ def cmd_role_end(run, a):
     wall = round((end_at - began) / 60, 1) if began is not None else None
     entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
                  wall_minutes=wall)
+    # The launcher and the model the role was started with, from run-role's record (v0.9.2: the owner asked on
+    # 2026-12-03 for a model per role, and a run must say which model did what).
+    started = run.dispatched(role, rid)
+    if started.get('launcher'):
+        entry['launcher'] = str(started['launcher'])[:60]
+    if started.get('model'):
+        entry['model'] = str(started['model'])[:100]
+    if started.get('skill'):
+        entry['skill'] = str(started['skill'])[:60]      # a checklist-audit Hunter's skill (HUNT_SKILLS, v0.9.2)
+    reported = run.log_model(role, rid)
+    if reported:
+        entry['model_reported'] = reported
     if a.budget_minutes is not None:
         entry['budget_minutes'] = a.budget_minutes
     rc = run.save(m)
@@ -508,6 +561,24 @@ def cmd_item(run, a):
     rc = run.save(m)
     if not rc:
         print(f'manifest: item {iid}: route {a.route}, state {a.state}')
+    return rc
+
+
+def cmd_tools(run, a):
+    """Copy what scripts/tools.py found at Start ($STATE_DIR/tools/LAST.json) into `tools`."""
+    m = run.load()
+    src = os.path.join(os.path.dirname(os.path.dirname(run.dir)), 'tools', 'LAST.json')
+    data, why = read_json(src)
+    if not isinstance(data, dict) or not isinstance(data.get('tools'), list):
+        raise BadInput(f'$STATE_DIR/tools/LAST.json {why or "is not what tools.py writes"}: run `tools.py start` first')
+    keep = ('name', 'before', 'after', 'latest', 'source', 'kind', 'action', 'changed', 'note')
+    m['tools'] = [{k: t.get(k) if k != 'changed' else list(t.get('changed') or []) for k in keep}
+                  for t in data['tools'] if isinstance(t, dict)]
+    rc = run.save(m)
+    if not rc:
+        changed = [t['name'] for t in m['tools'] if t.get('action') == 'updated']
+        print(f'manifest: tools from {data.get("command")} at {data.get("at")} (TOOL_UPDATE={data.get("tool_update")}): '
+              f'{len(m["tools"])} tool(s), changed: {", ".join(changed) or "none"}')
     return rc
 
 
@@ -840,6 +911,7 @@ def parser():
     p.add_argument('--pin', required=True)
     p.add_argument('--kind', action='append', default=[])
     add('check', cmd_check)
+    add('tools', cmd_tools)
     p = add('role-start', cmd_role_start)
     p.add_argument('role')
     p.add_argument('--id', required=True)

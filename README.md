@@ -10,6 +10,13 @@ maintainer. The maintainer (Brad) is the only person who merges.
   Nothing runs from v0.9 until the owner tags it, except a dry run with publishing off, on the checked-out head
   of the kit ([agents/coordinator.md, step 1](agents/coordinator.md)). Why: cold-start run R20261203-1 found
   this line and the Coordinator's page saying two things.
+- **This is v0.9.2, not yet tagged** (the last tag is v0.9.1). It adds three things the owner asked for on
+  2026-12-03: a launcher and a model per role (the setting `ROLE_MODELS`, and a launcher for Codex,
+  [launchers/README.md](launchers/README.md#a-model-per-role)), Hunter skills swapped in one line (`HUNT_SKILLS`,
+  [the checklist-audit card](agents/methods/checklist-audit.md#choosing-the-skills-one-line)), and outside tools
+  brought up to date at the start of a run (`scripts/tools.py`, `TOOL_UPDATE`). Each has tests. Of the three, only
+  the Codex launcher has run for real: three isolation probes in a scratch folder, signed out and unable to push.
+  No run has used any of them.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
@@ -83,7 +90,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go`. `selftest.py` runs that dry run on the kit's fixture at Start |
 | [ledger/](ledger/HARM-RUBRIC.md) | The harm rubric, the rater prompt, the problem ledger and the weekly report |
 | [evidence/](evidence/lessons/REPORT.md) | Why the rules are what they are: the lessons reviews, the record of the fixes pipeline, and the standing test set of real send-backs |
-| [launchers/](launchers/README.md) | The command that starts one role as a fresh agent. One launcher today, for Claude Code: `claude-code.sh` |
+| [launchers/](launchers/README.md) | The command that starts one role as a fresh agent: `claude-code.sh` for Claude Code and `codex.sh` for Codex. The setting `ROLE_MODELS` gives each role its own launcher and model |
 | [scripts/](scripts/) | The session, the role launcher and preflight (`loop.py`), the Coach watch, the kit checker, the rule trace, and the v0.3.1 publisher and Open Code Review scripts |
 | [tests/](tests/) | Tests for the scripts and for the kit's own consistency |
 | [templates/](templates/) | JSON schemas for candidates, decisions and findings, and the v0.3.1 PR body file |
