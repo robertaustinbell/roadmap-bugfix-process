@@ -8,12 +8,36 @@ for line-level review (Open Code Review) and tech-debt-audit.
 An audit skill's own checklist. A skill is a set of prompts, rubrics and scripts written by someone else that
 tells an agent what to look for. You run one skill as your method. Your task names which.
 
-| Skill | Its v0.3.1 prompt | Looks for |
-|---|---|---|
-| FMSM | [finders/fmsm.md](../finders/fmsm.md) | Behaviour a person sees, data integrity, silent fallbacks, saves that claim a success they cannot prove, tests that prove nothing |
-| Trail of Bits skills | [finders/trail-of-bits.md](../finders/trail-of-bits.md) | Sharp edges, unit and dimension errors, insecure defaults, workflow risks, spec gaps |
-| tech-debt-audit | [finders/tech-debt-audit.md](../finders/tech-debt-audit.md) | Broken tooling and guards, dead code, stale docs, consistency rot |
-| Open Code Review | [finders/open-code-review.md](../finders/open-code-review.md) | Line-level comments, one part of the repo at a time |
+| Skill | Its name in `HUNT_SKILLS` and on the `Skill:` line | Its setting | Its v0.3.1 prompt | Looks for |
+|---|---|---|---|---|
+| FMSM | `fmsm` | `FMSM_SKILL_DIR` | [finders/fmsm.md](../finders/fmsm.md) | Behaviour a person sees, data integrity, silent fallbacks, saves that claim a success they cannot prove, tests that prove nothing |
+| Trail of Bits skills | `trail-of-bits` | `TOB_SKILLS_DIR` | [finders/trail-of-bits.md](../finders/trail-of-bits.md) | Sharp edges, unit and dimension errors, insecure defaults, workflow risks, spec gaps |
+| tech-debt-audit | `tech-debt-audit` | `TECH_DEBT_SKILL` | [finders/tech-debt-audit.md](../finders/tech-debt-audit.md) | Broken tooling and guards, dead code, stale docs, consistency rot |
+| Open Code Review | `open-code-review` | `OCR_BIN` | [finders/open-code-review.md](../finders/open-code-review.md) | Line-level comments, one part of the repo at a time |
+
+## Choosing the skills: one line
+
+Which of these skills a run's Hunters may use is the owner's choice, in one line of `loop.env`:
+
+    HUNT_SKILLS=fmsm
+
+That makes FMSM the checklist skill and drops Trail of Bits and the other two. `HUNT_SKILLS=fmsm,trail-of-bits`
+allows both, FMSM first. The names are those of the table above, comma-separated, in the order the owner prefers
+them. Unset, any of the four may run, as before this setting existed.
+
+- **The owner's words for one run win over the setting.** "Use FMSM instead of Trail of Bits" at the start of a run
+  is that run's list. The Coordinator records it with `loop.py hunt-skills --run <run id> --skills fmsm`, and logs
+  his words.
+- **Each skill named must be set up here:** its setting (the third column) names its folder, its file or its
+  command. Preflight prints a `MISSING:` line for one that is not, and `loopenv.py check` an `ERROR:` line for a
+  name that is not a skill.
+- **A script holds the Hunter to the list.** `run-role` refuses a Hunter with an id that starts `checklist-audit-`
+  whose task file names a skill the run does not allow, or one not set up here, and records the skill it ran in
+  `dispatch.json`. Where the run chose its list (by `HUNT_SKILLS` or the owner's words), a task file must name its
+  skill.
+
+Why: the owner asked on 2026-12-03 to be able to swap the Hunters' skills, "for instance, switch the Trail of Bits
+skills to the FMSM skill".
 
 Those four prompts were written for the v0.3.1 loop and are kept as they are. Use the named prompt for how to run
 its skill: its steps, the slices each plugin is built for, its stop conditions, and what it treats as a note
@@ -46,9 +70,10 @@ private, and one whose cited lines are all outside it is not, unless the defect 
 
 ## What your task names
 
-Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **which skill**, with its source and its pin. If your
-task names no skill, or the profile's field 11 says the skill is not installed here, stop and say so in your
-final reply. An audit run from memory of a skill's checklist is not this method.
+Every task file gives the method card, the area and its files, the leads for the area (or "none"), the tools and whether each exists here, and the budget ([the slots](../coordinator-hunt.md#the-hunters-task-file)). This card also needs **which skill**, on a line of its own, `Skill: <name>`
+with the name from the table above, and the skill's source and its pin. If your task names no skill, or the
+profile's field 11 says the skill is not installed here, stop and say so in your final reply. An audit run from
+memory of a skill's checklist is not this method.
 
 ## Tools and pins
 

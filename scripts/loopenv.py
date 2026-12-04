@@ -16,7 +16,9 @@ a name that looks like a token, key or password is refused.
                                         ROLE_MODELS is checked too: a line that starts `ERROR:` for a pair written
                                         wrong (an unknown role, an empty model), `MISSING:` for a launcher file that
                                         is not in launchers/ or whose --check fails (its command line not installed
-                                        or not signed in), `NOTE:` for a launcher with no --check mode. ERROR and
+                                        or not signed in), `NOTE:` for a launcher with no --check mode. HUNT_SKILLS,
+                                        where set: `ERROR:` for a name that is not a skill, `MISSING:` for a skill
+                                        whose setting (FMSM_SKILL_DIR, ...) is empty or names nothing. ERROR and
                                         MISSING lines exit 1
     python3 scripts/loopenv.py export   print one `export KEY=value` line for each setting in EXPORT that has a value
                                         (the environment first, else the file), quoted for a POSIX shell. The scripts
@@ -52,6 +54,10 @@ KEYS = {
     'FMSM_SKILL_DIR': (False, 'pinned fuck-my-shit-mountain skill folder (finder fmsm)'),
     'TOB_SKILLS_DIR': (False, 'pinned Trail of Bits skills clone (finder trail-of-bits)'),
     'TECH_DEBT_SKILL': (False, 'pinned tech-debt-audit SKILL.md (finder tech-debt-audit)'),
+    'HUNT_SKILLS': (False, 'the checklist-audit skills a run\'s Hunters may use, comma-separated, in preference order: fmsm, '
+                           'trail-of-bits, tech-debt-audit, open-code-review (scripts/tools.py). HUNT_SKILLS=fmsm makes FMSM '
+                           'the checklist skill and drops the others. The owner\'s words for one run win over it (loop.py '
+                           'hunt-skills --skills). Default unset: any of the four, as before'),
     'ATTRIBUTION': (False, 'line added to PR bodies naming who runs the loop'),
     'REPAIR_CAP': (False, '2 or 3 maintainer-requested repair rounds (default 3)'),
     'SESSION_MAX_DAYS': (False, 'an automated session ends after this many days (default 14)'),
@@ -225,6 +231,16 @@ def launcher_checks(pairs, run=None, environ=None):
     return out
 
 
+def hunt_skill_lines(get):
+    """ERROR: and MISSING: lines about HUNT_SKILLS (scripts/tools.py holds the skills and their settings). Empty when
+    it is unset."""
+    if not (get('HUNT_SKILLS') or '').strip():
+        return []
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import tools
+    return tools.skill_lines(get('HUNT_SKILLS'), get)
+
+
 def role_model_lines(get, check_launchers=True):
     """Every ERROR:, MISSING: and NOTE: line about ROLE_MODELS for these settings (get(key): environment first, else
     the file). Empty when ROLE_MODELS is unset."""
@@ -321,7 +337,7 @@ def main(argv):
         return 0
     if cmd == 'check':
         missing = [k for k in need if not get(k)]
-        lines = role_model_lines(get)
+        lines = role_model_lines(get) + hunt_skill_lines(get)
         for line in lines:
             print(line)
         bad = [ln for ln in lines if not ln.startswith('NOTE:')]

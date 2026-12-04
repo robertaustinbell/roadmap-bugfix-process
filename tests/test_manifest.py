@@ -204,14 +204,15 @@ class LauncherAndModel(Base):
         self.ok('role-start', 'hunter', '--id', 'break-it-a', '--model', 'asked-for')
         self.put('dispatch.json', {'agents': [
             {'role': 'hunter', 'id': 'break-it-a', 'launcher': 'claude-code', 'model': 'old'},
-            {'role': 'hunter', 'id': 'break-it-a', 'launcher': 'codex', 'model': 'gpt-5.6-terra', 'via': 'ROLE_MODELS'},
+            {'role': 'hunter', 'id': 'break-it-a', 'launcher': 'codex', 'model': 'gpt-5.6-terra', 'via': 'ROLE_MODELS',
+             'skill': 'fmsm'},
             {'role': 'fixer', 'id': 'fix-1', 'launcher': 'claude-code', 'model': 'opus'}]})
         self.put('logs/hunter-break-it-a.log', 'codex.sh: model gpt-5.6-terra\ncodex.sh: turns not reported | steps 4\n')
         self.hunter('break-it-a', 'ok')
         self.ok('role-end', 'hunter', '--id', 'break-it-a')
         entry = self.manifest()['roles'][-1]
-        self.assertEqual((entry['launcher'], entry['model'], entry['model_reported'], entry['turns']),
-                         ('codex', 'gpt-5.6-terra', 'gpt-5.6-terra', None))
+        self.assertEqual((entry['launcher'], entry['model'], entry['model_reported'], entry['turns'], entry['skill']),
+                         ('codex', 'gpt-5.6-terra', 'gpt-5.6-terra', None, 'fmsm'))
 
     def test_without_a_dispatch_record_the_entry_keeps_what_role_start_gave(self):
         self.ok('role-start', 'fixer', '--id', 'fix-1', '--model', 'opus')

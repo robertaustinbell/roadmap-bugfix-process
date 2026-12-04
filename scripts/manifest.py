@@ -32,8 +32,9 @@ it took). Every time written is UTC, from the clock.
                                                   `turns N | wall seconds S` in the role's log, else stay null.
                                                   `launcher` and `model` are copied from the newest entry of
                                                   dispatch.json for this role and id (what run-role started,
-                                                  ROLE_MODELS or ROLE_CMD), and `model_reported` from the
-                                                  launcher's line `<launcher>.sh: model <name>` in the log.
+                                                  ROLE_MODELS or ROLE_CMD), with `skill` for a checklist-
+                                                  audit Hunter, and `model_reported` from the launcher's line
+                                                  `<launcher>.sh: model <name>` in the log.
                                                   --budget-minutes is the wall time its task file gave it: it is
                                                   kept in the entry, and a role that ended `out_of_budget` or
                                                   `truncated` on less than 80% of it gets a line that starts `WARN:`
@@ -475,6 +476,8 @@ def cmd_role_end(run, a):
         entry['launcher'] = str(started['launcher'])[:60]
     if started.get('model'):
         entry['model'] = str(started['model'])[:100]
+    if started.get('skill'):
+        entry['skill'] = str(started['skill'])[:60]      # a checklist-audit Hunter's skill (HUNT_SKILLS, v0.9.2)
     reported = run.log_model(role, rid)
     if reported:
         entry['model_reported'] = reported

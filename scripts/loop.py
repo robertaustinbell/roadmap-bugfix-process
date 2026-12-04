@@ -21,6 +21,9 @@
         - each command or path in METHOD_TOOLS, the tools the method cards of this run need.
           Unset, none is checked and a NOTE says so;
         - each v0.3.1 finder tool named with --finders (default: none);
+        - HUNT_SKILLS, or the owner's words for the run given with --skills (they win): a name that is not a
+          checklist-audit skill is an `ERROR:` line, a skill whose setting is empty or names nothing is MISSING.
+          Unset and no --skills: a NOTE;
         - ROLE_MODELS (scripts/loopenv.py): a pair written wrong is a line that starts `ERROR:`; a launcher file that
           is not in launchers/, or whose `--check` fails (its command line not installed or not signed in), is
           MISSING; a launcher with no --check mode is a NOTE. A kit launcher in ROLE_CMD or COACH_CMD that has a
@@ -66,6 +69,13 @@
         ROOT or SCRATCH. (2026-12-02, dry run R20261202-1: the Coordinator wrote its own starter scripts to run
         roles in the background.)
 
+    loop.py hunt-skills --run RUN [--skills a,b]
+        Record in <run folder>/hunt-skills.json the checklist-audit skills this run's Hunters may use, in order: the
+        owner's words for the run (--skills) first, else HUNT_SKILLS, else every skill of the card. Exit 1 with a
+        MISSING line for a skill that is not set up here. run-role then holds a Hunter whose --id starts
+        `checklist-audit-` to it: its task file names one skill on a line `Skill: <name>`, and that skill must be
+        on the run's list and set up. With neither the file nor HUNT_SKILLS, a task file with no such line still
+        starts, as before.
     loop.py probe-result --run RUN --launcher NAME (--pass | --fail) --note TEXT
         Record what the isolation probe of one launcher showed in this run, in <run folder>/probes/<NAME>.json
         (each result is kept, the newest counts). The Coordinator reads the probe's log and decides; the script
@@ -116,12 +126,9 @@ PRIVATE_OUT = {'finder': 'findings', 'hunter': 'hunt'}
 ROLE_KEEP = ('PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR')
 NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
 DEFAULT_UP = 'DrBradStanfield/roadmap'
-FINDER_TOOLS = {  # finder: (setting, must be a folder or a file)
-    'fmsm': ('FMSM_SKILL_DIR', 'dir'),
-    'trail-of-bits': ('TOB_SKILLS_DIR', 'dir'),
-    'tech-debt-audit': ('TECH_DEBT_SKILL', 'file'),
-    'open-code-review': ('OCR_BIN', 'cmd'),
-}
+sys.path.insert(0, HERE)
+import tools as tooltable  # noqa: E402  (the one table of outside tools; reads no settings when imported)
+FINDER_TOOLS = {t.name: (t.setting, t.form) for t in tooltable.TOOLS if t.skill}  # finder: (setting, form)
 
 
 def _loop_settings():
@@ -323,7 +330,7 @@ def scanner_folder_problem(root):
     return ''
 
 
-def preflight(finders, offline):
+def preflight(finders, offline, skills=''):
     """(problems, notes). A problem is printed as MISSING and stops a run. A note is a check that was not made, or
     a fact the run goes on with."""
     probs, notes = [], []
@@ -398,7 +405,9 @@ def preflight(finders, offline):
         why = command_problem(k)
         if why:
             probs.append(why)
-    for line in LE.role_model_lines(env):
+    owner = bool(skills.strip())
+    for line in LE.role_model_lines(env) + tooltable.skill_lines(skills if owner else env('HUNT_SKILLS'), env,
+                                                             source='--skills' if owner else 'HUNT_SKILLS'):
         kind, _, text = line.partition(': ')
         (notes if kind == 'NOTE' else probs).append(text if kind != 'ERROR' else line)
     tools = [t.strip() for t in env('METHOD_TOOLS').split(',') if t.strip()]
@@ -630,6 +639,75 @@ def probe_result(a):
     return 0
 
 
+SKILL_LINE = re.compile(r'(?m)^Skill: ([a-z][a-z0-9-]{0,40})[ \t]*$')
+
+
+def run_skills(rd):
+    """(skills, source): the skills this run's Hunters may use. $RUN/hunt-skills.json (written by `hunt-skills`) first,
+    else HUNT_SKILLS, else every skill of the card with the source `default`."""
+    try:
+        with open(os.path.join(rd, 'hunt-skills.json')) as f:
+            data = json.load(f)
+        got = [s for s in data.get('skills') or [] if s in tooltable.SKILLS]
+        if got:
+            return got, str(data.get('source') or 'hunt-skills.json')
+    except (OSError, ValueError, AttributeError):
+        pass
+    named, _ = tooltable.hunt_skills(env('HUNT_SKILLS'))
+    return (named, 'HUNT_SKILLS') if named else (list(tooltable.SKILLS), 'default')
+
+
+def hunter_skill(rd, mid, prompt):
+    """The skill a checklist-audit Hunter's task file names on its `Skill: <name>` line ('' for any other start), or
+    exit when the run does not allow it: a skill outside the run's list, one not set up here, or no skill named
+    where the run's list was chosen (HUNT_SKILLS or hunt-skills.json)."""
+    if not mid.startswith('checklist-audit-'):
+        return ''
+    allowed, source = run_skills(rd)
+    named = SKILL_LINE.findall(prompt)
+    if len(named) > 1:
+        sys.exit(f'loop.py: the task file of hunter {mid} names {len(named)} skills; one Hunter runs one skill')
+    if not named:
+        if source != 'default':
+            sys.exit(f'loop.py: the task file of hunter {mid} names no skill; this run\'s skills are {", ".join(allowed)} '
+                     f'({source}). Write the line `Skill: <name>` (agents/coordinator-hunt.md, the slot "The skill")')
+        return 'not named'
+    skill = next((s for s in allowed if s == named[0]), '')
+    if not skill:
+        sys.exit(f'loop.py: hunter {mid} names the skill {named[0]}, which is not one this run may use: '
+                 f'{", ".join(allowed)} ({source})')
+    why = tooltable.setup_problem(tooltable.tool(skill), env)
+    if why:
+        sys.exit(f'loop.py: hunter {mid} names the skill {skill}, which is not set up here ({why})')
+    return skill
+
+
+def hunt_skills_cmd(a):
+    """Write $RUN/hunt-skills.json: the skills this run's Hunters may use, in order, and whose words chose them."""
+    rm = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.run)
+    if not rm:
+        sys.exit('loop.py: --run is a run id (letters, digits, . _ -)')
+    owner = bool(a.skills.strip())
+    text = a.skills if owner else env('HUNT_SKILLS')
+    named, probs = tooltable.hunt_skills(text)
+    if probs:
+        sys.exit('loop.py: ' + '; '.join(probs))
+    skills, source = (named, "the owner's words for this run" if owner else 'HUNT_SKILLS') if named else \
+        (list(tooltable.SKILLS), 'default: HUNT_SKILLS is not set')
+    missing = [f'{s} ({tooltable.setup_problem(tooltable.tool(s), env)})' for s in skills
+               if tooltable.setup_problem(tooltable.tool(s), env)]
+    rd = os.path.join(state_dir(), 'runs', rm.group(0))
+    os.makedirs(rd, exist_ok=True)
+    data = {'skills': skills, 'source': source, 'not_set_up': missing, 'at': now_utc()}
+    with open(os.path.join(rd, 'hunt-skills.json.tmp'), 'w') as f:
+        json.dump(data, f, indent=1)
+    os.replace(os.path.join(rd, 'hunt-skills.json.tmp'), os.path.join(rd, 'hunt-skills.json'))
+    print(f'hunt skills for {rm.group(0)}: {", ".join(skills)} ({source})')
+    for m in missing:
+        print(f'MISSING: {m}: a Hunter on this skill is refused until it is set up')
+    return 1 if missing else 0
+
+
 def run_role(a):
     if a.role not in ROLES:
         sys.exit(f'loop.py: unknown role {a.role} ({", ".join(ROLES)})')
@@ -678,6 +756,7 @@ def run_role(a):
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(prompt_file) as f:
         prompt = f.read()
+    skill = hunter_skill(rd, mid, prompt) if a.role == 'hunter' else ''
     private = PRIVATE_OUT.get(a.role)
     final_out = os.path.join(rd, private, mid) if private else ''
     out = ''
@@ -708,7 +787,7 @@ def run_role(a):
         e.update(OUT=out, KNOWN=os.path.join(out, 'known.json'))
     argv = how.words + [prompt]
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
-                         'started': time.time(), 'model': how.model, 'via': how.via,
+                         'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); git credential '
                          'helpers off; github.com push URLs rewritten to fail; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
@@ -791,6 +870,12 @@ def main(argv):
     pf.add_argument('--finders', default='', help='v0.3.1 finder tools to check, comma separated (default: none): '
                     + ', '.join(FINDER_TOOLS))
     pf.add_argument('--offline', action='store_true')
+    pf.add_argument('--skills', default='', help="the owner's words for this run: the checklist-audit skills, comma "
+                    'separated, in place of HUNT_SKILLS')
+    hs = sub.add_parser('hunt-skills', help="record the checklist-audit skills this run's Hunters may use")
+    hs.add_argument('--run', required=True)
+    hs.add_argument('--skills', default='', help="the owner's words for this run, comma separated; they win over "
+                    'HUNT_SKILLS')
     sub.add_parser('reconcile')
     rp = sub.add_parser('record-pr')
     rp.add_argument('round')
@@ -818,7 +903,7 @@ def main(argv):
     a = ap.parse_args(argv)
 
     if a.cmd == 'preflight':
-        probs, notes = preflight([f for f in a.finders.split(',') if f], a.offline)
+        probs, notes = preflight([f for f in a.finders.split(',') if f], a.offline, a.skills)
         for p in sorted(probs, key=lambda x: not x.startswith('ERROR: ')):   # a setting written wrong comes first
             print(p if p.startswith('ERROR: ') else 'MISSING: ' + p)
         for n in notes:
@@ -852,6 +937,8 @@ def main(argv):
         return run_role(a)
     if a.cmd == 'probe-result':
         return probe_result(a)
+    if a.cmd == 'hunt-skills':
+        return hunt_skills_cmd(a)
     return 2
 
 

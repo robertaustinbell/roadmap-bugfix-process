@@ -61,7 +61,7 @@ The Coordinator fills these in the Hunter's task file
 | Card | Needs a tool of its own | Needs from the task, beyond the area, leads and budget |
 |---|---|---|
 | break-it | A browser driver; a local build of the app | The lens or lenses; how the app is built and served here |
-| checklist-audit | The audit skill, pinned | Which skill, its source and pin |
+| checklist-audit | The audit skill, pinned | Which skill (a line `Skill: <name>`, from the run's list: `HUNT_SKILLS` or the owner's words, [the card](checklist-audit.md#choosing-the-skills-one-line)), its source and pin |
 | siblings | No. `git grep` is enough | The fixed item: so it cannot be a first-run method |
 | unwritten-rules | The repo's test runner; a property-testing library | The trigger |
 | clock-shift | `timeshift.py`, which runs vitest only | The runner; on another runner, the shifter to use, or not started |

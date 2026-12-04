@@ -310,6 +310,10 @@ early. In the second dry run a run of two and a half hours would have dropped ou
   methods yet: they come from the map, and the written plan follows it (step 6). When the owner agrees, run
   `session.py start --mode <mode> --by <owner> --request "<their words, verbatim>" --scope "<the start scope, in their words>"`,
   with `--exclude`, `--finders` and `--kinds` where they named any, and `--agreed "<what was agreed, in plain words>"`.
+  Where the owner names the Hunters' checklist skills for the run ("use FMSM instead of Trail of Bits"), his words
+  win over the setting `HUNT_SKILLS`: run preflight with `--skills <names>`, and record them for the run with
+  `loop.py hunt-skills --run <run id> --skills <names>` once the run is open
+  ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6), step 6). The run then records which skills ran.
   If they do not agree, or stop answering, start nothing.
   Why: the areas and the methods are chosen from the map's shapes. In both dry runs the script asked for
   `--areas` before any map existed, and the Coordinator made one up.
