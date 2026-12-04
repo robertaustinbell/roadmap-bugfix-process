@@ -6,8 +6,9 @@ A dry run with publishing off, on a local copy of the repository with no remote.
 pushed, no pull request or issue is opened, nothing is posted and no message is sent. `PUBLISH=off` makes the
 publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches or starts `gh`.
 
-1. **What you need** ([section 1](#1-what-you-need)): a shell, `git`, Python 3.9 or later, an agent command line
-   such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI, and the local copy.
+1. **What you need** ([section 1](#1-what-you-need)): a shell, `git` and `shasum`, Python 3.9 or later, an agent
+   command line such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI,
+   OpenSSL 3 or later where the repository's tests need it (the roadmap repository's do), and the local copy.
 2. **The kit:** `git clone https://github.com/robertaustinbell/roadmap-bugfix-process.git kit && cd kit`, then
    `python3 scripts/check_kit.py` prints `0 problem(s)`.
 3. **Name the folders in this shell,** before any command below uses them. Every path is written out in full,

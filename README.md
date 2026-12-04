@@ -11,20 +11,67 @@ person who merges.
 
 > [!TIP]
 > **Start here: a dry run with publishing off, on a local copy.** Nothing is pushed, no pull request is opened and
-> no message is sent. You need a shell, `git`, Python 3.9 or later, Claude Code (or another agent command line)
-> and a local copy of the repository to work on.
+> no message is sent. This box is an overview. Every step, with what each command needs, is in the
+> [quick start of docs/first-run.md](docs/first-run.md#quick-start); setting up takes more than these commands.
+>
+> **You need:** a shell, `git` and `shasum`; Python 3.9 or later; an agent command line such as Claude Code,
+> installed and signed in; the `gitleaks` secret scanner, on `PATH` and copied with its hash under
+> `$ROOT/tools/gitleaks/`; Node at the major version of the repository's CI (22 on the roadmap repository); OpenSSL
+> 3 or later first on `PATH` (the `openssl` macOS ships is not); and a local copy of the repository, with its
+> dependencies installed.
 >
 > ```sh
 > git clone https://github.com/robertaustinbell/roadmap-bugfix-process.git kit && cd kit
 > python3 scripts/check_kit.py          # 0 problem(s)
-> cp loop.env.example loop.env          # set NO_FETCH=1, PUBLISH=off, WORKDIR=<the copy>, and the rest of first-run.md section 3
+> # set ROOT, SCRATCH and WORKDIR in this shell, make the folders, install the copy and the scanner:
+> # first-run.md, quick start steps 3 and 4
+> cp loop.env.example loop.env          # fill it in: the example below, and first-run.md section 3
 > python3 scripts/loopenv.py check      # ok
+> python3 scripts/tools.py start        # the outside tools; TOOL_UPDATE=off uses no network
 > python3 scripts/loop.py preflight     # ready
 > ```
 >
 > Then start one agent session in the kit's folder and tell it, in your own words, what to work on and to read and
-> follow `agents/coordinator.md`. The steps, with what each command needs, are in the
-> [quick start of docs/first-run.md](docs/first-run.md#quick-start).
+> follow `agents/coordinator.md`.
+
+<details>
+<summary><b>A minimal <code>loop.env</code> for a dry run on a local copy of the roadmap repository</b></summary>
+
+Replace each `<...>` with a full path or a name. Every key here is in `loop.env.example`, and with these lines
+`python3 scripts/loopenv.py check` finds no required key missing. What each key means is in
+[first-run.md, section 3](docs/first-run.md#3-settings).
+
+```sh
+# A dry run on a local copy of the roadmap repository: no remote, publishing off.
+NO_FETCH=1
+PUBLISH=off
+# The folders, each written out in full (first-run.md, section 2).
+ROOT=<root>
+SCRATCH=<scratch>
+STATE_DIR=<root>/state
+PUBLISH_LEDGER_DIR=<root>/state/publish
+WORKDIR=<the local copy>
+# The copy has no remote: name a branch or a commit of the copy itself.
+BASE_REF=main
+# The roadmap repository's tests need OpenSSL 3; under NO_FETCH=1 nothing sets this for you.
+NEEDS_OPENSSL=1
+# People. MAINTAINER_LOGINS is the maintainer's public login; nothing reads GitHub with it here.
+OWNERS=<your name>
+MAINTAINER_LOGINS=DrBradStanfield
+AGENT_NAME=<a name for the agent>
+# The agents, through the kit's Claude Code launcher, each path in full.
+ROLE_CMD=<kit>/launchers/claude-code.sh opus
+COACH_CMD=<kit>/launchers/claude-code.sh opus "Read and follow <kit>/agents/coach.md exactly."
+# Optional: no network for the outside tools; Node 22 and OpenSSL 3 where they are not first on PATH.
+TOOL_UPDATE=off
+NODE_BIN_DIR=<folder holding node 22>
+EXTRA_PATH=<folder holding openssl 3>
+```
+
+`GH_FORK_OWNER` is left out on purpose: under `NO_FETCH=1` and `PUBLISH=off` it is not required, and preflight
+prints a `NOTE:` line.
+
+</details>
 
 ## Status
 
