@@ -355,7 +355,14 @@ class CheckKit(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
         cls.base = os.path.join(cls.tmp, 'base')
-        shutil.copytree(ROOT, cls.base, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        # Without .git, then a git dir of its own (Coach trial R20261204-1, 4): in a linked worktree .git is a file
+        # that names the real repository's git dir, and a copy that kept it staged test files in the real index.
+        shutil.copytree(ROOT, cls.base, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.git'))
+        tracked_ignored = sp.run(['git', 'ls-files', '-z', '--cached', '--ignored', '--exclude-standard'], cwd=ROOT,
+                                 capture_output=True, text=True, check=True).stdout.split('\0')
+        for args in (['init', '-q'], ['add', '-A'], ['add', '-f', '--', *[p for p in tracked_ignored if p]]):
+            if args[-1] != '--':
+                sp.run(['git', *args], cwd=cls.base, capture_output=True, text=True, check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -439,6 +446,19 @@ class CheckKit(unittest.TestCase):
             f.write('x')
         out = self.assertCaught('macOS metadata')
         self.assertEqual(out.count('macOS metadata'), 2)
+        staged = sp.run(['git', 'diff', '--cached', '--name-only', '--', 'docs/.DS_Store'], cwd=ROOT,
+                        capture_output=True, text=True).stdout
+        self.assertEqual(staged, '', 'the force-add reached the real checkout\'s index')
+
+    def test_the_copy_has_its_own_git_dir(self):
+        """Coach trial R20261204-1, 4: in a linked worktree .git is a file naming the real repository's git dir, so a
+        copy that keeps it shares the real index, and test_macos_metadata staged docs/.DS_Store in the worktree the
+        tests were run from. The copy is made without .git and given its own."""
+        for flag in ('--git-dir', '--git-common-dir'):
+            with self.subTest(flag=flag):
+                d = sp.run(['git', 'rev-parse', '--path-format=absolute', flag], cwd=self.repo,
+                           capture_output=True, text=True, check=True).stdout.strip()
+                self.assertTrue(os.path.realpath(d).startswith(os.path.realpath(self.tmp) + os.sep), d)
 
     def test_symlink(self):
         os.symlink(os.path.join(self.repo, 'README.md'), os.path.join(self.repo, 'docs', 'link.md'))
