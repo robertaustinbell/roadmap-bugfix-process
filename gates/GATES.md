@@ -263,7 +263,9 @@ Two scanners run on every publish and neither is ever skipped.
   failing closed on any error, as before. Without that file: the kit's seven shape rules (`gates.KIT_SHAPES`: GitHub
   token, GitHub fine-grained token, `sk-` key, AWS key id, Slack token, JWT, private key header) on the same lines,
   and `WARN: the repository's own secret rules were not found (...)`. A hit prints the file, the line number and
-  the rule, never the value.
+  the rule, never the value. Since 2026-12-04 the kit's scan reads `git diff --text --no-textconv
+  --inter-hunk-context=0` and takes every line inside a hunk as content, by that hunk's `@@` line counts
+  (`test_other_repo.py`, class `KitShapeAddedLines`).
 - The whole worktree, by gitleaks from `$ROOT/tools/gitleaks/` with its recorded hash. Missing binary, missing or
   changed hash, or any exit status but 0: refused (`gitleaks could not run: ...` or `gitleaks flags this tree`; the
   two no longer share one message). With `.gitleaks.toml` in the worktree: that file. Without it: gitleaks' default

@@ -309,18 +309,41 @@ def kit_shape_hits(wt, base, head):
     canary = 'gh' + 'p_' + 'A1b2C3d4' * 4 + 'E5f6'     # assembled here so this file is not itself token-shaped
     if kit_shape_rules(f"const t = '{canary}';") != ['github_token'] or kit_shape_rules("const t = 'test-token-good';"):
         raise GateError('secret check could not run: the kit shape rules miss their own canary; refusing')
-    r = sp.run(['git', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',
-                '--end-of-options', f'{base}...{head}'], cwd=wt, capture_output=True)
+    # --text and --no-textconv: every added line is shown as text, whatever the file's content or attributes say.
+    # --inter-hunk-context=0: no context lines between hunks, whatever diff.interHunkContext says.
+    r = sp.run(['git', 'diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text', '--no-textconv',
+                '--src-prefix=a/', '--dst-prefix=b/', '--end-of-options', f'{base}...{head}'], cwd=wt, capture_output=True)
     if r.returncode:
         raise GateError('secret check could not run (git diff failed); refusing:\n' + r.stderr.decode('utf-8', 'replace')[-600:])
     hits, path, n, read = [], '?', 0, 0
-    for line in r.stdout.decode('utf-8', 'replace').splitlines():
+    left_o = left_n = 0       # lines of the current hunk still to come, by its @@ counts
+    for line in r.stdout.decode('utf-8', 'replace').split('\n'):
+        if left_o or left_n:  # inside a hunk every line is content, whatever it starts with (as netloc.count_revs)
+            if line.startswith('+') and left_n:
+                left_n -= 1
+                read += 1
+                hits += [f'{path}:{n} {rule}' for rule in kit_shape_rules(line[1:])]
+                n += 1
+                continue
+            if line.startswith('-') and left_o:
+                left_o -= 1
+                continue
+            if (line.startswith(' ') or not line) and left_o and left_n:   # a context line: one of each count
+                left_o -= 1
+                left_n -= 1
+                n += 1
+                continue
+            if line.startswith('\\'):
+                continue
+            left_o = left_n = 0
         if line.startswith('+++ '):
             path = line[6:] if line[4:6] == 'b/' else line[4:]
         elif line.startswith('@@'):
-            m = re.match(r'@@ -\S+ \+(\d+)', line)
-            n = int(m.group(1)) if m else 0
-        elif line.startswith('+'):
+            m = re.match(r'@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', line)
+            if not m:
+                raise GateError(f'secret check could not run (a hunk header it cannot read: {line[:80]!r}); refusing')
+            left_o, n, left_n = int(m.group(1) or 1), int(m.group(2)), int(m.group(3) or 1)
+        elif line.startswith('+'):   # git prints none outside a hunk; one that is there is read all the same
             read += 1
             hits += [f'{path}:{n} {rule}' for rule in kit_shape_rules(line[1:])]
             n += 1
