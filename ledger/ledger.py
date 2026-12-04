@@ -158,10 +158,15 @@ def fetch():
 
 
 def others_events(number):
+    """Timeline events from anyone but the author, over every page; None when the read failed or printed
+    anything but one count per page (unknown is not 0)."""
     jq = f'[.[] | select((.actor.login // .user.login // "") as $a | $a != "" and $a != "{AUTHOR}")] | length'
-    out = subprocess.run(["gh", "api", f"repos/{REPO}/issues/{number}/timeline?per_page=100", "-q", jq],
+    out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/issues/{number}/timeline?per_page=100", "-q", jq],
                          capture_output=True, text=True)
-    return int(out.stdout.strip() or 0) if out.returncode == 0 else None
+    counts = out.stdout.split()
+    if out.returncode != 0 or not counts or not all(c.isdigit() for c in counts):
+        return None
+    return sum(int(c) for c in counts)
 
 
 # ---------------------------------------------------------------- rating
@@ -270,7 +275,7 @@ def digest(rows):
     out = ["# Open items by harm class, then age", "",
            f"Built {now().date()}. Harm class = the loop's estimate (HARM-RUBRIC.md), two raters; `split` means they",
            "differed and the higher class is shown. Not a clinical judgment. `others` = timeline events from",
-           "anyone but the author (0 = no visible response).", "",
+           "anyone but the author (0 = no visible response; empty = the timeline could not be read).", "",
            "| Class | # | Kind | Age (d) | Axis | Reach | Others | Title |", "|---|---|---|---|---|---|---|---|"]
     for r in open_rows:
         cls = r["harm"] + (" split" if r["split"] else "")
@@ -305,18 +310,24 @@ def refresh():
 # ---------------------------------------------------------------- weekly report
 
 def report_lines(rows, seen):
-    """What changed in the open H3/H2 set. `seen` maps id -> {"stale": bool} from the last report."""
+    """What changed in the open H3/H2 set. `seen` maps id -> {"stale": bool, "unknown": bool} from the last report.
+    Only a count of 0 is "no visible response". A count that could not be read is said once as unknown, and it keeps
+    what the last report knew."""
     high = {str(r["id"]): r for r in rows if r["state"] == "open" and r["harm"] in ("H3", "H2")}
     lines = []
     for key, row in sorted(high.items(), key=lambda kv: (-RANK[kv[1]["harm"]], -kv[1].get("age_days", 0))):
-        stale = (row.get("age_days", 0) >= STALE_DAYS and row["kind"] == "issue"
-                 and not row.get("events_by_others"))
+        old = row.get("age_days", 0) >= STALE_DAYS and row["kind"] == "issue"
+        unknown = old and row.get("events_by_others") is None
+        before = seen.get(key, {})
+        stale = before.get("stale", False) if unknown else old and row.get("events_by_others") == 0
         label = f"{row['harm']} #{row['id']} ({row['kind']}, {row.get('age_days', 0)} d): {row['title'][:90]}"
         if key not in seen:
             lines.append("- new: " + label)
-        elif stale and not seen[key].get("stale"):
+        elif unknown and not before.get("unknown"):
+            lines.append(f"- {STALE_DAYS} days or older, response count unknown (timeline not read): " + label)
+        elif stale and not before.get("stale"):
             lines.append(f"- {STALE_DAYS} days with no visible response: " + label)
-        high[key] = {"stale": stale}
+        high[key] = {"stale": stale, "unknown": unknown}
     closed = {str(r["id"]): r for r in rows if r["state"] != "open"}
     for key in seen:
         if key not in high and key in closed:
