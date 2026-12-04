@@ -21,7 +21,7 @@ the Coach writes only to the state folder. You read the bundle and you submit it
 2. **If it refuses.** The script refuses, writes nothing and exits 1 when a block or the header line holds a harm class (a class
    label such as `H2`, a `Harm:` line or the words "harm class"), anything about the private security route or a
    private item, a test-set answer (the answer key, an expected or held-out answer, a K-item label), secret-shaped
-   text anywhere in the file, or an e-mail address. It prints `file:line: rule` for each, never the text. It does
+   text anywhere in the file, or an e-mail address, also when a line break falls inside the phrase. It prints `file:line: rule` for each, never the text. It does
    not strip anything for you: reword the block in your own copy of `TRIALS-PROPOSED.md`, or leave that proposal
    out, and run it again. A proposal that only makes sense with the private detail in it stays with you.
 3. **Paths.** Absolute paths are redacted: a path in the run folder or the kit becomes relative to it, and any

@@ -240,6 +240,43 @@ class HeaderLine(Base):
         self.assertNotIn('H' + '2', out.split('## 1.')[0])
 
 
+class WrappedPhrase(Base):
+    """A refused phrase is refused whether or not a line break falls inside it: the rules read each block as one
+    text, and report the line the phrase begins on (self-run R20261204-2 D-46)."""
+    FEEDS = "Feeds: the Fixer's READY decision"
+    CASES = (
+        ('harm class', 'this changes the harm\n  class of the item'),
+        ('harm class', 'this changes the harm-\nclass of the item'),
+        ('harm class', 'the line Harm:\n  H' + '2'),
+        ('security route', 'it went the security\n  route'),
+        ('security route', 'a private\n    item of the run'),
+        ('security route', 'one private\nsecurity\nfinding'),
+        ('security route', 'it was released\n from\n private'),
+        ('test-set answer', 'scored on the answer\n  key'),
+        ('test-set answer', 'the expected\n  answer of the case'),
+        ('test-set answer', 'the held-\nout case and\n  its answer'),
+    )
+
+    def test_a_phrase_wrapped_over_lines_is_refused_at_its_first_line(self):
+        for rule, value in self.CASES:
+            with self.subTest(rule=rule, value=value):
+                text = CLEAN.replace(self.FEEDS, 'Feeds: ' + value, 1)
+                self.put(text)
+                want = self.line_of(text, 'Feeds: ' + value.split('\n')[0])
+                for args in ((), ('--check',)):
+                    r = self.run_('--run', self.run_dir, *args)
+                    self.assertEqual(r.returncode, 1, (rule, r.stdout, r.stderr))
+                    self.assertIn(f'TRIALS-PROPOSED.md:{want}: {rule}', r.stderr)
+                    self.assertEqual(self.written(), ['TRIALS-PROPOSED.md'])
+
+    def test_control_words_that_only_touch_across_a_line_are_exported(self):
+        for value in ('the harm\n  classic case', 'a security\n  routine', 'the answer\n  keyboard'):
+            with self.subTest(value=value):
+                self.put(CLEAN.replace(self.FEEDS, 'Feeds: ' + value, 1))
+                r = self.run_('--run', self.run_dir, '--check')
+                self.assertEqual(r.returncode, 0, r.stderr)
+
+
 class Errors(Base):
     def test_a_missing_file_is_a_clear_error(self):
         r = self.run_('--run', self.run_dir)
