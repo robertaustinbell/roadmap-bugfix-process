@@ -28,9 +28,12 @@ RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 # seeded test (a stand-in gh that records every call, a GitHub URL that leads nowhere) must fail.
 # 2026-12-02: a name in the publisher's stop-file list is neither. Its mutant takes that one name off the list (the
 # name becomes one no folder holds), and the seeded test, a clean folder with that file in it, must fail.
+# 2026-12-04: the publisher's refusal of a maintainer-pass report named outside the series is a condition too
+# ('if off:'); its mutant makes the condition false.
 CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)('),
                        ('if G.NO_FETCH', 'if False'),
-                       ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')")),
+                       ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')"),
+                       ('if off:', 'if False:')),
          'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
          'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
          'presync_check.py': RES + (('if a.pr and G.NO_FETCH:', 'if False:'),)}
@@ -107,7 +110,9 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError('adversary check: ' + why)", 'adversary missing, not CLEAR, or on another head', [f'{N}.ThreeChecks']),
     ('new_pr.py', "raise GateError('maintainer pass: ' + why)", "maintainer's pass missing, not CLEAR, or on another head", [f'{N}.ThreeChecks']),
     ('new_pr.py', "raise GateError(f'{name} failed:", 'the exit status of prepost_check or presync_check ignored', [f'{N}.PostedText.test_verdict_line_in_the_body_is_refused']),
+    ('new_pr.py', "# a name outside the series", 'a maintainer-pass report named outside the series brad-adversary.md, brad-adversary2.md, ... (2026-12-04)', [f'{N}.MaintainerSeries.test_publisher_refuses_a_dated_clear_report_beside_a_blocking_one', f'{N}.MaintainerSeries.test_a_name_outside_the_series_is_refused_whatever_it_says']),
     ('new_pr.py', "raise GateError('pr-body.md needs the", 'no attribution line, AGENT_NAME unset, or a bad title length', [f'{N}.PostedText.test_agent_name_unset_is_refused']),
+    ('new_pr.py', "raise GateError(f'pr-title.txt must be one line", 'a title holding a line break or control character (2026-12-04)', [f'{N}.PostedText.test_title_of_two_lines_is_refused', f'{N}.TitleOneLine.test_a_line_break_or_control_character_is_refused']),
     ('new_pr.py', "raise GateError('READBACK MISMATCH')", 'the PR read back differs from what was sent', [f'{N}.Go.test_read_back_by_another_author_is_a_mismatch']),
     ('new_pr.py', "raise GateError('words check: '", "the publisher's own words check, before any fetch (2026-12-01)", [f'{O}.Publisher.test_words_check_trips_before_any_fetch']),
     ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01)', [f'{O}.Publisher.test_secret_scan_is_never_skipped']),
@@ -120,6 +125,7 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "this copy of the loop is set never to publish", '--go under PUBLISH=off, or a value that is not on or off (2026-12-02)', [f'{N}.Go.test_publish_off_refuses_go_after_every_gate_and_pushes_nothing']),
     ('new_pr.py', "raise GateError('LOCAL-SUITE: suite not at head')", 'opt-in local suite run on another commit (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
     ('new_pr.py', "raise GateError(f'LOCAL-SUITE failures:", 'opt-in local suite with a failing file (seeded since 2026-12-01)', [f'{N}.SixMore.test_local_suite_that_fails_or_is_stale_is_refused']),
+    ('new_pr.py', "raise GateError('LOCAL-SUITE: suite.json holds no test result", 'opt-in local suite whose report holds no test result (2026-12-04)', [f'{N}.SixMore.test_local_suite_with_no_test_result_is_refused', f'{N}.LocalSuiteReport.test_a_report_with_no_test_result_is_refused']),
     ('new_pr.py', "raise GateError(f'waiting for round pushes", 'WAIT-FOR-PUSH names a PR that was not pushed (seeded since 2026-12-01)', [f'{N}.SixMore.test_wait_for_push_holds_until_every_named_pr_was_pushed']),
     ('new_pr.py', "R.attempt(G.story_checks, wt, head)", 'the story checks of gates.py, as called from the publisher (seeded since 2026-12-01)', [f'{N}.SixMore.test_story_checks_run_from_the_publisher']),
     ('new_pr.py', "raise GateError(f'generated facts:", 'the generated facts cannot be built (seeded since 2026-12-01)', [f'{N}.SixMore.test_generated_facts_that_cannot_be_built_are_refused']),

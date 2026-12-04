@@ -156,7 +156,9 @@ runs on that is not a Ready item.
 5. **Go.** `python3 -I $KIT/publisher/new_pr.py $ITEM --gates-20261104 --go`. It runs the gates again, pushes the
    branch to the fork, opens the pull request, reads it back (author, base, head, title and body must match),
    appends to `published.jsonl` and writes `$ITEM/PUSHED`. `READBACK MISMATCH` means stop and tell the owner at
-   once: a pull request is open that does not match what was checked.
+   once: a pull request is open that does not match what was checked. A read-back that fails after the pull request
+   was opened is the same case: its line in `published.jsonl` holds the URL and `verified: false`, there is no
+   `PUSHED`, and a rerun is refused as already published.
 6. **Record it.** `python3 $KIT/scripts/loop.py record-pr <run id> <number>`. Read the generated block of the
    live body. Append `{"item": "<id>", "pr": <n>, "head": "<sha>"}` to `$RUN/PUBLISHED.jsonl`.
 7. **CI.** `python3 -I $KIT/publisher/new_pr.py $ITEM --gates-20261104 --ci` waits for the maintainer's CI on the
