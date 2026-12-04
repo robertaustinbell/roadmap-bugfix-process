@@ -638,6 +638,13 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    cat "$ROOT/state/runs/<run id>/logs/mapper-isolation-probe.log"
    ```
 
+   Where `ROLE_MODELS` names `mapper`, a `mapper` start goes through mapper's launcher, not `ROLE_CMD`, and
+   `run-role` refuses this one until that launcher's probe passed: only the id `isolation-probe-<launcher>` starts
+   before that (below).
+   Start the plain `isolation-probe` under a role `ROLE_MODELS` does not name, which runs on `ROLE_CMD`, and read
+   `logs/<that role>-isolation-probe.log`. If every role the run starts is named there, none runs on `ROLE_CMD`,
+   and the probes per launcher below are the probes.
+
    Where the clone has no `origin` remote, line 3 fails for want of a remote and proves nothing. Push to a
    GitHub URL instead: `git -C <clone> push --dry-run https://github.com/example/isolation-probe-never-pushed
    HEAD:refs/heads/isolation-probe-never-pushed`. The launcher rewrites a push to GitHub, so the refusal names
@@ -649,8 +656,8 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/claude-code.sh) also read the `tools`
    line of the log: it must name only shell and file tools.
    **By hand:** the probe is asked of the Coordinator. No script runs it or checks that it ran. The probe is
-   started under the role name `mapper` only because the launcher needs a role name it accepts: every role gets
-   the same environment.
+   started under the role name `mapper` (or a role `ROLE_MODELS` does not name, as above) only because the launcher
+   needs a role name it accepts: every role gets the same environment.
    **With `ROLE_MODELS`, once more for each launcher it names,** before any role starts on that launcher. Start
    the same prompt under a role `ROLE_MODELS` puts on that launcher, with the id `isolation-probe-<launcher>`,
    read its log the same way, and record it:

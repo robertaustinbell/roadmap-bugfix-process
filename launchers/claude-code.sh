@@ -112,11 +112,37 @@ if [[ -n "${COACH_TRIGGER:-}" ]]; then
   done
   mkdir -p "$logdir/.no-gh"
   export GH_CONFIG_DIR="$logdir/.no-gh" GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1
-  export GIT_CONFIG_COUNT=4
-  export GIT_CONFIG_KEY_0="credential.helper" GIT_CONFIG_VALUE_0=""
-  export GIT_CONFIG_KEY_1="url.https://push-disabled-by-loop.invalid/.pushInsteadOf" GIT_CONFIG_VALUE_1="https://github.com/"
-  export GIT_CONFIG_KEY_2="url.https://push-disabled-by-loop.invalid/.pushInsteadOf" GIT_CONFIG_VALUE_2="git""@github.com:"
-  export GIT_CONFIG_KEY_3="url.https://push-disabled-by-loop.invalid/.pushInsteadOf" GIT_CONFIG_VALUE_3="ssh://git""@github.com/"
+  # As scripts/loop.py role_git_files() does for a role, in .role-git beside .no-gh: a pre-push hook that refuses
+  # every push (NO_PUSH_HOOK there), and a global git config of the Coach's own, empty, so the user's is not read.
+  rgit="$logdir/.role-git"
+  mkdir -p "$rgit/hooks"
+  printf '%s\n' '#!/bin/sh' \
+    'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2' 'exit 1' \
+    >"$rgit/hooks/.pre-push.$$"
+  chmod 755 "$rgit/hooks/.pre-push.$$"
+  mv -f "$rgit/hooks/.pre-push.$$" "$rgit/hooks/pre-push"
+  : >"$rgit/config"
+  export GIT_CONFIG_GLOBAL="$rgit/config"
+  # The same git settings as scripts/loop.py role_git_config(), in the same order, and the same ssh command
+  # (NO_PUSH_SSH there): credential helpers, askpass and plain extra headers off, every push refused by the hook,
+  # GitHub push URLs rewritten, every push over ssh refused.
+  off="url.https://push-disabled-by-loop.invalid/"
+  i=0
+  setcfg() { export "GIT_CONFIG_KEY_$i=$1" "GIT_CONFIG_VALUE_$i=$2"; i=$((i + 1)); }
+  setcfg credential.helper ""
+  setcfg core.askPass ""
+  setcfg http.extraHeader ""
+  setcfg core.hooksPath "$rgit/hooks"
+  for scheme in https http; do
+    for host in github.com www.github.com; do setcfg "$off.pushInsteadOf" "$scheme://$host/"; done
+  done
+  for host in github.com www.github.com; do
+    for u in "git""@$host:" "$host:" "ssh://git""@$host/" "ssh://git""@$host:" "ssh://$host/" "ssh://$host:"; do
+      setcfg "$off.insteadOf" "$u"
+    done
+  done
+  export GIT_CONFIG_COUNT="$i" GIT_SSH_VARIANT=ssh
+  export GIT_SSH_COMMAND='f() { case "$*" in *receive-pack*) echo "push-disabled-by-loop.invalid: a loop role does not push over ssh" >&2; exit 1;; esac; exec ssh "$@"; }; f'
   kind="coach"
 else
   # Started as a role. run-role sets all of these and passes none of the others.
