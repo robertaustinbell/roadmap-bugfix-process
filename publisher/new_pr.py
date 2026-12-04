@@ -16,7 +16,8 @@ Usage: new_pr.py <folder> --gates-20261104 [--github-dir DIR]
                                                       CI-INCOMPLETE.md; still pending -> exit 75. (2026-11-04b)
 Without --gates-20261104 it refuses: the caller is a driver started before 2026-11-04 (restart it).
 Folder: STATE.json {worktree, branch, head[, base]}, review*.md (latest APPROVE on head), adversary*.md (latest
-ADVERSARY: CLEAR on head, no open blocking finding), brad-adversary*.md (latest BRAD-ADVERSARY: CLEAR on head), no stop
+ADVERSARY: CLEAR on head, no open blocking finding), brad-adversary.md, brad-adversary2.md, ... (the highest number
+BRAD-ADVERSARY: CLEAR on head; any other brad-adversary*.md name is refused), no stop
 file (STOP_FILES) and no switch file (TEXT-DEFERRED.md and LEGACY-NO-FIRST-TRY are refused in v0.9: no check is waived),
 pr-title.txt, pr-body.md (no full-suite claim; "Prepared by $AGENT_NAME" line);
 optional WAIT-FOR-PUSH, LOCAL-SUITE (opt-in old suite: suite.json + suite-head.txt at head). All gh/git calls are argv
@@ -106,10 +107,21 @@ def suite_ok(F, wt, head):
         raise GateError(f'LOCAL-SUITE failures: {bad}')
 
 
+MAINTAINER_SERIES = re.compile(r'brad-adversary([2-9]|[1-9]\d+)?\.md')   # brad-adversary.md, then 2, 3, ...
+
+
 def maintainer_pass_ok(F, head):
     """(ok, why) for the maintainer's-reviewer pass: the newest brad-adversary*.md must read 'BRAD-ADVERSARY: CLEAR' on
-    line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main)."""
-    ba = sorted(glob.glob(f'{F}/brad-adversary*.md'), key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 0))
+    line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main).
+    The reports are the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ... (agents/maintainer-pass.md)
+    and the highest number is the newest. Any other brad-adversary*.md name (a date, a suffix, a copy, a 1 or a leading
+    zero) is refused, so which report is the newest is never a guess."""
+    names = sorted(os.path.basename(p) for p in glob.glob(f'{F}/brad-adversary*.md'))
+    off = [n for n in names if not MAINTAINER_SERIES.fullmatch(n)]
+    if off:   # a name outside the series
+        return False, (f'{", ".join(off)} not in the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ...; '
+                       'rename or remove it so the newest report is known')
+    ba = [f'{F}/{n}' for n in sorted(names, key=lambda n: int(MAINTAINER_SERIES.fullmatch(n).group(1) or 1))]
     if not ba:
         return False, 'no brad-adversary*.md (the repo .claude/agents/adversary.md pass on the fix merged onto main)'
     lines = open(ba[-1]).read().splitlines() + ['', '']

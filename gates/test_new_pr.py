@@ -8,7 +8,7 @@ the secret-rule files on upstream main, a fake vitest, and the fork remote.
 Run: python3 -m unittest test_new_pr -v      (needs git and node, as test_presync_check does)
 NEW_PR=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import hashlib, json, os, subprocess as sp, sys, unittest
+import hashlib, importlib.util, json, os, subprocess as sp, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -57,6 +57,22 @@ else:
 def read(path):
     with open(path) as fh:
         return fh.read()
+
+
+def publisher():
+    """The publisher (or the copy NEW_PR names) loaded as a module, for the gates that are plain functions."""
+    spec = importlib.util.spec_from_file_location('new_pr_under_test', SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def check_folder(files):
+    """A bare folder holding the given files, for the gates that read only the fix folder."""
+    F = tempfile.mkdtemp(prefix='np-', dir=TP.SCRATCH)
+    for name, text in files.items():
+        TP.write(f'{F}/{name}', text)
+    return F
 
 
 class Folder(TP.Fix):
@@ -272,6 +288,55 @@ class ThreeChecks(Base):
         TP.write(f'{f.folder}/review3.md', f'APPROVE\nHEAD: {f.head}\n')
         TP.write(f'{f.folder}/adversary2.md', f'ADVERSARY: CLEAR\nHEAD: {f.head}\n- [B1] BLOCKING open: x\n')
         self.refused(f.publish(), 'adversary check: adversary says CLEAR but lists an open blocking finding')
+
+
+class MaintainerSeries(Base):
+    """2026-12-04 (self-run R20261204-1 D-13): the maintainer-pass reports are the series brad-adversary.md,
+    brad-adversary2.md, brad-adversary3.md, ... and the highest number is the newest. A report under any other
+    brad-adversary*.md name is refused, so it can never be read as the newest."""
+    HEAD = 'b' * 40
+    CLEAR = f'BRAD-ADVERSARY: CLEAR\nHEAD: {HEAD}\n'
+    BLOCKING = f'BRAD-ADVERSARY: BLOCKING\nHEAD: {HEAD}\n'
+    OFF = ('brad-adversary-2026-12-04.md', 'brad-adversary20261204.md.md', 'brad-adversary9-old.md', 'brad-adversary-retry.md',
+           'brad-adversary2 copy.md', 'brad-adversary1.md', 'brad-adversary02.md', 'brad-adversary-.md', 'brad-adversaryX.md')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def test_a_name_outside_the_series_is_refused_whatever_it_says(self):
+        for name in self.OFF:
+            for text in (self.CLEAR, self.BLOCKING):
+                with self.subTest(name=name, text=text[:20]):
+                    F = check_folder({'brad-adversary.md': self.CLEAR, name: text, 'brad-adversary2.md': self.BLOCKING})
+                    ok, why = self.NP.maintainer_pass_ok(F, self.HEAD)
+                    self.assertFalse(ok)
+                    self.assertIn(f'{name} not in the series brad-adversary.md, brad-adversary2.md', why)
+            with self.subTest(name=name, alone=True):   # also when it is the only report
+                ok, why = self.NP.maintainer_pass_ok(check_folder({name: self.CLEAR}), self.HEAD)
+                self.assertFalse(ok)
+                self.assertIn('not in the series', why)
+
+    def test_the_highest_number_in_the_series_decides(self):
+        cases = (({'brad-adversary.md': self.BLOCKING, 'brad-adversary2.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR, 'brad-adversary2.md': self.BLOCKING}, False),
+                 ({'brad-adversary9.md': self.CLEAR, 'brad-adversary10.md': self.BLOCKING}, False),   # by number, not text
+                 ({'brad-adversary9.md': self.BLOCKING, 'brad-adversary10.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR, 'brad-adversary.txt': self.BLOCKING, 'NOTES.md': 'x\n'}, True))
+        for files, want in cases:
+            with self.subTest(files=sorted(files)):
+                self.assertEqual(self.NP.maintainer_pass_ok(check_folder(files), self.HEAD)[0], want)
+
+    def test_publisher_refuses_a_dated_clear_report_beside_a_blocking_one(self):
+        f = Folder()
+        TP.write(f'{f.folder}/brad-adversary2.md', f'BRAD-ADVERSARY: BLOCKING\nHEAD: {f.head}\n')
+        TP.write(f'{f.folder}/brad-adversary-2026-12-04.md', f'BRAD-ADVERSARY: CLEAR\nHEAD: {f.head}\n')
+        self.refused(f.publish(), 'maintainer pass: brad-adversary-2026-12-04.md not in the series')
+        os.remove(f'{f.folder}/brad-adversary-2026-12-04.md')
+        self.refused(f.publish(), 'maintainer pass: brad-adversary2.md is not "BRAD-ADVERSARY: CLEAR"')
+        TP.write(f'{f.folder}/brad-adversary3.md', f'BRAD-ADVERSARY: CLEAR\nHEAD: {f.head}\n')
+        self.passed(f.publish())                                     # the quiet control: the series ends CLEAR
 
 
 class PostedText(Base):
