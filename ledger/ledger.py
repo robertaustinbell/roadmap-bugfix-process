@@ -419,7 +419,13 @@ def rate_source(folder):
 # ---------------------------------------------------------------- held
 
 def git(*args):
-    return subprocess.run(["git", "-C", CLONE, *args], capture_output=True, text=True).stdout
+    """git in the clone. A call that fails stops the script before anything is written: a ref the clone cannot
+    read is not an empty tree, and a log that did not run is not "no delete commit"."""
+    out = subprocess.run(["git", "-C", CLONE, *args], capture_output=True, text=True)
+    if out.returncode != 0:
+        why = (out.stderr.strip().splitlines() or [""])[0]
+        sys.exit(f"ledger: git {args[0]} failed in LEDGER_CLONE (exit {out.returncode}): {why}; nothing written")
+    return out.stdout
 
 
 def held(ref="upstream/main"):
