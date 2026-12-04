@@ -158,6 +158,44 @@ class OtherRunner(unittest.TestCase):
                    capture_output=True, text=True)
         self.could_not_run((p.returncode, p.stdout), 'timeshift.py: --cmd must be a JSON list of strings')
 
+    # 2026-12-04, self-run R20261204-1 D-6: an edge moment is given in SHIFT_MS with SHIFT_DAYS 0, and the probe moved
+    # the runner by whole days only, so a runner that read SHIFT_DAYS was never moved and the edges were reported clean.
+    def edge_runner(self, r, now):
+        """A dated test and a probe for a runner whose clock is `now` (python text that sets now from the environment)."""
+        TP.write(f'{r.wt}/tests/dated_x.py', now + DATED.split(NOW, 1)[1])
+        TP.write(f'{r.wt}/tests/now_x.py', now + 'print(int(now))\n')
+
+    def test_edges_with_a_runner_that_reads_only_whole_days_is_could_not_run(self):
+        for what, now, extra in (
+                ('SHIFT_DAYS', 'import os, time\nnow = time.time() + float(os.environ.get("SHIFT_DAYS", "0")) * 86400\n', ()),
+                ('--clock-env X=days', 'import os, time\nnow = time.time() + int(os.environ["X"]) * 86400\n', ('--clock-env', 'X=days')),
+                ('SHIFT_MS to the hour', 'import os, time\nnow = time.time() + int(os.environ.get("SHIFT_DAYS", "0")) * 86400'
+                                         ' + int(os.environ.get("SHIFT_MS", "0")) // 3600000 * 3600\n', ())):
+            with self.subTest(runner=what):
+                r = Repo()
+                self.edge_runner(r, now)
+                rc_out = r.run('--shifts', '1', '--edges', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.could_not_run(rc_out, '--edges: this runner does not reach the edge moments: probe clock moved 400.0 '
+                                           'days under +400, but ')
+                self.assertNotIn('Edge instants tried', rc_out[1])     # refused before any test ran
+                rc, out = r.run('--shifts', '1,31', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.assertEqual(rc, 1, out)               # the control: without --edges the same runner is measured
+                self.assertIn('(shift +20) `tests/dated_x.py`', out)
+
+    def test_edges_with_a_runner_that_reads_the_offset_to_the_second_reach_the_far_edges(self):
+        for what, now, extra in (
+                ('SHIFT_DAYS + SHIFT_MS', NOW, ()),
+                ('--clock-env X=seconds', 'import os, time\nnow = time.time() + int(os.environ["X"])\n', ('--clock-env', 'X=seconds')),
+                ('--clock-env X=epoch', 'import os\nnow = float(os.environ["X"])\n', ('--clock-env', 'X=epoch'))):
+            with self.subTest(runner=what):
+                r = Repo()
+                self.edge_runner(r, now)
+                rc, out = r.run('--shifts', '1', '--edges', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.assertEqual(rc, 1, out)
+                self.assertIn('days under SHIFT_MS=34605000000 (as at an edge moment)', out)
+                self.assertNotIn('tests failing at one: 0', out)
+                self.assertRegex(out.split('## Dated failures')[1], r'UTC \(edge\)\*\* +`tests/dated_x.py` > \(exit status 1\)')
+
     def test_vitest_that_is_not_there_is_could_not_run_not_a_finding(self):
         r = Repo()
         p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, 'tests/frozen.py'], capture_output=True, text=True)

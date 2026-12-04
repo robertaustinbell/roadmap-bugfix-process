@@ -14,7 +14,7 @@ input and a clean input in that gate's test file, and this table is updated in t
 | `pr_facts.py` | used by `new_pr.py` | hand-written facts the generated block should state. Since 2026-12-01 it does not build the block from a list of exactly 200 open PRs (the number its one read asks for, so the list may be cut short); the publisher then refuses with `generated facts: ...`. Since 2026-12-02, under `NO_FETCH=1`, it starts no `gh` process and fetches nothing: `open_prs()` refuses, and the block says the open PRs were not checked | `test_pr_facts.py` (11 tests) and one of class `NoGhUnderNoFetch` in `test_other_repo.py` | yes | 2 killed, 0 survived (`run_mutants.py`: the full-list refusal, and the `NO_FETCH=1` refusal of `open_prs()`). The rest: not recorded | not measured | 2026-12-02 |
 | `secret_check.mjs` | gate (through `gates.py`) | secret-shaped text on added lines | covered through `test_gates.py` | yes | not recorded | not measured | 2026-11-28 |
 | `surfaces.py` | helper | nothing (WARN only). Refuses its own arguments when a path is outside the allowed folders or a ref is not a plain name. Since 2026-12-02, `--since <saved list>` prints only the lines new or changed since a list it saved, for round 2's scope; it refuses a file that lists no surface line | `test_surfaces.py` (26 tests) | none | none | needs the 200-commit break-test before it may block | 2026-12-01 |
-| `timeshift/timeshift.py` | helper | nothing (the fixer brief requires a clean run). Exit 0 no dated failure, 1 a dated failure, 3 could not run | `test_timeshift.py` (13 tests: a caller's command through `--cmd`, the tests that fail with no shift listed by name; of the vitest path only the could-not-run exit. Since 2026-12-02: `--days` with a file list, known artifacts skipped with a file list and never bisected (`--known` names another list), and the report written after every pass, so a run killed mid-way leaves one) | a planted dated test and a frozen control through `--cmd`; the vitest path: calibrated on 2 known dated failures | none | not measured | 2026-12-01 |
+| `timeshift/timeshift.py` | helper | nothing (the fixer brief requires a clean run). Exit 0 no dated failure, 1 a dated failure, 3 could not run | `test_timeshift.py` (15 tests: a caller's command through `--cmd`, the tests that fail with no shift listed by name; of the vitest path only the could-not-run exit. Since 2026-12-02: `--days` with a file list, known artifacts skipped with a file list and never bisected (`--known` names another list), and the report written after every pass, so a run killed mid-way leaves one. Since 2026-12-04: `--edges` with `--cmd` refused unless the probe reaches a part-day offset given in `SHIFT_MS`) | a planted dated test and a frozen control through `--cmd`; the vitest path: calibrated on 2 known dated failures | none | not measured | 2026-12-01 |
 
 ## Check 13: what is refused in posted text (v0.9)
 
@@ -274,7 +274,9 @@ Two scanners run on every publish and neither is ever skipped.
 `timeshift/timeshift.py --cmd '<JSON list with one "{files}" element>' --probe-cmd '<JSON list>' FILE...` runs a
 caller's test command once per file and per shift, with the offset in `SHIFT_DAYS` and `SHIFT_MS` and in each
 `--clock-env NAME=FORMAT` (formats `days`, `ms`, `seconds`, `faketime`, `epoch`, `iso`). Exit 0: no dated failure.
-Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing was measured.
+Exit 1: a dated failure. Exit 3 and a line starting `COULD-NOT-RUN: `: nothing was measured. An `--edges` moment is
+given in `SHIFT_MS` (to the millisecond) with `SHIFT_DAYS` 0, so with `--edges` the probe is also run that way and
+the run is refused (exit 3) unless the runner's clock reaches that offset within 10 minutes.
 
 ### Limits
 
