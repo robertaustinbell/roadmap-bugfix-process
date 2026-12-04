@@ -338,5 +338,52 @@ class Items(Base):
         self.assertEqual(sorted(os.listdir(os.path.join(self.tmp, 'coach'))), ['items.jsonl'])
 
 
+class KeepItems(Base):
+    """A keep item names something a role did that worked, so corrective advice does not wash it out."""
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(os.path.join(self.tmp, 'coach'))
+        rows = [
+            {'id': 'C-1', 'to': 'reviewer', 'suggestion': 'count complexity first'},
+            {'id': 'C-2', 'to': 'reviewer', 'kind': 'keep', 'suggestion': 'keep running every test at base'},
+        ]
+        put(os.path.join(self.tmp, 'coach', 'items.jsonl'), ''.join(json.dumps(r) + '\n' for r in rows))
+
+    def items_cli(self, *args):
+        return sp.run([sys.executable, '-I', ITEMS, *args], env=self.env, capture_output=True, text=True)
+
+    def test_open_lists_keep_items_and_says_how_to_answer_them(self):
+        r = self.items_cli('open', 'reviewer')
+        kinds = [json.loads(ln).get('kind', 'change') for ln in r.stdout.split('\n') if ln]
+        self.assertEqual(kinds, ['change', 'keep'])
+        self.assertIn('answer a keep item kept', r.stderr)
+
+    def test_keep_item_answered_kept(self):
+        r = self.items_cli('reply', 'C-2', 'kept', '--role', 'reviewer', '--note', 'ran every test at base again')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)['reply'], 'kept')
+
+    def test_keep_item_may_be_not_applied_with_a_reason(self):
+        r = self.items_cli('reply', 'C-2', 'not_applied', '--role', 'reviewer', '--note', 'no test at base this run')
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_verbs_match_the_kind(self):
+        cases = [
+            (('C-2', 'applied', '--role', 'reviewer', '--note', 'x'), 'a keep item is answered kept'),
+            (('C-1', 'kept', '--role', 'reviewer', '--note', 'x'), 'kept answers only a keep item'),
+        ]
+        for args, msg in cases:
+            with self.subTest(args):
+                r = self.items_cli('reply', *args)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(msg, r.stderr)
+
+    def test_no_hint_without_keep_items(self):
+        r = self.items_cli('reply', 'C-2', 'kept', '--role', 'reviewer', '--note', 'x')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('keep item', self.items_cli('open', 'reviewer').stderr)
+
+
 if __name__ == '__main__':
     unittest.main()
