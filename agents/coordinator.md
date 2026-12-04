@@ -356,7 +356,23 @@ one.
 1. **Run the start checks.** The kit must be a git checkout at the release the owner approved, because
    `check_kit.py` lists the kit's files with git. In a plain copy it prints no `0 problem(s)` line: it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run. Stop and ask
    for a clone.
-   From the kit: `python3 scripts/check_kit.py`, `python3 scripts/loopenv.py check`,
+   **First, the tools** (v0.9.2): `python3 scripts/tools.py start`, before preflight. It reads the setting
+   `TOOL_UPDATE` (default `ask`):
+   - `auto`: it brings each outside tool to its newest version: `brew upgrade` for Open Code Review, `git fetch`
+     and a fast-forward for a skill folder that is a clone, a fresh copy for one that is a copy with a
+     `PROVENANCE-*.md` beside it. It refuses a clone with local changes, or a copy that differs from its commit,
+     and leaves it as it was: tell the owner, and the run goes on with the version that is there.
+   - `ask`: it checks each against upstream and changes nothing. A line that starts `ASK:` names the tools that are
+     behind: ask the owner, log his answer, and run `python3 scripts/tools.py update` only on his yes.
+   - `off`: it reads the installed versions only, with no network.
+
+   Each tool whose setting is empty is a `NOTE:` and skipped. `NO_FETCH=1` does not stop it: only `off` keeps it
+   off the network, so say so when the owner chose `NO_FETCH=1` for a machine with no network. It writes what it
+   found to `$STATE_DIR/tools/LAST.json` and a line per changed tool to `config-changes.md`; step 2 copies the first
+   into the manifest. Never run `update` while a role runs, and never ask a role to: `tools.py update` refuses inside
+   one. Why: the owner asked on 2026-12-03 that each run use the up-to-date version of each tool, updated at the
+   start of a run, with the old and the new version recorded in the run and named in its summary.
+   Then, from the kit: `python3 scripts/check_kit.py`, `python3 scripts/loopenv.py check`,
    `python3 scripts/loop.py preflight` and `python3 scripts/loop.py reconcile`.
 
    Preflight prints every line that starts `MISSING:` first, then every line that starts `NOTE:`, then `ready`
@@ -1073,7 +1089,7 @@ at each step: `python3 $KIT/scripts/manifest.py <command>`. It takes the open ru
 
 | When | Command |
 |---|---|
-| Step 2 | `init --pin $PIN --kind <kind>...`. Then fill in `session`, `kit`, `options` and `seats` by hand, once |
+| Step 2 | `init --pin $PIN --kind <kind>...`, then `tools` (it copies what `tools.py start` found in step 1 into `tools`: each tool's version before and after, its source, the files that changed). Then fill in `session`, `kit`, `options` and `seats` by hand, once |
 | Steps 1, 3 and 4 | `start [--preflight "<text>"] [--probe "<text>"] [--self-test "<text>"]`: what preflight printed last, what each probe showed (one per launcher), what the self-test showed in your shell and inside a role |
 | Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status> [--budget-minutes <n>] [--pid-file <path>]`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid`. With the budget of the task file, a role that stopped early on most of it unused gets a `WARN:` line ([Honest coverage](#honest-coverage)). The end time is the `ended` of the role's pid file (`$RUN/pids/<id>.json`, or `--pid-file` for a restart's own file inside the run folder) when it says the role ended; else it is the time you run the command, and the line printed says so. Why: in cold-start run R20261203-1 a detached Hunter read late was recorded at 18.7 minutes for 9.4 |
 | An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count. After the `route` pass, `released --count` for the count of released items ([Security findings](#security-findings)). The states: `queued`, `fixing`, `ready-for-checks` (handed over on a head, no check of it started), `checking`, `repairing`, `ready`, `published`, `merged`, `held`, `on-hold`, `stalled`, `closed` |
@@ -1112,7 +1128,9 @@ To the owner, in plain words, built from the files, by the rules of
 [Reports to the owner](#reports-to-the-owner), in this order: what happened in this run and its end state, in
 two or three sentences; each fix with its publish state or its stop file, one line each; what waits on the
 maintainer; what needs the owner's decision, numbered; usage; what is next; one line for each Coach item you
-answered; and, on a relayed approval, the path of `QUESTIONS-FOR-OWNER.md`.
+answered; every tool that changed at Start, from the manifest's `tools`, with its old and new version (or "no tool
+changed", or "tools not checked: TOOL_UPDATE=off"); and, on a relayed approval, the path of
+`QUESTIONS-FOR-OWNER.md`.
 
 Before you send it: every open Coach item has a reply, the Coach's report is read or recorded as missing, and
 the manifest is final. Your watch ended in step 17.

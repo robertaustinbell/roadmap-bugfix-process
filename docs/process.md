@@ -125,6 +125,16 @@ input and stop after any stage. Each role runs as its own agent with a fresh con
    on a relayed approval, and writes its questions to a file with the path it took. It
    never treats its own proposal as the owner's words, and publishing still needs the
    owner's own go at the time.
+   **Up-to-date tools.** Before preflight, the Coordinator runs `scripts/tools.py start`. By the setting
+   `TOOL_UPDATE` it brings the outside tools (Open Code Review, the FMSM, Trail of Bits and
+   tech-debt-audit skills) to their newest versions (`auto`), checks them and asks the owner
+   (`ask`, the default), or only records what is installed, with no network (`off`). Each
+   tool's version before and after, its source, and the files that changed in a skill
+   folder go into the run manifest's `tools`, and the report at the end of the run names
+   every tool that changed. A role never updates a tool. `NO_FETCH=1` does not stop tool
+   updates; `TOOL_UPDATE=off` does.
+   Why: the owner asked on 2026-12-03 that every run use the up-to-date version of each
+   tool, with old and new versions recorded.
 2. **Preflight** (`scripts/loop.py preflight`) checks what a run needs, at once: settings,
    the agent commands, the clone's remotes, Node matching the repo's CI, both copies of
    the secret scanner, the tools the method cards need when the setting `METHOD_TOOLS`

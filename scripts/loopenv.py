@@ -54,6 +54,10 @@ KEYS = {
     'FMSM_SKILL_DIR': (False, 'pinned fuck-my-shit-mountain skill folder (finder fmsm)'),
     'TOB_SKILLS_DIR': (False, 'pinned Trail of Bits skills clone (finder trail-of-bits)'),
     'TECH_DEBT_SKILL': (False, 'pinned tech-debt-audit SKILL.md (finder tech-debt-audit)'),
+    'TOOL_UPDATE': (False, 'auto, ask or off: what scripts/tools.py start does with the outside tools at Start, before '
+                           'preflight. auto: brings each to its newest version. ask: checks, and the Coordinator asks the '
+                           'owner. off: no network, the installed versions only. NO_FETCH=1 does not stop tool updates; '
+                           'off does (default ask)'),
     'HUNT_SKILLS': (False, 'the checklist-audit skills a run\'s Hunters may use, comma-separated, in preference order: fmsm, '
                            'trail-of-bits, tech-debt-audit, open-code-review (scripts/tools.py). HUNT_SKILLS=fmsm makes FMSM '
                            'the checklist skill and drops the others. The owner\'s words for one run win over it (loop.py '

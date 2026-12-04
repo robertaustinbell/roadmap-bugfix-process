@@ -10,6 +10,9 @@ it took). Every time written is UTC, from the clock.
                                                   empty lists, and the start time. Refused when the file exists.
                                                   The words in angle brackets it leaves are yours to fill, by hand
     manifest.py check                             print every way the file differs from the shape; exit 1 if any
+    manifest.py tools                             copy what scripts/tools.py found at Start ($STATE_DIR/tools/LAST.json:
+                                                  each tool's name, version before and after, source, the files that
+                                                  changed in a skill folder) into `tools` (v0.9.2)
     manifest.py role-start ROLE --id ID [--item ITEM] [--model NAME]
                                                   add one entry to `roles`, with its start time and its log path.
                                                   Refused while an entry of that role and id has no end
@@ -129,7 +132,8 @@ END_STATES = ('done', 'nothing_found', 'partial', 'stalled', 'out_of_budget', 'b
 CLEAN_ENDS = ('done', 'nothing_found')
 KEYS = ('run', 'kinds', 'session', 'profile', 'kit', 'pin', 'options', 'seats', 'start', 'dispatch', 'roles', 'items',
         'go', 'last_item_settled', 'held_private', 'leads', 'coach_report', 'limits', 'next', 'end', 'left')
-OPTIONAL_KEYS = ('released_from_private',)      # in the template; a manifest from before the key is valid without it
+OPTIONAL_KEYS = ('released_from_private', 'tools')   # in the template; a manifest from before a key is valid without it
+TOOL_KEYS = ('name', 'before', 'after', 'source', 'changed')
 RELEASED_FILE = 'RELEASED-AWAITING-OWNER.md'
 DICTS = ('session', 'kit', 'options', 'seats', 'start', 'go', 'leads')
 LISTS = ('kinds', 'roles', 'items', 'limits', 'next', 'left')
@@ -256,6 +260,8 @@ def problems(m, run):
     rp = m.get('released_from_private')
     if 'released_from_private' in m and (not isinstance(rp, int) or isinstance(rp, bool) or rp < 0):
         out.append('`released_from_private` is not a count')
+    if 'tools' in m:
+        out += tools_problems(m['tools'])
     leads = m.get('leads')
     if isinstance(leads, dict):
         n, k = leads.get('in'), leads.get('resolved')
@@ -273,6 +279,19 @@ def problems(m, run):
             out.append(f'`end` is not null and not {{"at": <UTC time>, "state": one of {", ".join(END_STATES)}}}')
         elif end['state'] in CLEAN_ENDS:
             out += [f'`end` is {end["state"]}, but {why}' for why in clean_end_problems(m)]
+    return out
+
+
+def tools_problems(tools):
+    """The shape of `tools`: a list of objects, each with a name, before, after, source and the files that changed."""
+    if not isinstance(tools, list):
+        return ['`tools` is not a list']
+    out = []
+    for i, t in enumerate(tools):
+        if not isinstance(t, dict) or not isinstance(t.get('name'), str) or any(k not in t for k in TOOL_KEYS):
+            out.append(f'tools[{i}] is not an object with {", ".join(TOOL_KEYS)}')
+        elif not isinstance(t.get('changed'), list):
+            out.append(f'tools[{i}].changed is not a list')
     return out
 
 
@@ -394,7 +413,7 @@ def cmd_init(run, a):
          'start': {'at': stamp(run.now), 'preflight': '<ready, or what it printed>', 'isolation_probe': 'pending',
                    'harness_self_test': 'pending', 'instruments': 'instruments.md'},
          'dispatch': 'dispatch.json', 'roles': [], 'items': [], 'go': {'words': None, 'at': None},
-         'last_item_settled': None, 'held_private': 0, 'released_from_private': 0,
+         'last_item_settled': None, 'held_private': 0, 'released_from_private': 0, 'tools': [],
          'leads': {'in': 0, 'resolved': 0, 'open': []},
          'coach_report': None, 'limits': [], 'next': [], 'end': None, 'left': []}
     rc = run.save(m)
@@ -542,6 +561,24 @@ def cmd_item(run, a):
     rc = run.save(m)
     if not rc:
         print(f'manifest: item {iid}: route {a.route}, state {a.state}')
+    return rc
+
+
+def cmd_tools(run, a):
+    """Copy what scripts/tools.py found at Start ($STATE_DIR/tools/LAST.json) into `tools`."""
+    m = run.load()
+    src = os.path.join(os.path.dirname(os.path.dirname(run.dir)), 'tools', 'LAST.json')
+    data, why = read_json(src)
+    if not isinstance(data, dict) or not isinstance(data.get('tools'), list):
+        raise BadInput(f'$STATE_DIR/tools/LAST.json {why or "is not what tools.py writes"}: run `tools.py start` first')
+    keep = ('name', 'before', 'after', 'latest', 'source', 'kind', 'action', 'changed', 'note')
+    m['tools'] = [{k: t.get(k) if k != 'changed' else list(t.get('changed') or []) for k in keep}
+                  for t in data['tools'] if isinstance(t, dict)]
+    rc = run.save(m)
+    if not rc:
+        changed = [t['name'] for t in m['tools'] if t.get('action') == 'updated']
+        print(f'manifest: tools from {data.get("command")} at {data.get("at")} (TOOL_UPDATE={data.get("tool_update")}): '
+              f'{len(m["tools"])} tool(s), changed: {", ".join(changed) or "none"}')
     return rc
 
 
@@ -874,6 +911,7 @@ def parser():
     p.add_argument('--pin', required=True)
     p.add_argument('--kind', action='append', default=[])
     add('check', cmd_check)
+    add('tools', cmd_tools)
     p = add('role-start', cmd_role_start)
     p.add_argument('role')
     p.add_argument('--id', required=True)

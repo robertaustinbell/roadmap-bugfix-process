@@ -91,6 +91,10 @@ A third-party skill steers an agent that has access to the repo. Treat it as you
   or your reading worktree. Its output goes to `$OUT/skill/`.
 - **Its scripts run with install scripts off and no network** beyond the model call. A tool it wants that is
   missing is noted, not installed globally.
+- **Never update the skill or any tool.** The Coordinator brings tools up to date at the start of a run, before
+  any role starts (`scripts/tools.py`), and the manifest records the version that ran. A skill that changed under
+  a run would make its pin wrong. `tools.py update` refuses inside a role. Why: the owner asked on 2026-12-03 for
+  up-to-date tools at the start of a run, and only the Coordinator updates them.
 - **A scanner's model and settings are the configured ones.** Do not raise reasoning or concurrency, do not
   switch provider or model, and never move a credential into a tool's config. On a usage limit, stop and record
   where: the run is `out_of_budget`.
