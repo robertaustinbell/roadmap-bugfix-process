@@ -37,6 +37,7 @@ CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt('
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
     ('prepost_check.py', "'HOLD.md in {_slug_dir}", 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails', f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
     ('prepost_check.py', "'POSTING-PAUSED.md in {_batch_dir}", 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
+    ('prepost_check.py', "DIRECTIVES-ACK.md does not answer the POSTING-PAUSED.md in {_batch_dir}", 'a DIRECTIVES-ACK.md that does not name this pause or is older than it (2026-12-04)', [f'{P}.Coordination.test_an_ack_written_before_the_pause_does_not_release_it', f'{P}.Coordination.test_an_ack_that_does_not_name_this_pause_does_not_release_it']),
     ('prepost_check.py', "'title says AC{ac} but the story diff adds", 'title AC not in story diff', [f'{P}.AcIds.test_title_ac_not_in_story_fails']),
     ('prepost_check.py', "'no changed test file names AC{ac}'", 'no changed test names the title AC', [f'{P}.AcIds.test_no_test_names_title_ac_fails']),
     ('prepost_check.py', "already exists on {BASE}; pick the next free id", 'AC already on base', [f'{P}.AcIds.test_ac_on_main_fails']),

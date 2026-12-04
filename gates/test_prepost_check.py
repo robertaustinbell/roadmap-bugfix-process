@@ -9,7 +9,7 @@ has exactly one summary line and that its FAIL count is the number of FAIL lines
 Run: /opt/homebrew/bin/python3 -m unittest test_prepost_check -v
 PREPOST_CHECK=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import difflib, json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
+import difflib, hashlib, json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # An allowed root for gates.safe_path, whatever TMPDIR is: $SCRATCH if set, else a fresh temp folder that
@@ -62,6 +62,11 @@ def write(p, t):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w') as f:
         f.write(t)
+
+
+def sha256_of(p):
+    with open(p, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 _TEMPLATES = {}
@@ -238,7 +243,32 @@ class Coordination(Base):
         self.seeded(f.run(), 'POSTING-PAUSED.md in ')
 
     def test_posting_paused_with_ack_passes(self):
-        f = Fix(); write(f'{f.batch}/POSTING-PAUSED.md', 'pause\n'); write(f'{f.batch}/DIRECTIVES-ACK.md', 'ok\n')
+        f = Fix(); write(f'{f.batch}/POSTING-PAUSED.md', 'pause\n')
+        write(f'{f.batch}/DIRECTIVES-ACK.md', f'ok\nAnswers: {sha256_of(f.batch + "/POSTING-PAUSED.md")}\n')
+        self.clean(f.run())
+
+    # An ack answers only the pause whose SHA-256 it names, and only when it is not older than that pause (2026-12-04).
+    # One left from an earlier pause in the same run releases nothing.
+    def test_an_ack_written_before_the_pause_does_not_release_it(self):
+        f = Fix(); write(f'{f.batch}/POSTING-PAUSED.md', 'pause again\n')
+        write(f'{f.batch}/DIRECTIVES-ACK.md', f'Answers: {sha256_of(f.batch + "/POSTING-PAUSED.md")}\n')
+        hour_ago = time.time() - 3600
+        os.utime(f'{f.batch}/DIRECTIVES-ACK.md', (hour_ago, hour_ago))
+        self.seeded(f.run(), 'DIRECTIVES-ACK.md does not answer the POSTING-PAUSED.md in ')
+
+    def test_an_ack_that_does_not_name_this_pause_does_not_release_it(self):
+        earlier = hashlib.sha256(b'pause\n').hexdigest()
+        for ack in ('ok\n', f'Answers: {earlier}\n'):   # names no pause, or names the earlier one
+            with self.subTest(ack=ack):
+                f = Fix(); write(f'{f.batch}/POSTING-PAUSED.md', 'pause again, 14:05\n')
+                write(f'{f.batch}/DIRECTIVES-ACK.md', ack)
+                self.seeded(f.run(), 'DIRECTIVES-ACK.md does not answer the POSTING-PAUSED.md in ')
+
+    def test_an_ack_written_after_the_pause_and_naming_it_releases_it(self):
+        f = Fix(); write(f'{f.batch}/POSTING-PAUSED.md', 'pause\n')
+        hour_ago = time.time() - 3600
+        os.utime(f'{f.batch}/POSTING-PAUSED.md', (hour_ago, hour_ago))
+        write(f'{f.batch}/DIRECTIVES-ACK.md', f'Answers: {sha256_of(f.batch + "/POSTING-PAUSED.md")}\n')
         self.clean(f.run())
 
 
