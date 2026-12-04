@@ -48,6 +48,8 @@ MUTATIONS = [
     ('only listed maintainers count', '        return login in maint\n', '        return True\n'),
     ('who closed it must count', '            if counts(who):\n', '            if True:\n'),
     ('placeholders in the body', '    if holes:\n', '    if False:\n'),
+    ('suite report holds a test result', "need(isinstance(res, list) and res and", "need(True or isinstance(res, list) and res and"),
+    ('suite report holds a test that passed', "    need(sj.get('numTotalTests', 1) != 0 and", "    need(True or sj.get('numTotalTests', 1) != 0 and"),
 ]
 
 
