@@ -180,6 +180,20 @@ class Copy(Base):
         self.assertEqual(self.last()['fmsm']['changed'],
                          ['fuck-my-shit-mountain/SKILL.md', 'fuck-my-shit-mountain/rules/new.md'])
 
+    def test_an_executable_script_in_the_copy_is_executable_by_its_owner_only(self):
+        script = os.path.join(self.up, 'fuck-my-shit-mountain', 'scripts', 'run.sh')
+        write(script, '#!/bin/sh\necho hi\n')
+        os.chmod(script, 0o755)
+        git('add', '-A', cwd=self.up)
+        git('commit', '-q', '-m', 'add a script', cwd=self.up)
+        rc, out = self.tools('update')
+        self.assertEqual(rc, 0, out)
+        mode = os.stat(os.path.join(self.copy, 'scripts', 'run.sh')).st_mode
+        self.assertTrue(mode & stat.S_IXUSR, 'git marks it executable, so its owner can run it')
+        self.assertFalse(mode & (stat.S_IWGRP | stat.S_IWOTH), 'nobody but the owner can change it')
+        plain = os.stat(os.path.join(self.copy, 'SKILL.md')).st_mode
+        self.assertFalse(plain & stat.S_IXUSR, 'a file git does not mark executable stays not executable')
+
     def test_a_copy_that_differs_from_its_commit_is_refused_and_left_alone(self):
         self.advance(self.up, {'fuck-my-shit-mountain/SKILL.md': 's2\n'})
         write(os.path.join(self.copy, 'rules', 'save.md'), 'edited by hand\n')

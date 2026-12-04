@@ -37,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess as sp
 import sys
 import tempfile
@@ -413,7 +414,8 @@ def update_copy(r, real, prov, url, sub, tmp):
         with open(dest, 'wb') as f:
             f.write(data)
         if fmode == '100755':
-            os.chmod(dest, 0o755)
+            # Owner execute bit only: git records just "executable", and the copy belongs to the owner alone.
+            os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR)
     os.rename(real, aside)
     os.rename(stage, real)
     shutil.rmtree(aside)          # it was checked above to be the folder at its commit, so nothing of the owner's is lost
