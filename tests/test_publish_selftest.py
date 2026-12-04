@@ -69,6 +69,17 @@ class SelfTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn('FAIL', self.last(out))
 
+    def test_the_settings_file_names_the_agent_when_the_environment_does_not(self):
+        conf = os.path.join(self.t, 'loop.env')
+        with open(conf, 'w') as f:
+            f.write("AGENT_NAME=Agent From File\n")
+        rc, out = self.run_it('--keep', AGENT_NAME=None, LOOP_CONFIG=conf)
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(self.last(out), r'^publisher-selftest: PASS')
+        kept = [line for line in out.splitlines() if line.startswith('publisher-selftest: kept ')][0].split('kept ', 1)[1]
+        with open(os.path.join(kept, 'items', 'SELFTEST', 'pr-body.md')) as f:
+            self.assertIn('Prepared by Agent From File', f.read())
+
     def test_a_gh_call_is_a_fail_even_with_a_clean_summary(self):
         stub = os.path.join(self.t, 'stub_new_pr.py')
         with open(stub, 'w') as f:

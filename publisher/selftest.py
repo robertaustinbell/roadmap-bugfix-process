@@ -111,4 +111,11 @@ def main(argv=None, environ=None):
 
 
 if __name__ == '__main__':
+    # Run as a command, read the kit's loop.env first, as new_pr.py and the gates do: a setting set in the environment
+    # wins, an unset one comes from the file. Why: on 2026-12-03 the selftest in a set-up kit wrote the fixture body
+    # with an empty AGENT_NAME from its own environment while the gates it started read AGENT_NAME from loop.env, so
+    # it failed on a kit that was set up correctly. Importing this module (the tests do) reads no file.
+    sys.path[:0] = [os.path.join(os.path.dirname(HERE), 'scripts'), HERE]
+    import loopenv  # noqa: E402
+    loopenv.load()
     sys.exit(main())
