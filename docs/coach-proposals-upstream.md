@@ -18,7 +18,7 @@ the Coach writes only to the state folder. You read the bundle and you submit it
    writes nothing. The bundle holds the kit commit, the run folder's name, the time the proposals were written,
    the export date, and each `## <n>.` block with all its fields. `Kind: graduate` proposals are included. The
    `## Results to record` section is not: it is the record of your own trials.
-2. **If it refuses.** The script refuses, writes nothing and exits 1 when a block holds a harm class (a class
+2. **If it refuses.** The script refuses, writes nothing and exits 1 when a block or the header line holds a harm class (a class
    label such as `H2`, a `Harm:` line or the words "harm class"), anything about the private security route or a
    private item, a test-set answer (the answer key, an expected or held-out answer, a K-item label), secret-shaped
    text anywhere in the file, or an e-mail address. It prints `file:line: rule` for each, never the text. It does

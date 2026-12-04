@@ -12,7 +12,7 @@ The bundle holds the kit commit this script lives in (or `unknown`), the run fol
 proposals were written, the export date, and every `## <n>. <change>` block with its fields. The rest of
 the file (`## Results to record` and the preamble) is not exported.
 
-It refuses, exits 1 and writes nothing, rather than strip anything, when a block holds:
+It refuses, exits 1 and writes nothing, rather than strip anything, when a block or the header line holds:
   harm class        a class label (H0 to H4, `Harm: U`), a rater pair, or the words "harm class"
   security route    SECURITY-ROUTE, security-private, PRIVATE-by-item, private/LEADS, or a private route,
                     item or lead
@@ -185,13 +185,14 @@ class Redactor:
 
 
 def parse(lines):
-    """(header match or None, [(start line number, [lines])]) for each `## <n>.` block. A block ends at the next
-    `## ` heading. Line numbers are 1-based."""
-    header = None
+    """(header match or None, its line number or None, [(start line number, [lines])]) for each `## <n>.` block.
+    A block ends at the next `## ` heading. Line numbers are 1-based."""
+    header = header_n = None
     blocks, cur = [], None
     for i, ln in enumerate(lines, 1):
         if header is None and i <= 3:
             header = HEADER.match(ln) or None
+            header_n = i if header else None
         if SECTION.match(ln):
             cur = None
             if BLOCK.match(ln):
@@ -200,15 +201,21 @@ def parse(lines):
             continue
         if cur is not None:
             cur[1].append(ln)
-    return header, blocks
+    return header, header_n, blocks
 
 
-def problems(path, lines, blocks):
+def problems(path, lines, blocks, header_n):
+    """Every (line number, rule) that refuses the export. The rules run over every line that reaches the bundle:
+    the header line (its time is copied) and each block."""
     out = []
     shapes = _shape_rules()
     for i, ln in enumerate(lines, 1):        # secrets: the whole file
         for rule in shapes(ln):
             out.append((i, f'secret-shaped text ({rule})'))
+    if header_n is not None:
+        for rule, pats in RULES:
+            if any(p.search(lines[header_n - 1]) for p in pats):
+                out.append((header_n, rule))
     for start, blk in blocks:
         seen = {}
         for k, ln in enumerate(blk):
@@ -282,12 +289,12 @@ def main(argv):
     except (OSError, UnicodeDecodeError) as e:
         print(f'export.py: cannot read {src}: {type(e).__name__}', file=sys.stderr)
         return 2
-    header, blocks = parse(lines)
+    header, header_n, blocks = parse(lines)
     shown = os.path.join(a.run, 'coach', 'TRIALS-PROPOSED.md')
     if not blocks:
         print(f'export.py: {shown}: no proposal blocks (## <n>. <change>); nothing to export', file=sys.stderr)
         return 1
-    found = problems(src, lines, blocks)
+    found = problems(src, lines, blocks, header_n)
     if found:
         for n, rule in found:
             print(f'{shown}:{n}: {rule}', file=sys.stderr)

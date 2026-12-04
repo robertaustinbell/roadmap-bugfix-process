@@ -195,6 +195,51 @@ class Refusals(Base):
         self.assertNotIn(GH_TOKEN, r.stdout + r.stderr)
 
 
+class HeaderLine(Base):
+    """The header line's time is copied into the bundle, so the refusal rules read the header line too
+    (self-run R20261204-2 D-45)."""
+    TIME = '2099-01-01T10:00:00-0500'
+    CASES = (
+        ('harm class', ' with the harm' + ' class H' + '3'),
+        ('harm class', ' Harm: H' + '2'),
+        ('security route', ' see SECURITY-' + 'ROUTE.md'),
+        ('security route', ' for the private' + ' item'),
+        ('test-set answer', ' scored against KEY' + '.md'),
+        ('test-set answer', ' after K' + '4'),
+        ('personal data', ' by someone' + '@mail.invalid-host.org'),
+    )
+
+    def test_each_class_after_the_time_is_refused_at_the_header_line(self):
+        for lead in ('', '\n', 'Coach notes\n\n'):
+            for rule, extra in self.CASES:
+                with self.subTest(lead=lead, rule=rule, extra=extra[:12]):
+                    text = lead + CLEAN.replace(self.TIME, self.TIME + extra, 1)
+                    self.put(text)
+                    want = self.line_of(text, '# Proposed trials,')
+                    for args in ((), ('--check',)):
+                        r = self.run_('--run', self.run_dir, *args)
+                        self.assertEqual(r.returncode, 1, (rule, r.stdout, r.stderr))
+                        self.assertIn(f'TRIALS-PROPOSED.md:{want}: {rule}', r.stderr)
+                        self.assertEqual(self.written(), ['TRIALS-PROPOSED.md'])
+
+    def test_control_a_clean_header_keeps_its_time(self):
+        self.put(CLEAN.replace(self.TIME, self.TIME + ' (UTC-5)', 1))
+        r = self.run_('--run', self.run_dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            self.assertIn('Proposals written: ' + self.TIME + ' (UTC-5)', f.read())
+
+    def test_a_header_line_below_line_three_is_not_read_as_the_header(self):
+        text = '\n\n\n' + CLEAN.replace(self.TIME, self.TIME + ' Harm: H' + '2', 1)
+        self.put(text)
+        r = self.run_('--run', self.run_dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            out = f.read()
+        self.assertIn('Proposals written: not recorded', out)
+        self.assertNotIn('H' + '2', out.split('## 1.')[0])
+
+
 class Errors(Base):
     def test_a_missing_file_is_a_clear_error(self):
         r = self.run_('--run', self.run_dir)
