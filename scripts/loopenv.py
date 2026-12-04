@@ -43,8 +43,8 @@ KEYS = {
     'MAINTAINER_LOGINS': (True, 'comma-separated GitHub logins whose actions count as addressed'),
     'COACH_CMD': (True, 'command that starts the Coach as a separate agent'),
     'ROLE_CMD': (True, 'agent CLI that takes a prompt as its last argument, for loop.py run-role, with a turn budget '
-                       'long enough for a Bug fixer\'s gates (e.g. claude -p --max-turns 400, or '
-                       'hermes chat --oneshot --max-turns 400 -q)'),
+                       'long enough for a Bug fixer\'s gates (e.g. <kit>/launchers/claude-code.sh <model>, which sets no turn '
+                       'limit, or hermes chat --oneshot --max-turns 400 -q)'),
     'ROLE_PASS': (False, 'comma-separated variable NAMES the agent CLI needs for its model login; never GitHub or SSH'),
     'ROLE_MODELS': (False, 'comma-separated role=launcher:model pairs: the role (as loop.py run-role takes it, or coach) starts '
                            'through launchers/<launcher>.sh on that model, e.g. hunter=codex:gpt-5.6-terra,fixer=claude-code:opus,'

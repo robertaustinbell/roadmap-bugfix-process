@@ -209,7 +209,7 @@ What the first owner's setup had and you do not need:
 
 | The pages mention | Without it |
 |---|---|
-| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/README.md), for Claude Code, or [launchers/codex.sh](../launchers/README.md#codex), for Codex. With `ROLE_MODELS`, each role may have its own |
+| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/claude-code.sh), for Claude Code, or [launchers/codex.sh](../launchers/codex.sh), for Codex ([launchers/README.md](../launchers/README.md)). With `ROLE_MODELS`, each role may have its own |
 | A second vendor's model | Two models of one vendor, recorded as weaker ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). The spec-against-code method is not started |
 | A scheduler (automated mode, the weekly list, the ledger refresh, the weekly clock-shift scan) | Use manual mode. Nothing in a first pass is scheduled. After a run with publishing on, run `ledger.py refresh`, `ledger.py held` and `weekly_report.py` by hand when you want the list |
 | A message channel (the ready line, a promised delivery, reviews that arrive in chat) | The report to you in the chat is the channel |
@@ -227,7 +227,7 @@ Coordinator shows you says both.
 |---|---|---|
 | A shell, `git`, Python 3.9 or later | Needed | Needed |
 | The kit as a git checkout at the release the owner approved | Needed. `scripts/check_kit.py` lists the kit's files with git. In a plain copy it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run: clone the kit | Needed |
-| An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
+| An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/claude-code.sh) ([launchers/README.md](../launchers/README.md)). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
 | Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
 | `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed where the clone has a remote, for the saved GitHub reads and for preflight to print `ready`. Not on a local copy under `NO_FETCH=1` and `PUBLISH=off`: no fork, no second account, nobody signs in | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
 | Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. For a local copy of the roadmap repository run under `NO_FETCH=1`, set `NEEDS_OPENSSL=1` in `loop.env` yourself: with no remote, preflight cannot tell which repository the copy is, and it only notes that OpenSSL was not checked |
@@ -646,7 +646,7 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, and the push is refused. If the role is signed
    in, start no role. The usual cause is an agent runtime that runs its tool commands through another process,
    one that still holds your sign-in. Use a runtime whose shell is a child of the role process, change
-   `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/README.md) also read the `tools`
+   `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/claude-code.sh) also read the `tools`
    line of the log: it must name only shell and file tools.
    **By hand:** the probe is asked of the Coordinator. No script runs it or checks that it ran. The probe is
    started under the role name `mapper` only because the launcher needs a role name it accepts: every role gets

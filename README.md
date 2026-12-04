@@ -264,7 +264,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [skills/](skills/roadmap-bugfix-loop/SKILL.md) | The loop as an agent skill. It still starts v0.3.1 ([below](#the-skill-still-starts-v031)) |
 | [diagrams/](diagrams/README.md) | The v0.9 loop as a Mermaid graph, with a PNG and an SVG of it; the v0.3.1 still, animation and graph as history |
 | [docs/v0.3.1/](docs/v0.3.1/README.md) | The v0.3.1 pages, kept for history and for the v0.3.1 scripts and tests that read them |
-| [agents/v0.3.1/](agents/README.md) | The three v0.3.1 prompts that v0.9 replaced |
+| [agents/v0.3.1/](agents/v0.3.1/) | The three v0.3.1 prompts that v0.9 replaced |
 | [docs/design/v0.8/](docs/design/v0.8/PROCESS-v0.8.md) | The v0.8 design that v0.9 was built from |
 
 ## Picking this up
@@ -290,7 +290,7 @@ the loop reaches GitHub) and take them into the shell that runs a gate (first-ru
 The maintainer running it on his own repository is both the owner and the maintainer of these pages.
 [Running it as the maintainer](docs/first-run.md#running-it-as-the-maintainer) says what each rule becomes then, and
 what stands in for the first owner's tools. With Claude Code as the only agent, roles start through
-[launchers/claude-code.sh](launchers/README.md).
+[launchers/claude-code.sh](launchers/claude-code.sh) ([how to use it](launchers/README.md)).
 
 ## What is enforced, and what is only asked
 
