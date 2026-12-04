@@ -113,18 +113,21 @@ if [[ -n "${COACH_TRIGGER:-}" ]]; then
   mkdir -p "$logdir/.no-gh"
   export GH_CONFIG_DIR="$logdir/.no-gh" GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1
   # As scripts/loop.py role_git_files() does for a role, in .role-git beside .no-gh: a pre-push hook that refuses
-  # every push (NO_PUSH_HOOK there), and a global git config of the Coach's own, empty, so the user's is not read.
+  # every push to a network remote and lets a push to a local path or a file:/// URL go on (NO_PUSH_HOOK there, the
+  # same text), and a global git config of the Coach's own, empty, so the user's is not read.
   rgit="$logdir/.role-git"
   mkdir -p "$rgit/hooks"
   printf '%s\n' '#!/bin/sh' \
-    'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2' 'exit 1' \
-    >"$rgit/hooks/.pre-push.$$"
+    '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on; every other URL is refused.' \
+    'case "$2" in' '  /*|file:///*) exit 0 ;;' "  ''|*:*) ;;" '  *) exit 0 ;;' 'esac' \
+    'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path (pre-push hook set by the loop)" >&2' \
+    'exit 1' >"$rgit/hooks/.pre-push.$$"
   chmod 755 "$rgit/hooks/.pre-push.$$"
   mv -f "$rgit/hooks/.pre-push.$$" "$rgit/hooks/pre-push"
   : >"$rgit/config"
   export GIT_CONFIG_GLOBAL="$rgit/config"
   # The same git settings as scripts/loop.py role_git_config(), in the same order, and the same ssh command
-  # (NO_PUSH_SSH there): credential helpers, askpass and plain extra headers off, every push refused by the hook,
+  # (NO_PUSH_SSH there): credential helpers, askpass and plain extra headers off, every push to a network remote refused by the hook,
   # GitHub push URLs rewritten, every push over ssh refused.
   off="url.https://push-disabled-by-loop.invalid/"
   i=0

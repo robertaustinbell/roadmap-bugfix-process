@@ -154,9 +154,9 @@ Field notes:
   Why: in the second dry run the obvious small-test command failed at import, the right one was found by
   trial, and one test failed at the pin for a reason only the profile could carry.
   A test can also fail only inside a role: `loop.py run-role` gives a role its own git settings (the
-  credential helpers off, pushes to GitHub rewritten, every push refused by a pre-push hook, through `GIT_CONFIG_*` variables that git reads as
+  credential helpers off, pushes to GitHub rewritten, every push to a network remote refused by a pre-push hook (a local path or `file:///` URL goes on), through `GIT_CONFIG_*` variables that git reads as
   command-line config), a signed-out `gh` and, where the setting `SCRATCH` is set, a temp folder under it. A repository test that reads
-  git's config or pushes to a local remote can fail there on every tree. So the harness self-test runs
+  git's config or pushes to a server it starts on 127.0.0.1 can fail there on every tree. So the harness self-test runs
   once in the Coordinator's shell and once through `run-role`
   ([Coordinator prompt](../agents/coordinator.md#instruments-and-the-harness)), and what fails only in the
   second run is named on its own line.

@@ -85,8 +85,9 @@ What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
   names in ROLE_PASS (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
 - gh sees an empty config folder, so it is signed out. git runs a pre-push hook that refuses every
-  push, whatever the remote is called (core.hooksPath, set as command-line config, which beats the
-  repository's own setting). git reads a role-owned global config (GIT_CONFIG_GLOBAL: the user's
+  push to a network remote: any URL but a local path or a file:/// URL, whatever the remote is called
+  (core.hooksPath, set as command-line config, which beats the repository's own setting). A push to
+  a local bare repository, as the kit's own tests make, goes on. git reads a role-owned global config (GIT_CONFIG_GLOBAL: the user's
   name and address only) and no system config, so the user's own rewrites, headers and helpers do
   not apply. Credential helpers, askpass programs and plain http.extraHeader values are cleared.
   Below the hook: a push to an http(s) github.com URL and every use of an ssh github.com URL (an
@@ -499,18 +500,28 @@ PUSH_OFF = 'url.https://push-disabled-by-loop.invalid/'
 # Coach branches set the same text.
 NO_PUSH_SSH = ('f() { case "$*" in *receive-pack*) echo "push-disabled-by-loop.invalid: a loop role does not push '
                'over ssh" >&2; exit 1;; esac; exec ssh "$@"; }; f')
-# A role's pre-push hook: on every push, whatever the URL, git runs it after it has connected and read the
-# remote's refs (so credentials a server asks for are already sent) and before it sends any ref or pack. The two launchers'
-# Coach branches write the same text.
+# A role's pre-push hook: on every push git runs it with the remote's name and the URL it pushes to (after every
+# rewrite), after it has connected and read the remote's refs (so credentials a server asks for are already sent) and
+# before it sends any ref or pack. It lets a push to a local path or a file:/// URL go on (git's rule: a URL with no
+# colon, or an absolute path, is a local path) and refuses every other URL: any scheme (https, http, ssh, git, file
+# with a host), any host:path form and any remote helper (helper::address). The kit's own tests push to local bare
+# repositories, so a role that runs them needs that. The two launchers' Coach branches write the same text.
 NO_PUSH_HOOK = ('#!/bin/sh\n'
-                'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2\n'
+                '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on; every other URL is refused.\n'
+                'case "$2" in\n'
+                '  /*|file:///*) exit 0 ;;\n'
+                "  ''|*:*) ;;\n"
+                '  *) exit 0 ;;\n'
+                'esac\n'
+                'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path (pre-push hook set by the loop)" >&2\n'
                 'exit 1\n')
 
 
 def role_git_config(hooks):
     """The git settings a role gets, as (key, value) pairs, in order. Credential helpers, askpass programs and plain
     http.extraHeader values are cleared (an empty value clears every one set elsewhere; a URL-scoped
-    http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push, a push over
+    http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push to a network
+    remote (a local path or file:/// URL goes on), a push over
     http(s) to github.com is rewritten to an address that fails (a fetch from it still works), and every ssh form of
     github.com is rewritten to that address for fetch and push alike, which also covers an explicit push URL
     (remote.<name>.pushurl)."""
@@ -535,7 +546,7 @@ def write_replacing(path, text, mode=0o644):
 
 def role_git_files(ghdir):
     """(hooks folder, global config file) for a role, in .role-git beside `ghdir`, written fresh at each start. The
-    hooks folder holds only the pre-push hook. The config file holds the user's name and address from the git config
+    hooks folder holds only the pre-push hook (NO_PUSH_HOOK). The config file holds the user's name and address from the git config
     run-role itself sees, and nothing else: roles pass their commit identity on the command line, and this keeps a
     commit made without it from failing."""
     home = os.path.join(os.path.dirname(os.path.abspath(ghdir)), '.role-git')
@@ -892,7 +903,8 @@ def run_role(a):
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
                          'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); every git push '
-                         'refused by a pre-push hook (core.hooksPath); user and system git config not read; git '
+                         'to a network remote refused by a pre-push hook (core.hooksPath; a local path or file:/// URL '
+                         'goes on); user and system git config not read; git '
                          'credential helpers, askpass and plain http.extraHeader off; github.com push URLs rewritten '
                          'to fail; every push over ssh refused; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
