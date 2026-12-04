@@ -84,31 +84,32 @@ start or stop at any stage. The full text is [docs/process.md](docs/process.md);
 %%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TB
   GO(["Owner: go, in their own words"]):::owner
-  S1["1 Start<br/>Coordinator: preflight, profile, probe"]:::neutral
-  S2["2 Map<br/>Mapper"]:::role
-  S3["3 Hunt<br/>one Hunter per method and area"]:::role
-  S4["4 Prove<br/>Decider: witness and control"]:::role
-  S5["5 Class and route<br/>two raters, then the Decider"]:::role
-  GO --> S1 --> S2 --> S3 --> S4 --> S5
-
-  S5 -- "fix" --> S6["6 Fix and check<br/>Fixer, then three checkers on the exact head"]:::role
-  S6 -- "a block" --> RP["Repair"]:::role
-  RP -- "new head" --> S6
-
-  S5 -- "question" --> Q["Issue draft or<br/>decision packet"]:::outcome
-  S5 -- "security-private" --> SP["Private<br/>security route"]:::outcome
-  S5 -- "park, prevent, drop" --> PPD["Decision log"]:::outcome
-  Q -- "H2, H3" --> WORD(["Owner's word<br/>private and clinical items"]):::owner
+  subgraph STAGES["Stages 1 to 7"]
+    S1["1 Start<br/>Coordinator: checks, repo facts,<br/>roles proved signed out"]:::neutral
+    S2["2 Map<br/>Mapper"]:::role
+    S3["3 Hunt<br/>one Hunter per method and area"]:::role
+    S4["4 Prove<br/>Decider keeps only what a test<br/>shows failing on current main"]:::role
+    S5["5 Class and route<br/>two raters, then the Decider"]:::role
+    S1 --> S2 --> S3 --> S4 --> S5
+    S5 -- "fix" --> S6["6 Fix and check<br/>Fixer, then three checkers,<br/>all on the same commit"]:::role
+    S6 -- "a block" --> RP["Repair"]:::role
+    RP -- "new commit" --> S6
+    S5 -- "question" --> Q["Issue draft, or for high harm<br/>options with a patch each"]:::outcome
+    S5 -- "security-private" --> SP["Private<br/>security route"]:::outcome
+    S5 -- "park, prevent, drop" --> PPD["Decision log"]:::outcome
+    S6 -- "all three clear: Ready" --> S7["7 Publish and follow up<br/>a script that runs no model"]:::script
+  end
+  GO --> S1
+  Q -- "high harm" --> WORD(["Owner's word<br/>private and clinical items"]):::owner
   SP --> WORD
-
-  S6 -- "all three clear: Ready" --> S7["7 Publish and follow up<br/>a script that runs no model"]:::script
   PUB(["Owner: publish go"]):::owner --> S7
-  S7 -. "reads every stage" .-> S8["8 Learn<br/>Coach proposes"]:::role
+
+  STAGES -. "reads every stage" .-> S8["8 Learn<br/>Coach proposes"]:::role
   S8 --> OK(["Owner approves changes"]):::owner
 
   TU[/"TOOL_UPDATE"/]:::setting -.-> S1
   HS[/"HUNT_SKILLS"/]:::setting -.-> S3
-  RM[/"ROLE_MODELS"/]:::setting -. "every blue role" .-> S6
+  RM[/"ROLE_MODELS: a launcher and<br/>model for every blue role"/]:::setting
 
   classDef owner fill:#f9c74f,stroke:#8a5a00,stroke-width:2px,color:#1a1a1a
   classDef role fill:#cfe2ff,stroke:#2f6fbf,stroke-width:1px,color:#0b1f3a
@@ -116,9 +117,12 @@ flowchart TB
   classDef neutral fill:#ffffff,stroke:#2f6fbf,stroke-width:1px,color:#111111
   classDef outcome fill:#ffffff,stroke:#777777,stroke-width:1px,color:#111111
   classDef setting fill:#eadcff,stroke:#6b4fbb,stroke-width:1px,stroke-dasharray:4 3,color:#1f1147
+  style STAGES fill:#f7f9fc,stroke:#9aa7b8,stroke-width:1px
 ```
 
 Amber: the owner acts. Blue: an agent role. Grey: a script that runs no model. Purple: a setting in `loop.env`.
+High harm is harm class H2 or H3; "options with a patch each" is what the pages call a decision packet; the
+[key](diagrams/README.md#the-v09-loop) defines the rest.
 Where Mermaid does not render: [the same graph as a picture](diagrams/loop-v0.9.png).
 
 1. **Start.** The owner starts a session in their own words. The outside tools are brought up to date, then

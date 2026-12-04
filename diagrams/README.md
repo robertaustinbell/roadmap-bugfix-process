@@ -10,31 +10,32 @@ graph and that page differ, the page rules. GitHub renders the source below. For
 %%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TB
   GO(["Owner: go, in their own words"]):::owner
-  S1["1 Start<br/>Coordinator: preflight, profile, probe"]:::neutral
-  S2["2 Map<br/>Mapper"]:::role
-  S3["3 Hunt<br/>one Hunter per method and area"]:::role
-  S4["4 Prove<br/>Decider: witness and control"]:::role
-  S5["5 Class and route<br/>two raters, then the Decider"]:::role
-  GO --> S1 --> S2 --> S3 --> S4 --> S5
-
-  S5 -- "fix" --> S6["6 Fix and check<br/>Fixer, then three checkers on the exact head"]:::role
-  S6 -- "a block" --> RP["Repair"]:::role
-  RP -- "new head" --> S6
-
-  S5 -- "question" --> Q["Issue draft or<br/>decision packet"]:::outcome
-  S5 -- "security-private" --> SP["Private<br/>security route"]:::outcome
-  S5 -- "park, prevent, drop" --> PPD["Decision log"]:::outcome
-  Q -- "H2, H3" --> WORD(["Owner's word<br/>private and clinical items"]):::owner
+  subgraph STAGES["Stages 1 to 7"]
+    S1["1 Start<br/>Coordinator: checks, repo facts,<br/>roles proved signed out"]:::neutral
+    S2["2 Map<br/>Mapper"]:::role
+    S3["3 Hunt<br/>one Hunter per method and area"]:::role
+    S4["4 Prove<br/>Decider keeps only what a test<br/>shows failing on current main"]:::role
+    S5["5 Class and route<br/>two raters, then the Decider"]:::role
+    S1 --> S2 --> S3 --> S4 --> S5
+    S5 -- "fix" --> S6["6 Fix and check<br/>Fixer, then three checkers,<br/>all on the same commit"]:::role
+    S6 -- "a block" --> RP["Repair"]:::role
+    RP -- "new commit" --> S6
+    S5 -- "question" --> Q["Issue draft, or for high harm<br/>options with a patch each"]:::outcome
+    S5 -- "security-private" --> SP["Private<br/>security route"]:::outcome
+    S5 -- "park, prevent, drop" --> PPD["Decision log"]:::outcome
+    S6 -- "all three clear: Ready" --> S7["7 Publish and follow up<br/>a script that runs no model"]:::script
+  end
+  GO --> S1
+  Q -- "high harm" --> WORD(["Owner's word<br/>private and clinical items"]):::owner
   SP --> WORD
-
-  S6 -- "all three clear: Ready" --> S7["7 Publish and follow up<br/>a script that runs no model"]:::script
   PUB(["Owner: publish go"]):::owner --> S7
-  S7 -. "reads every stage" .-> S8["8 Learn<br/>Coach proposes"]:::role
+
+  STAGES -. "reads every stage" .-> S8["8 Learn<br/>Coach proposes"]:::role
   S8 --> OK(["Owner approves changes"]):::owner
 
   TU[/"TOOL_UPDATE"/]:::setting -.-> S1
   HS[/"HUNT_SKILLS"/]:::setting -.-> S3
-  RM[/"ROLE_MODELS"/]:::setting -. "every blue role" .-> S6
+  RM[/"ROLE_MODELS: a launcher and<br/>model for every blue role"/]:::setting
 
   classDef owner fill:#f9c74f,stroke:#8a5a00,stroke-width:2px,color:#1a1a1a
   classDef role fill:#cfe2ff,stroke:#2f6fbf,stroke-width:1px,color:#0b1f3a
@@ -42,23 +43,33 @@ flowchart TB
   classDef neutral fill:#ffffff,stroke:#2f6fbf,stroke-width:1px,color:#111111
   classDef outcome fill:#ffffff,stroke:#777777,stroke-width:1px,color:#111111
   classDef setting fill:#eadcff,stroke:#6b4fbb,stroke-width:1px,stroke-dasharray:4 3,color:#1f1147
+  style STAGES fill:#f7f9fc,stroke:#9aa7b8,stroke-width:1px
 ```
 
 **Key.** Amber: the owner acts. Blue: an agent role, each started fresh. White with a blue edge: the Coordinator's
 own steps. Grey: a script that runs no model. White with a grey edge: where a route leads. Purple, dashed: a
-setting in `loop.env`.
+setting in `loop.env`. The pale frame holds stages 1 to 7.
+
+**Words in the graph.** *A test shows failing on current main*: the Decider keeps an item only when a test (the
+witness) fails on fresh `main` for the claimed reason, and the same test with a harmless input (the control)
+passes. *The same commit*: the three checkers each check the exact commit the Fixer handed over, and any new
+commit sends it back through all three. *High harm*: harm class H2 or H3 of the
+[harm rubric](../ledger/HARM-RUBRIC.md), the loop's private estimate of the worst credible outcome for a person.
+*Options with a patch each*: what the pages call a decision packet, built for a question at high harm. The full
+list of words is [process.md, section 2](../docs/process.md#2-words).
 
 - **Start.** The owner starts a session in their own words. `scripts/tools.py start` brings the outside tools up to
   date by `TOOL_UPDATE` before preflight, the repo profile and the isolation probe.
 - **Hunt.** `HUNT_SKILLS` chooses which checklist-audit skills the Hunters may use.
-- **Every blue role.** `ROLE_MODELS` gives each role its own launcher and model. The arrow points at Fix and check
-  because that is where it matters most: the three checks should run on different models where the owner has them.
+- **Every blue role.** `ROLE_MODELS` gives each role its own launcher and model, so it is drawn as a note with no
+  arrow. It matters most at Fix and check: the three checks should run on different models where the owner has them.
 - **Class and route.** Each item gets one route. `prevent` is one more record next to the bug's own route.
-  A question at H2 or H3 is posted only with the owner's word for that item, and a private item with no receiver is
-  held for the owner.
+  A question at high harm is posted only with the owner's word for that item, and a private item with no receiver
+  is held for the owner.
 - **Fix and check.** A block from any of the three checks starts a Repair, and the new head goes through all three
   again.
-- **Publish and follow up.** The publisher runs only on the owner's go. Learn reads every stage, not only Publish.
+- **Publish and follow up.** The publisher runs only on the owner's go.
+- **Learn.** The Coach reads every stage, so Learn is drawn beside the frame, not after Publish.
 
 To change the graph, edit the source above and render it again with the Mermaid command line, `mmdc`:
 
