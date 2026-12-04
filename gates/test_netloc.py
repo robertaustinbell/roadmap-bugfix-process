@@ -68,6 +68,34 @@ class Count(unittest.TestCase):
         self.assertEqual((self.r['add'], self.r['dele'], self.r['net']), (9, 5, 4))
 
 
+class PythonTestFileOutsideTests(unittest.TestCase):
+    """Coach trial R20261204-1, 3: a Python test_*.py file is a test wherever it sits, as a *.test.ts file is. Why: in
+    that run gates/test_surfaces.py was counted as production and the net went from +14 to +91."""
+    def test_a_test_py_file_outside_tests_is_a_test(self):
+        for p in ('gates/test_x.py', 'test_x.py', 'scripts/sub/test_netloc_cases.py'):
+            with self.subTest(p=p):
+                self.assertEqual(NL.kind(p), 'test')
+
+    def test_end_to_end_its_lines_are_not_counted(self):
+        r = NL.count_revs(repo({'gates/x.py': 'A = 1\n'}, {'gates/x.py': 'A = 2\n', 'gates/test_x.py':
+                                                           'def test_a():\n    assert 1\n'}), 'HEAD~1', 'HEAD')
+        self.assertNotIn('gates/test_x.py', r['files'])
+        self.assertEqual((r['add'], r['dele'], r['net']), (1, 1, 0))
+
+    def test_control_other_python_files_still_count(self):
+        for p in ('gates/x.py', 'gates/x_test.py', 'gates/contest_x.py', 'gates/test_x.pyc.py.txt', 'gates/test_x.pyi',
+                  'gates/my_test_x.py', 'test_dir/x.py'):
+            with self.subTest(p=p):
+                self.assertNotEqual(NL.kind(p), 'test')
+
+    def test_control_the_test_forms_before_it_are_unchanged(self):
+        for p, k in (('app/a.test.ts', 'test'), ('app/a.spec.jsx', 'test'), ('tests/x.py', 'test'),
+                     ('src/__tests__/a.ts', 'test'), ('ios/AppTests/A.swift', 'test'), ('run.test.sh', 'test'),
+                     ('prototype/a.ts', 'test'), ('app/a.ts', 'code'), ('scripts/a.sh', 'code')):
+            with self.subTest(p=p):
+                self.assertEqual(NL.kind(p), k)
+
+
 class BlockOpenedAfterCode(unittest.TestCase):
     """A /* ... */ block opened after code on a line (2026-12-04): the lines inside it and the line closing it are
     comment lines; netloc.py:11-13 "a line inside or closing a /* ... */ block" is not counted."""

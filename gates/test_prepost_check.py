@@ -655,8 +655,8 @@ class BaseTestLinesRemoved(Base):
 
     def test_new_test_files_appended_lines_and_production_edits_do_not_warn(self):
         f = self.fix_on_a_base_with_tests({'app/old.test.ts': self.OLD_TS + "it('four', () => {});\n",
-                                           # a comment and a file under tests/: netloc.py counts neither, so the
-                                           # stated net prod-LOC of 0 still holds (a test_*.py elsewhere counts there)
+                                           # a comment and a test file: netloc.py counts neither, so the stated
+                                           # net prod-LOC of 0 still holds
                                            'tools/test_old.py': self.OLD_PY + '# a second case follows\n',
                                            'tests/test_new.py': 'def test_c():\n    assert 3 == 3\n'})
         rc, out = f.run()
