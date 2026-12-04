@@ -10,17 +10,32 @@ publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches 
    such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI, and the local copy.
 2. **The kit:** `git clone https://github.com/robertaustinbell/roadmap-bugfix-process.git kit && cd kit`, then
    `python3 scripts/check_kit.py` prints `0 problem(s)`.
-3. **The folders, the copy's install and the scanner,** with no network: [A local copy with no
+3. **Name the folders in this shell,** before any command below uses them. Every path is written out in full,
+   and [the folder rule](#2-folders) says where each may sit:
+
+   ```sh
+   KIT="$PWD"                                      # the kit, where step 2 left you
+   ROOT="<full path of a new folder outside every repository>"      # state, worktrees, tools/gitleaks
+   SCRATCH="<full path of another new folder outside every repository>"
+   WORKDIR="<full path of the local copy>"         # the copy stays where it is
+   mkdir -p "$ROOT" "$SCRATCH"
+   ```
+
+   `loop.env` (step 5) holds the same values for the kit's scripts. It does not set them in your own shell:
+   these lines do. Later, `eval "$(python3 scripts/loopenv.py export)"` takes `ROOT` and `SCRATCH` from
+   `loop.env` into a shell that runs a gate, but not `WORKDIR` or `KIT`.
+4. **The folders, the copy's install and the scanner,** with no network: [A local copy with no
    remote](#a-local-copy-with-no-remote), then [the publisher's secret scanner](#the-publishers-secret-scanner).
-4. **Settings** ([section 3](#3-settings)): `cp loop.env.example loop.env`, then set `NO_FETCH=1`, `PUBLISH=off`,
-   `WORKDIR` to the copy, `TOOL_UPDATE=off` where the machine has no network, and the other keys of the table.
+5. **Settings** ([section 3](#3-settings)): `cp loop.env.example loop.env`, then set `NO_FETCH=1`, `PUBLISH=off`,
+   `WORKDIR`, `ROOT` and `SCRATCH` to the paths of step 3, `STATE_DIR` to `$ROOT/state` written out in full,
+   `TOOL_UPDATE=off` where the machine has no network, and the other keys of the table.
    `python3 scripts/loopenv.py check` prints `ok`.
-5. **Checks** ([section 4](#4-the-checks-to-run)): `python3 scripts/tools.py start`, the unit tests, then
+6. **Checks** ([section 4](#4-the-checks-to-run)): `python3 scripts/tools.py start`, the unit tests, then
    `python3 scripts/loop.py preflight` prints `ready` with no `MISSING:` line.
-6. **Start:** open one agent session in the kit's folder. Say, in your own words, what to work on, that publishing
+7. **Start:** open one agent session in the kit's folder. Say, in your own words, what to work on, that publishing
    is off, and to read and follow `agents/coordinator.md`. It does [section 5](#5-start-the-session-the-watch-and-the-probe)
    and [section 6](#6-one-small-pass-stage-by-stage).
-7. **After the pass:** [section 7](#7-what-a-good-first-pass-looks-like) says what a good first pass looks like,
+8. **After the pass:** [section 7](#7-what-a-good-first-pass-looks-like) says what a good first pass looks like,
    [section 8](#8-what-this-pass-did-not-exercise) what it did not exercise, and [section 9](#9-what-to-read-next)
    what to read next.
 
@@ -247,12 +262,22 @@ fields above.
 
 ## 2. Folders
 
-Pick one working root, called `$ROOT` here, outside every repository. The gate scripts refuse a path outside
-`$ROOT`, `$SCRATCH` or the system temp folder, so everything a gate reads has to sit under it.
+Pick one working root, called `$ROOT` here, and one scratch folder, `$SCRATCH`, both outside every repository.
 
-On the roadmap repository the clone is `$ROOT/repo`, and that is what the prompts write. On another
-repository the clone may sit elsewhere under `$ROOT`: `WORKDIR` in `loop.env` and field 1 of the repo profile
-both name it, and wherever a page writes `$ROOT/repo`, that path is meant.
+**The folder rule.** Every path given to a gate script or to the publisher must lie, once links are resolved,
+inside `$ROOT`, `$SCRATCH` or the system temp folder (`gates/gates.py`, `safe_path`). `loop.py run-role` takes a
+prompt file only from inside the state folder, `$ROOT` or `$SCRATCH`. The paths a gate is given are the
+worktrees, the item folders in the state folder with their `STATE.json`, title and body files, and the saved
+GitHub reads. So the state folder and the worktrees go under `$ROOT`. The system temp folder is there for the
+kit's own tests: put nothing of a run in it. The clone itself is not given to a gate, so it may stay where it
+is, inside those folders or not: `WORKDIR` names it. One exception, with publishing on: the CI wait reads the CI
+file from `$ROOT/repo` (and uses a fixed list of jobs without it), so a clone that will publish goes there. The
+settings `ROOT` and `SCRATCH` in `loop.env` name the two folders; a gate reads them from its shell
+([section 3](#3-settings), "The environment").
+
+On the roadmap repository with a remote the clone is `$ROOT/repo`, and that is what the prompts write. On a
+local copy, or on another repository, the clone may sit elsewhere: `WORKDIR` in `loop.env` and field 1 of the
+repo profile both name it, and wherever a page writes `$ROOT/repo`, that path is meant.
 
 ```
 $ROOT/
@@ -285,7 +310,8 @@ Use this block in place of the one above when you were given a local copy of the
 `NO_FETCH=1` and `PUBLISH=off` in `loop.env`.
 
 - No fork step. Skip `gh repo fork`, the clone from GitHub and `remote add upstream`, and no `gh` sign-in is
-  needed. Leave the copy where it is and name it in `WORKDIR` and field 1 of the repo profile.
+  needed. Leave the copy where it is, as [the folder rule](#2-folders) allows, and name it in `WORKDIR` and
+  field 1 of the repo profile. The state folder and the worktrees still go under `$ROOT`.
 - Node: set `NODE_BIN_DIR` to the folder of a Node of CI's major version that is already on the machine.
   `npm install --prefix "$ROOT/tools/node22" node@22` needs the network.
 - Install the dependencies from npm's cache, with no network:
@@ -402,7 +428,9 @@ is the usual one): read it against the table before the first check.
 every role. `ledger/ledger.py` loads the file too when it is run as a command. The scripts under `gates/` and
 `publisher/`, and `ledger/weekly_report.py`, do not load the file: they read the
 environment only. So `loop.env` is where every value is set, and the shell the Coordinator runs one of those
-scripts from takes them with one line:
+scripts from takes them with one line. `loop.env` sets nothing in your own shell: the `$ROOT`, `$SCRATCH` and
+`$WORKDIR` in this page's commands are the ones of [quick start step 3](#quick-start), or the `ROOT` and
+`SCRATCH` this line exports (it exports no `WORKDIR`):
 
 ```sh
 eval "$(python3 scripts/loopenv.py export)"
