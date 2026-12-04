@@ -4,9 +4,13 @@ A launcher is the command the kit uses to start one role as a fresh agent. `scri
 takes the command from the setting `ROLE_CMD`, adds the role's prompt as the last argument, and runs
 it in a scrubbed environment. `scripts/coach/watch.py` starts the Coach from `COACH_CMD` as written.
 
-This folder holds one launcher, for an operator whose only agent is Claude Code:
-[claude-code.sh](claude-code.sh). Who reads this page: the person who fills in `loop.env`, and the
+This folder holds two launchers: [claude-code.sh](claude-code.sh), for Claude Code, and
+[codex.sh](codex.sh), for the Codex command line. Who reads this page: the person who fills in `loop.env`, and the
 Coordinator, which picks each role's model.
+
+- **One agent for every role:** set `ROLE_CMD` and `COACH_CMD` to one launcher, as below.
+- **A launcher and a model per role:** set `ROLE_MODELS` as well ([A model per role](#a-model-per-role)). A role it
+  does not name keeps `ROLE_CMD`.
 
 Why it exists: `loop.env.example` names an agent command and gives no working value for it. A bare
 `claude -p` stops at its first permission prompt, and it has web tools and sub-agents that no role
@@ -45,13 +49,15 @@ COACH_CMD=<kit path, in full>/launchers/claude-code.sh <model B> "Read and follo
   Why: in cold-start run R20261203-1 no page named a model per seat, and the Coordinator chose this pair.
 - `ROOT` must be set in `loop.env`, not only exported. The launcher writes under `$ROOT/role-runs/`
   and refuses to start without it.
+- With `ROLE_MODELS` set, a role it names starts from its own launcher and model, and `ROLE_CMD` starts the rest
+  ([A model per role](#a-model-per-role)).
 - `ROLE_PASS` stays unset when Claude Code is signed in through `claude auth login`: the sign-in is
   kept under the home folder (on macOS, in the keychain), and a role gets `HOME`. With an API key, set
   `ROLE_PASS=ANTHROPIC_API_KEY`. A login held in a variable whose name ends in `TOKEN` cannot reach a
   role today: `run-role` refuses such a name ([enforced.md](../docs/enforced.md), the not-built list).
 - The file must be executable (`chmod +x launchers/claude-code.sh` if a copy lost the bit). Preflight
-  checks that the first word of each command can be run. It does not check that `claude` is installed
-  or signed in: step 1 above does.
+  checks that the first word of each command can be run, and runs `claude-code.sh --check`, which starts no
+  agent and says whether `claude` is installed and `claude auth status` shows a sign-in.
 
 *Done when* `python3 scripts/loopenv.py check` prints `ok` and
 `python3 scripts/loopenv.py show` shows the three lines with full paths.
@@ -119,7 +125,7 @@ Where the output goes:
 
 | What | Where |
 |---|---|
-| The summary: stream file path, model, tools, turns, wall seconds, the final reply, the exit code | The role's log, `$RUN/logs/<role>-<id>.log`, written by `run-role` |
+| The summary: stream file path, model, tools, turns (Codex: steps), wall seconds, the final reply, the exit code | The role's log, `$RUN/logs/<role>-<id>.log`, written by `run-role` |
 | The full stream, one JSON record per line, as it happens | `$ROOT/role-runs/<UTC time>-role-<pid>.jsonl` (`-coach-` for the Coach) |
 
 The Coordinator takes each role's model, turns and wall time for the usage table from the summary.
@@ -137,6 +143,121 @@ On another version, compare first: `claude --help` must list `--print`, `--model
 `--verbose`. The launcher sets no turn limit: that version's help lists no flag for one. The
 Coordinator's wall-time cap on each role is the budget.
 
+## A model per role
+
+The setting `ROLE_MODELS` names, for any role, which launcher starts it and on which model:
+
+```
+ROLE_MODELS=hunter=codex:gpt-5.6-terra,fixer=claude-code:opus,coach=claude-code:fable
+```
+
+- **The form.** Comma-separated `role=launcher:model` pairs. `role` is a name `loop.py run-role` takes (`mapper`,
+  `hunter`, `decider`, `rater`, `fixer`, `adversary`, `reviewer`, `maintainer-pass`, `repair`, `question`, `sweep`),
+  or `coach`. `launcher` is the name of a file `launchers/<launcher>.sh` in this kit: `claude-code` or `codex` today.
+  `model` is what that launcher takes as its model (`claude --model` for one, `codex exec -m` for the other).
+- **A role not named keeps today's way.** It starts from `ROLE_CMD`, and the Coach from `COACH_CMD`. Both stay
+  required settings.
+- **`--model` still wins for one start.** `run-role <role> --model <name>` hands the role's launcher that model in
+  place of the one in `ROLE_MODELS`.
+- **Checked before the run.** `python3 scripts/loopenv.py check` and `python3 scripts/loop.py preflight` print a
+  line that starts `ERROR:` for a pair written wrong (an unknown role, a role named twice, an empty model) and
+  `MISSING:` for a launcher file that is not in this folder, or whose `--check` fails: its command line is not
+  installed or not signed in. Each line stops a run.
+- **One isolation probe per launcher, in every run.** `run-role` refuses to start a role through `ROLE_MODELS` on
+  a launcher until a probe of that launcher is recorded as passed in the run
+  ([coordinator.md](../agents/coordinator.md#the-isolation-probe)). A launcher whose probe shows a GitHub sign-in
+  or a push that works is refused for the run.
+- **Recorded.** `dispatch.json` holds the launcher, the model and which setting chose them (`via`) for every start,
+  and `manifest.py role-end` copies the launcher and the model into the role's entry in the manifest.
+
+Why: the owner asked on 2026-12-03 to use a different model in each role, for example one vendor's model for the
+Hunters, another for the Fixer and a third for the Coach.
+
+**Two vendors are allowed, and encouraged for the checks.** The three checkers (the Adversary, the Reviewer and
+the Maintainer's-reviewer pass) may each run on a different launcher and model. Checks on models of one family are
+weaker evidence than checks on two families ([process.md, section 4.6](../docs/process.md#46-fix-and-check)), and
+the manifest now says which model each check ran on.
+
+## Codex
+
+[codex.sh](codex.sh) starts a role as `codex exec`, headless. It keeps every guarantee of `claude-code.sh`: it
+refuses to run unless started by `run-role` or `watch.py`, it writes the stream under `$ROOT/role-runs/`, and it
+prints a summary (model, tools used, steps, wall time, tokens, the final reply) that `run-role` saves as the role's
+log.
+
+1. **Install and sign in** the Codex command line. Where `codex` is not on `PATH` (on macOS a Codex that came
+   inside a desktop app sits in that app's bundle), set `CODEX_BIN` in `loop.env` to its full path. Check without
+   starting an agent:
+
+   ```sh
+   <codex command> --version
+   <codex command> login status
+   <kit path>/launchers/codex.sh --check
+   ```
+
+   *Done when* the last prints `codex.sh: ok: ...`.
+2. **Name it in `ROLE_MODELS`**, for example `hunter=codex:<model>`. `<codex command> debug models` lists the
+   models the sign-in offers.
+3. **Probe it** in the run, before any role on it ([coordinator.md](../agents/coordinator.md#the-isolation-probe)).
+
+What a Codex role gets, and why:
+
+- **The sandbox `workspace-write`, with no network.** A role's commands may write only in its working folder, in
+  `$ROOT`, `$STATE_DIR`, `$SCRATCH`, a Hunter's private folder and the temp folder, and they cannot reach the
+  network. `read-only` would stop a role from running tests or writing its files; `danger-full-access` would drop
+  the one wall Codex adds to the scrubbed environment. The model call itself is Codex's, outside the sandbox.
+  Why: in the isolation probe of 2026-12-03 `git ls-remote` to GitHub failed for want of the network, and the push
+  was refused twice over.
+- **Approvals off** (`approval_policy="never"`), as `claude-code.sh` turns prompts off: a headless role has nobody to
+  answer one.
+- **No web search, no sub-agents, no apps, plugins, hooks, browser, computer use or image generation,** and
+  commands run in a plain shell, not a login shell that would read your shell profile.
+- **A Codex home of its own for each start,** `$ROOT/role-runs/.codex-home/<stamp>/`, holding only a link to the
+  sign-in file of your Codex home (`$CODEX_HOME`, else `$HOME/.codex`), and removed when the agent ends. So no
+  role gets this machine's Codex settings, MCP servers, skills or AGENTS.md, and no role sees state an earlier
+  role left there. The repository's own AGENTS.md is kept out too (`project_doc_max_bytes=0`), as `--safe-mode`
+  keeps `CLAUDE.md` out of a Claude Code role.
+  Why: the probe showed Codex keeps a goals list, a queue and thread state in its home, and `codex debug
+  prompt-input` on a made-up home showed no flag keeps the home's own skills out.
+
+What it costs, from the probe of 2026-12-03:
+
+- **No install that downloads.** `npm ci` on a cold cache fails inside a Codex role. The harness self-test through
+  `run-role` shows it. Run a role that must install on another launcher.
+- **No commit in the working folder's own git.** With the working folder a clone or a worktree, `git commit`
+  failed ("Operation not permitted" on `index.lock`): Codex keeps that git data read-only. A commit in a worktree
+  under `$ROOT`, with the working folder elsewhere, worked. So a Fixer or a Repair on Codex is started with `--cwd`
+  set to its item folder, never to its worktree, and the launcher prints a `NOTE:` line in the log when the working
+  folder holds `.git`.
+- **No turn count.** Codex runs one turn per `exec`. The summary gives steps (each command, edit and message the
+  agent completed) and says `turns not reported`, so the manifest's `turns` stays null and the usage table says
+  "turns not reported".
+- **A sign-in kept only in the keychain cannot reach a role.** The role's home links to `auth.json`; `--check`
+  says when there is none. A refreshed sign-in that Codex writes over the link is kept, and the launcher says so.
+- **No attribution setting.** Codex 0.173's help names none, and the probe's commit carried no trailer. The text
+  gate's check 14 stays the net.
+
+Flags checked against `codex exec --help` of Codex CLI 0.173.0-alpha. On another version compare first: the help
+must list `--json`, `--sandbox`, `--skip-git-repo-check`, `--ephemeral`, `--ignore-user-config`, `--ignore-rules`,
+`-c`, `--disable`, `-C`, `--add-dir`, `-m` and `-o`.
+
+## Adding a launcher
+
+A launcher for another agent (a Gemini command line, say) is one new file here, `launchers/<name>.sh`, and nothing
+else in the kit changes: `ROLE_MODELS` finds it by its name. It must:
+
+1. take `[model] <prompt>` as `claude-code.sh` does, the model optional and first, the prompt last;
+2. refuse to start unless the environment is the one `run-role` builds, or `COACH_TRIGGER` is set (then scrub
+   itself as the two launchers here do);
+3. give the role no web tool, no sub-agent and none of this machine's own settings, and turn the agent's own
+   attribution lines off where it has any;
+4. write the stream under `$ROOT/role-runs/` and print a summary with the model, the tools, turns or their
+   nearest equivalent (a line `<name>.sh: turns N | wall seconds S` when it counts turns), the wall time and the
+   final reply, and a line `<name>.sh: model <name>` that `manifest.py` reads;
+5. carry the line `# LAUNCHER-CHECK: --check` in its header when it has a `--check` mode, so that `loopenv.py
+   check` and preflight run it. Without it they print a `NOTE:` and check nothing;
+6. pass the isolation probe, as any launcher must, before a role starts on it.
+
 ## The Coach
 
 `watch.py` starts the Coach with the whole environment of whoever called it, which is the signed-in
@@ -152,7 +273,9 @@ processes with separate contexts, and a different model for the Coach where your
 
 Several rules ask for a second model: the two raters, the Reviewer of an H3 fix against its Fixer,
 and a checker that recomputes a value. With Claude Code alone the second model is a second Claude
-model.
+model. With Codex beside it, name the second family in `ROLE_MODELS` (for example `reviewer=codex:<model>`), and
+this section's one-vendor rules no longer bind the roles it names: the manifest records each role's launcher and
+model, and the report says which checks ran on which family.
 
 - **Pick two models, A and B, before the run,** and write both in the manifest's `seats` and `limits`.
   `ROLE_CMD` in `loop.env` carries A. To start one role on B, name it on that one call. `run-role`

@@ -113,7 +113,9 @@ tell the owner.
   there.
 - **With one vendor's agent in every seat,** you and the Coach are still two processes with separate contexts,
   and every role is a fresh process started through the launcher. Write the model of each seat in the
-  manifest's `seats`, and in its `limits` that one vendor's models were used.
+  manifest's `seats`, and in its `limits` that one vendor's models were used. Where `ROLE_MODELS` puts roles on
+  two vendors, write which roles ran on which, from the manifest's `roles`, and say it in the report: the three
+  checks on one family are weaker evidence than on two ([process.md, section 4.6](../docs/process.md#46-fix-and-check)).
 - **You need a shell on the machine that holds the kit.** If your runtime cannot start
   `loop.py run-role` (no shell, or the agent command in `ROLE_CMD` is not installed), start nothing and tell
   the owner. Never stand in for a role inside your own session to get past that.
@@ -178,8 +180,18 @@ id and the variable names it got in `$RUN/dispatch.json`. The role's output goes
 - `--id` names this start. Left out, it is the role name. It may hold only letters, digits, `.`, `_` and `-`,
   and must start with a letter or a digit. Use lower case and hyphens.
 - `--cwd` is the folder the role starts in.
-- `--model` starts this one role on another model than `ROLE_CMD` carries: the launcher gets the name as its
-  first argument, and `dispatch.json` records it. Where the sign-in offers two models, the second goes to the
+- **`ROLE_MODELS`, a launcher and a model per role.** Where the owner's `loop.env` names a role in `ROLE_MODELS`
+  (`role=launcher:model`), `run-role` starts it through the kit's `launchers/<launcher>.sh` on that model, and every
+  other role from `ROLE_CMD` as before. `dispatch.json` records the launcher, the model and `via` for every start,
+  and `manifest.py role-end` copies the launcher and the model into the manifest. The owner chooses the pairs; you
+  never change them for a run, and a change between runs is a line in `config-changes.md`
+  ([launchers/README.md](../launchers/README.md#a-model-per-role)). Before the first role on each launcher it
+  names, that launcher's isolation probe must pass ([The isolation probe](#the-isolation-probe)): `run-role`
+  refuses until it is recorded. A Fixer or a Repair on the `codex` launcher is started with `--cwd` set to its
+  item folder, never its worktree ([launchers/README.md](../launchers/README.md#codex)).
+  Why: the owner asked on 2026-12-03 for a different model in each role.
+- `--model` starts this one role on another model than `ROLE_CMD` (or `ROLE_MODELS`) carries: the launcher gets the
+  name as its first argument, and `dispatch.json` records it. Where the sign-in offers two models, the second goes to the
   Reviewer ([The Reviewer's model](coordinator-fix.md#the-reviewers-model)), to rater B in the fallback of
   step 7, and to a checker that recomputes a value
   ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). No page asks for one for any
@@ -195,7 +207,7 @@ id and the variable names it got in `$RUN/dispatch.json`. The role's output goes
 
 | Role | Prompt | `--id` |
 |---|---|---|
-| Isolation probe (step 3) | Written by you | `isolation-probe`, started under the role name `mapper` |
+| Isolation probe (step 3) | Written by you | `isolation-probe`, started under the role name `mapper`; one more per launcher `ROLE_MODELS` names, `isolation-probe-<launcher>`, started under a role that `ROLE_MODELS` puts on that launcher |
 | Mapper | [mapper.md](mapper.md) | `mapper`. A fresh Mapper after a `MAP: PARTIAL` or a failed run is `mapper-2`, then `mapper-3`: a start under the first id would write over its log and its manifest entry |
 | Hunter | [hunter.md](hunter.md) and one method card | `<method>-<area>`, for example `break-it-sleep-import` |
 | Decider, pass `prove` and pass `route` | [decider.md](decider.md), started twice (step 7) | `decider-prove`, then `decider-route` |
@@ -443,10 +455,12 @@ one.
    first run on the roadmap repository the hand-made `trials.md` held 7 of the prompts' 20 trial marks.
    *Done when* `session.py status` shows the run open, the manifest exists with `"end": null`, the profile has
    every field filled or marked `unknown` with what was tried, and the four memory files exist.
-3. **Prove the isolation before the first role of the run.** See [The isolation probe](#the-isolation-probe).
-   *Done when* the probe's log shows `gh` signed out and the push refused, and the manifest records it
-   (`manifest.py start --probe "<what it showed>"`; `--preflight` and `--self-test` fill the other two
-   fields of `start` the same way). If the probe is signed in, start no role.
+3. **Prove the isolation before the first role of the run,** once for `ROLE_CMD` and once more for each launcher
+   `ROLE_MODELS` names. See [The isolation probe](#the-isolation-probe).
+   *Done when* each probe's log shows `gh` signed out and the push refused, each `ROLE_MODELS` launcher's result
+   is recorded with `loop.py probe-result`, and the manifest records them all
+   (`manifest.py start --probe "<what each showed>"`; `--preflight` and `--self-test` fill the other two
+   fields of `start` the same way). If a probe is signed in, start no role on that launcher.
 4. **Harness self-test, and every instrument shows it can fail.** See
    [Instruments and the harness](#instruments-and-the-harness).
    Write what the self-test showed into the profile's field 5: how long the small test and the full check
@@ -606,7 +620,22 @@ one.
 
 ### The isolation probe
 
-Asked, not enforced. `New in v0.9` as a standing step.
+Asked, not enforced, for `ROLE_CMD`. For a launcher that `ROLE_MODELS` names, a script holds the record: `run-role`
+starts no role through `ROLE_MODELS` on a launcher until `loop.py probe-result` has recorded a passed probe of it in
+this run. Reading the probe's log is still yours. `New in v0.9` as a standing step; per launcher since v0.9.2.
+
+**One probe per launcher.** Probe `ROLE_CMD` as below, and then, before any role starts on it, each distinct
+launcher `ROLE_MODELS` names: start the same prompt under a role that `ROLE_MODELS` puts on that launcher, with the
+id `isolation-probe-<launcher>` (`run-role` lets that id start before the record exists), read its log, and record
+what it showed:
+
+    python3 $KIT/scripts/loop.py probe-result --run <run id> --launcher <launcher> --pass --note "<what it showed>"
+
+with `--fail` in place of `--pass` when `gh` is signed in, `GH_CONFIG_DIR` is not set, or the push would go through.
+A failed launcher is refused for the run: no role starts on it until a later probe passes, after a change the owner
+made and you logged in `config-changes.md`. Tell the owner, and record each probe in the manifest's `start`.
+Why: each launcher is its own runtime, and the probe exists because a runtime can run tool commands outside the
+scrubbed process (owner's request of 2026-12-03 for a model per role).
 
 1. Write a probe prompt that only runs these and reports each result in one line, and does nothing else:
    `gh auth status`; whether `GH_CONFIG_DIR` is set (name only, never a value); and
@@ -976,7 +1005,7 @@ The private route only. What counts as private, the procedure and what a report 
   stalled, not under a publish state.
 - **Then what waits on the maintainer** (answered send-backs, merge-order waits, open questions), **then what is
   next** and when the owner will next hear from you.
-- **Usage as turns and wall time, per role and model. Never money.** Take turns and duration from each role's
+- **Usage as turns and wall time, per role, launcher and model. Never money.** Take turns and duration from each role's
   log where the runtime reports them, and wall time from the start and end you recorded. Where turns are not
   reported, say "turns not reported".
   Why: the models run on the owner's subscriptions, so a money figure is noise to him.
@@ -1041,7 +1070,7 @@ at each step: `python3 $KIT/scripts/manifest.py <command>`. It takes the open ru
 | When | Command |
 |---|---|
 | Step 2 | `init --pin $PIN --kind <kind>...`. Then fill in `session`, `kit`, `options` and `seats` by hand, once |
-| Steps 1, 3 and 4 | `start [--preflight "<text>"] [--probe "<text>"] [--self-test "<text>"]`: what preflight printed last, what the probe showed, what the self-test showed in your shell and inside a role |
+| Steps 1, 3 and 4 | `start [--preflight "<text>"] [--probe "<text>"] [--self-test "<text>"]`: what preflight printed last, what each probe showed (one per launcher), what the self-test showed in your shell and inside a role |
 | Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status> [--budget-minutes <n>] [--pid-file <path>]`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid`. With the budget of the task file, a role that stopped early on most of it unused gets a `WARN:` line ([Honest coverage](#honest-coverage)). The end time is the `ended` of the role's pid file (`$RUN/pids/<id>.json`, or `--pid-file` for a restart's own file inside the run folder) when it says the role ended; else it is the time you run the command, and the line printed says so. Why: in cold-start run R20261203-1 a detached Hunter read late was recorded at 18.7 minutes for 9.4 |
 | An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count. After the `route` pass, `released --count` for the count of released items ([Security findings](#security-findings)). The states: `queued`, `fixing`, `ready-for-checks` (handed over on a head, no check of it started), `checking`, `repairing`, `ready`, `published`, `merged`, `held`, `on-hold`, `stalled`, `closed` |
 | After Hunt, after the `route` pass and at close | `leads --count` and `coverage` ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)) |

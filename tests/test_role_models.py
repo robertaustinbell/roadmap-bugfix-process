@@ -39,6 +39,10 @@ if a[:1] == ['exec']:
     open(os.path.join(d, 'stdin.txt'), 'w').write(sys.stdin.read())
     json.dump({{k: os.environ.get(k) for k in ('CODEX_HOME', 'LOOP_ROLE', 'GH_CONFIG_DIR')}},
               open(os.path.join(d, 'env.json'), 'w'))
+    home = os.environ.get('CODEX_HOME') or ''
+    open(os.path.join(d, 'home.txt'), 'w').write(' '.join(
+        n + ('->' + os.readlink(os.path.join(home, n)) if os.path.islink(os.path.join(home, n)) else '')
+        for n in sorted(os.listdir(home))) if os.path.isdir(home) else '')
     print(json.dumps({{'type': 'thread.started', 'thread_id': 't1'}}))
     print(json.dumps({{'type': 'item.completed', 'item': {{'id': 'i0', 'type': 'reasoning', 'text': 'thinking'}}}}))
     print(json.dumps({{'type': 'item.completed', 'item': {{'id': 'i1', 'type': 'command_execution', 'command': 'ls'}}}}))
@@ -137,6 +141,16 @@ class LoopenvCheck(Tmp):
         os.makedirs(os.path.join(self.tmp, '.codex'))
         open(os.path.join(self.tmp, '.codex', 'auth.json'), 'w').close()
         r = self.check(ROLE_MODELS='hunter=codex:m1')
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'ok'), r.stdout + r.stderr)
+
+    def test_the_launcher_check_gets_the_files_settings(self):
+        os.makedirs(os.path.join(self.tmp, '.codex'))
+        open(os.path.join(self.tmp, '.codex', 'auth.json'), 'w').close()
+        cfg = os.path.join(self.tmp, 'loop.env')
+        with open(cfg, 'w') as f:
+            f.write(''.join(f'{k}={v}\n' for k, v in dict(self.FULL, ROLE_MODELS='hunter=codex:m1', CODEX_BIN=self.codex).items()))
+        e = {'PATH': '/usr/bin:/bin', 'HOME': self.tmp, 'LOOP_CONFIG': cfg}      # CODEX_BIN only in the file
+        r = sp.run([sys.executable, '-I', LOOPENV, 'check'], env=e, capture_output=True, text=True, timeout=60)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, 'ok'), r.stdout + r.stderr)
 
     def test_a_launcher_not_signed_in_is_missing(self):
@@ -295,19 +309,19 @@ class CodexLauncher(Tmp):
                     'project_doc_max_bytes=0'):
             self.assertIn(cfg, argv)
         disabled = {argv[i + 1] for i, a in enumerate(argv) if a == '--disable'}
-        self.assertLessEqual({'multi_agent', 'apps', 'plugins', 'hooks'}, disabled)
+        self.assertLessEqual({'multi_agent', 'apps', 'plugins', 'hooks', 'goals'}, disabled)
+        self.assertIn('allow_login_shell=false', argv)
         self.assertIn(self.root, [argv[i + 1] for i, a in enumerate(argv) if a == '--add-dir'])
         self.assertEqual(argv[argv.index('-C') + 1], self.root)
 
-    def test_the_role_has_its_own_codex_home_with_only_a_link_to_the_sign_in(self):
+    def test_each_start_has_its_own_codex_home_with_only_a_link_to_the_sign_in_removed_after(self):
         rc, out = self.start('a prompt')
         self.assertEqual(rc, 0, out)
-        role_home = os.path.join(self.root, 'role-runs', '.codex-home')
-        self.assertEqual(self.seen('env.json')['CODEX_HOME'], role_home)
-        link = os.path.join(role_home, 'auth.json')
-        self.assertTrue(os.path.islink(link))
-        self.assertEqual(os.readlink(link), os.path.join(self.home, '.codex', 'auth.json'))
-        self.assertEqual(sorted(os.listdir(role_home)), ['auth.json'])
+        homes = os.path.join(self.root, 'role-runs', '.codex-home')
+        role_home = self.seen('env.json')['CODEX_HOME']
+        self.assertEqual(os.path.dirname(role_home), homes)
+        self.assertEqual(self.seen('home.txt').split(), ['auth.json->' + os.path.join(self.home, '.codex', 'auth.json')])
+        self.assertEqual(os.listdir(homes), [], 'the home of a start is removed when the agent ends')
 
     def test_the_summary_names_model_tools_steps_and_the_final_reply(self):
         rc, out = self.start('m1', 'a prompt')

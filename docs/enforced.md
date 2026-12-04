@@ -34,6 +34,9 @@ history before it may block.
 | The repo profile is written before the first role, and every role reads it first | Asked | Coordinator prompt; every role prompt | No script writes it, checks its fields or checks that a prompt file names it. A profile cannot loosen a script's wall, and nothing but the prompts stops one from claiming to loosen an asked rule |
 | The kit runs from a git checkout at the approved release. Until there is a tagged release of v0.9, a dry run (publishing off) uses the head of the kit's branch, logged with its full sha (Austin decided 2026-12-02) | Asked | Coordinator prompt; first-run.md | `check_kit.py` needs git to list files. In a plain copy, or in a folder that is not the top of a checkout, it checks nothing, prints one line that says the kit must be a git checkout at the approved release, and exits 2. It does not compare `HEAD` with the approved release |
 | The isolation probe runs before the first role | Asked | Coordinator prompt | The probe exists because a runtime can run tool commands outside the scrubbed process |
+| A launcher that `ROLE_MODELS` names is probed in the run before any role starts on it, and a launcher whose probe failed is refused (v0.9.2) | Script holds the record. Running the probe and reading its log are Asked | `loop.py run-role` starts no role through `ROLE_MODELS` (a `--run` start) on a launcher until `loop.py probe-result --pass` is recorded for it in `$RUN/probes/<launcher>.json`; the newest result counts, and `--fail` refuses the launcher. Only an id `isolation-probe[-<name>]` starts before the record | The script trusts the Coordinator's `--pass`: it does not read the probe's log. `ROLE_CMD` and `COACH_CMD` stay Asked, as before. A Coach named in `ROLE_MODELS` is started by `watch.py`, which checks no probe record: the launcher scrubs itself for the Coach, as `claude-code.sh` does |
+| Each role starts on the launcher and model `ROLE_MODELS` names; the run records which (v0.9.2) | Script | `loop.py run-role` (and `watch.py` for the Coach) take the pair from `ROLE_MODELS`; `loopenv.py check` and `loop.py preflight` print `ERROR:` for a pair written wrong and `MISSING:` for a launcher file not in `launchers/` or whose `--check` fails; `dispatch.json` holds `launcher`, `model` and `via`; `manifest.py role-end` copies the launcher and model into the manifest | `--check` asks the agent command line whether it is signed in; it does not check that the model name exists or that the sign-in may use it: a wrong model fails at the role's start, in its log. A launcher with no `--check` mode is a `NOTE:` only |
+| A Codex role's commands run sandboxed, with no network, in a Codex home of their own (v0.9.2) | Script | `launchers/codex.sh`: `--sandbox workspace-write`, network off, approvals off, no web search, no sub-agents, no login shell, a home per start holding only a link to the sign-in file | Codex's own sandbox, checked by one probe on Codex CLI 0.173 (2026-12-03). It keeps the working folder's git data read-only, so a role that commits starts with `--cwd` outside its worktree: Asked. It cannot stop a role from reading files under the home folder |
 | Harness self-test in every role's workspace, once in the Coordinator's shell and once through `run-role` | Asked | Coordinator prompt | No script runs it. In the third dry run it ran in the Coordinator's shell only, and one test file that fails only inside a role was found by a Fixer |
 | The publisher's dry run is exercised in every run with publishing off, whether or not a fix reaches Ready (2026-12-02) | Script, when the Coordinator runs it at Start | `publisher/selftest.py` builds a repository with no remote from `publisher/fixture/` and runs `new_pr.py`'s dry run on it under `NO_FETCH=1` and `PUBLISH=off`, with a `gh` that records every call; `PASS` needs `0 REFUSED` and no call (`tests/test_publish_selftest.py`) | Running it at Start is Asked. It proves the gates run on a clean folder, not that a real item would pass. Not yet used in a run |
 | A decision log, a candidate list or a verdict file fits its schema in `templates/` (2026-12-02) | Script, when the role runs it | `scripts/validate_json.py [--each] <schema> <file>`: the standard library only; it checks every keyword the kit's schemas use and refuses a schema with any other (`tests/test_validate_json.py`) | The Decider is asked to run it on `decisions.json`; nothing runs it for the role. `format` is not checked |
@@ -204,9 +207,10 @@ history before it may block.
 29. The scripts refusing to run when `OWNERS`, `GH_FORK_OWNER` or `ROOT` is unset. Today
     `loop.py adopt` and `session.py` fall back to the first owner's name, and the gates, the
     publisher and the ledger to his login and folder.
-30. Preflight checking that the agent command behind `ROLE_CMD` and `COACH_CMD` is signed
-    in to its model. Today it checks that the first word exists, and for the kit's own
-    launcher that `claude` is on `PATH`.
+30. Preflight checking that an agent command behind `ROLE_CMD` and `COACH_CMD` that is
+    not one of the kit's launchers is signed in to its model. Today it checks that the first
+    word exists; for a kit launcher with a `--check` mode (both, since v0.9.2) it runs that
+    check, which asks the command line whether it is installed and signed in.
 31. `loop.py run-role` writing the manifest's role entry itself (`manifest.py role-start`
     and `role-end`), and refusing a Decider or a Question writer while
     `github/searches/INDEX.json` is missing. Today both are steps the Coordinator runs.
@@ -307,6 +311,13 @@ the item state `ready-for-checks`, `manifest.py start` and `role-end --budget-mi
 the `NOTE:` for a run folder that appeared beside this run; two preflight notes
 (`PUBLISH_LEDGER_DIR`, OpenSSL under `NO_FETCH=1`); and `run_mutants.py` printing its
 count per script.
+
+On the owner's requests of 2026-12-03 (v0.9.2), each with tests: `ROLE_MODELS` and the
+launcher's `--check` in `loopenv.py check` and preflight, `run-role` starting a role from
+its pair and holding the probe record (`probe-result`), the launcher and model in
+`dispatch.json` and the manifest, and `launchers/codex.sh`. Of these only the Codex launcher,
+`run-role` through `ROLE_MODELS`, `probe-result` and the two checks have been run for real:
+three isolation probes on Codex in a scratch folder (2026-12-03). No run has used them.
 
 On the owner's decisions of 2026-12-02, each with tests and none used in a run yet: check 14
 of the text gate warns unless `AI_TRAILER_CHECK=block`; the raters' pair is the setting

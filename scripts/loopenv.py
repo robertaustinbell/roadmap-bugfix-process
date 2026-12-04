@@ -197,14 +197,15 @@ def has_check_mode(path):
         return False
 
 
-def launcher_checks(pairs, run=None):
+def launcher_checks(pairs, run=None, environ=None):
     """Lines that start `MISSING:` or `NOTE:`, one per launcher ROLE_MODELS names: its --check result. run(argv) returns
-    (exit code, output); the default starts the launcher with --check and a 60-second limit."""
+    (exit code, output); the default starts the launcher with --check, the environment `environ` (default: this
+    process's) and a 60-second limit."""
     import subprocess
     if run is None:
         def run(argv):
             try:
-                p = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+                p = subprocess.run(argv, capture_output=True, text=True, timeout=60, env=environ)
             except (OSError, subprocess.TimeoutExpired) as e:
                 return 127, str(e)
             return p.returncode, (p.stdout + p.stderr).strip()
@@ -229,7 +230,9 @@ def role_model_lines(get, check_launchers=True):
     the file). Empty when ROLE_MODELS is unset."""
     pairs, probs = role_models(get('ROLE_MODELS') or '')
     if check_launchers and pairs:
-        probs += launcher_checks(pairs)
+        # the launcher reads its settings (CODEX_BIN, ROOT) from its environment, so the file's values go there too
+        environ = dict(os.environ, **{k: get(k) for k in KEYS if get(k) and not os.environ.get(k)})
+        probs += launcher_checks(pairs, environ=environ)
     return probs
 
 

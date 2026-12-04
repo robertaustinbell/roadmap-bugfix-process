@@ -523,13 +523,20 @@ def renew_coordinator():
 MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
 
 
+def kit_launcher(word):
+    """Whether this command word is one of the kit's launchers: a file in launchers/ (or named claude-code.sh). Every
+    kit launcher takes an optional model as its first argument and the prompt as its last (launchers/README.md)."""
+    real = os.path.realpath(word)
+    return os.path.basename(word) == 'claude-code.sh' or real.startswith(LE.LAUNCHERS.rstrip(os.sep) + os.sep)
+
+
 def role_argv(cmd, model, prompt):
     """The role's command line: the words of ROLE_CMD, the model as the first argument when one is named, then the
-    prompt. For the kit's launcher followed by one word, that word is its default model and the named one replaces it."""
+    prompt. For a kit launcher followed by one word, that word is its default model and the named one replaces it."""
     words = shlex.split(cmd)
     if model:
         rest = words[1:]
-        if os.path.basename(words[0]) == 'claude-code.sh' and len(rest) == 1:
+        if kit_launcher(words[0]) and len(rest) == 1:
             rest = []
         words = [words[0], model] + rest
     return words + [prompt]
@@ -561,13 +568,11 @@ def role_command(role, model, v09=True):
     if not cmd:
         sys.exit('loop.py: ROLE_CMD is not set (loop.env): the agent CLI that takes a prompt, e.g. claude -p')
     words = shlex.split(cmd)
-    default = words[1] if os.path.basename(words[0]) in KIT_LAUNCHERS and len(words) == 2 else ''
+    default = words[1] if kit_launcher(words[0]) and len(words) == 2 else ''
     return RoleCommand(role_argv(cmd, model, '')[:-1], launcher_name(words[0]), model or default or 'as ROLE_CMD has it',
                        'ROLE_CMD' + (' and --model' if model else ''))
 
 
-# The kit's launchers that take an optional model as their first argument and the prompt as their last.
-KIT_LAUNCHERS = ('claude-code.sh', 'codex.sh')
 PROBE_ID = re.compile(r'isolation-probe(-[a-z0-9-]+)?')
 
 

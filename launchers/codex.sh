@@ -44,9 +44,13 @@
 #   What it costs: a role's command cannot reach the network, so an install that needs to download
 #   (npm ci on a cold cache) fails inside a Codex role. The harness self-test through run-role
 #   (agents/coordinator.md) shows it. Start such a role on another launcher.
-#   Codex keeps a folder named .git under a writable folder read-only in this mode, as far as the
-#   isolation probe of 2026-12-03 showed: see launchers/README.md, "Codex", for what that means
-#   for a role that commits.
+#   Codex keeps the git data of the working folder read-only in this mode. In the isolation probe
+#   of 2026-12-03 a commit failed with the working folder a git clone, and failed again with it a
+#   worktree; a commit in a worktree under $ROOT, reached from another working folder, worked. So
+#   a role that commits (a Fixer, a Repair) starts on this launcher with --cwd outside its
+#   worktree, or not on this launcher (launchers/README.md, "Codex").
+#   Commands run in a plain shell, not a login shell (allow_login_shell=false): a login shell
+#   reads the owner's shell profile, which could put back a variable run-role took out.
 #
 # Output:
 #   - the full stream (one JSON record per line, `codex exec --json`) goes to a new file under
@@ -151,29 +155,25 @@ else
   kind="role"
 fi
 
-# ---- the role's own Codex home: only a link to the owner's sign-in file
-role_home="$logdir/.codex-home"
-mkdir -p "$role_home" && chmod 700 "$role_home" || { say "cannot make $role_home"; exit 2; }
-if [[ ! -e "$role_home/auth.json" ]] && [[ ! -L "$role_home/auth.json" ]]; then
-  ln -s "$source_home/auth.json" "$role_home/auth.json" || { say "cannot link the sign-in file into $role_home"; exit 2; }
-fi
-if [[ ! -L "$role_home/auth.json" ]]; then
-  # Codex wrote a sign-in of its own over the link (a refreshed sign-in). It is newer than the owner's.
-  say "NOTE: $role_home/auth.json is a file, not a link: Codex refreshed the sign-in there. If roles fail at sign-in, remove that file and run \`codex login\` again"
-fi
-export CODEX_HOME="$role_home"
-
 # ---- start the agent
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$kind-$$"
 log="$logdir/$stamp.jsonl"
 last="$logdir/$stamp.last.txt"
 printf 'codex.sh: stream log %s\n' "$log"
 
+# ---- this start's own Codex home: only a link to the owner's sign-in file, removed when the agent ends
+# Codex keeps state files in its home (a goals list, a queue, thread state). A home of its own per start means no
+# role sees what an earlier role left there: every role is a fresh agent (agents/coordinator.md, "Role separation").
+role_home="$logdir/.codex-home/$stamp"
+mkdir -p "$role_home" && chmod 700 "$logdir/.codex-home" "$role_home" || { say "cannot make $role_home"; exit 2; }
+ln -s "$source_home/auth.json" "$role_home/auth.json" || { say "cannot link the sign-in file into $role_home"; exit 2; }
+export CODEX_HOME="$role_home"
+
 set -- exec --json --sandbox workspace-write --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules \
        -c 'approval_policy="never"' -c 'sandbox_workspace_write.network_access=false' -c 'web_search="disabled"' \
-       -c 'project_doc_max_bytes=0' \
+       -c 'project_doc_max_bytes=0' -c 'allow_login_shell=false' \
        --disable multi_agent --disable apps --disable plugins --disable hooks --disable browser_use \
-       --disable computer_use --disable image_generation \
+       --disable computer_use --disable image_generation --disable goals \
        -C "$PWD" -o "$last"
 for dir in "${ROOT:-}" "${STATE_DIR:-}" "${SCRATCH:-}" "${OUT:-}"; do
   if [[ -n "$dir" ]] && [[ -d "$dir" ]]; then set -- "$@" --add-dir "$dir"; fi
@@ -183,6 +183,12 @@ if [[ -n "$model" ]]; then set -- "$@" -m "$model"; fi
 # never read as a flag.
 set -- "$@" -
 
+if [[ -e "$PWD/.git" ]]; then
+  # The isolation probe of 2026-12-03: with the working folder a git clone or worktree, a commit there failed
+  # ("Unable to create .../index.lock: Operation not permitted"). A worktree under $ROOT reached from another
+  # working folder could commit.
+  say "NOTE: the working folder holds .git, which Codex keeps read-only in workspace-write: a commit made in this folder fails. A role that commits starts with --cwd outside its worktree (launchers/README.md, Codex)"
+fi
 started="$(date +%s)"
 "$codex_bin" "$@" <<<"$prompt" >"$log" 2>&1 &
 child=$!
@@ -192,6 +198,16 @@ wait "$child"; rc=$?
 while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done
 trap - TERM INT HUP
 wall=$(( $(date +%s) - started ))
+
+# The sign-in link must still be a link. Where Codex wrote a refreshed sign-in over it, the newer sign-in is
+# in this start's home and the owner's file is older: say so before the home is removed.
+if [[ ! -L "$role_home/auth.json" ]]; then
+  say "NOTE: Codex replaced the link to its sign-in file with a file of its own (a refreshed sign-in), so $role_home is kept. The owner's sign-in may now be out of date: if the next role fails at sign-in, run \`codex login\` again, then remove that folder"
+else
+  case "$role_home" in
+    "$logdir"/.codex-home/*) rm -rf "$role_home" ;;
+  esac
+fi
 
 # ---- the summary for the role's log
 python3 -I - "$log" "$last" "$model" "$wall" <<'PY' || { say "could not read the stream log; its last lines follow"; tail -n 5 "$log"; }

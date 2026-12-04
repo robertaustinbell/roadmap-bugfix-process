@@ -83,7 +83,7 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [publisher/](publisher/new_pr.py) | `new_pr.py`, the only script that pushes. A dry run without `--go`. `selftest.py` runs that dry run on the kit's fixture at Start |
 | [ledger/](ledger/HARM-RUBRIC.md) | The harm rubric, the rater prompt, the problem ledger and the weekly report |
 | [evidence/](evidence/lessons/REPORT.md) | Why the rules are what they are: the lessons reviews, the record of the fixes pipeline, and the standing test set of real send-backs |
-| [launchers/](launchers/README.md) | The command that starts one role as a fresh agent. One launcher today, for Claude Code: `claude-code.sh` |
+| [launchers/](launchers/README.md) | The command that starts one role as a fresh agent: `claude-code.sh` for Claude Code and `codex.sh` for Codex. The setting `ROLE_MODELS` gives each role its own launcher and model |
 | [scripts/](scripts/) | The session, the role launcher and preflight (`loop.py`), the Coach watch, the kit checker, the rule trace, and the v0.3.1 publisher and Open Code Review scripts |
 | [tests/](tests/) | Tests for the scripts and for the kit's own consistency |
 | [templates/](templates/) | JSON schemas for candidates, decisions and findings, and the v0.3.1 PR body file |
