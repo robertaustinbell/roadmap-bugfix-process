@@ -211,7 +211,7 @@ id and the variable names it got in `$RUN/dispatch.json`. The role's output goes
 
 | Role | Prompt | `--id` |
 |---|---|---|
-| Isolation probe (step 3) | Written by you | `isolation-probe`, started under the role name `mapper`; one more per launcher `ROLE_MODELS` names, `isolation-probe-<launcher>`, started under a role that `ROLE_MODELS` puts on that launcher |
+| Isolation probe (step 3) | Written by you | `isolation-probe`, started under the role name `mapper`, or under a role `ROLE_MODELS` does not name where it names `mapper` (`run-role` refuses that start there); one more per launcher `ROLE_MODELS` names, `isolation-probe-<launcher>`, started under a role that `ROLE_MODELS` puts on that launcher |
 | Mapper | [mapper.md](mapper.md) | `mapper`. A fresh Mapper after a `MAP: PARTIAL` or a failed run is `mapper-2`, then `mapper-3`: a start under the first id would write over its log and its manifest entry |
 | Hunter | [hunter.md](hunter.md) and one method card | `<method>-<area>`, for example `break-it-sleep-import` |
 | Decider, pass `prove` and pass `route` | [decider.md](decider.md), started twice (step 7) | `decider-prove`, then `decider-route` |
@@ -670,6 +670,11 @@ scrubbed process (owner's request of 2026-12-03 for a model per role).
    The launcher rewrites a push to GitHub, so a refused push there names `push-disabled-by-loop.invalid`.
 2. Start it: `python3 $KIT/scripts/loop.py run-role mapper --run <run id> --id isolation-probe --prompt-file <file>`.
    The role name only has to be one the launcher accepts: every role gets the same environment.
+   Where `ROLE_MODELS` names `mapper`, a `mapper` start goes through mapper's launcher, not `ROLE_CMD`, and
+   `run-role` refuses this one until that launcher's probe passed: only the id `isolation-probe-<launcher>` starts
+   before that. Start the plain `isolation-probe` under a role `ROLE_MODELS` does not name (that role runs on
+   `ROLE_CMD`) and read `$RUN/logs/<that role>-isolation-probe.log` in step 3. If every role this run starts is
+   named there, none runs on `ROLE_CMD`, and the probes per launcher above are the probes.
 3. Read `$RUN/logs/mapper-isolation-probe.log`. Pass: `gh` reports not signed in,
    `GH_CONFIG_DIR` is set, and the push is refused.
 4. If the probe is signed in or the push would go through, run the same three commands directly under the
