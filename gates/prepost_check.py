@@ -308,7 +308,7 @@ if base is not None:
     # By the gate rule (process.md, section 8) a new check stays a WARN until it has been attacked on about 200
     # commits: in that run's history 29 of 148 commits would warn, not triaged for false warnings. A failed read
     # here is a WARN too, so this check can never block.
-    _BASE_TEST = re.compile(r'(\.(test|spec)\.[^/]+$)|(^|/)test_[^/]*\.py$')
+    _BASE_TEST = re.compile(r'(?:\.(?:test|spec)\.[^/]+|(?:^|/)test_[^/]*\.py)$')
     _rm = subprocess.run(['git', 'diff', '--numstat', '--no-renames', '--diff-filter=MD', f'{base}...HEAD'], cwd=W,
                          capture_output=True, text=True)
     if _rm.returncode:
