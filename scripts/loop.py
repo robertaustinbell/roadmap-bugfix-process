@@ -91,7 +91,10 @@ What run-role enforces, and what it does not:
   <round or run folder>/findings/<id>/, a Hunter's into <round or run folder>/hunt/<id>/ (the
   Coordinator names <id> for the method and area, for example break-it.sleep-import). Neither can
   read another's output by its known path while both run. A Hunter's known.json is the round or
-  run folder's copy when there is one, else $STATE_DIR/memory/known.json.
+  run folder's copy when there is one, else $STATE_DIR/memory/known.json. One run of an id at a time: a
+  start is refused while another start of the same id still runs (a claim file .<id>.claim beside the
+  final folder, locked until the output is moved in), and output found in the final folder at exit is
+  never overwritten: the run's own output stays where it is, its exit is not 0, and its last line says so.
 - It cannot stop a role that runs as your user from opening files by absolute path (for
   example ~/.config/gh) or asking the macOS keychain directly. Only a separate user account or
   a container stops that. The docs/v0.3.1/roles.md table says the same.
@@ -783,7 +786,14 @@ def run_role(a):
     skill = hunter_skill(rd, mid, prompt) if a.role == 'hunter' else ''
     private = PRIVATE_OUT.get(a.role)
     final_out = os.path.join(rd, private, mid) if private else ''
-    out = ''
+    out, claim = '', None
+    if private:
+        # One run of an id at a time: the claim is held from here until the output is moved in, and is taken before
+        # the folder is checked, so two overlapping starts of one id cannot both find it empty.
+        claim = claim_output(os.path.join(rd, private, f'.{mid}.claim'))
+        if claim is None:
+            sys.exit(f'loop.py: another {a.role} {mid} is still running and will write {final_out}; '
+                     f'a {a.role} never overwrites another run')
     if private and os.path.exists(final_out) and os.listdir(final_out):
         sys.exit(f'loop.py: {final_out} already has output; a {a.role} never overwrites another run')
     log_path = os.path.join(rd, 'logs', f'{role}-{mid}.log')
@@ -792,6 +802,8 @@ def run_role(a):
         child = [sys.executable, '-I', os.path.abspath(__file__), 'run-role', a.role, '--run' if a.run else '--round', name,
                  '--prompt-file', prompt_file, '--id', mid, '--pid-file', pid_file]
         child += (['--cwd', role_cwd] if role_cwd else []) + (['--model', model] if model else [])
+        if claim:
+            claim.close()          # the detached child takes the claim itself
         with open(log_path, 'a') as log:
             p = sp.Popen(child, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT, start_new_session=True)
         write_pid(pid_file, dict(record, pid=p.pid, started=now_utc(), state='running'))
@@ -838,19 +850,40 @@ def run_role(a):
         renew_coordinator()
         if out:
             os.makedirs(os.path.dirname(final_out), exist_ok=True)
-            if os.path.exists(final_out):
-                os.rmdir(final_out)  # empty, checked above
-            shutil.move(out, final_out)
-            # cold-start run R20261203-1: each Hunter's reply named its private folder, gone after the move
-            moved = (f'{a.role} {mid}: its output is now in {final_out}; the folder its reply names was moved '
-                     'there')
+            if os.path.isdir(final_out) and os.listdir(final_out):
+                # written while this run held its claim, by something other than run-role: neither is overwritten
+                moved = (f'{a.role} {mid}: {final_out} already has output, so this run\'s output stays in {out}; '
+                         'nothing was overwritten')
+                rc = rc or 1
+            else:
+                if os.path.isdir(final_out):
+                    os.rmdir(final_out)  # empty, checked just above
+                shutil.move(out, final_out)
+                # cold-start run R20261203-1: each Hunter's reply named its private folder, gone after the move
+                moved = (f'{a.role} {mid}: its output is now in {final_out}; the folder its reply names was moved '
+                         'there')
             print(moved)
             with open(log_path, 'a') as log:
                 log.write(moved + '\n')
         if pid_file:
             write_pid(pid_file, dict(record, pid=os.getpid(), state='ended', exit=rc, ended=now_utc()))
+        if claim:
+            claim.close()
     print(f'{a.role} {mid} exit {rc}')
     return rc
+
+
+def claim_output(path):
+    """The open claim file at `path`, holding an exclusive lock, or None when another process holds it. The lock goes
+    with the process that holds it, so a run that was killed leaves no claim behind."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    f = open(path, 'a')
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
 def now_utc():
