@@ -95,9 +95,36 @@ fi
 logdir="$ROOT/role-runs"
 mkdir -p "$logdir" || { say "cannot make $logdir"; exit 2; }
 
+# ---- a start that sets COACH_TRIGGER must carry watch.py's one-time start record
+# scripts/coach/watch.py (coach_start_record) writes one for each Coach it starts and names it in COACH_START.
+# The Coach branch below runs only for a fresh record: a regular file of this user's, readable by nobody else,
+# younger than ten minutes, in a folder named coach-start that only this user can write, holding its own
+# 32-letter hex name. It is removed here, so one record starts one Coach. Any other start that sets
+# COACH_TRIGGER is refused. Both launchers hold the same text.
+coach_start_taken() {
+  local rec="${COACH_START:-}" name dir
+  [[ "$rec" == /* ]] || return 1
+  name="${rec##*/}"
+  dir="${rec%/*}"
+  [[ "$name" =~ ^[0-9a-f]{32}$ ]] && [[ "${dir##*/}" == "coach-start" ]] || return 1
+  [[ -d "$dir" ]] && [[ ! -L "$dir" ]] && [[ -O "$dir" ]] || return 1
+  [[ -f "$rec" ]] && [[ ! -L "$rec" ]] && [[ -O "$rec" ]] || return 1
+  [[ -z "$(find "$dir" -prune \( -perm -020 -o -perm -002 \) 2>/dev/null)" ]] || return 1
+  [[ -z "$(find "$rec" -prune \( -perm -040 -o -perm -020 -o -perm -004 -o -perm -002 \) 2>/dev/null)" ]] || return 1
+  [[ -n "$(find "$rec" -prune -mmin -10 2>/dev/null)" ]] || return 1
+  [[ "$(cat "$rec" 2>/dev/null)" == "$name" ]] || return 1
+  rm -f "$rec" 2>/dev/null && [[ ! -e "$rec" ]]
+}
+if [[ -n "${COACH_TRIGGER:-}" ]] && ! coach_start_taken; then
+  say "refused: COACH_TRIGGER is set, but this start carries no start record from scripts/coach/watch.py."
+  say "Only watch.py starts the Coach through this script; permission prompts are off in it."
+  exit 2
+fi
+unset COACH_START
+
 # ---- the environment must already be scrubbed
 if [[ -n "${COACH_TRIGGER:-}" ]]; then
-  # Started by watch.py as the Coach. watch.py does not scrub (docs/enforced.md says so),
+  # Started by watch.py as the Coach (its start record was checked and removed above). watch.py does not scrub (docs/enforced.md says so),
   # so do the same here: drop the GitHub and SSH variables, sign gh out through an empty
   # config folder, turn every credential helper off and make a push to GitHub fail.
   # This removes named variables. It is weaker than run-role, which keeps only a short

@@ -30,6 +30,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location('loop_under_test', os.path.join(ROOT, 'scripts', 'loop.py'))
 L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)
+wspec = importlib.util.spec_from_file_location('watch_under_test', os.path.join(ROOT, 'scripts', 'coach', 'watch.py'))
+W = importlib.util.module_from_spec(wspec)
+wspec.loader.exec_module(W)
 AT = 'git' + '@'
 SCP = AT + 'github.com:o/r.git'
 OFF = 'push-disabled-by-loop.invalid'
@@ -396,6 +399,7 @@ class CoachBranchOfEachLauncher(unittest.TestCase):
             f.write(STAND_IN.format(py=sys.executable))
         os.chmod(os.path.join(b, binary), 0o755)
         env = {'PATH': b + os.pathsep + os.environ['PATH'], 'HOME': t, 'ROOT': t, 'COACH_TRIGGER': 'test',
+               'COACH_START': W.coach_start_record({'dir': os.path.join(t, 'activity')}),
                'CODEX_BIN': os.path.join(b, binary), 'LOOP_CONFIG': os.devnull}
         sp.run(['bash', os.path.join(ROOT, 'launchers', launcher), 'm1', 'coach prompt'], env=env, cwd=t,
                capture_output=True, text=True, timeout=60)
