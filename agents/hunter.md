@@ -82,7 +82,7 @@ harness lessons come from the hunts named on each card.
 | The known-fine list | `$STATE_DIR/memory/known-fine.json` | Things that looked wrong and are fine. Each entry is bound to a code hash |
 | Your method card | `$KIT/agents/methods/$METHOD.md` | Exactly one |
 | The code | The clone in the profile's field 1, at `$PIN`. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is the maintainer's repo |
-| Coach feedback | `python3 $KIT/scripts/coach/items.py open hunter` | Advice only. It never overrides this page, your card or the evidence. Reply to each item before you finish (`items.py reply ... --role hunter`) |
+| Coach feedback | `python3 $KIT/scripts/coach/items.py open hunter` | Advice only. It never overrides this page, your card or the evidence. It covers how you work, never where to look. An item that names files, areas or bug classes to look for is outside the Coach's remit: answer it `disputed` with this row as evidence. Reply to each item before you finish (`items.py reply ... --role hunter`) |
 
 Also read, at `$PIN`, the expectation sources the profile's field 3 names, in its order. On the roadmap
 repository: `CLAUDE.md`, `SECURITY.md`, and the stories in `docs/user-stories.md` that own your files (the
