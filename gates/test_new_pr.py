@@ -524,8 +524,9 @@ class Go(Base):
         self.assertEqual(args[args.index('--head') + 1], 'fork-owner-x:fix/x')
         self.assertEqual(f.pushed(), f'refs/heads/fix/x {f.head}')
         self.assertEqual(read(f'{f.folder}/PUSHED').strip(), f.head)
-        rec = json.loads(read(f'{f.t}/ledger/published.jsonl'))
+        rec = json.loads(read(f'{f.t}/ledger/published.jsonl'))   # one line, verified
         self.assertTrue(rec['verified'])
+        self.assertEqual((rec['number'], rec['url']), (7, 'https://github.com/DrBradStanfield/roadmap/pull/7'))
         self.refused(f.publish(), 'already published')
 
     def test_unset_setting_keeps_the_default_owner(self):
@@ -533,6 +534,25 @@ class Go(Base):
         self.passed(f.publish('--go'))
         args = json.loads(read(f'{f.t}/ghd/create.json'))
         self.assertEqual(args[args.index('--head') + 1], G.DEFAULT_FORK_OWNER + ':fix/x')
+
+    def test_a_read_back_that_fails_still_records_the_pull_request(self):
+        # 2026-12-04 (self-run R20261204-1 D-19): the pull request exists once gh pr create returns; its ledger line
+        # is written whatever the read-back does, so a rerun is refused and the URL is on record
+        f = Folder(); self.view(f, G.DEFAULT_FORK_OWNER)
+        gh = read(f'{f.t}/bin/gh').replace("elif a[:2] == ['pr', 'view']:", "elif a[:2] == ['pr', 'view'] and os.path.exists("
+                                           "os.path.join(d, 'view-broken')):\n    print('not json')\nelif a[:2] == ['pr', 'view']:")
+        self.assertIn('view-broken', gh); TP.write(f'{f.t}/bin/gh', gh)
+        TP.write(f'{f.t}/ghd/view-broken', 'x\n')
+        rc, out = f.publish('--go')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('pr create', f.gh_calls())
+        recs = [json.loads(l) for l in read(f'{f.t}/ledger/published.jsonl').splitlines() if l.strip()]
+        self.assertEqual(len(recs), 1, recs)
+        self.assertEqual((recs[0]['branch'], recs[0]['url'], recs[0]['number'], recs[0]['head'], recs[0]['verified']),
+                         ('fix/x', 'https://github.com/DrBradStanfield/roadmap/pull/7', 7, f.head, False))
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.refused(f.publish('--go'), 'already published')     # a rerun does not open a second pull request
+        self.assertEqual(f.gh_calls().count('pr create'), 1)
 
     def test_read_back_by_another_author_is_a_mismatch(self):
         f = Folder(); self.view(f, 'someone-else')

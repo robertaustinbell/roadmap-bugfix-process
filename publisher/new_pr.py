@@ -507,12 +507,19 @@ def main(argv):
             pr_base = G.base_branch()
             run(['git', 'push', 'origin', f"{p['head']}:refs/heads/{p['branch']}"], p['wt'])
             url = run(['gh', 'pr', 'create', '--repo', UP, '--base', pr_base, '--head', f"{owner}:{p['branch']}", '--title', p['title'], '--body-file', p['body_file']])
-            v = G.gh_json(['pr', 'view', url, '--json', 'number,url,author,baseRefName,headRefOid,isDraft,title,body,state'])
-            ok = (v['author']['login'] == owner and v['baseRefName'] == pr_base and v['headRefOid'] == p['head'] and not v['isDraft']
-                  and v['title'] == p['title'] and v['body'].strip() == p['body'].strip() and v['state'] == 'OPEN')
-            rec = dict(folder=os.path.basename(F), branch=p['branch'], number=v['number'], url=v['url'], head=p['head'], verified=ok,
-                       ci='pending', at=datetime.datetime.now().isoformat(timespec='seconds'))
-            open(LEDGER, 'a').write(json.dumps(rec) + '\n'); R.info.append('PUBLISHED ' + json.dumps(rec))
+            # The pull request exists from here on, so its ledger line is written whatever the read-back does: verified
+            # only when the read-back ran and matched, else with the URL gh pr create printed and verified false.
+            m = re.search(r'/pull/(\d+)\s*$', url)
+            rec = dict(folder=os.path.basename(F), branch=p['branch'], number=int(m.group(1)) if m else None, url=url,
+                       head=p['head'], verified=False, ci='pending', at=datetime.datetime.now().isoformat(timespec='seconds'))
+            ok = False
+            try:
+                v = G.gh_json(['pr', 'view', url, '--json', 'number,url,author,baseRefName,headRefOid,isDraft,title,body,state'])
+                ok = (v['author']['login'] == owner and v['baseRefName'] == pr_base and v['headRefOid'] == p['head'] and not v['isDraft']
+                      and v['title'] == p['title'] and v['body'].strip() == p['body'].strip() and v['state'] == 'OPEN')
+                rec.update(number=v['number'], url=v['url'], verified=ok)
+            finally:
+                open(LEDGER, 'a').write(json.dumps(rec) + '\n'); R.info.append('PUBLISHED ' + json.dumps(rec))
             if not ok:
                 raise GateError('READBACK MISMATCH')
             open(f'{F}/PUSHED', 'w').write(p['head'] + '\n')
