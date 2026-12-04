@@ -35,7 +35,7 @@ changes for Learn. The maintainer's agent reads one short ready line per pull re
 `$RUN/MANIFEST.json` after you are gone and must be able to continue from it alone.
 
 This page has run in six dry runs, all with publishing off: two on a static site and four on local copies of
-the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run, one fix
+the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run (run E in [first-run.md](../docs/first-run.md#what-a-first-run-costs)), one fix
 reached Ready and passed the publisher's dry run, and the run found 0 of 6 planted defects. No step has run with
 publishing on. A cold start from a fresh clone reached the end of Hunt in 55 minutes with 0 blockers
 (R20261203-1, 2026-12-03). A step marked

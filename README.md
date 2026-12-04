@@ -83,11 +83,13 @@ the old loop, kept as history.
 **What v0.9 has shown**
 
 - **Six dry runs, all with publishing off** and nothing pushed: two on a static site, four on local copies of the
-  roadmap repository with no remote.
-- **One fix went the whole way once.** In the last dry run, a blind run (a separate agent planted six defects and
-  sealed the answers; the operator read them only after the run), a fix cleared all three checks on its second
-  round, reached Ready and passed the publisher's dry run (`0 REFUSED, 0 WARN`). The run also proved nine defects
-  in a snapshot of the maintainer's code; none was published from the run.
+  roadmap repository with no remote. The first was on the static site; the other five are runs A to E of
+  [what a first run costs](docs/first-run.md#what-a-first-run-costs).
+- **One fix went the whole way once.** In run E, the last dry run (2026-12-02 and 2026-12-03), a blind run (a
+  separate agent planted six defects and sealed the answers; the operator read them only after the run), a fix
+  cleared all three checks on its second round, reached Ready and passed the publisher's dry run
+  (`0 REFUSED, 0 WARN`). The run also proved nine defects in a snapshot of the maintainer's code; none was
+  published from the run.
 - **A cold start, 2026-12-03.** A fresh Claude Code agent, given only a fresh clone of this kit, no settings and a
   local copy of the roadmap repository, reached the end of Hunt in 55 minutes with 0 blockers (run R20261203-1).
   The 8 points of friction it hit are fixed.
@@ -96,13 +98,13 @@ the old loop, kept as history.
 
 **What v0.9 has not shown**
 
-- **Recall.** The blind run found **0 of the 6 planted defects**: it had time to hunt 3 of the map's 19 areas, and
+- **Recall.** Run E, blind, found **0 of the 6 planted defects**: it had time to hunt 3 of the map's 19 areas, and
   all six plants sat in areas it never looked at. An earlier, non-blind run found 3 of 5, with a Hunter rule written
   after seeing the plants. So the Hunt's recall is unmeasured, and coverage per run is the known weak point.
 - **Checks on more than one model family.** All checks so far ran on one model family.
 - **A cold start past Hunt.** No cold start has yet gone on to Prove, Fix or Publish.
 - **The maintainer's review.** He has reviewed none of v0.9.
-- Two of the twenty notes from the third dry run are still open ([open questions](docs/open-questions.md),
+- Two of the twenty notes from the third dry run (run C) are still open ([open questions](docs/open-questions.md),
   [what a first run costs](docs/first-run.md#what-a-first-run-costs)).
 
 > [!IMPORTANT]
@@ -115,20 +117,20 @@ the old loop, kept as history.
 <summary><b>What has actually been run, part by part</b></summary>
 
 This table claims only what the files in `evidence/lessons/` and `data/` support. v0.9 has run end to end once, as
-a dry run with publishing off.
+a dry run with publishing off (run E).
 
 | Part | Run in practice | Not run as written |
 |---|---|---|
-| Fix and check on the roadmap repository under v0.9 | In the third dry run (2026-12-02), on a local copy with no remote and three planted defects: three Fixers, one round of the three checks on one fix (all three blocked), one Repair. Two planted defects were fixed locally, each with the planted line restored and tests added. In the last dry run, the blind run: a fix cleared all three checks on its second round, reached Ready and passed the publisher's dry run (`0 REFUSED, 0 WARN`) | A fix through Fix and check on a cold start. Checks on models of more than one family |
+| Fix and check on the roadmap repository under v0.9 | In run C, the third dry run (2026-12-02), on a local copy with no remote and three planted defects: three Fixers, one round of the three checks on one fix (all three blocked), one Repair. Two planted defects were fixed locally, each with the planted line restored and tests added. In run E, the last dry run, blind: a fix cleared all three checks on its second round, reached Ready and passed the publisher's dry run (`0 REFUSED, 0 WARN`) | A fix through Fix and check on a cold start. Checks on models of more than one family |
 | Fix and check, and the publisher | As the fixes pipeline, from 2026-11-26 ([its record](evidence/lessons/PIPELINE-HISTORY.md)). Its first run published 29 PRs. On 2026-11-28, 20 were merged and 9 were open. A later batch of 10 PRs took 54 checker runs, and 15 of its 20 blocking findings were a sentence wider than the code ([look-back](evidence/lessons/LOOKBACK-2026-12-01.md)) | The v0.9 Fixer, checker and Repair prompts in a run with publishing on: none is recorded here. They were written from that pipeline's briefs, and `scripts/rule_trace.py` shows no rule was lost. Whether the extra review rounds were worth it is not known until the maintainer reviews those PRs |
 | The standing test set | One blind backtest on 4 sent-back PRs and 3 controls, one run per arm ([scores](evidence/sendback-set/README.md)). Suggestive, not proof | A rerun against the v0.9 prompts. The owner decided when (2026-12-02): once, after that day's batch of changes has landed and before the live trial |
-| Map | The Mapper prompt, twice on a static site with no refactor ledger, and twice on the roadmap repository in dry runs (2026-12-02), where it built the safe list from the refactor ledger by hand. In the third dry run the first Mapper stopped early with a partial map and a second one built it | Its safe-list script is not built |
-| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. Five cards have been run from their cards on a static site (break-it, unwritten-rules, structure, clock-shift, test-strength). On the roadmap repository three have, in dry runs: unwritten-rules and break-it in the first, unwritten-rules and test-strength in the third, where 2 of 3 Hunters did not finish. No recall has been counted on real code |
+| Map | The Mapper prompt, twice on a static site with no refactor ledger, and twice on the roadmap repository in dry runs (2026-12-02), where it built the safe list from the refactor ledger by hand. In run C the first Mapper stopped early with a partial map and a second one built it | Its safe-list script is not built |
+| Hunt | The outside finders, in the v0.3.1 loop. As of 2026-11-02: 31, 38 and 17 merged PRs from Open Code Review, tech-debt-audit and FMSM ([baseline](data/scorecard-baseline.md)) | The Hunter prompt and the method cards. Five cards have been run from their cards on a static site (break-it, unwritten-rules, structure, clock-shift, test-strength). On the roadmap repository three have, in dry runs: unwritten-rules and break-it in the first (run B), unwritten-rules and test-strength in the third (run C), where 2 of 3 Hunters did not finish. No recall has been counted on real code |
 | The step-order model | Once, on one lock. No bug, and a map of what each guard protects | As a standing method. It is on trial |
 | Prove, class and route | The harm rubric and the two raters, on 377 items: 80.4% exact agreement against a bar of 80% ([the comparison](evidence/lessons/MEDGRADE-2026-12-01.md)) | The Decider's two passes as written |
 | Decision packets | | The Question writer prompt, end to end |
 | Coordinator and Coach | The v0.3.1 Coordinator and Coach. The v0.9 Coordinator and Coach in the dry runs, with publishing off | The v0.9 Coordinator and Coach in a run with publishing on: none is recorded here |
-| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)). v0.9 once, as a dry run with publishing off, on a static site with five planted defects (2026-12-01): 3 proved, 2 fixed to Ready, one lost after the Mapper had seen it, 16 workarounds, and the run closed as partial. A second dry run on the same planted copy, after the changes the first led to (run R20261201-1, not blind): 4 of the 5 proved, 2 fixed to Ready, 17 workarounds with no page over 5, every general gate ran with each `N/A:` line one the profile listed, the publisher's dry run printed `0 REFUSED, 2 WARN, 3 N/A` on both fixes, and the run closed as partial (2 of 5 Hunters cut short) | A run on another repository with publishing on. A run after the changes the second dry run led to: preflight under `NO_FETCH=1` and `PUBLISH=off`, the plan after the map, the script that saves the GitHub reads, a private item rated from its private file |
+| Another repo | The v0.3.1 loop once, by hand, on a small static site ([trial](docs/trial-static-site.md)). v0.9 once, as a dry run with publishing off, on a static site with five planted defects (2026-12-01): 3 proved, 2 fixed to Ready, one lost after the Mapper had seen it, 16 workarounds, and the run closed as partial. A second dry run on the same planted copy, after the changes the first led to (run A, R20261201-1, not blind): 4 of the 5 proved, 2 fixed to Ready, 17 workarounds with no page over 5, every general gate ran with each `N/A:` line one the profile listed, the publisher's dry run printed `0 REFUSED, 2 WARN, 3 N/A` on both fixes, and the run closed as partial (2 of 5 Hunters cut short) | A run on another repository with publishing on. A run after the changes the second dry run led to: preflight under `NO_FETCH=1` and `PUBLISH=off`, the plan after the map, the script that saves the GitHub reads, a private item rated from its private file |
 | Platforms | macOS, Python 3, `gh`, `git`, `gitleaks` | Linux and Windows |
 
 </details>

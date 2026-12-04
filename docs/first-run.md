@@ -49,12 +49,11 @@ small manual pass with publishing off. Nothing on this page pushes, posts or ope
 > current loop, and the owner's own loop has run v0.9.2 since 2026-12-03. This page serves the v0.9 loop in
 > [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
-> copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
-> fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
+> copies of the roadmap repository (the kit's home repository) with no remote. In the last, run E, a blind run,
+> one fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
 > planted defects: the Hunt's recall is unmeasured.
-> These pages call the third of the runs of 2026-12-01 and 2026-12-02 the third dry run: a local copy of the
-> roadmap repository with three planted defects. The table under [What a first run costs](#what-a-first-run-costs)
-> is drawn from the runs of those two days whose records are kept.
+> [What a first run costs](#what-a-first-run-costs) gives each run a letter, A to E, and README uses the same
+> letters. These pages call run A the second dry run, run C the third dry run and run D the fourth dry run.
 > A cold start from a fresh clone of the kit, by an agent given only these pages, reached the end of Hunt in
 > 55 minutes with 0 blockers (R20261203-1, 2026-12-03).
 > The v0.3.1 tag is the old loop, kept as history. A cold start has not yet gone past Hunt. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
@@ -874,10 +873,11 @@ The steps, in order:
 
 ## What a first run costs
 
-Budget a run from what the roles took, not from what a plan hopes. These are the four dry runs of 2026-12-01
-and 2026-12-02 whose records are kept, all with publishing off, all on one machine with one vendor's models
-(the roles on `opus`, the Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Minutes are wall
-time per role start. A number that no file holds is written "not recorded".
+Budget a run from what the roles took, not from what a plan hopes. There have been six dry runs, all with
+publishing off: the first on a static site (2026-12-01), then runs A to E below. The tables hold runs A to D,
+the four whose role times are kept, all on one machine with one vendor's models (the roles on `opus`, the
+Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Run E's role times are not recorded in this
+kit. Minutes are wall time per role start. A number that no file holds is written "not recorded".
 
 - **Run A:** the second dry run on a static site with five planted defects (R20261201-1, 2026-12-01). A
   small repository with no story file and no remote. 2 fixes to Ready.
@@ -888,7 +888,13 @@ time per role start. A number that no file holds is written "not recorded".
 - **Run D:** the fourth dry run, blind, on a local copy of the roadmap repository (R20261202-1 in a third
   state folder, 2026-12-02, kit `d505a0c`). Every role on `opus`, the Reviewer included. Two Fixers, two
   rounds of the three checks on each, two Repairs, five Question writers that each built a packet with patch
-  options. No fix reached Ready: both stalled on wording.
+  options. No fix reached Ready in run D: both stalled on wording.
+- **Run E:** the last dry run, blind, on a local copy of the roadmap repository (2026-12-02 and 2026-12-03).
+  A separate agent planted six defects and sealed the answers, and the operator read them only after the run.
+  It hunted 3 of the map's 19 areas and found 0 of the 6 planted defects. It proved nine defects in a snapshot
+  of the maintainer's code, and none was published. A fix cleared all three checks on its second round,
+  reached Ready, and the publisher's dry run printed `0 REFUSED, 0 WARN`. Its run id, kit commit and role times
+  are not recorded in this kit, so the role table has no column for it.
 
 | Role | Run A, static site | Run B, roadmap | Run C, roadmap copy | Run D, roadmap copy |
 |---|---|---|---|---|
@@ -917,18 +923,18 @@ launcher's own line `wall seconds` in each role's log, divided by 60, and its st
 
 What one fix took, from its Fixer's start:
 
-| | Run A, static site | Run C, roadmap copy |
-|---|---|---|
-| To hand-over (`READY-FOR-ADVERSARY`) | 16 and 25 minutes | 46 and 25 minutes. A third Fixer ended on a hold after 28 |
-| One round of the three checks, wall time | 13 minutes for one fix (the three one after another), 25 for the other | 27 minutes, two at a time |
-| To Ready | 50 minutes for a fix that blocked once (two rounds and a Repair), 51 for a fix that cleared in one round | not reached. The one fix that got furthest was at 99 minutes when its Repair ended, with its second round of checks not run |
+| | Run A, static site | Run C, roadmap copy | Run E, roadmap copy |
+|---|---|---|---|
+| To hand-over (`READY-FOR-ADVERSARY`) | 16 and 25 minutes | 46 and 25 minutes. A third Fixer ended on a hold after 28 | not recorded |
+| One round of the three checks, wall time | 13 minutes for one fix (the three one after another), 25 for the other | 27 minutes, two at a time | not recorded |
+| To Ready | 50 minutes for a fix that blocked once (two rounds and a Repair), 51 for a fix that cleared in one round | not reached. The one fix that got furthest was at 99 minutes when its Repair ended, with its second round of checks not run | reached, on the second round of the three checks; the minutes are not recorded |
 
 So, on the roadmap repository, budget a fix that blocks once at more than 99 minutes from its Fixer's
 start, plus a second round of checks, for which the only measured figure is the 27 minutes of the first. Run
 C gave its whole plan 2 hours 15 minutes for Map, Hunt, Prove, Class and route, and Fix. The first Fixer
-started 46 minutes in, and no fix reached Ready. A run meant to bring one fix to Ready there needs more
-than that, or a narrower Hunt. How much more is not measured: no fix has reached Ready on that repository
-under v0.9.
+started 46 minutes in, and no fix reached Ready in that run. A run meant to bring one fix to Ready there
+needs more than that, or a narrower Hunt. How much more is not measured: one fix has reached Ready on a copy
+of that repository since, in run E, on its second round of checks, but its minutes are not recorded.
 
 Three things in run C cost time that the pages and scripts were changed for afterwards, and no run has
 shown yet that the changes help: a Mapper that stopped at a fifth of its budget and was replaced (10 minutes
