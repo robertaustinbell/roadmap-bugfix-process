@@ -264,17 +264,34 @@ def reconcile_problems():
 
 # ---------------------------------------------------------------- preflight
 
+# A workflow file, as gates/netloc.py WORKFLOW names one: a .yml or .yaml file directly in .github/workflows.
+WORKFLOW_FILE = re.compile(r'[^/]+\.ya?ml')
+# A version line of .nvmrc / .node-version as setup-node reads it: one word, optionally after `node ` or `nodejs `.
+NODE_VERSION_LINE = re.compile(r'(?:node(?:js)?\s+)?v?(\S+)')
+
+
 def node_major_wanted(workdir):
+    """(major, source) of the Node version CI uses, or (None, None). Only text CI reads counts: in .nvmrc and
+    .node-version the first line that is not blank or a comment (a # at its start or after a space), and only where it
+    is a version (digits first); in .github/workflows only .yml/.yaml files, with their YAML comments cut off."""
     for name in ('.nvmrc', '.node-version'):
         p = os.path.join(workdir, name)
-        if os.path.exists(p):
-            m = re.search(r'(\d+)', open(p).read())
+        if os.path.isfile(p):
+            with open(p, errors='replace') as f:
+                lines = [re.sub(r'(?:^|\s)#.*', '', ln).strip() for ln in f.read().splitlines()]
+            first = next((ln for ln in lines if ln), '')
+            m = NODE_VERSION_LINE.fullmatch(first)
+            m = m and re.match(r'(\d+)(?:\.|$)', m.group(1))
             if m:
                 return m.group(1), name
     wf = os.path.join(workdir, '.github', 'workflows')
     if os.path.isdir(wf):
         for f in sorted(os.listdir(wf)):
-            text = yaml_without_comments(open(os.path.join(wf, f), errors='replace').read())
+            path = os.path.join(wf, f)
+            if not WORKFLOW_FILE.fullmatch(f) or not os.path.isfile(path):
+                continue
+            with open(path, errors='replace') as fh:
+                text = yaml_without_comments(fh.read())
             m = re.search(r'node-version:\s*["\']?(\d+)', text)
             if m:
                 return m.group(1), f'.github/workflows/{f}'
@@ -283,22 +300,44 @@ def node_major_wanted(workdir):
 
 def yaml_without_comments(text):
     """The text with every YAML comment cut off: a # at the start of a line or after a space or tab, outside a quoted
-    string. CI does not read a comment, so a version named in one is not a version CI uses."""
+    string. CI does not read a comment, so a version named in one is not a version CI uses. A quote mark opens a quoted
+    string only where a value starts: at the start of the line, after a `- ` entry, after a `key: `, or after [ { , in
+    a flow collection. Elsewhere it is part of a plain value. Inside '...' a doubled '' is one quote; inside "..." a
+    backslash escapes the next character. Each line is read on its own."""
     lines = []
     for line in text.splitlines():
-        quote, i, cut = '', 0, len(line)
+        quote, i, cut, start, flow = '', 0, len(line), True, 0
         while i < len(line):
             c = line[i]
+            after = line[i + 1:i + 2]
             if quote:
                 if quote == '"' and c == '\\':
                     i += 1                                   # an escaped character inside "..."
+                elif quote == "'" and c == "'" and after == "'":
+                    i += 1                                   # '' inside '...' is one quote
                 elif c == quote:
                     quote = ''
-            elif c in '"\'' and (i == 0 or line[i - 1] in ' \t:[{,-'):
-                quote = c                                    # a quoted string starts only where a value can start
+            elif c in ' \t':
+                pass                                         # a space keeps whatever comes next where it was
             elif c == '#' and (i == 0 or line[i - 1] in ' \t'):
                 cut = i
                 break
+            elif c in '"\'' and start:
+                quote, start = c, False                      # a quoted string starts only where a value starts
+            elif c == '-' and start and after in ('', ' ', '\t'):
+                pass                                         # a sequence entry: its value starts next
+            elif c in '[{' and (start or flow):
+                flow += 1
+                start = True
+            elif c in ']}' and flow:
+                flow -= 1
+                start = False
+            elif c == ',' and flow:
+                start = True
+            elif c == ':' and (after in ('', ' ', '\t') or flow):
+                start = True                                 # a key ends: its value starts next
+            else:
+                start = False                                # inside a plain value
             i += 1
         lines.append(line[:cut])
     return '\n'.join(lines)
