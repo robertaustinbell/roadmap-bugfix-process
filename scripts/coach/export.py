@@ -81,7 +81,9 @@ RULES = (
         re.compile(_NB + r'K\d{1,3}' + _NA),
     )),
     ('personal data', (
-        re.compile(r'[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net|invalid)\b)(?!users\.noreply\.github\.com\b)'
+        # the exceptions hold only when the domain ends there: example.com.<country> is a real domain
+        re.compile(r'[A-Za-z0-9._%+-]+@(?!(?:example\.(?:com|org|net|invalid)|users\.noreply\.github\.com)'
+                   r'(?![\w-]|\.[A-Za-z0-9-]))'
                    r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'),
     )),
 )
@@ -159,10 +161,13 @@ def kit_commit():
 
 
 # An absolute path: a Unix path starting at a known top folder, ~/..., or a Windows drive path. The look-behind
-# keeps URLs (https://host/path) and relative paths (a/b) out.
+# keeps URLs (https://host/path) and relative paths (a/b) out. A path may follow a colon (`see:<path>`) or
+# `file://`: the `//` of any other scheme is never followed by a top folder at its first slash.
 _PATH_END = r'[^\s`\'"<>()\[\]{},;|]*'
 ABS_PATH = re.compile(
-    r'(?<![\w.~:/$-])/(?:Users|home|root|private|tmp|var|opt|Volumes|mnt|srv|etc|usr|nix|workspace|data)'
+    r'(?:(?<![\w.~/$-])|(?<=file://))'
+    r'/(?:Users|home|root|private|tmp|var|opt|Volumes|mnt|srv|etc|usr|nix|workspace|data|media|run|net|afs|scratch'
+    r'|cygdrive|Library)'
     r'(?=/|\b)' + _PATH_END
     + r'|(?<![\w/])~/' + _PATH_END
     + r'|(?<![\w])[A-Za-z]:\\' + r'[^\s`\'"<>()\[\]{},;|]*')
