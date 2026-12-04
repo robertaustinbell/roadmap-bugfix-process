@@ -374,13 +374,13 @@ def copy(t, r, folder, mode):
         r.latest = found.group(0) if not rc and found else ''
         r.action = ('latest unknown' if not r.latest else 'up to date' if r.latest == r.before else 'update available')
         return
-    real = writable(folder)
-    if not real:
+    real, prov = writable(folder), writable(path)
+    if not real or not prov:
         r.action, r.note = 'refused', 'the folder is not under HOME, ROOT or SCRATCH; this script writes nowhere else'
         return
     tmp = tempfile.mkdtemp(prefix=f'tools-{t.name}-')
     try:
-        update_copy(r, real, path, url, sub, tmp)
+        update_copy(r, real, prov, url, sub, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

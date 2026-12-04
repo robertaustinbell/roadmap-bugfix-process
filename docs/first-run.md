@@ -3,8 +3,8 @@
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **v0.9, on main since 2026-12-03.** This page serves the v0.9 loop in [process.md](process.md). The status
-> is the one in [README.md](../README.md#status).
+> **v0.9, on main since 2026-12-03; this copy is v0.9.2, not yet tagged.** This page serves the v0.9 loop in
+> [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
 > copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
 > fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
