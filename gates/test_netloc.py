@@ -68,6 +68,43 @@ class Count(unittest.TestCase):
         self.assertEqual((self.r['add'], self.r['dele'], self.r['net']), (9, 5, 4))
 
 
+class BlockOpenedAfterCode(unittest.TestCase):
+    """A /* ... */ block opened after code on a line (2026-12-04): the lines inside it and the line closing it are
+    comment lines; netloc.py:11-13 "a line inside or closing a /* ... */ block" is not counted."""
+    def lines(self, text):
+        return NL.code_lines(text, 'x.ts')
+
+    def test_lines_inside_and_closing_a_block_opened_after_code_are_not_code(self):
+        self.assertEqual(self.lines('a(); /* one\n two\n three */\nb();\n'), {1, 4})
+
+    def test_a_block_reopened_after_code_on_a_closing_line_is_still_a_block(self):
+        self.assertEqual(self.lines('/* a\n b */ c(); /* d\n e */\nf();\n'), {2, 4})
+        self.assertEqual(self.lines('/* a */ b(); /* c\n d */\ne();\n'), {1, 3})
+
+    def test_a_jsx_comment_opened_after_code_is_still_a_block(self):
+        self.assertEqual(NL.code_lines('{x} {/* note\n  more */}\n<p/>\n', 'x.tsx'), {1, 3})
+
+    def test_end_to_end_the_count_leaves_the_comment_lines_out(self):
+        r = NL.count_revs(repo({'app/a.ts': 'a();\n'}, {'app/a.ts': 'a(); /* one\n two\n three */\nb();\n'}),
+                          'HEAD~1', 'HEAD')
+        self.assertEqual(r['files']['app/a.ts'], (2, 1))   # a(); with its comment, and b(); in place of a();
+
+    def test_control_code_after_the_close_of_a_block_opened_after_code_still_counts(self):
+        self.assertEqual(self.lines('const n = 3; /* three because\n the API caps it */ f(n);\n'), {1, 2})
+
+    def test_control_a_block_on_its_own_lines_is_not_code(self):
+        self.assertEqual(self.lines('a();\n/* one\n two\n three */\nb();\n'), {1, 5})
+
+    def test_control_a_block_closed_on_the_same_line_after_code_counts_once(self):
+        self.assertEqual(self.lines('a(); /* one */\nb();\n'), {1, 2})
+
+    def test_control_a_slash_star_in_a_string_or_after_a_line_comment_opens_nothing(self):
+        for line in ("const g = 'src/**/*.ts';", 'const s = "/*";', 'const t = `a /* b`;', "const e = 'it\\'s /*';",
+                     'a(); // see /* here'):
+            with self.subTest(line=line):
+                self.assertEqual(self.lines(f'{line}\nb();\n'), {1, 2})
+
+
 class Stated(unittest.TestCase):
     def test_numbers(self):
         t = ('Net prod-LOC: +7 (4 comment lines).\nnet production LOC -4\nnet prod-LOC \u22123\n'

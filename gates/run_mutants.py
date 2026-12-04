@@ -37,6 +37,7 @@ CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt('
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
     ('prepost_check.py', "'HOLD.md in {_slug_dir}", 'HOLD.md beside the PR text', [f'{P}.Coordination.test_hold_md_fails', f'{O}.Prepost.test_each_general_folder_check_trips_on_its_seeded_fault']),
     ('prepost_check.py', "'POSTING-PAUSED.md in {_batch_dir}", 'POSTING-PAUSED.md without DIRECTIVES-ACK.md', [f'{P}.Coordination.test_posting_paused_fails']),
+    ('prepost_check.py', "DIRECTIVES-ACK.md does not answer the POSTING-PAUSED.md in {_batch_dir}", 'a DIRECTIVES-ACK.md that does not name this pause or is older than it (2026-12-04)', [f'{P}.Coordination.test_an_ack_written_before_the_pause_does_not_release_it', f'{P}.Coordination.test_an_ack_that_does_not_name_this_pause_does_not_release_it']),
     ('prepost_check.py', "'title says AC{ac} but the story diff adds", 'title AC not in story diff', [f'{P}.AcIds.test_title_ac_not_in_story_fails']),
     ('prepost_check.py', "'no changed test file names AC{ac}'", 'no changed test names the title AC', [f'{P}.AcIds.test_no_test_names_title_ac_fails']),
     ('prepost_check.py', "already exists on {BASE}; pick the next free id", 'AC already on base', [f'{P}.AcIds.test_ac_on_main_fails']),
@@ -95,7 +96,7 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('presync_check.py', "'the base was not fetched: {plan[1]}'", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
     ('presync_check.py', "'the base was not fetched (git fetch -q {plan[1]}", 'a fetch that should run and fails (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
     ('presync_check.py', "'the base {BASE} does not name a commit in {W}", 'a base that does not resolve (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
-    ('presync_check.py', "'SCANNER_TESTS names no file in this worktree", 'SCANNER_TESTS set and matching no file (2026-12-01)', [f'{O}.Presync.test_scanner_tests_named_by_the_setting']),
+    ('presync_check.py', "'SCANNER_TESTS names no file in this worktree", 'SCANNER_TESTS set, or left at the default list, and matching no file (2026-12-01; the default list since 2026-12-04)', [f'{O}.Presync.test_scanner_tests_named_by_the_setting', f'{S}.ScannerListMatchingNothing.test_default_list_matching_nothing_fails_and_starts_no_vitest']),
     ('new_pr.py', "raise GateError('already published')", 'branch already in the publish ledger', [f'{N}.StopFiles.test_already_published_branch_is_refused']),
     ('new_pr.py', "raise GateError(f'{f} present')", 'a stop file in the folder (eleven names)', [f'{N}.StopFiles.test_each_stop_file_refuses_an_otherwise_clean_folder']),
     ('new_pr.py', "'RELEASED-AWAITING-OWNER.md')", 'the hold on a released item taken off the stop-file list (2026-12-02)', [f'{N}.StopFiles.test_a_released_item_is_not_published_before_the_owner_has_read_it']),

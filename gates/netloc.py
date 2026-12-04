@@ -15,7 +15,8 @@ against the WHOLE old or new file, so a block comment opened above a hunk is sti
 golden, .csv, lock files, other YAML) are listed as `data_files` and not counted; say in the body if they should be.
 
 Known limits (2026-11-29 review): a YAML block-scalar line starting with '#' reads as a comment; wrapping or
-unwrapping existing code in /* */ counts 0, not -N or +N; moving a code file into tests/ counts 0. For these the
+unwrapping existing code in /* */ counts 0, not -N or +N; moving a code file into tests/ counts 0. A string or regex
+literal that spans lines, or a regex literal holding /*, can hide or fake the start of a block comment. For these the
 commit message keeps its own number and adds '(netloc.py +M: why)', which check 12 reports as a WARN.
 Agreement on the 200 newest upstream commits that state a number: 159/200; all 9 of our mismatches were our own
 statements counting comments, and the sampled maintainer mismatches were hand counts or whole-PR numbers.
@@ -71,6 +72,33 @@ def _after_close(s):
     return bool(rest) and not rest.startswith('//')
 
 
+def _opens_block(s):
+    """True when s, read as code, leaves a /* comment open at its end (2026-12-04: a block opened after code on a line
+    makes the lines inside it, and the line closing it, comment lines). Text in '...', "..." or `...` on the line is
+    a string, so a /* inside it opens nothing; // ends the scan."""
+    i, quote = 0, None
+    while i < len(s):
+        c = s[i]
+        if quote:
+            if c == '\\':
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in '\'"`':
+            quote = c
+        elif s.startswith('//', i):
+            return False
+        elif s.startswith('/*', i):
+            end = s.find('*/', i + 2)
+            if end < 0:
+                return True
+            i = end + 2
+            continue
+        i += 1
+    return False
+
+
 def code_lines(text, path):
     """1-based numbers of the lines of a whole file that count as code."""
     out, in_block = set(), False
@@ -80,7 +108,7 @@ def code_lines(text, path):
         s = raw.strip()
         if in_block:
             if '*/' in s:
-                in_block = False
+                in_block = _opens_block(s.split('*/', 1)[1])
                 if _after_close(s):
                     out.add(n)
             continue
@@ -92,12 +120,15 @@ def code_lines(text, path):
             if s.startswith('//') or (s.startswith('<!--') and s.endswith('-->')):
                 continue
             if s.startswith(('/*', '{/*')):
-                if '*/' in s.split('/*', 1)[1]:
+                inside = s.split('/*', 1)[1]
+                if '*/' in inside:
+                    in_block = _opens_block(inside.split('*/', 1)[1])
                     if _after_close(s):
                         out.add(n)
                 else:
                     in_block = True
                 continue
+            in_block = _opens_block(s)
         out.add(n)
     return out
 

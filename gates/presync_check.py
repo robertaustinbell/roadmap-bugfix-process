@@ -227,8 +227,11 @@ else:
         files = scanner_files()
     except G.GateError as e:
         stop(str(e))
-    if G.SCANNER_TESTS_SET and not files:
-        res('FAIL', f'SCANNER_TESTS names no file in this worktree ({", ".join(G.SCANNER_TESTS)}), so no scanner test ran; '
+    # Set or left at the default list, a list that names no file is a FAIL (2026-12-04): vitest given no file runs the
+    # whole suite, which is not the scanner check.
+    if not files:
+        _which = '' if G.SCANNER_TESTS_SET else '; unset, so the default list'
+        res('FAIL', f'SCANNER_TESTS names no file in this worktree ({", ".join(G.SCANNER_TESTS)}{_which}), so no scanner test ran; '
                     'name the files, or set SCANNER_TESTS=none when this repository has none')
         sys.exit(report())
     failed, err = vitest(W, files)

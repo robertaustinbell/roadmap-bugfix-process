@@ -29,7 +29,9 @@ the last round before it opened the next. v0.9 does not wait on him.
   and `HOLD.md` in each item folder it names. It stops publishing and tells the owner.
   `gates/prepost_check.py` then refuses every item there until an acknowledgement file is beside
   the pause file, and that is written only on a new word from the maintainer or the owner. The
-  pause file is written by hand: no script sees his request.
+  acknowledgement names the SHA-256 of the pause file it answers and is written after it, so one
+  left from an earlier pause does not release a later one. The pause file is written by hand: no
+  script sees his request.
 - **In review means frozen.** A PR whose head appears in the body of one of his open
   `claude/batch-*` or `claude/group-*` PRs is never pushed to. Why: a moved head drops the PR
   from his batch and forces a new review. No script in this kit makes that check for a repair

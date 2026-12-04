@@ -242,7 +242,10 @@ Rules for every post, the ready line included:
   `POSTING-PAUSED.md` in `$RUN/items/` (the folder that holds the item folders) quoting the message, and
   `HOLD.md` in each item folder it names; stop publishing; tell the owner. `prepost_check.py` then refuses every
   item in that folder until a `DIRECTIVES-ACK.md` is beside the pause file. You write the acknowledgement only on
-  a new word from the maintainer or the owner. The pause file is written by hand: no script sees his request.
+  a new word from the maintainer or the owner, after the pause file, and it names the pause it answers: a line
+  `Answers: <sha256>` with the SHA-256 of that `POSTING-PAUSED.md` (`shasum -a 256 POSTING-PAUSED.md`). An ack
+  that names another pause, or is older than the pause file, releases nothing, so an ack left from an earlier
+  pause does not release a later one. The pause file is written by hand: no script sees his request.
   Why: process rule 14.
 - **When his side is finishing a pull request itself,** write `HOLD.md` in the matching item folder, quoting the
   message, with "release only on a new word from the maintainer or the owner".

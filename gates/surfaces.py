@@ -106,15 +106,76 @@ def diff_rows(diff_text):
     return rows
 
 
+HEADING = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")   # a heading on GitHub: up to 3 spaces, 1 to 6 '#', a space or the end
+LIST_MARKER = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])[ \t]+")
+
+
+def fence(line):
+    """(char, length, info) when the line opens or closes a ``` or ~~~ code block, after any '>' or list markers in
+    front of it, else None. A ``` run whose text after it holds a backtick is inline code, not a block. A string parser
+    with one anchored pattern for a list marker (see comment_text on S8786)."""
+    s = line.lstrip(" \t")
+    while True:
+        if s.startswith(">"):
+            s = s[1:].lstrip(" \t")
+            continue
+        m = LIST_MARKER.match(s)
+        if not m:
+            break
+        s = s[m.end():].lstrip(" \t")
+    ch = s[:1]
+    if ch not in ("`", "~"):
+        return None
+    run = len(s) - len(s.lstrip(ch))
+    info = s[run:].strip()
+    if run < 3 or (ch == "`" and "`" in info):
+        return None
+    return ch, run, info
+
+
+def without_comments(s):
+    """s with each <!-- ... --> on it taken out (text after an unclosed <!-- is kept)."""
+    while True:
+        start = s.find("<!--")
+        end = s.find("-->", start + 4) if start >= 0 else -1
+        if end < 0:
+            return s.strip()
+        s = (s[:start].rstrip() + " " + s[end + 3:].lstrip()).strip()
+
+
 def body_rows(body_text, name="pr-body.md"):
-    """Every visible line of a PR body, with its section heading."""
-    rows, section = [], ""
+    """The lines of a PR body, with their section heading (2026-12-04). A line names the section only when GitHub shows
+    it as a heading: outside a code block, up to 3 spaces, 1 to 6 '#' and a space or the end. Every other line with
+    text is listed as written: '#2262 ...', every line inside a ``` or ~~~ block, and a line that holds text once its
+    <!-- ... --> comments are taken out. Not listed: headings, the lines that open and close a block, table rules,
+    the first line of a comment that spans lines and a line that is only its closing -->. Where the reading is unsure
+    a line is listed, not dropped: a fence opened after '>' or a list marker counts, a fence never closed runs to the
+    end, and the lines inside a comment that spans lines are listed. Not seen (each shifts which lines read as inside
+    a block): a ``` line inside a block indented four spaces, and a block a list ends without closing it."""
+    rows, section, block, comment = [], "", None, False
     for i, line in enumerate(body_text.splitlines(), 1):
         s = line.strip()
-        if s.startswith("#"):
+        where = f"{name}:{i} ({section})"
+        if comment:
+            comment = "-->" not in s
+            if s and s != "-->":
+                rows.append(("PR body", where, s))
+            continue
+        f = fence(line)
+        if block:
+            if f and f[0] == block[0] and f[1] >= block[1] and not f[2]:
+                block = None
+            elif s:
+                rows.append(("PR body", where, s))
+            continue
+        if f:
+            block = f[:2]
+        elif HEADING.match(line):
             section = s.lstrip("# ")
-        elif s and not s.startswith(("<!--", "|---", "```")):
-            rows.append(("PR body", f"{name}:{i} ({section})", s))
+        elif s.startswith("<!--") and "-->" not in s[4:]:
+            comment = True
+        elif without_comments(s) and not s.startswith("|---"):
+            rows.append(("PR body", where, s))
     return rows
 
 
