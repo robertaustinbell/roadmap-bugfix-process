@@ -381,6 +381,69 @@ class Shim(unittest.TestCase):
                 self.assertEqual((got['subYear'], got['realYear']), (got['year'], got['year']))
                 self.assertEqual((got['fixed'], got['utc'], got['parse']), (0, 1577836800000, 1577836800000))
 
+# 2026-12-04, self-run R20261204-2 (the twin of D-1 in presync_check.py): a vitest report in which no test ran was read
+# as "no dated failure". A stand-in vitest (node_modules/vitest/vitest.mjs in the worktree) writes the report the
+# row gives: {wt} becomes the worktree, "{at20}" becomes "failed" from day 20 on and "passed" before it.
+FAKE_VITEST = r"""
+import fs from 'node:fs';
+const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const day = Number(process.env.SHIFT_DAYS || 0) + Math.floor(Number(process.env.SHIFT_MS || 0) / 86400000);
+const text = process.env.FAKE_REPORT.split('{wt}').join(process.cwd()).split('"{at20}"').join(day >= 20 ? '"failed"' : '"passed"');
+fs.writeFileSync(out, text);
+"""
+
+
+def file_result(name, *statuses, status=None):
+    tests = [{'status': s, 'fullName': f'{name} t{i}', 'title': f't{i}', 'failureMessages': ['boom'] if s != 'passed' else []}
+             for i, s in enumerate(statuses)]
+    return {'name': '{wt}/' + name, 'status': status or ('failed' if 'failed' in statuses else 'passed'),
+            'assertionResults': tests}
+
+
+@unittest.skipUnless(NODE, 'node not found (NODE22_BIN, NODE_BIN_DIR or PATH)')
+class VitestReportWithNoTestThatRan(unittest.TestCase):
+    """Without --cmd, a report in which no test of a named file ran is could-not-run (exit 3), at every shift."""
+    def run_vitest(self, report, *files, args=('--shifts', '31')):
+        r = Repo()
+        TP.write(f'{r.wt}/node_modules/vitest/vitest.mjs', FAKE_VITEST)
+        p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, *args, *(files or ('app/a.test.ts',))],
+                   capture_output=True, text=True, timeout=300,
+                   env=dict(os.environ, NODE22_BIN=NODE, FAKE_REPORT=json.dumps(report), SCRATCH=r.t))
+        return p.returncode, p.stdout + p.stderr
+
+    def refused(self, report, why, *files):
+        rc, out = self.run_vitest(report, *files)
+        self.assertEqual(rc, 3, out)
+        self.assertIn('COULD-NOT-RUN: vitest at shift 0: ' + why, out)
+        self.assertNotIn('No dated failures', out)
+
+    def test_an_empty_or_missing_test_result_list_is_could_not_run(self):
+        for report in ({'testResults': []}, {}, {'testResults': 'x'}, {'testResults': [1]}, []):
+            with self.subTest(report=report):
+                self.refused(report, 'the report holds no test result')
+
+    def test_a_report_that_counts_no_test_that_passed_is_could_not_run(self):
+        self.refused({'numTotalTests': 0, 'testResults': [file_result('app/a.test.ts', 'passed')]},
+                     'the report counts no test that passed')
+        self.refused({'numPassedTests': 0, 'testResults': [file_result('app/a.test.ts', 'passed')]},
+                     'the report counts no test that passed')
+
+    def test_a_named_file_the_report_does_not_list_or_whose_tests_were_all_skipped_is_could_not_run(self):
+        self.refused({'testResults': [file_result('app/b.test.ts', 'passed')]}, 'no test ran in app/a.test.ts')
+        self.refused({'testResults': [file_result('app/a.test.ts', 'skipped', 'todo')]}, 'no test ran in app/a.test.ts')
+        self.refused({'testResults': [file_result('app/a.test.ts', 'passed'), file_result('app/b.test.ts', 'pending')]},
+                     'no test ran in app/b.test.ts', 'app/a.test.ts', 'app/b.test.ts')
+
+    def test_control_a_report_where_the_named_file_ran_is_measured(self):
+        rc, out = self.run_vitest({'testResults': [file_result('app/a.test.ts', 'passed', 'skipped')]})
+        self.assertEqual(rc, 0, out)
+        self.assertIn('## No dated failures', out)
+        dated = {'testResults': [{'name': '{wt}/app/a.test.ts', 'status': '{at20}', 'assertionResults': [
+            {'status': '{at20}', 'fullName': 'a dated test', 'failureMessages': ['boom']}]}]}
+        rc, out = self.run_vitest(dated)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +20) `app/a.test.ts` > a dated test: boom', out)
+
 
 if __name__ == '__main__':
     unittest.main()

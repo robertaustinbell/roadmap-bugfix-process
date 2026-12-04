@@ -39,7 +39,8 @@ edge moment and the edges were reported clean).
 
 Each failure that appears at a shift and not at 0 is bisected to the first failing day.
 Exit status: 0 no dated failure; 1 a dated failure was found; 3 COULD-NOT-RUN (the runner did not start, wrote no
-report, or its clock cannot be shifted; a bad argument): never a pass and never a finding. Never prints secrets.
+report or a report in which no test ran (report_problem), or its clock cannot be shifted; a bad argument): never a
+pass and never a finding. Never prints secrets.
 Limits: without --cmd only vitest runs and only Node's Date is shifted. Tests whose clock comes from outside
 (openssl, file times, shell scripts) fail falsely; known.json lists those files of the first repository and the suite
 mode skips them (every mode, since 2026-12-02). With --cmd: a failure is a file's exit status, not a named test; --suite is not available (name the
@@ -189,6 +190,32 @@ def checked_test_files(wt, files):
     return out
 
 
+def report_problem(data, wt, files):
+    """Why a vitest JSON report shows no test that ran, else None; a clean report of nothing is not a clean run (the
+    rule of presync_check.vitest, self-run R20261204-2 D-1): no test result (testResults empty, missing or not a list of
+    results); no file failed and numTotalTests or numPassedTests is 0; a file given that the report does not list; or a
+    file listed with a status other than failed and no test that passed (vitest lists a file whose tests were all
+    skipped as passed)."""
+    results = data.get("testResults") if isinstance(data, dict) else None
+    if (not isinstance(results, list) or not results
+            or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in results)):
+        return "the report holds no test result (testResults empty, missing or not a list of results)"
+    failed, ran = set(), set()
+    for r in results:
+        rel, tests = os.path.relpath(os.path.join(wt, r["name"]), wt), r.get("assertionResults")
+        if r.get("status") == "failed":
+            failed.add(rel)
+        elif r.get("status") == "passed" and (not isinstance(tests, list) or any(
+                isinstance(t, dict) and t.get("status") == "passed" for t in tests)):
+            ran.add(rel)
+    if not failed and (data.get("numTotalTests", 1) == 0 or data.get("numPassedTests", 1) == 0):
+        return "the report counts no test that passed (numTotalTests or numPassedTests is 0)"
+    not_run = [f for f in files if os.path.normpath(f) not in failed | ran]
+    if not_run:
+        return f"no test ran in {', '.join(not_run)} (not in the report, or no test in it passed)"
+    return None
+
+
 def parse_report(data, wt):
     """{(file, test): first failure line} from a vitest JSON report."""
     fails = {}
@@ -223,6 +250,9 @@ def run(wt, files, shift, workers, shift_ms=None):
     finally:
         if os.path.exists(out):
             os.unlink(out)
+    why = report_problem(data, wt, files)
+    if why:
+        could_not_run(f"vitest at shift {shift}{f' ({shift_ms} ms)' if shift_ms else ''}: {why}")
     return parse_report(data, wt)
 
 
