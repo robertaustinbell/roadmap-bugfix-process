@@ -30,6 +30,10 @@ it took). Every time written is UTC, from the clock.
                                                   status is `empty_invalid`. Every other role needs --status.
                                                   Turns come from --turns, else from the launcher's line
                                                   `turns N | wall seconds S` in the role's log, else stay null.
+                                                  `launcher` and `model` are copied from the newest entry of
+                                                  dispatch.json for this role and id (what run-role started,
+                                                  ROLE_MODELS or ROLE_CMD), and `model_reported` from the
+                                                  launcher's line `<launcher>.sh: model <name>` in the log.
                                                   --budget-minutes is the wall time its task file gave it: it is
                                                   kept in the entry, and a role that ended `out_of_budget` or
                                                   `truncated` on less than 80% of it gets a line that starts `WARN:`
@@ -130,6 +134,7 @@ DICTS = ('session', 'kit', 'options', 'seats', 'start', 'go', 'leads')
 LISTS = ('kinds', 'roles', 'items', 'limits', 'next', 'left')
 CLASS_RE = re.compile(r'\bHarm:|\bH[0-3]\b')
 TURNS_RE = re.compile(r'turns (\d+) \| wall seconds \d+')
+REPORTED_MODEL_RE = re.compile(r'(?m)^[a-z0-9-]{1,40}\.sh: model ([A-Za-z0-9][A-Za-z0-9._:-]{0,99})$')
 COV_STATES = ('not-looked-at', 'looked-at', 'finding')
 
 
@@ -345,6 +350,22 @@ class Run:
             return self.now, f'now: the pid file {rel} ends after now'
         return at, f'from the pid file {rel}'
 
+    def dispatched(self, role, rid):
+        """The newest entry of dispatch.json for this role and id (what run-role started), or {}."""
+        data, _ = read_json(self.path('dispatch.json'))
+        agents = data.get('agents') if isinstance(data, dict) else None
+        return next((d for d in reversed(agents or []) if isinstance(d, dict) and d.get('role') == role
+                     and d.get('id') == rid), {})
+
+    def log_model(self, role, rid):
+        """The model the launcher's summary names in the role's log (`<launcher>.sh: model <name>`), or None."""
+        try:
+            with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
+                found = REPORTED_MODEL_RE.findall(f.read())
+        except OSError:
+            return None
+        return found[-1] if found else None
+
     def log_turns(self, role, rid):
         try:
             with open(self.path('logs', f'{role}-{rid}.log'), encoding='utf-8', errors='replace') as f:
@@ -447,6 +468,16 @@ def cmd_role_end(run, a):
     wall = round((end_at - began) / 60, 1) if began is not None else None
     entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
                  wall_minutes=wall)
+    # The launcher and the model the role was started with, from run-role's record (v0.9.2: the owner asked on
+    # 2026-12-03 for a model per role, and a run must say which model did what).
+    started = run.dispatched(role, rid)
+    if started.get('launcher'):
+        entry['launcher'] = str(started['launcher'])[:60]
+    if started.get('model'):
+        entry['model'] = str(started['model'])[:100]
+    reported = run.log_model(role, rid)
+    if reported:
+        entry['model_reported'] = reported
     if a.budget_minutes is not None:
         entry['budget_minutes'] = a.budget_minutes
     rc = run.save(m)

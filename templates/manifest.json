@@ -12,6 +12,8 @@
             "harness_self_test": "pass", "instruments": "instruments.md"},
   "dispatch": "<path of $RUN/dispatch.json>",
   "roles": [{"role": "fixer", "id": "fix-<item id>", "item": "<item id>", "model": "<model>",
+             "launcher": "<claude-code | codex | the first word of ROLE_CMD; copied from dispatch.json by role-end>",
+             "model_reported": "<the model the launcher's summary names, where it names one>",
              "started": "<ISO>", "ended": "<ISO or null>",
              "status": "ok | error | timeout | out_of_budget | truncated | killed; a Hunter also: empty_valid | empty_invalid",
              "turns": 0, "wall_minutes": 0, "log": "<path>"}],

@@ -34,6 +34,9 @@ Configuration (env vars):
   STATE_DIR        required. The loop state folder.
   COACH_CMD        command that starts one Coach run (argv split with shlex). Without it, `tick`
                    only reports what it would do.
+  ROLE_MODELS      where it names coach=<launcher>:<model>, the Coach starts as the kit's
+                   launchers/<launcher>.sh <model> "Read and follow <kit>/agents/coach.md exactly."
+                   instead of COACH_CMD (scripts/loopenv.py).
   COOLDOWN_MIN     default 30.
   ACTIVITY_TTL_MIN default 120. A `begin` older than this with no `end` stops counting.
   WATCH_FILES      paths separated by os.pathsep; relative paths are under STATE_DIR.
@@ -59,11 +62,29 @@ def _loop_settings():
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         mod.load()
-    elif os.environ.get('LOOP_CONFIG'):
+        return mod
+    if os.environ.get('LOOP_CONFIG'):
         sys.exit('LOOP_CONFIG is set but scripts/loopenv.py is not next to this script')
+    return None
 
 
-_loop_settings()
+LE = _loop_settings()
+
+
+def coach_argv():
+    """(argv, why): the Coach's command. Where ROLE_MODELS names coach=<launcher>:<model>, the kit's
+    launchers/<launcher>.sh, the model, and the Coach's page as the prompt. Else COACH_CMD split with shlex. An empty
+    argv comes with the reason."""
+    if LE is not None and os.environ.get('ROLE_MODELS'):
+        pairs, probs = LE.role_models(os.environ['ROLE_MODELS'])
+        if probs:
+            return [], 'ROLE_MODELS is written wrong (python3 scripts/loopenv.py check names how)'
+        pair = pairs.get('coach')
+        if pair:
+            page = os.path.join(LE.ROOT, 'agents', 'coach.md')
+            return [pair.path, pair.model, f'Read and follow {page} exactly.'], ''
+    cmd = os.environ.get('COACH_CMD', '')
+    return (shlex.split(cmd), '') if cmd else ([], 'COACH_CMD not set')
 
 COACH = 'coach'
 
@@ -80,6 +101,7 @@ def cfg():
         'cooldown': float(os.environ.get('COOLDOWN_MIN', '30')) * 60,
         'ttl': float(os.environ.get('ACTIVITY_TTL_MIN', '120')) * 60,
         'cmd': os.environ.get('COACH_CMD', ''),
+        'argv': coach_argv(),
         'files': [f if os.path.isabs(f) else os.path.join(sd, f) for f in files.split(os.pathsep) if f],
     }
 
@@ -251,11 +273,12 @@ def tick(c):
             return 'idle'
         if coach_running(c):
             return 'coach running'
-        if not c['cmd']:
-            return 'would start coach (COACH_CMD not set)'
+        argv, why = c['argv'] if 'argv' in c else coach_argv()
+        if not argv:
+            return f'would start coach ({why})'
         log = open(os.path.join(c['dir'], 'coach.out'), 'a')
         env = dict(os.environ, COACH_TRIGGER=s['status'])
-        pr = sp.Popen(shlex.split(c['cmd']), stdout=log, stderr=sp.STDOUT, env=env,
+        pr = sp.Popen(argv, stdout=log, stderr=sp.STDOUT, env=env,
                       start_new_session=True)
         write_json(os.path.join(c['dir'], 'coach.pid.json'), {'pid': pr.pid, 't': time.time(),
                                                               'trigger': s['status']})

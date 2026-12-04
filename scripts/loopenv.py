@@ -12,7 +12,12 @@ a name that looks like a token, key or password is refused.
 
     python3 scripts/loopenv.py show     effective settings and where each came from
     python3 scripts/loopenv.py check    exit 1 if the file is invalid or a required key is missing. Under NO_FETCH=1
-                                        and PUBLISH=off, GH_FORK_OWNER is not required (DRY_RUN_OPTIONAL)
+                                        and PUBLISH=off, GH_FORK_OWNER is not required (DRY_RUN_OPTIONAL).
+                                        ROLE_MODELS is checked too: a line that starts `ERROR:` for a pair written
+                                        wrong (an unknown role, an empty model), `MISSING:` for a launcher file that
+                                        is not in launchers/ or whose --check fails (its command line not installed
+                                        or not signed in), `NOTE:` for a launcher with no --check mode. ERROR and
+                                        MISSING lines exit 1
     python3 scripts/loopenv.py export   print one `export KEY=value` line for each setting in EXPORT that has a value
                                         (the environment first, else the file), quoted for a POSIX shell. The scripts
                                         under gates/ and publisher/, and ledger/weekly_report.py, read the environment
@@ -39,6 +44,11 @@ KEYS = {
                        'long enough for a Bug fixer\'s gates (e.g. claude -p --max-turns 400, or '
                        'hermes chat --oneshot --max-turns 400 -q)'),
     'ROLE_PASS': (False, 'comma-separated variable NAMES the agent CLI needs for its model login; never GitHub or SSH'),
+    'ROLE_MODELS': (False, 'comma-separated role=launcher:model pairs: the role (as loop.py run-role takes it, or coach) starts '
+                           'through launchers/<launcher>.sh on that model, e.g. hunter=codex:gpt-5.6-terra,fixer=claude-code:opus,'
+                           'coach=claude-code:fable. A role not listed keeps ROLE_CMD (the Coach: COACH_CMD). run-role --model '
+                           'still wins for one start (default unset)'),
+    'CODEX_BIN': (False, 'the Codex command line for launchers/codex.sh, written out in full (default: codex on PATH)'),
     'FMSM_SKILL_DIR': (False, 'pinned fuck-my-shit-mountain skill folder (finder fmsm)'),
     'TOB_SKILLS_DIR': (False, 'pinned Trail of Bits skills clone (finder trail-of-bits)'),
     'TECH_DEBT_SKILL': (False, 'pinned tech-debt-audit SKILL.md (finder tech-debt-audit)'),
@@ -115,11 +125,112 @@ def required(get):
 # command, loads the file too.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
           'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER', 'AI_TRAILER_CHECK', 'RATER_MODELS')
-PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE')
+PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
+         'CODEX_BIN')
 # Read by scripts but never from the file: set per process, not per installation.
-INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH'}
+INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH', 'LOOP_ROLE'}
 SECRET = re.compile(r'TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL|^GH_TOKEN$|^GITHUB_TOKEN$', re.I)
 LINE = re.compile(r'^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$')
+
+
+# ---------------------------------------------------------------- ROLE_MODELS: a launcher and a model per role
+# The v0.9 role names loop.py run-role takes (tests/test_loop.py checks they match loop.ROLES_V09). coach is one of them.
+ROLES_V09 = ('mapper', 'hunter', 'decider', 'rater', 'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'repair',
+             'question', 'sweep', 'coach', 'coordinator')
+LAUNCHERS = os.path.join(ROOT, 'launchers')
+LAUNCHER_RE = re.compile(r'[a-z0-9][a-z0-9-]{0,40}')
+MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
+# A launcher that has a --check mode says so with this line in its header. --check starts no agent: it says whether
+# the launcher's command line is installed and signed in, in one line, and exits 0 when both are true.
+CHECK_MARK = '# LAUNCHER-CHECK: --check'
+
+
+class RoleModel:
+    """One pair of ROLE_MODELS: the role, the launcher's name and file, and the model."""
+    def __init__(self, role, launcher, model):
+        self.role, self.launcher, self.model = role, launcher, model
+        self.path = os.path.join(LAUNCHERS, launcher + '.sh')     # launcher is the text LAUNCHER_RE matched
+
+
+def role_models(text):
+    """(pairs, problems) for the text of ROLE_MODELS. pairs: {role: RoleModel}. problems: lines that start `ERROR:`
+    (the setting is written wrong) or `MISSING:` (a launcher file is not in launchers/). Nothing is started."""
+    pairs, probs = {}, []
+    for raw in (text or '').split(','):
+        item = raw.strip()
+        if not item:
+            continue
+        role, eq, rest = item.partition('=')
+        launcher, colon, model = rest.partition(':')
+        role, launcher, model = role.strip(), launcher.strip(), model.strip()
+        if not eq or not colon:
+            probs.append(f'ERROR: ROLE_MODELS: {item[:60]!r} is not role=launcher:model')
+            continue
+        known = next((r for r in ROLES_V09 if r == role), '')
+        lm, mm = LAUNCHER_RE.fullmatch(launcher), MODEL_RE.fullmatch(model)
+        if not known:
+            probs.append(f'ERROR: ROLE_MODELS: unknown role {role[:40]!r} (one of {", ".join(ROLES_V09)})')
+        elif known in pairs:
+            probs.append(f'ERROR: ROLE_MODELS: the role {known} is named twice')
+        if not lm:
+            probs.append(f'ERROR: ROLE_MODELS: {launcher[:40]!r} is not a launcher name (lower-case letters, digits, -)')
+        if not model:
+            probs.append(f'ERROR: ROLE_MODELS: {role[:40]} has an empty model')
+        elif not mm:
+            probs.append(f'ERROR: ROLE_MODELS: {model[:40]!r} is not a plain model name (letters, digits, . _ : -)')
+        if not (known and known not in pairs and lm and mm):
+            continue
+        pair = RoleModel(known, lm.group(0), mm.group(0))
+        if not (os.path.isfile(pair.path) and os.access(pair.path, os.X_OK)):
+            probs.append(f'MISSING: ROLE_MODELS: {known}={pair.launcher}: launchers/{pair.launcher}.sh is not in the kit '
+                         'or is not executable')
+            continue
+        pairs[known] = pair
+    return pairs, probs
+
+
+def has_check_mode(path):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return any(line.strip() == CHECK_MARK for line in f)
+    except OSError:
+        return False
+
+
+def launcher_checks(pairs, run=None):
+    """Lines that start `MISSING:` or `NOTE:`, one per launcher ROLE_MODELS names: its --check result. run(argv) returns
+    (exit code, output); the default starts the launcher with --check and a 60-second limit."""
+    import subprocess
+    if run is None:
+        def run(argv):
+            try:
+                p = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return 127, str(e)
+            return p.returncode, (p.stdout + p.stderr).strip()
+    out, seen = [], {}
+    for pair in pairs.values():
+        seen.setdefault(pair.launcher, [pair.path, []])[1].append(pair.role)
+    for name, (path, roles) in sorted(seen.items()):
+        who = f'launcher {name} (for {", ".join(roles)})'
+        if not has_check_mode(path):
+            out.append(f'NOTE: ROLE_MODELS: {who} has no --check mode: whether its command line is installed and '
+                       'signed in was not checked')
+            continue
+        rc, text = run([path, '--check'])
+        last = (text.splitlines() or [''])[-1][:200]
+        if rc:
+            out.append(f'MISSING: ROLE_MODELS: {who}: {last or f"--check exited {rc}"}')
+    return out
+
+
+def role_model_lines(get, check_launchers=True):
+    """Every ERROR:, MISSING: and NOTE: line about ROLE_MODELS for these settings (get(key): environment first, else
+    the file). Empty when ROLE_MODELS is unset."""
+    pairs, probs = role_models(get('ROLE_MODELS') or '')
+    if check_launchers and pairs:
+        probs += launcher_checks(pairs)
+    return probs
 
 
 class ConfigError(Exception):
@@ -207,8 +318,13 @@ def main(argv):
         return 0
     if cmd == 'check':
         missing = [k for k in need if not get(k)]
+        lines = role_model_lines(get)
+        for line in lines:
+            print(line)
+        bad = [ln for ln in lines if not ln.startswith('NOTE:')]
         if missing:
             print('missing: ' + ', '.join(missing))
+        if missing or bad:
             return 1
         print('ok')
         return 0

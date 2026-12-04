@@ -12,6 +12,12 @@
 #       or a full model name). Left out, Claude Code uses its own default.
 #   last: the prompt.
 #
+# LAUNCHER-CHECK: --check
+#   claude-code.sh --check starts no agent. It prints one line: whether `claude` is on PATH and
+#   whether `claude auth status` reports a sign-in, and exits 0 only when both are true.
+#   `scripts/loopenv.py check` and `scripts/loop.py preflight` run it for every launcher that
+#   ROLE_MODELS names, and preflight for this file in ROLE_CMD or COACH_CMD.
+#
 # What the role gets:
 #   - shell and file tools only (Bash, Read, Edit, Write, Glob, Grep). No web tool and no
 #     tool that starts a sub-agent, because neither is on that list;
@@ -50,6 +56,21 @@
 set -u
 
 say() { printf 'claude-code.sh: %s\n' "$*" >&2; }
+
+# ---- --check: installed and signed in? Starts no agent.
+if [[ "$#" -eq 1 ]] && [[ "$1" == "--check" ]]; then
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "claude-code.sh: not installed: claude is not on PATH"
+    exit 1
+  fi
+  version="$(claude --version 2>&1 | head -n 1)"
+  if claude auth status >/dev/null 2>&1; then
+    echo "claude-code.sh: ok: claude $version, signed in"
+    exit 0
+  fi
+  echo "claude-code.sh: not signed in: \`claude auth status\` reports no sign-in (claude $version)"
+  exit 1
+fi
 
 # ---- arguments
 case "$#" in
