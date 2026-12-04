@@ -194,6 +194,12 @@ else:
 
 
 def vitest(cwd, files):
+    """(the files that failed, '') from a vitest run of these files in cwd, or (None, why) when the run is
+    could_not_run, which counts as a fail (docs/quality-gates.md, "Three outcomes"; 2026-12-04, as publisher/new_pr.py
+    suite_ok): no JSON report; a report with no test result (an empty or missing testResults list, a result that is
+    not an object); no file failed and numTotalTests or numPassedTests is 0; a file given that the report does not
+    list; or a file listed with a status other than failed and no test that passed (vitest's JSON reporter lists a
+    file whose tests were all skipped as passed). Only status failed is a failure."""
     js = tempfile.NamedTemporaryFile(suffix='.json', delete=False).name
     p = subprocess.run(['node', 'node_modules/vitest/vitest.mjs', 'run', *files, '--maxWorkers=2', '--reporter=json',
                         f'--outputFile={js}'], cwd=cwd, capture_output=True, text=True, env=ENV)
@@ -201,8 +207,28 @@ def vitest(cwd, files):
         data = json.load(open(js))
     except (OSError, ValueError):
         return None, p.stdout[-800:] + p.stderr[-800:]
-    failed = sorted({os.path.relpath(r['name'], cwd) for r in data.get('testResults', []) if r.get('status') != 'passed'})
-    return failed, ''
+    results = data.get('testResults') if isinstance(data, dict) else None
+    if (not isinstance(results, list) or not results
+            or not all(isinstance(r, dict) and isinstance(r.get('name'), str) for r in results)):
+        return None, 'the report holds no test result (testResults empty, missing or not a list of results)'
+
+    def rel(name):
+        return os.path.relpath(os.path.join(cwd, name), cwd)
+
+    failed, ran = set(), set()
+    for r in results:
+        tests = r.get('assertionResults')
+        if r.get('status') == 'failed':
+            failed.add(rel(r['name']))
+        elif r.get('status') == 'passed' and (not isinstance(tests, list) or any(
+                isinstance(t, dict) and t.get('status') == 'passed' for t in tests)):
+            ran.add(rel(r['name']))
+    if not failed and (data.get('numTotalTests', 1) == 0 or data.get('numPassedTests', 1) == 0):
+        return None, 'the report counts no test that passed (numTotalTests or numPassedTests is 0)'
+    not_run = [f for f in files if rel(f) not in failed | ran]
+    if not_run:
+        return None, f'no test ran in {", ".join(not_run)} (not in the report, or no test in it passed)'
+    return sorted(failed), ''
 
 
 def scanner_files():

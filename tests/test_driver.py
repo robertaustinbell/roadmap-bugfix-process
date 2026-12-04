@@ -321,6 +321,34 @@ class SuiteEnv(unittest.TestCase):
         self.assertTrue(os.path.isdir(env['TMPDIR']))
 
 
+class SuiteReportWithNoTestThatRan(unittest.TestCase):
+    """suite_ok_at_head refuses a suite.json that holds no test that ran, as publisher/new_pr.py suite_ok does
+    (could_not_run counts as fail; self-run R20261204-2 D-1)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+
+    def check(self, rep):
+        put(f'{self.d}/suite.json', json.dumps(rep))
+        return D.suite_ok_at_head(self.d, '/wt', A)
+
+    def test_reports_with_no_test_that_ran_are_refused(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        for rep in ({'testResults': []}, {}, [], {'testResults': ['/wt/a.test.ts']},
+                    {'numTotalTests': 0, 'testResults': [one]}, {'numPassedTests': 0, 'testResults': [one]},
+                    {'testResults': [{**one, 'assertionResults': [{'status': 'skipped'}]}]}):
+            with self.subTest(rep=rep), self.assertRaises(SystemExit):
+                self.check(rep)
+
+    def test_control_a_report_with_a_test_that_passed_is_accepted(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        self.assertIsNone(self.check({'testResults': [one]}))
+        self.assertIsNone(self.check({'testResults': [{**one, 'assertionResults': [
+            {'status': 'skipped'}, {'status': 'passed'}]}]}))
+
+
 class Addressed(unittest.TestCase):
     """Who counts for the start gate: only MAINTAINER_LOGINS, never a passer-by or our own close."""
 

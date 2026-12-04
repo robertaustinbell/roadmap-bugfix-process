@@ -349,10 +349,20 @@ def gitleaks_ok(wt):
 
 
 def suite_ok_at_head(d, wt, head):
-    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head."""
+    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head. A report with no
+    test result in it (an empty or missing testResults list, a result that is not an object, numTotalTests 0) or with
+    no test that passed (numPassedTests 0, or every file's assertionResults holding none with status passed: vitest's
+    JSON reporter lists a file whose tests were all skipped as passed) is could_not_run and refused, as
+    publisher/new_pr.py suite_ok refuses it (self-run R20261204-2 D-1)."""
     need(open(f'{d}/suite-head.txt').read().strip() == head, 'suite not at head')
     sj = strict_load(f'{d}/suite.json')
-    need(isinstance(sj.get('testResults'), list) and sj['testResults'], 'suite.json has no test results')
+    res = sj.get('testResults') if isinstance(sj, dict) else None
+    need(isinstance(res, list) and res and all(isinstance(f, dict) for f in res), 'suite.json has no test results')
+    need(sj.get('numTotalTests', 1) != 0 and sj.get('numPassedTests', 1) != 0
+         and not (all(isinstance(f.get('assertionResults'), list) for f in res)
+                  and not any(isinstance(a, dict) and a.get('status') == 'passed'
+                              for f in res for a in f['assertionResults'])),
+         'suite.json holds no test that passed, so the suite could not run (could_not_run counts as fail)')
     bad = []
     for f in sj['testResults']:
         if f['status'] == 'passed':
