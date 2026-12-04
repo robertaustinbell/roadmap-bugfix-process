@@ -70,7 +70,7 @@ python3 scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--i
 
 Never start `claude-code.sh` by hand. It turns permission prompts off, because a headless role has
 nobody to answer one. That is safe only inside the environment `run-role` builds: no GitHub token, no
-SSH agent, `gh` signed out, every push to GitHub rewritten to fail. Started any other way the script
+SSH agent, `gh` signed out, every `git push` refused. Started any other way the script
 refuses and exits 2.
 Why: prompts off plus your own sign-in is an agent that can push.
 
@@ -107,12 +107,16 @@ taking the line out meant rewriting a commit three checkers had read.
 `loop.py run-role` builds the role's environment, and three things in it can change what a repository's own
 tests do. Name each test they break in the profile's field 5, under "Fails only inside a role".
 
-- **Git settings come in as command-line config.** The credential helpers are turned off and every push to
-  GitHub is rewritten to fail, through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.
+- **Git settings come in as command-line config.** The credential helpers are turned off, every push to
+  GitHub is rewritten to fail, and `core.hooksPath` names a folder whose only hook, `pre-push`, refuses every
+  push, through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.
   `git config --show-origin` shows them as "command line", and neither `GIT_CONFIG_GLOBAL` nor
-  `GIT_CONFIG_NOSYSTEM` switches them off. A repository test that reads `credential.helper`, or pushes to a
-  local remote of its own, can fail inside every role and pass in your shell. On the roadmap repository
-  that is `tools/loop-push.test.ts` (41 of 63 tests in the third dry run).
+  `GIT_CONFIG_NOSYSTEM` switches them off. A repository test that reads `credential.helper`, pushes to a
+  local remote of its own, or relies on the repository's own hooks can fail inside every role and pass in
+  your shell. On the roadmap repository that is `tools/loop-push.test.ts` (41 of 63 tests in the third dry run).
+- **Your own global and system git config are not read.** `GIT_CONFIG_GLOBAL` names a file of the role's own
+  that holds only your `user.name` and `user.email`, and `GIT_CONFIG_NOSYSTEM` is set. An alias, a default
+  branch name or any other setting from your `~/.gitconfig` is missing inside a role.
 - **`gh` is signed out,** through an empty `GH_CONFIG_DIR`.
 - **The temp folder is `$SCRATCH/tmp`** where the setting `SCRATCH` is set, so a tool's temp files land
   where the role pages allow.
