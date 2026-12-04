@@ -33,6 +33,14 @@ const testResults = files.map(f => ({name: path.resolve(process.cwd(), f),
   status: fs.readFileSync(f, 'utf8').includes('FAILME') ? 'failed' : 'passed'}));
 fs.writeFileSync(out, JSON.stringify({testResults}));
 """
+# The same, passing every file, that also appends each call's file list to $VITEST_CALLS (one JSON list per line).
+RECORDING_VITEST = r"""import fs from 'node:fs'; import path from 'node:path';
+const args = process.argv.slice(2).filter(a => a !== 'run');
+const out = args.find(a => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const files = args.filter(a => !a.startsWith('--'));
+fs.appendFileSync(process.env.VITEST_CALLS, JSON.stringify(files) + '\n');
+fs.writeFileSync(out, JSON.stringify({testResults: files.map(f => ({name: path.resolve(process.cwd(), f), status: 'passed'}))}));
+"""
 
 
 def git(cwd, *a):
@@ -207,6 +215,51 @@ class ScannerTests(Base):
         s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
         out = self.clean(s.run(tests=True))
         self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', out)
+
+
+class ScannerListMatchingNothing(Base):
+    """A scanner list that names no file in the worktree is a FAIL, whether SCANNER_TESTS is set or left at the
+    default list (2026-12-04), and vitest is never started with no file (that would run the whole suite)."""
+    def setUp(self):
+        saved = {k: os.environ.get(k) for k in ('SCANNER_TESTS', 'VITEST_CALLS')}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in saved.items()])
+
+    def sync(self, keep_scanner_file, setting):
+        s = Sync()
+        if not keep_scanner_file:
+            git(s.wt, 'rm', '-q', 'tests/scan.test.ts'); git(s.wt, 'commit', '-q', '-m', 'no scanner file')
+            s.head = git(s.wt, 'rev-parse', 'HEAD'); s.live(s.head)
+        write(f'{s.wt}/node_modules/vitest/vitest.mjs', RECORDING_VITEST)
+        calls = f'{s.t}/vitest-calls.jsonl'
+        os.environ['VITEST_CALLS'] = calls
+        os.environ.pop('SCANNER_TESTS', None)
+        if setting is not None:
+            os.environ['SCANNER_TESTS'] = setting
+        rc, out = s.run(tests=True)
+        return rc, out, ([json.loads(l) for l in open(calls)] if os.path.exists(calls) else [])
+
+    def test_default_list_matching_nothing_fails_and_starts_no_vitest(self):
+        for setting in (None, ''):   # unset, or set to the empty string: both mean the default list
+            with self.subTest(setting=setting):
+                rc, out, calls = self.sync(keep_scanner_file=False, setting=setting)
+                self.seeded((rc, out), 'SCANNER_TESTS names no file in this worktree')
+                self.assertIn('unset, so the default list', out)
+                self.assertEqual(calls, [], out)
+                self.assertNotIn('scanner test files pass', out)
+
+    def test_set_list_matching_nothing_fails_and_starts_no_vitest(self):
+        for setting in ('tests/none.test.ts', 'other/*.test.ts', ','):
+            with self.subTest(setting=setting):
+                rc, out, calls = self.sync(keep_scanner_file=True, setting=setting)
+                self.seeded((rc, out), 'SCANNER_TESTS names no file in this worktree')
+                self.assertEqual(calls, [], out)
+
+    def test_control_a_default_scanner_file_present_is_run_by_name(self):
+        rc, out, calls = self.sync(keep_scanner_file=True, setting=None)
+        self.assertEqual(calls, [['tests/scan.test.ts']], out)
+        self.assertIn('INFO: 1 scanner test files pass at HEAD', out)
+        self.assertEqual(rc, 0, out)
 
 
 if __name__ == '__main__':

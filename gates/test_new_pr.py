@@ -100,6 +100,9 @@ class Folder(TP.Fix):
                    GIT_CONFIG_KEY_1='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_1='https://github.com/')
         for k in ('GH_FORK_OWNER', 'ROADMAP_LOCAL_SUITE', 'PUBLISH'):
             env.pop(k, None)
+        # The fixture's one test file is its scanner test: presync_check runs it by name with the fake vitest. The
+        # default list names no file here, and a list that names no file is a FAIL (2026-12-04).
+        env['SCANNER_TESTS'] = 'app/*.test.ts'
         env.update(env_extra)
         p = sp.run([sys.executable, '-I', SCRIPT, self.folder, '--gates-20261104', *args], capture_output=True, text=True,
                    env=env, timeout=180)
