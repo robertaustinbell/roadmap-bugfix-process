@@ -23,7 +23,8 @@ What a script enforces, as against what a prompt only asks, is in
 
 The v0.3.1 prompts that these replaced are kept in [v0.3.1/](v0.3.1/): [bug-fixer.md](v0.3.1/bug-fixer.md),
 [independent-reviewer.md](v0.3.1/independent-reviewer.md), [ocr-pipeline-agent.md](v0.3.1/ocr-pipeline-agent.md).
-No v0.9 role reads them. They stay because the v0.3.1 tag is still the pinned release and a few tests read them.
+No v0.9 role reads them. They stay as the history of v0.3.1, the old loop, which the skill in `skills/` still pins, and because a few tests
+read them.
 The outside finders in [finders/](finders/) are v0.3.1 prompts too. v0.9 uses them only through the
 checklist-audit method card, and where one differs from [hunter.md](hunter.md), the Hunter prompt rules.
 
