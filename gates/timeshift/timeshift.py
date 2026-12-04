@@ -158,16 +158,23 @@ def node_env(shift, shift_ms):
                 NODE_OPTIONS="--import " + os.path.join(HERE, "shift.mjs"))
 
 
+EDGE_WINDOW = dt.timedelta(days=366)
+EDGE_OFFSETS = (dt.timedelta(hours=-13), dt.timedelta(minutes=-30), dt.timedelta(minutes=30))   # from a month start
+
+
 def edge_instants(now):
-    """Risky wall-clock moments in the next year: either side of year and month ends, leap day."""
-    y, out = now.year, []
-    for year in (y, y + 1):
-        for month in range(1, 13):
-            start = dt.datetime(year, month, 1, tzinfo=dt.timezone.utc)
-            for at in (start - dt.timedelta(minutes=30), start + dt.timedelta(minutes=30), start - dt.timedelta(hours=13)):
-                if now < at <= now + dt.timedelta(days=366):
-                    out.append(at)
-    return sorted(set(out))
+    """Risky wall-clock moments in the next year: either side of year and month ends, leap day.
+    Each moment is a month start (UTC) plus one of EDGE_OFFSETS, kept when it lies in (now, now + EDGE_WINDOW]. The
+    month starts are walked from the one of now's month until a start's earliest moment is past the window, so a run
+    late in December still reaches the year end the window holds (self-run R20261204-2 D-12)."""
+    end, out = now + EDGE_WINDOW, []
+    year, month = now.year, now.month
+    while True:
+        start = dt.datetime(year, month, 1, tzinfo=dt.timezone.utc)
+        if start + min(EDGE_OFFSETS) > end:
+            return sorted(set(out))
+        out += [start + off for off in EDGE_OFFSETS if now < start + off <= end]
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
 
 
 def checked_test_files(wt, files):

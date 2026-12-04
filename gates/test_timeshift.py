@@ -5,7 +5,7 @@ once its dated value has passed. One planted dated test, one frozen control, and
 measured: no probe, a probe whose clock does not move, a command that does not start. The vitest path is not run here.
 Run: python3 -m unittest test_timeshift -v"""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, shutil, subprocess as sp, sys, unittest
+import bisect, datetime as dt, importlib.util, json, os, shutil, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -200,6 +200,70 @@ class OtherRunner(unittest.TestCase):
         r = Repo()
         p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, 'tests/frozen.py'], capture_output=True, text=True)
         self.could_not_run((p.returncode, p.stdout), 'vitest wrote no JSON report at shift 0')
+
+
+def load_timeshift():
+    spec = importlib.util.spec_from_file_location('timeshift_under_test', SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+UTC = dt.timezone.utc
+
+
+class EdgeWindow(unittest.TestCase):
+    """edge_instants(now) holds every month start plus 13 h before, 30 min before and 30 min after that lies in
+    (now, now + 366 days]: also when the window reaches into a second new year (self-run R20261204-2 D-12)."""
+    T = load_timeshift()
+
+    @staticmethod
+    def every_moment(first_year, last_year):
+        """All the moments of every month start from first_year to last_year, built without the window."""
+        return sorted(dt.datetime(y, m, 1, tzinfo=UTC) + off for y in range(first_year, last_year + 1)
+                      for m in range(1, 13) for off in (dt.timedelta(hours=-13), dt.timedelta(minutes=-30),
+                                                        dt.timedelta(minutes=30)))
+
+    def test_run_on_31_december_the_year_end_366_days_later_is_tried(self):
+        got = self.T.edge_instants(dt.datetime(2026, 12, 31, 12, 0, tzinfo=UTC))
+        for at in (dt.datetime(2027, 12, 31, 11, 0, tzinfo=UTC), dt.datetime(2027, 12, 31, 23, 30, tzinfo=UTC),
+                   dt.datetime(2028, 1, 1, 0, 30, tzinfo=UTC)):
+            self.assertIn(at, got)
+
+    def test_run_on_30_december_the_moment_13_hours_before_the_year_end_in_the_window_is_tried(self):
+        self.assertIn(dt.datetime(2027, 12, 31, 11, 0, tzinfo=UTC),
+                      self.T.edge_instants(dt.datetime(2026, 12, 30, 11, 0, tzinfo=UTC)))
+
+    def test_run_before_a_leap_year_end_the_window_of_366_days_is_kept(self):
+        # 2027-12-31 23:00 + 366 days is 2028-12-31 23:00 (2028 is a leap year): the 23:30 and 00:30 moments are past it
+        got = self.T.edge_instants(dt.datetime(2027, 12, 31, 23, 0, tzinfo=UTC))
+        self.assertIn(dt.datetime(2028, 12, 31, 11, 0, tzinfo=UTC), got)
+        self.assertNotIn(dt.datetime(2028, 12, 31, 23, 30, tzinfo=UTC), got)
+        self.assertIn(dt.datetime(2027, 12, 31, 23, 30, tzinfo=UTC), got)
+
+    def test_every_hour_of_2026_to_2028_gets_exactly_the_moments_in_its_window(self):
+        moments = self.every_moment(2025, 2031)
+        now = dt.datetime(2026, 1, 1, tzinfo=UTC)
+        while now.year < 2029:
+            with self.subTest(now=now):
+                lo = bisect.bisect_right(moments, now)
+                hi = bisect.bisect_right(moments, now + dt.timedelta(days=366))
+                self.assertEqual(self.T.edge_instants(now), moments[lo:hi])
+            now += dt.timedelta(hours=1)
+
+    def test_a_moment_at_now_is_not_kept_and_one_at_the_window_end_is(self):
+        now = dt.datetime(2026, 12, 31, 23, 30, tzinfo=UTC)                 # a moment itself
+        got = self.T.edge_instants(now)
+        self.assertNotIn(now, got)
+        self.assertEqual(got[0], dt.datetime(2027, 1, 1, 0, 30, tzinfo=UTC))
+        now = dt.datetime(2026, 12, 31, 0, 30, tzinfo=UTC)                  # 366 days on is 2028-01-01 00:30
+        self.assertEqual(self.T.edge_instants(now)[-1], dt.datetime(2028, 1, 1, 0, 30, tzinfo=UTC))
+
+    def test_control_run_in_june_the_next_year_end_is_tried(self):
+        got = self.T.edge_instants(dt.datetime(2026, 6, 15, 12, 0, tzinfo=UTC))
+        for at in (dt.datetime(2026, 12, 31, 11, 0, tzinfo=UTC), dt.datetime(2026, 12, 31, 23, 30, tzinfo=UTC),
+                   dt.datetime(2027, 1, 1, 0, 30, tzinfo=UTC)):
+            self.assertIn(at, got)
 
 
 # 2026-12-04, self-run R20261204-1 D-8: under a shift the shim made Date a class, and Date() called without new threw,
