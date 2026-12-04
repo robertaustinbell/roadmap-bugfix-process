@@ -84,8 +84,18 @@
 What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
   names in ROLE_PASS (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
-- gh sees an empty config folder, so it is signed out. git has every credential helper turned
-  off and every github.com push URL rewritten to an address that fails, so `git push` cannot work.
+- gh sees an empty config folder, so it is signed out. git runs a pre-push hook that refuses every
+  push, whatever the remote is called (core.hooksPath, set as command-line config, which beats the
+  repository's own setting). git reads a role-owned global config (GIT_CONFIG_GLOBAL: the user's
+  name and address only) and no system config, so the user's own rewrites, headers and helpers do
+  not apply. Credential helpers, askpass programs and plain http.extraHeader values are cleared.
+  Below the hook: a push to an http(s) github.com URL and every use of an ssh github.com URL (an
+  explicit push URL included) are rewritten to an address that fails, and every push over ssh is
+  refused whatever the host is called (GIT_SSH_COMMAND). Not stopped: a push that skips the hook
+  (`git push --no-verify`, or git's plumbing run directly: send-pack or a remote helper), and then an https URL the rewrites do not name can still authenticate from ~/.netrc
+  (git's http transport reads $HOME/.netrc, and HOME stays for the agent CLI's own login) or from a
+  URL-scoped http.<url>.extraHeader in a repository's own config. A role can also change its own
+  environment or the hook file, since it runs as the same user.
 - Finders and Hunters write to a fresh private folder outside STATE_DIR (under $SCRATCH/tmp where
   SCRATCH is set, never the system temp folder then) with their own copy of known.json; their output moves into place only when they exit: a finder's into
   <round or run folder>/findings/<id>/, a Hunter's into <round or run folder>/hunt/<id>/ (the
@@ -483,6 +493,66 @@ def preflight(finders, offline, skills=''):
 
 # ---------------------------------------------------------------- run-role
 
+PUSH_OFF = 'url.https://push-disabled-by-loop.invalid/'
+# git runs this for every ssh connection, with ssh's arguments after it: any push over ssh is refused, whatever the
+# host is called (letter case, an alias in ~/.ssh/config, a port, a user); a fetch goes on to ssh. The two launchers'
+# Coach branches set the same text.
+NO_PUSH_SSH = ('f() { case "$*" in *receive-pack*) echo "push-disabled-by-loop.invalid: a loop role does not push '
+               'over ssh" >&2; exit 1;; esac; exec ssh "$@"; }; f')
+# A role's pre-push hook: on every push, whatever the URL, git runs it after it has connected and read the
+# remote's refs (so credentials a server asks for are already sent) and before it sends any ref or pack. The two launchers'
+# Coach branches write the same text.
+NO_PUSH_HOOK = ('#!/bin/sh\n'
+                'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2\n'
+                'exit 1\n')
+
+
+def role_git_config(hooks):
+    """The git settings a role gets, as (key, value) pairs, in order. Credential helpers, askpass programs and plain
+    http.extraHeader values are cleared (an empty value clears every one set elsewhere; a URL-scoped
+    http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push, a push over
+    http(s) to github.com is rewritten to an address that fails (a fetch from it still works), and every ssh form of
+    github.com is rewritten to that address for fetch and push alike, which also covers an explicit push URL
+    (remote.<name>.pushurl)."""
+    ssh_user = 'git' + '@'
+    cfg = [('credential.helper', ''), ('core.askPass', ''), ('http.extraHeader', ''), ('core.hooksPath', hooks)]
+    cfg += [(PUSH_OFF + '.pushInsteadOf', f'{scheme}://{host}/') for scheme in ('https', 'http')
+            for host in ('github.com', 'www.github.com')]
+    cfg += [(PUSH_OFF + '.insteadOf', u) for host in ('github.com', 'www.github.com')
+            for u in (ssh_user + host + ':', host + ':', 'ssh://' + ssh_user + host + '/', 'ssh://' + ssh_user + host + ':',
+                      'ssh://' + host + '/', 'ssh://' + host + ':')]
+    return cfg
+
+
+def write_replacing(path, text, mode=0o644):
+    """Write `path` whole, through a new file beside it, so a role starting at the same time reads old or new."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.' + os.path.basename(path) + '.')
+    with os.fdopen(fd, 'w') as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def role_git_files(ghdir):
+    """(hooks folder, global config file) for a role, in .role-git beside `ghdir`, written fresh at each start. The
+    hooks folder holds only the pre-push hook. The config file holds the user's name and address from the git config
+    run-role itself sees, and nothing else: roles pass their commit identity on the command line, and this keeps a
+    commit made without it from failing."""
+    home = os.path.join(os.path.dirname(os.path.abspath(ghdir)), '.role-git')
+    hooks = os.path.join(home, 'hooks')
+    os.makedirs(hooks, exist_ok=True)
+    write_replacing(os.path.join(hooks, 'pre-push'), NO_PUSH_HOOK, 0o755)
+    glob = os.path.join(home, 'config')
+    fd, tmp = tempfile.mkstemp(dir=home, prefix='.config.')
+    os.close(fd)
+    for key in ('user.name', 'user.email'):
+        value = sp.run(['git', 'config', '--global', '--get', key], capture_output=True, text=True).stdout.strip()
+        if value:
+            sp.run(['git', 'config', '--file', tmp, key, value], check=True, capture_output=True)
+    os.replace(tmp, glob)
+    return hooks, glob
+
+
 def role_env(sd, ghdir, role=''):
     keep = {k: os.environ[k] for k in ROLE_KEEP if k in os.environ}
     keep.update({k: os.environ[k] for k in LE.KEYS if os.environ.get(k)})
@@ -493,10 +563,9 @@ def role_env(sd, ghdir, role=''):
         if name in os.environ:
             keep[name] = os.environ[name]
     os.makedirs(ghdir, exist_ok=True)
-    ssh_user = 'git' + '@'
-    cfg = [('credential.helper', '')]  # an empty value clears every helper set elsewhere
-    cfg += [('url.https://push-disabled-by-loop.invalid/.pushInsteadOf', u)
-            for u in ('https://github.com/', ssh_user + 'github.com:', 'ssh://' + ssh_user + 'github.com/')]
+    hooks, glob = role_git_files(ghdir)
+    cfg = role_git_config(hooks)
+    keep.update(GIT_SSH_COMMAND=NO_PUSH_SSH, GIT_SSH_VARIANT='ssh', GIT_CONFIG_GLOBAL=glob)
     keep['KIT'] = LE.ROOT   # the kit's own folder, so a role's shell can run `$KIT/gates/...` as its prompt writes it
     tmp = scratch_tmp()
     if tmp:
@@ -824,10 +893,13 @@ def run_role(a):
     argv = how.words + [prompt]
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
                          'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
-                         'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); git credential '
-                         'helpers off; github.com push URLs rewritten to fail; no SSH agent socket',
+                         'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); every git push '
+                         'refused by a pre-push hook (core.hooksPath); user and system git config not read; git '
+                         'credential helpers, askpass and plain http.extraHeader off; github.com push URLs rewritten '
+                         'to fail; every push over ssh refused; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
-                         'running as this user', 'writes': final_out or 'per its template'})
+                         'running as this user; a push that skips the hook (--no-verify, send-pack, a remote helper) gets past it, and ~/.netrc is still read by '
+                         "git's http transport", 'writes': final_out or 'per its template'})
     watch('begin', a.role, mid)
     renew_coordinator()
     runs_before = other_run_folders(sd) if a.run else set()
