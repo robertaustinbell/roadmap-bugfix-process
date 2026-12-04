@@ -587,6 +587,14 @@ line once written.
   item, because `items.py` refuses a reply from a role it does not know. Put the observation in the report under
   the role's name.
 - To withdraw an item, append a new line `{"id": "<new id>", "withdraws": "<old id>", "why": "..."}`.
+- **Items to the `hunter` are about conduct, never about where or how to look.** A Hunter is this kit's fixed
+  rules page plus one method card, and cards are swapped. Write a Hunter item only on what every Hunter does
+  whatever its card: how it proves or plants, its scratch and output folders, staying in its area, reporting
+  what it did not cover. Never name files, areas, bug classes or techniques to look for, and never repeat
+  where earlier finds were. What a method finds is judged in [Method standing](#method-standing), and a card
+  is kept, changed or dropped there, by a proposal to the owner.
+  Why: advice on where to look bunches Hunters on last round's finds, which narrows the search and skews the
+  planted-bug counts; advice tied to one card goes stale when the card is swapped (owner, 2026-12-04).
 - **Keep items.** An item with `"kind": "keep"` names one thing the role did that worked, so that advice to
   change something else does not wash it out. Same fields; the `suggestion` says what to keep doing, in the
   role's own terms. At most 1 keep item per role per run, outside the cap of 3. Write one only when a count
