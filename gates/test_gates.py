@@ -505,6 +505,31 @@ class LogParse(unittest.TestCase):
         self.assertEqual(G.mask_secrets('expected 1 to be 2 // Object.is equality'), 'expected 1 to be 2 // Object.is equality')
 
 
+    def test_a_value_after_a_secret_key_word_is_masked_unless_a_sha_a_mask_or_a_placeholder(self):
+        """A value after a secret key word is masked unless it is a commit sha, already masked, or, after : or =,
+        one placeholder word; with only a space after the key word one plain lower-case word stays as prose
+        (self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        words = '-'.join(('violet', 'harbor', 'ladder', 'pencil'))
+        under = '_'.join(('violet', 'harbor', 'ladder'))
+        for text, value in ((f'password={words}', words), (f'api_key: {words}', words), (f'token "{words}"', words),
+                            (f'secret {words}', words), (f'Bearer {words}', words), (f'Authorization: Bearer {words}', words),
+                            ('password=sunflowerfield', 'sunflowerfield'), ("client_secret='sunflowerfield'", 'sunflowerfield'),
+                            ('Bearer sunflowerfield', 'sunflowerfield'), (f'access_key={under}', under),
+                            ('password=Zq7Wm3Kx9', 'Zq7Wm3Kx9'), ('api_key=abc1234', 'abc1234'), ('token=Zq7Wm3K', 'Zq7Wm3K')):
+            with self.subTest(text=text):
+                out = G.mask_secrets(text)
+                self.assertNotIn(value, out)
+                self.assertIn('***', out)
+
+    def test_control_shas_masks_placeholders_and_prose_after_a_key_word_stay(self):
+        for text in ('password: required', 'token: undefined', 'api_key=missing', 'secret: redacted',
+                     'Authorization: required', f'token {SHA}', 'password=********', 'token mismatch in the header',
+                     'the secret scanning step', 'password protected archive', 'expected 1 to be 2'):
+            with self.subTest(text=text):
+                self.assertEqual(G.mask_secrets(text), text)
+
+
+
 def failed(*names, conclusion='failure'):
     return [{'name': n, 'conclusion': conclusion, 'id': 300 + k, 'url': f'https://github.com/x/runs/{300 + k}', 'output': ''} for k, n in enumerate(names)]
 
