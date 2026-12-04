@@ -69,11 +69,78 @@ class DiffAndBody(unittest.TestCase):
         ])
 
     def test_body_rows_skip_hidden_and_table_rules(self):
-        body = '## Summary\nFixes the parser.\n<!-- generated -->\n|---|---|\n```\n\n## Limits\nNone known.\n'
+        body = '## Summary\nFixes the parser.\n<!-- generated -->\n|---|---|\n```\n```\n\n## Limits\nNone known.\n'
         self.assertEqual(S.body_rows(body), [
             ('PR body', 'pr-body.md:2 (Summary)', 'Fixes the parser.'),
-            ('PR body', 'pr-body.md:8 (Limits)', 'None known.'),
+            ('PR body', 'pr-body.md:9 (Limits)', 'None known.'),
         ])
+
+
+def texts(body):
+    return [r[2] for r in S.body_rows(body)]
+
+
+class BodyLinesGitHubShows(unittest.TestCase):
+    """body_rows lists the lines of a PR body that GitHub shows (2026-12-04). surfaces.py:110 at 5d8d778: "Every
+    visible line of a PR body, with its section heading." A line names the section only when GitHub shows it as a
+    heading (up to 3 spaces, one to six '#', then a space or the end), outside a code block."""
+    def test_a_line_that_starts_with_an_issue_number_is_listed(self):
+        self.assertIn('#2262 showed the same overflow on every screen.',
+                      texts('## Why\n#2262 showed the same overflow on every screen.\nPlain line.\n'))
+
+    def test_a_line_that_starts_with_an_issue_number_does_not_become_the_section(self):
+        rows = S.body_rows('## Why\n#2262 showed the same overflow.\nPlain line.\n')
+        self.assertEqual([r[1] for r in rows if r[2] == 'Plain line.'], ['pr-body.md:3 (Why)'])
+
+    def test_hash_lines_github_does_not_show_as_headings_are_listed(self):
+        for line in ('#2262', '#hashtag', '####### seven', '    # indented four spaces', '\t# after a tab'):
+            with self.subTest(line=line):
+                self.assertEqual(texts(f'## Why\n{line}\n'), [line.strip()])
+
+    def test_a_hash_line_inside_a_code_block_is_listed(self):
+        self.assertIn('# run this before the test', texts('## How\n```sh\n# run this before the test\nmake x\n```\n'))
+
+    def test_every_line_inside_each_kind_of_block_is_listed_and_the_heading_after_it_names_the_section(self):
+        for body, inside in (
+                ('```sh\n# run\n## not a heading\n```\n', ['# run', '## not a heading']),
+                ('~~~\n# run\n```\n~~~\n', ['# run', '```']),
+                ('````\n```\n# run\n```\n````\n', ['```', '# run', '```']),
+                ('- ```sh\n  # run\n  ```\n', ['# run']),
+                ('1. Run:\n\n   ```sh\n   # run\n   ```\n', ['1. Run:', '# run']),
+                ('> ```sh\n> # run\n> ```\n', ['> # run'])):
+            with self.subTest(body=body):
+                rows = S.body_rows(f'## How\n{body}\n## Limits\nNone.\n')
+                self.assertEqual([r[2] for r in rows], inside + ['None.'])
+                self.assertTrue(rows[-1][1].endswith('(Limits)'), rows)
+
+    def test_a_block_never_closed_runs_to_the_end_and_every_line_in_it_is_listed(self):
+        self.assertEqual(texts('## How\n```\n# run\n\n## Limits\nNone.\n'), ['# run', '## Limits', 'None.'])
+
+    def test_text_after_an_html_comment_on_the_same_line_is_listed(self):
+        self.assertTrue(any('This sentence is visible on GitHub.' in t
+                            for t in texts('## Why\n<!-- note --> This sentence is visible on GitHub.\n')))
+
+    def test_a_line_with_text_beside_its_comments_is_listed_as_written(self):
+        for line in ('A <!-- hidden --> B <!-- also -->', '<!-- a --> shown <!-- open', '- `<!-- shown as code -->`'):
+            with self.subTest(line=line):
+                self.assertEqual(texts(f'## Why\n{line}\n'), [line])
+
+    def test_a_fence_line_inside_a_comment_over_several_lines_opens_no_block(self):
+        rows = S.body_rows('## Why\n<!--\n```\n-->\n## Limits\nNone.\n')
+        self.assertEqual(rows[-1], ('PR body', 'pr-body.md:6 (Limits)', 'None.'))
+
+    def test_control_a_heading_is_not_listed_and_names_the_section(self):
+        rows = S.body_rows('## Why\nPlain line.\n')
+        self.assertEqual(rows, [('PR body', 'pr-body.md:2 (Why)', 'Plain line.')])
+        for heading in ('# Why', '###### Why', '   ## Why', '##'):
+            with self.subTest(heading=heading):
+                self.assertEqual(texts(f'{heading}\nPlain line.\n'), ['Plain line.'])
+
+    def test_control_a_line_that_is_only_a_comment_is_not_listed(self):
+        self.assertEqual(texts('## Why\n<!-- generated block -->\nPlain line.\n'), ['Plain line.'])
+
+    def test_a_line_of_inline_code_with_three_backticks_is_listed_and_opens_no_block(self):
+        self.assertEqual(texts('## Why\n```x``` here\n## Limits\nNone.\n'), ['```x``` here', 'None.'])
 
 
 class Render(unittest.TestCase):

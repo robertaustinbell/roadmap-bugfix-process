@@ -32,7 +32,7 @@ on the folder scripts/save_reads.py writes for a repository with no remote, NO-R
 a receipt of 0, they are read as none, by fact), ALLOW_AI_TRAILER (1: a commit message may carry an AI tool's trailer),
 AI_TRAILER_CHECK (warn, the default: check 14 prints a WARN; block: it prints a FAIL; anything else is refused).
 """
-import argparse, json, os, re, subprocess, sys, time, traceback
+import argparse, hashlib, json, os, re, subprocess, sys, time, traceback
 if __name__ == '__main__':
     # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
     # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
@@ -123,8 +123,20 @@ hand = _PF.outside_block(body)
 # --- coordination guards (2026-11-13): a pause file or a HOLD.md beside the PR text blocks posting
 if os.path.exists(os.path.join(_slug_dir, 'HOLD.md')):
     res('FAIL', f'HOLD.md in {_slug_dir}: this fix is held; read it before posting')
-if os.path.exists(os.path.join(_batch_dir, 'POSTING-PAUSED.md')) and not os.path.exists(os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')):
+# An ack releases only the pause it answers (2026-12-04): it names the SHA-256 of that POSTING-PAUSED.md and is not
+# older than it. An ack left from an earlier pause names another file, or is older, and releases nothing.
+_pause, _ack = os.path.join(_batch_dir, 'POSTING-PAUSED.md'), os.path.join(_batch_dir, 'DIRECTIVES-ACK.md')
+if os.path.exists(_pause) and not os.path.exists(_ack):
     res('FAIL', f'POSTING-PAUSED.md in {_batch_dir} and no DIRECTIVES-ACK.md: read the directives file there and write the ack first')
+elif os.path.exists(_pause):
+    with open(_pause, 'rb') as _f:
+        _pause_sha = hashlib.sha256(_f.read()).hexdigest()
+    with open(_ack, encoding='utf-8', errors='replace') as _f:
+        _names_it = _pause_sha in _f.read()
+    if not _names_it or os.stat(_ack).st_mtime_ns < os.stat(_pause).st_mtime_ns:
+        res('FAIL', f'DIRECTIVES-ACK.md does not answer the POSTING-PAUSED.md in {_batch_dir}: an ack names the SHA-256 '
+                    f'of the pause it answers ({_pause_sha}) and is written after it, on a new word from the maintainer '
+                    'or the owner')
 
 # 7. house prose (the title and the body here; the added story lines once the diff is read)
 def prose(name, text):
