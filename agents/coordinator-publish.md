@@ -52,6 +52,8 @@ each Hunter's `run.json` (`leads_outside_area` and `not_reachable_today`); each 
 
 - Before the Sweep starts (step 16), copy each lead into `$RUN/sweep/LEADS.md`, one line each: where it was
   seen, by which role, on which item, the file and line. A Mapper lead that ended with no outcome goes in too.
+  A public Mapper lead outside the start scope is there already, marked `outside scope`
+  ([coordinator-hunt.md, Leads](coordinator-hunt.md#leads)); keep those words on its line.
 - A private lead (anything about a link, an escape, a guard, sign-in, a token or one person's data) goes in by
   count only: "2 private leads, see the private route".
 - A lead the Sweep says still holds is named in the prompt file of the next run's Decider as a candidate.

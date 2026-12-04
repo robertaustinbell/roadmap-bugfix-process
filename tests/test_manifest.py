@@ -95,6 +95,58 @@ class Roles(Base):
         self.assertEqual((r['ended'], r['status'], r['wall_minutes'], r['turns'], r['model']), ('2026-12-02T05:22:29Z', 'ok', 12.5, 63, 'opus'))
         self.assertIn('status ok', out)
 
+    def pid(self, rid, ended, state='ended', name=None, **more):
+        self.put(f'pids/{name or rid}.json', dict({'role': 'hunter', 'id': rid, 'run': 'R1', 'pid': 42, 'state': state,
+                                                   'exit': 0, 'ended': ended}, **more))
+
+    def test_the_end_time_is_read_from_the_pid_file(self):
+        # cold-start run R20261203-1: a detached Hunter that ran 9.4 minutes was recorded at 18.7, read late
+        self.ok('role-start', 'mapper', '--id', 'mapper')
+        self.pid('mapper', '2026-12-02T05:19:23Z', role='mapper')        # 9.4 minutes after T0
+        self.clock = T0 + 1122                                             # read 18.7 minutes after T0
+        out = self.ok('role-end', 'mapper', '--id', 'mapper', '--status', 'ok')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:19:23Z', 9.4))
+        self.assertIn('from the pid file pids/mapper.json', out)
+
+    def test_a_named_pid_file_is_read_and_must_lie_in_the_run_folder(self):
+        self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
+        self.hunter('break-it-on-forms', 'ok')
+        self.pid('break-it-on-forms', '2026-12-02T05:14:59Z', name='break-it-on-forms-r2')
+        self.clock = T0 + 900
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', '../../../elsewhere.json')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('inside the run folder', out)
+        rc, out = self.do('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', 'pids/none.json')
+        self.assertEqual(rc, 2, out)
+        self.assertIsNone(self.manifest()['roles'][0]['ended'])
+        self.ok('role-end', 'hunter', '--id', 'break-it-on-forms', '--pid-file', 'pids/break-it-on-forms-r2.json')
+        r = self.manifest()['roles'][0]
+        self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:14:59Z', 5.0))
+
+    def test_the_clock_is_used_when_the_pid_file_cannot_give_the_end(self):
+        cases = (
+            ('no pid file', None, 'no pid file at pids/m.json'),
+            ('still running', dict(ended=None, state='running'), 'does not say the role ended'),
+            ('no time', dict(ended='soon'), 'has no end time'),
+            ('earlier run', dict(ended='2026-12-02T05:00:00Z'), 'of an earlier run of the role'),
+            ('after now', dict(ended='2026-12-02T06:00:00Z'), 'ends after now'),
+            ('another role', dict(ended='2026-12-02T05:12:00Z', id='other'), 'of another role or run'),
+            ('another run', dict(ended='2026-12-02T05:12:00Z', run='R0'), 'of another role or run'),
+        )
+        for n, (label, pid, why) in enumerate(cases):
+            rid = f'm{n}' if n else 'm'
+            self.ok('role-start', 'mapper', '--id', rid)
+            if pid is not None:
+                self.pid(rid, **pid)
+            self.clock = T0 + 600
+            out = self.ok('role-end', 'mapper', '--id', rid, '--status', 'ok')
+            r = self.manifest()['roles'][-1]
+            self.assertEqual((r['ended'], r['wall_minutes']), ('2026-12-02T05:19:59Z', 10.0), label)
+            self.assertIn('now: ', out, label)
+            self.assertIn(why.replace('pids/m.json', f'pids/{rid}.json'), out, label)
+            self.clock = T0
+
     def test_a_hunters_status_is_read_from_run_status_in_its_run_json(self):
         # the first dry run on the home repository: the Coordinator looked for `status` and the Hunters wrote `run_status`
         self.ok('role-start', 'hunter', '--id', 'break-it-on-forms')
@@ -269,6 +321,36 @@ class ItemsLeadsLimitsNext(Base):
         rc, out = self.do('leads', '--count')
         self.assertEqual(rc, 2)
         self.assertIn('the files disagree', out)
+
+    def test_a_lead_outside_the_start_scope_sent_to_the_sweep_is_resolved(self):
+        # cold-start run R20261203-1: a one-area scope left three Mapper leads in other areas, and the run closed partial
+        self.put('map/LEADS.md', 'src/a.ts:12 | forms | looks off\nsrc/d.ts:1 | lists | hm\nsrc/e.ts:7 | grid | odd\n')
+        self.hunter('break-it-on-forms', leads=[{'lead': 'src/a.ts:12 | forms | looks off', 'outcome': 'fine'}])
+        self.put('sweep/LEADS.md', '- Mapper lead, src/d.ts:1, area lists: Outside scope (start scope: forms)\n'
+                                   '- Mapper lead, src/e.ts:70, area grid: outside scope\n'
+                                   '- Mapper lead, src/e.ts:7, area grid: no Hunter this run\n')
+        out = self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 3, 'resolved': 2, 'open': ['src/e.ts:7'], 'outside_scope': ['src/d.ts:1']})
+        self.assertIn('leads in 3, resolved 2 (1 outside scope, in sweep/LEADS.md), open 1', out)
+        self.put('sweep/LEADS.md', '- Mapper lead, src/d.ts:1, area lists: outside scope\n'
+                                   '- Mapper lead, `src/e.ts:7`, area grid: outside scope\n')
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 3, 'resolved': 3, 'open': [], 'outside_scope': ['src/d.ts:1', 'src/e.ts:7']})
+        self.assertEqual(M.clean_end_problems(dict(self.manifest(), coach_report='coach/REPORT-1.md')), [])
+
+    def test_only_a_public_lead_can_be_outside_scope(self):
+        self.put('map/LEADS.md', 'none\n')
+        self.put('map/private/LEADS.md', 'x.ts:1 | forms | (made up)\n')
+        self.put('sweep/LEADS.md', '1 private lead, see the private route: x.ts:1 outside scope\n')
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 1, 'resolved': 0, 'open': ['private: 1 without an outcome']})
+
+    def test_the_site_is_matched_whole(self):
+        for line, want in (('src/a.ts:1 outside scope', True), ('`src/a.ts:1`, outside scope', True),
+                           ('src/a.ts:12 outside scope', False), ('xsrc/a.ts:1 outside scope', False),
+                           ('lib/src/a.ts:1 outside scope', False)):
+            self.assertEqual(M.names_site(line, 'src/a.ts:1'), want, line)
+        self.assertFalse(M.names_site('anything outside scope', ''))
 
     def test_an_open_private_lead_is_a_count_and_nothing_more(self):
         self.put('map/LEADS.md', 'none\n')

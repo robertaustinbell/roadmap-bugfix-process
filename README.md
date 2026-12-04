@@ -7,7 +7,9 @@ maintainer. The maintainer (Brad) is the only person who merges.
 ## Status
 
 - **Main holds v0.9** (merged 2026-12-03). It is one loop, described in [docs/process.md](docs/process.md).
-  Nothing runs from v0.9 until the owner tags it.
+  Nothing runs from v0.9 until the owner tags it, except a dry run with publishing off, on the checked-out head
+  of the kit ([agents/coordinator.md, step 1](agents/coordinator.md)). Why: cold-start run R20261203-1 found
+  this line and the Coordinator's page saying two things.
 - **The pinned release is still v0.3.1**, the git tag. Its pages are kept under
   [docs/v0.3.1/](docs/v0.3.1/README.md) and its prompts under `agents/v0.3.1/`. Where they differ
   from docs/process.md, v0.9 rules.
@@ -17,6 +19,9 @@ maintainer. The maintainer (Brad) is the only person who merges.
   a fix cleared all three checks on its second round, reached Ready and passed the publisher's dry run
   (`0 REFUSED, 0 WARN`). The run also proved nine defects in a snapshot of the maintainer's code; none was published from the run.
   So the pipeline works end to end once.
+- **A cold start, 2026-12-03.** An agent given only this kit and a local copy of the roadmap repository went
+  from a fresh clone to the end of Hunt in 55 minutes with 0 blockers (run R20261203-1). It hit 8 points of
+  friction, and its install worked only because the machine's npm cache was already full.
 - **What v0.9 has not shown.** That blind run found **0 of the 6 planted defects**: it had time to hunt 3 of
   the map's 19 areas, and all six plants sat in areas it never looked at. An earlier, non-blind run found 3 of
   5, with a Hunter rule written after seeing the plants. So the Hunt's recall is unmeasured, and coverage per
@@ -195,9 +200,14 @@ cd ../ledger
 python3 -m unittest test_ledger
 ```
 
-How long to expect, measured 2026-12-02 on the machine the kit is written on: the unit tests
-(`unittest discover -s tests`) 1 to 2 minutes, the gate tests about 4 minutes, and `run_mutants.py`
-about 6 minutes. `run_mutants.py` ends with one line: how many mutants were killed, how many
+How long to expect, measured 2026-12-02 and 2026-12-03 on the machine the kit is written on: the unit tests
+(`unittest discover -s tests`) 1 to 2 minutes, the gate tests 4 to 10 minutes, and `run_mutants.py`
+about 6 minutes. Each takes longer beside running roles. A Map and Hunt pass may start its first roles
+before the gate tests and `run_mutants.py` finish: Map and Hunt use no publish gate. Nothing reaches Fix until
+both have passed.
+Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes beside running roles, not the 4 the pages said,
+and no page said whether the Mapper could start before they finished.
+`run_mutants.py` ends with one line: how many mutants were killed, how many
 survived, and the count per script (96 in all: 44, 17, 33 and 2). [gates/GATES.md](gates/GATES.md)
 gives the same counts per script, so the totals can be matched.
 

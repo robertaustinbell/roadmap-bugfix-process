@@ -3,27 +3,17 @@
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **Draft on a branch: v0.9 as of 2026-12-02.** This page serves the v0.9 loop in [process.md](process.md).
-> It has had four dry runs, all with publishing off: two on a static site, and two on the roadmap repository
-> (the kit's home repository). The first of those two went through Map, Hunt, Prove, Class and route, and the
-> Question writer, and no item of it was routed `fix`.
-> The second ran on a local copy of that repository with no remote and three planted defects, and it ran
-> every stage. These pages call it the third dry run: it is the third of the three runs of 2026-12-01 and
-> 2026-12-02 whose records the table under [What a first run costs](#what-a-first-run-costs) is drawn from. Two of the three planted defects were proved and
-> fixed locally: each fix restored the planted line and added tests. No fix cleared all three checks inside
-> the run's time (2 hours 37 minutes from the session's start, three Fixers started): one fix went through one round of checks and a
-> Repair and was then held, one was held at its gate, and one was handed over with no time left for its
-> checks. The publisher's dry run did not pass: under `NO_FETCH=1` the text gate still started `gh` and failed.
-> That defect is fixed, with tests (under `NO_FETCH=1` no gate and no publisher script starts `gh` or
-> fetches), and the run has not been repeated since. So no fix has yet reached Ready on the roadmap
-> repository under v0.9, and a clean publisher dry run there has not been seen.
-> The defects were planted as one commit on top of the maintainer's history, so from Prove on the roles could
-> read them from that commit's diff: the run's recall is blind for the Hunt only
-> ([why](scorecard-and-test-set.md#a-planted-copy-carries-no-history-of-its-plants)). No recall measure
-> exists on real code: nothing yet says what the Hunters miss.
-> The scripts added after the first roadmap run (the manifest, the run log, the trial rows) were used as
-> written in the third dry run. The saved searches, and everything built after the third dry run
-> ([enforced.md](enforced.md), the end of the not-built list), have tests and have not been used in a run.
+> **v0.9, on main since 2026-12-03.** This page serves the v0.9 loop in [process.md](process.md). The status
+> is the one in [README.md](../README.md#status).
+> It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
+> copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
+> fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
+> planted defects: the Hunt's recall is unmeasured.
+> These pages call the third of the runs of 2026-12-01 and 2026-12-02 the third dry run: a local copy of the
+> roadmap repository with three planted defects. The table under [What a first run costs](#what-a-first-run-costs)
+> is drawn from the runs of those two days whose records are kept.
+> A cold start from a fresh clone of the kit, by an agent given only these pages, reached the end of Hunt in
+> 55 minutes with 0 blockers (R20261203-1, 2026-12-03).
 > The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 
@@ -235,6 +225,32 @@ npm install --prefix "$ROOT/tools/node22" node@22
 mkdir -p "$ROOT/worktrees" "$ROOT/state/publish" "$SCRATCH"
 ```
 
+### A local copy with no remote
+
+Use this block in place of the one above when you were given a local copy of the repository and no GitHub:
+`NO_FETCH=1` and `PUBLISH=off` in `loop.env`.
+
+- No fork step. Skip `gh repo fork`, the clone from GitHub and `remote add upstream`, and no `gh` sign-in is
+  needed. Leave the copy where it is and name it in `WORKDIR` and field 1 of the repo profile.
+- Node: set `NODE_BIN_DIR` to the folder of a Node of CI's major version that is already on the machine.
+  `npm install --prefix "$ROOT/tools/node22" node@22` needs the network.
+- Install the dependencies from npm's cache, with no network:
+
+  ```sh
+  (cd "$WORKDIR" && npm ci --ignore-scripts --no-audit --no-fund --offline)
+  ```
+
+- When that fails with `ENOTCACHED`, the cache is cold: it lacks a package the lock file names. Run the same
+  command once without `--offline` on a machine with the network. That fills the cache. Every later install
+  works with `--offline`. Where the machine can never reach the network, stop and tell the owner: preflight's
+  `MISSING:` line for `node_modules` stops a run.
+- The scanner of the next section and the folders are made as on any other machine:
+  `mkdir -p "$ROOT/worktrees" "$ROOT/state/publish" "$SCRATCH"`.
+
+Why: in cold-start run R20261203-1 (a local copy, no remote) preflight said `node_modules` was missing, and no
+page had an install without the network. `--offline` worked only because the machine's npm cache already held
+every package.
+
 Why the Node path matters: `gates/gates.py` and `gates/presync_check.py` put CI's Node first on `PATH` for their
 own checks, whatever your shell has. They take `NODE_BIN_DIR` from `loop.env` when it is set, and
 `$ROOT/tools/node22/node_modules/node/bin` when it is not. Preflight checks the Node that `NODE_BIN_DIR` (or
@@ -294,9 +310,9 @@ cd "$KIT" && cp loop.env.example loop.env
 |---|---|
 | `STATE_DIR` | `$ROOT/state`, written out in full. Never shared with another copy of the loop |
 | `WORKDIR` | The clone: `$ROOT/repo` on the roadmap repository, written out in full |
-| `GH_FORK_OWNER` | The GitHub login that owns the fork |
+| `GH_FORK_OWNER` | The GitHub login that owns the fork. Under `NO_FETCH=1` with `PUBLISH=off` there is no fork: leave it unset. `loopenv.py check` and preflight do not ask for it then, and preflight prints a `NOTE:` (no script pushes, opens a pull request or calls `gh`). Under `NO_FETCH=1` alone it is still required |
 | `OWNERS` | The names who may start, stop or aim the loop, comma separated. A name here is what you type after `--by` and `--name`. Always set it: unset, two scripts fall back to the first owner's name |
-| `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's |
+| `MAINTAINER_LOGINS` | The GitHub logins whose actions count as the maintainer's. Under `NO_FETCH=1` it is still required: set it to the maintainer's public login (`DrBradStanfield` on a copy of the roadmap repository). No script of a v0.9 run reads GitHub with it then |
 | `COACH_CMD` | The command that starts the Coach as a separate agent, for example `<agent cli> "Read and follow <kit path>/agents/coach.md exactly."` With Claude Code: `<kit path>/launchers/claude-code.sh <model> "Read and follow <kit path>/agents/coach.md exactly."`, every path written out in full |
 | `ROLE_CMD` | The agent command line for `loop.py run-role`, with a turn budget long enough for a Fixer's gates. With Claude Code: `<kit path>/launchers/claude-code.sh <model>`, written out in full ([launchers/README.md](../launchers/README.md)). That launcher sets no turn limit, so the Coordinator's wall-time cap is the budget. Give the command as a full path: a role started with `--cwd` does not find a relative one |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
@@ -387,12 +403,19 @@ From the kit root. Run all of them and read the whole output before going on.
 
 Notes:
 
-- **How long the kit's own tests take.** Measured on the machine the kit is written on, 2026-12-02: the unit
-  tests (`unittest discover -s tests`) about 2 minutes in the third dry run, beside running roles, and 61
-  seconds outside a run; the whole gate test list of [README.md](../README.md#checking-the-kit) about 4 minutes; and
-  `run_mutants.py` about 6 minutes. The last line of `run_mutants.py` gives the count of mutants per script,
-  and [gates/GATES.md](../gates/GATES.md) gives the same counts. Start them before the session and read the
-  results before the first role.
+- **How long the kit's own tests take.** Measured on the machine the kit is written on, 2026-12-02 and
+  2026-12-03: the unit tests (`unittest discover -s tests`) about 2 minutes in the third dry run, beside
+  running roles, and 61 seconds outside a run; the whole gate test list of
+  [README.md](../README.md#checking-the-kit) 4 to 10 minutes, longer beside running roles; and
+  `run_mutants.py` about 6 minutes, longer beside running roles. The last line of `run_mutants.py` gives the
+  count of mutants per script, and [gates/GATES.md](../gates/GATES.md) gives the same counts.
+- **When the first role may start.** Start the tests before the session. Read the kit check, the settings check,
+  preflight and the unit tests before the first role. A Map and Hunt pass may start its first roles (the probe,
+  the self-test, the Mapper, the Hunters) before the gate tests and `run_mutants.py` finish: Map and Hunt use no
+  publish gate. Nothing reaches Fix until both have passed. A failure that shows after roles started stops the
+  run before Fix, as any other failure does.
+  Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes beside running roles, not the 4 the pages said,
+  and no page said whether the Mapper could start before they finished.
 - **Run the kit's own tests in a shell without the run's exports.** Open a fresh shell for the three test
   rows above (`unittest discover`, the two `gates/test_*.py` files and `run_mutants.py`), with none of the
   exports of section 3 in it, `AGENT_NAME` above all. The tests expect their own defaults.
@@ -421,12 +444,12 @@ the manifest's limits. It checks exactly this:
 
 | Check | `MISSING:` when | Not checked, with a `NOTE:`, when |
 |---|---|---|
-| The required settings: `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `GH_FORK_OWNER`, `COACH_CMD`, `ROLE_CMD` | One is unset | |
+| The required settings: `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `GH_FORK_OWNER`, `COACH_CMD`, `ROLE_CMD` | One is unset | `GH_FORK_OWNER` unset under `NO_FETCH=1` and `PUBLISH=off` together |
 | The agent commands: the first word of `ROLE_CMD` and of `COACH_CMD` | It is not on `PATH`; it is a path that does not exist, is not executable, or is not written in full; the value cannot be split as a command line; or it is the kit's `launchers/claude-code.sh` and `claude` is not on `PATH`. It does not check that the agent is signed in to its model | |
 | The clone's remotes: `upstream` names `UPSTREAM_REPO`, `origin` names a repository of `GH_FORK_OWNER` | One is absent or points elsewhere | `NO_FETCH=1` (neither is expected). `PUBLISH=off` and no `origin` at all (an `origin` that points elsewhere is still `MISSING:`) |
 | The GitHub account: `gh` is signed in as `GH_FORK_OWNER`, and that account has no write role on `UPSTREAM_REPO` | Signed out, another account, the role unreadable, or the account can write | `NO_FETCH=1` (no `gh` call is made), or `--offline` |
 | Open pull requests opened by `GH_FORK_OWNER` that this state folder did not open and no owner adopted | Any is found, or the list cannot be read | `NO_FETCH=1`, or `--offline`. Under `PUBLISH=off` each one found is a `NOTE:` (a list that cannot be read is still `MISSING:`) |
-| Node at the major version the repository's CI names (`.nvmrc`, `.node-version`, or `node-version:` in a workflow), and `node_modules` not older than `package-lock.json` | Node does not run, is another major version, or the version CI uses cannot be told; `node_modules` is missing or old | The clone has no `package.json` |
+| Node at the major version the repository's CI names (`.nvmrc`, `.node-version`, or `node-version:` in a workflow), and `node_modules` not older than `package-lock.json` | Node does not run, is another major version, or the version CI uses cannot be told; `node_modules` is missing or old (on a copy with no network, install it as in [A local copy with no remote](#a-local-copy-with-no-remote)) | The clone has no `package.json` |
 | OpenSSL 3 or later first on `PATH` (with `EXTRA_PATH`) | `openssl version` does not print `OpenSSL` and a version of 3 or more | The repository does not need it: `NEEDS_OPENSSL=0`, or that setting unset on any repository but the default `UPSTREAM_REPO`. Also with that setting unset under `NO_FETCH=1`, on any repository: the note then says that nothing tells which repository the copy is, and that a copy whose tests need OpenSSL sets `NEEDS_OPENSSL=1` |
 | `PUBLISH_LEDGER_DIR` | Never | It is unset: the publisher would keep its ledger and `outbox.txt` inside the kit |
 | `gitleaks` on `PATH` (`GITLEAKS_BIN`) | It does not run | |
@@ -443,6 +466,9 @@ Two settings change what a run may expect, and each is the owner's to set, in hi
 - **`PUBLISH=off`: a copy that never publishes.** For a dry run, and for a clone whose push URL is dead on
   purpose. A clone with no `origin`, and open pull requests this state folder does not know, are `NOTE:` lines.
   The publisher refuses `--go` (`REFUSED: --go is not available under PUBLISH=off`).
+
+Why `GH_FORK_OWNER` may be unset on a dry run: in cold-start run R20261203-1 (no GitHub, no fork) preflight asked
+for it, no page said what to set, and the Coordinator invented a placeholder login.
 
 Why: preflight once knew only the roadmap repository and the four v0.3.1 finder tools. In the dry runs on a
 static site it listed six problems that were facts about another repository, and on the roadmap repository
@@ -602,7 +628,8 @@ The steps, in order:
    ([step 2 of the Coordinator prompt](../agents/coordinator.md#steps)). Start a Mapper
    ([agents/mapper.md](../agents/mapper.md)), with the session's start scope and a budget in its prompt file.
    A map whose first line is `MAP: PARTIAL` is not planned on: fix what it names and start a fresh Mapper as
-   `--id mapper-2`. When the map is built, write the plan: the areas by their ids in
+   `--id mapper-2`. On a `MAP: BUILT` map, plan only on areas whose safe files were all read whole (the
+   `READ:` line and each area's line; [step 5](../agents/coordinator-hunt.md#steps-5-and-6)). When the map is built, write the plan: the areas by their ids in
    the map, the method for each by the shapes of its files, the budget and what is left out. Record the areas
    (`python3 scripts/coordinator/session.py plan-areas <id>,<id>`, the ids with commas or with spaces), and
    in manual mode the owner agrees to the
@@ -815,8 +842,9 @@ card's cost per file first, so that a restart is rarely needed. Where the run's 
 one area fewer
 ([coordinator-hunt.md, step 6](../agents/coordinator-hunt.md#steps-5-and-6)).
 
-The kit's own tests: about 4 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
-`run_mutants.py` ([section 4](#4-the-checks-to-run)).
+The kit's own tests: 4 to 10 minutes for the gate tests, 1 to 2 for the unit tests, about 6 for
+`run_mutants.py`, each longer beside running roles. Map and Hunt may start before the gate tests end; Fix may
+not ([section 4](#4-the-checks-to-run)).
 
 ## 7. What a good first pass looks like
 

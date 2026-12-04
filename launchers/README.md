@@ -39,6 +39,10 @@ COACH_CMD=<kit path, in full>/launchers/claude-code.sh <model B> "Read and follo
 - `<model A>` and `<model B>` are what `claude --model` takes: an alias (`claude --help` of version
   2.1.331 names `fable`, `opus` and `sonnet`) or a full model name. Leave the model out and Claude Code
   uses its own default, which the role's log then names.
+- A default pair, which the owner can change: `opus` for `ROLE_CMD` (model A) and `sonnet` for `COACH_CMD`
+  (model B). Two models of one vendor, recorded as weaker ([below](#two-models-from-one-vendor)). Keep one pair
+  from run to run, and log a change in `$STATE_DIR/config-changes.md`.
+  Why: in cold-start run R20261203-1 no page named a model per seat, and the Coordinator chose this pair.
 - `ROOT` must be set in `loop.env`, not only exported. The launcher writes under `$ROOT/role-runs/`
   and refuses to start without it.
 - `ROLE_PASS` stays unset when Claude Code is signed in through `claude auth login`: the sign-in is

@@ -31,8 +31,11 @@ Who reads your output: the owner reads your reports and decides. The Coach reads
 changes for Learn. The maintainer's agent reads one short ready line per pull request. A fresh Coordinator reads
 `$RUN/MANIFEST.json` after you are gone and must be able to continue from it alone.
 
-This page has run twice on a static site and once on the roadmap repository (2026-12-02), with publishing
-off. On the roadmap repository no item was routed `fix`, so steps 8 to 14 have not run there. A step marked
+This page has run in six dry runs, all with publishing off: two on a static site and four on local copies of
+the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run, one fix
+reached Ready and passed the publisher's dry run, and the run found 0 of 6 planted defects. No step has run with
+publishing on. A cold start from a fresh clone reached the end of Hunt in 55 minutes with 0 blockers
+(R20261203-1, 2026-12-03). A step marked
 `New in v0.9` has no script behind it, or one no real run has used ([enforced.md](../docs/enforced.md)).
 
 The prompt is in five pages. Read each when it says, and not before:
@@ -457,9 +460,11 @@ one.
 5. **Map** (runs that include it). Steps 5 and 6 are stages 2 and 3, written out in
    [coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6): read that page in full now. It is part of this
    prompt. Step 5 saves the Mapper's reads and starts the Mapper.
-   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`.
+   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`, and its `READ:` line and area lines pass the two checks
+   of [step 5](coordinator-hunt.md#steps-5-and-6).
 6. **Plan the run in writing, then Hunt.** The written plan comes after the map, because its areas and
-   methods are read from the map. Then every Mapper lead goes to a Hunter, and one fresh Hunter starts per
+   methods are read from the map. Then every Mapper lead goes to a Hunter (a public one outside the start scope to the Sweep,
+   [Leads](coordinator-hunt.md#leads)), and one fresh Hunter starts per
    method and area. A run that does not map (a Fix run on items already routed) has no areas to choose: its
    plan names the items, the budget and the most fixers at once, and goes in the manifest's `options`.
 7. **Prove, class and route.** The Decider runs as two passes, prove then route, with the raters between. Three
@@ -663,6 +668,9 @@ own comments), so you can say that no outside write happened.
   A tool that did not fail on the planted violation is dropped from the run and named in the manifest's limits.
   Why: one blocking publish gate could not fire for any existing story until a test showed it, and one model
   checker run carried an invariant that was true by construction.
+  Map and Hunt use no publish gate, so their roles may start while the gate tests and `run_mutants.py` still
+  run (4 to 10 minutes and about 6, longer beside roles). No item goes to a Fixer until both have passed.
+  Why: in cold-start run R20261203-1 the gate tests took 9.5 minutes, and no page said whether Map could start.
 - **A first finding from a new instrument is checked against the instrument first,** and **a harness failure
   is not a test result**: it is "could not run", never a witness and never a pass. Both rules are the roles'
   ([hunter.md](hunter.md#instruments)). Yours is to hold a role to them when its reply shows neither.
@@ -1034,7 +1042,7 @@ at each step: `python3 $KIT/scripts/manifest.py <command>`. It takes the open ru
 |---|---|
 | Step 2 | `init --pin $PIN --kind <kind>...`. Then fill in `session`, `kit`, `options` and `seats` by hand, once |
 | Steps 1, 3 and 4 | `start [--preflight "<text>"] [--probe "<text>"] [--self-test "<text>"]`: what preflight printed last, what the probe showed, what the self-test showed in your shell and inside a role |
-| Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status> [--budget-minutes <n>]`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid`. With the budget of the task file, a role that stopped early on most of it unused gets a `WARN:` line ([Honest coverage](#honest-coverage)) |
+| Right before each `run-role`, and when the role returns | `role-start <role> --id <id> [--item <item id>] [--model <name>]`, then `role-end <role> --id <id> --status <status> [--budget-minutes <n>] [--pid-file <path>]`. For a Hunter leave `--status` out, or give one of your own two, `timeout` and `empty_invalid`. With the budget of the task file, a role that stopped early on most of it unused gets a `WARN:` line ([Honest coverage](#honest-coverage)). The end time is the `ended` of the role's pid file (`$RUN/pids/<id>.json`, or `--pid-file` for a restart's own file inside the run folder) when it says the role ended; else it is the time you run the command, and the line printed says so. Why: in cold-start run R20261203-1 a detached Hunter read late was recorded at 18.7 minutes for 9.4 |
 | An item gets a route or changes state | `item <item id> --route <route> --state <state> [--head <sha>] [--pr <n>] [--stop-file <name>] [--waits-on "<text>"]`, and `held-private <n>` for the count. After the `route` pass, `released --count` for the count of released items ([Security findings](#security-findings)). The states: `queued`, `fixing`, `ready-for-checks` (handed over on a head, no check of it started), `checking`, `repairing`, `ready`, `published`, `merged`, `held`, `on-hold`, `stalled`, `closed` |
 | After Hunt, after the `route` pass and at close | `leads --count` and `coverage` ([coordinator-hunt.md](coordinator-hunt.md#steps-5-and-6)) |
 | A `NOTE:` line, a dropped instrument, a residual; before you end a turn | `limit "<text>"`; `next "<step>" "<step>"...` |

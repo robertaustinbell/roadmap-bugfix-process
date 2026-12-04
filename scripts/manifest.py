@@ -16,8 +16,12 @@ it took). Every time written is UTC, from the clock.
     manifest.py start [--preflight TEXT] [--probe TEXT] [--self-test TEXT]
                                                   fill `start.preflight`, `start.isolation_probe` and
                                                   `start.harness_self_test`, which `init` leaves as placeholders
-    manifest.py role-end ROLE --id ID [--status S] [--turns N] [--budget-minutes N]
-                                                  close that entry: end time, minutes, status, turns. A Hunter's
+    manifest.py role-end ROLE --id ID [--status S] [--turns N] [--budget-minutes N] [--pid-file P]
+                                                  close that entry: end time, minutes, status, turns. The end time
+                                                  is the `ended` of the role's pid file when that file says the role
+                                                  ended, after this entry's start and not after now: P (a path
+                                                  inside the run folder), else $RUN/pids/<id>.json. Else it is now,
+                                                  and the line printed says why. A Hunter's
                                                   status is read from the key `run_status` at the top level of
                                                   $RUN/hunt/<id>/run.json (agents/hunter.md; the older key `status`
                                                   is read when that one is absent). --status may then only repeat
@@ -48,7 +52,10 @@ it took). Every time written is UTC, from the clock.
                                                   each hunt/*/run.json whose outcome starts `candidate` or `fine`.
                                                   A public lead with no such row is listed in `open` by its
                                                   file:line, a private one only as a count. More outcomes than
-                                                  leads is refused: the files disagree
+                                                  leads is refused: the files disagree. A public lead with no such
+                                                  row whose file:line is on a line of sweep/LEADS.md that says
+                                                  `outside scope` is resolved too, and listed in `outside_scope`:
+                                                  it was outside the session's start scope and went to the Sweep
     manifest.py limit "<text>"                    add one line to `limits` (once)
     manifest.py next "<step>" ["<step>"...]       replace the `next` list
     manifest.py end --state S [--left TEXT]... [--coach-report NAME]
@@ -252,6 +259,8 @@ def problems(m, run):
             out.append('`leads.resolved` is more than `leads.in`')
         if not isinstance(leads.get('open'), list):
             out.append('`leads.open` is not a list')
+        if 'outside_scope' in leads and not isinstance(leads['outside_scope'], list):
+            out.append('`leads.outside_scope` is not a list')
     end = m.get('end')
     if end is not None:
         if not isinstance(end, dict) or end.get('state') not in END_STATES or seconds(end.get('at')) is None:
@@ -307,6 +316,34 @@ class Run:
         if got not in HUNTER_OWN:
             return '', f'hunt/{hid}/run.json has no `run_status` a Hunter may write (found {got!r})'
         return got, ''
+
+    def pid_end(self, rid, given, began):
+        """(unix seconds, where they came from): the role's end from its pid file, else now. A detached role is often
+        read after it ended: in cold-start run R20261203-1 a Hunter that ran 9.4 minutes was recorded at 18.7."""
+        rel = given or os.path.join('pids', f'{rid}.json')
+        try:
+            path = inside(os.path.join(self.dir, rel), self.dir)
+        except BadInput as e:
+            raise BadInput(f'--pid-file: {e}; give a path inside the run folder')
+        if not os.path.exists(path):
+            if given:
+                raise BadInput(f'--pid-file {given!r} does not exist')
+            return self.now, f'now: no pid file at {rel}'
+        data, why = read_json(path)
+        if not isinstance(data, dict):
+            return self.now, f'now: the pid file {rel} {why or "is not a JSON object"}'
+        if data.get('id') not in (None, rid) or data.get('run') not in (None, self.id):
+            return self.now, f'now: the pid file {rel} is of another role or run'
+        if data.get('state') != 'ended':
+            return self.now, f'now: the pid file {rel} does not say the role ended'
+        at = seconds(data.get('ended'))
+        if at is None:
+            return self.now, f'now: the pid file {rel} has no end time'
+        if began is not None and at < began:
+            return self.now, f'now: the pid file {rel} ended before this start, so it is of an earlier run of the role'
+        if at > self.now:
+            return self.now, f'now: the pid file {rel} ends after now'
+        return at, f'from the pid file {rel}'
 
     def log_turns(self, role, rid):
         try:
@@ -404,16 +441,17 @@ def cmd_role_end(run, a):
         raise BadInput(f'--status for a {role} is one of {", ".join(STATUS)}')
     if a.budget_minutes is not None and a.budget_minutes <= 0:
         raise BadInput('--budget-minutes is the wall time the task file gave the role, in minutes, more than 0')
-    ended = stamp(run.now)
     began = seconds(entry.get('started'))
-    wall = round((run.now - began) / 60, 1) if began is not None else None
+    end_at, end_note = run.pid_end(rid, a.pid_file, began)
+    ended = stamp(end_at)
+    wall = round((end_at - began) / 60, 1) if began is not None else None
     entry.update(ended=ended, status=status, turns=a.turns if a.turns is not None else run.log_turns(role, rid),
                  wall_minutes=wall)
     if a.budget_minutes is not None:
         entry['budget_minutes'] = a.budget_minutes
     rc = run.save(m)
     if not rc:
-        print(f'manifest: {role} {rid} ended {ended}, status {status}' + (f' ({note})' if note else ''))
+        print(f'manifest: {role} {rid} ended {ended} ({end_note}), status {status}' + (f' ({note})' if note else ''))
         early = early_stop(status, wall, a.budget_minutes)
         if early:
             print(f'WARN: {role} {rid} {early}')
@@ -524,8 +562,27 @@ def lead_lines(path):
         return []
 
 
+OUTSIDE_SCOPE = re.compile(r'outside scope', re.I)
+
+
+def outside_scope_lines(run):
+    """The lines of sweep/LEADS.md that mark a lead as outside the session's start scope. Cold-start run R20261203-1:
+    a one-area scope left three Mapper leads in other areas with no Hunter allowed, and the run closed partial."""
+    try:
+        with open(run.path('sweep', 'LEADS.md'), encoding='utf-8', errors='replace') as f:
+            return [ln for ln in f if OUTSIDE_SCOPE.search(ln)]
+    except OSError:
+        return []
+
+
+def names_site(line, site):
+    """Whether line names file:line `site` exactly: `a.ts:1` is not named by `a.ts:12` or `xa.ts:1`."""
+    return bool(site) and re.search(r'(?<![\w./-])' + re.escape(site) + r'(?![\w])', line) is not None
+
+
 def count_leads(run):
-    """(leads in, leads resolved, open). Counted from the lead files and each Hunter's run.json."""
+    """(leads in, leads resolved, open, outside scope). Counted from the lead files, each Hunter's run.json, and the
+    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved."""
     public = lead_lines(run.path('map', 'LEADS.md'))
     private = len(lead_lines(run.path('map', 'private', 'LEADS.md')))     # counted, never copied
     rows = []
@@ -537,14 +594,17 @@ def count_leads(run):
         for row in (data.get('leads') if isinstance(data, dict) and isinstance(data.get('leads'), list) else []):
             if isinstance(row, dict) and str(row.get('outcome', '')).startswith(('candidate', 'fine')):
                 rows.append(str(row.get('lead', '')))
-    open_, used = [], 0
+    open_, used, outside = [], 0, []
+    sweep = outside_scope_lines(run)
     for line in public:
         site, area = (line.split(' | ') + [''])[:2]
         site = site.lstrip('-* ').strip()
         hit = next((r for r in rows if r.lstrip('-* ').startswith(site)), None)
         if area.strip() == 'blocked':
             continue
-        if hit is None:
+        if hit is None and any(names_site(ln, site) for ln in sweep):
+            outside.append(site)
+        elif hit is None:
             open_.append(site)
         else:
             rows.remove(hit)
@@ -555,21 +615,25 @@ def count_leads(run):
                        'private lead(s): the files disagree, so nothing was counted')
     if private - len(rows):
         open_.append(f'private: {private - len(rows)} without an outcome')
-    return len(public) + private, used + blocked + len(rows), open_
+    return len(public) + private, used + blocked + len(rows) + len(outside), open_, outside
 
 
 def cmd_leads(run, a):
     m = run.load()
+    outside = []
     if a.count:
-        n, k, open_ = count_leads(run)
+        n, k, open_, outside = count_leads(run)
     elif a.leads_in is None or a.resolved is None:
         raise BadInput('give --count, or both --in and --resolved')
     else:
         n, k, open_ = a.leads_in, a.resolved, [' '.join(t.split()) for t in a.open]
     m['leads'] = {'in': n, 'resolved': k, 'open': open_}
+    if outside:
+        m['leads']['outside_scope'] = outside
     rc = run.save(m)
     if not rc:
-        print(f'manifest: leads in {n}, resolved {k}, open {len(open_)}')
+        print(f'manifest: leads in {n}, resolved {k}' + (f' ({len(outside)} outside scope, in sweep/LEADS.md)'
+                                                          if outside else '') + f', open {len(open_)}')
     return rc
 
 
@@ -788,6 +852,8 @@ def parser():
     p.add_argument('--turns', type=int, default=None)
     p.add_argument('--budget-minutes', type=float, default=None,
                    help='the wall time the task file gave the role; a WARN when it stopped early on most of it unused')
+    p.add_argument('--pid-file', default='',
+                   help='the role\'s pid file, inside the run folder (default pids/<id>.json); its end time is used')
     p = add('start', cmd_start)
     p.add_argument('--preflight', default='', help='what preflight printed last: ready, and the count of NOTE lines')
     p.add_argument('--probe', default='', help='what the isolation probe showed')

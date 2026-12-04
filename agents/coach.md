@@ -649,7 +649,9 @@ These are the things a count will not show unless you look while the work runs. 
   item: they no longer stop an item, so only your count shows whether they grow.
 
 - **Leads.** Every line of the Mapper's `LEADS.md` and `private/LEADS.md` reached a Hunter and has an outcome
-  in a `run.json`. Count leads in and leads resolved yourself, and compare with the manifest. A lead with no
+  in a `run.json`, or is a public lead outside the start scope, on a line of `sweep/LEADS.md` marked `outside
+  scope` (check that its area is outside the session's scope). Count leads in and leads resolved yourself, and
+  compare with the manifest. A lead with no
   outcome in a run that did not close as `partial` is a finding about the Coordinator.
   Why: in the 2026-12-01 dry run on a static site a Mapper lead that no Hunter was given was a planted defect
   the run missed.

@@ -27,8 +27,10 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    where the saved reads are; and the budget in minutes of wall time. Do not tell it to write `MAP: PARTIAL`
    when it cannot finish every file: its own page says when a map is partial, and that is at the end of
    the budget or on a missing input, never before.
-   Read the first line of `$RUN/map/MAP.md`: `MAP: BUILT` lets the plan be written. `MAP: PARTIAL` means the
-   map could not be finished: read what it names in `MAP.md` and `map/NOTES.md`, fix the input, and start a
+   Read the first line of `$RUN/map/MAP.md`: `MAP: BUILT` lets the plan be written, after the two checks
+   below. `MAP: PARTIAL` means the
+   map could not be finished: read what it names in `MAP.md` and `map/NOTES.md`, fix the input (none to fix
+   when the Mapper's context ran out), and start a
    fresh Mapper under the id `mapper-2` (then `mapper-3`), which starts from those notes. Record the first
    one with `manifest.py role-end mapper --id mapper --status truncated --budget-minutes <n>`. Never plan
    or hunt on a partial map.
@@ -36,9 +38,22 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    file had told it to write PARTIAL rather than guess when it could not finish every file, the start scope
    named what the code does and not where it is, and the Mapper sorted 42 files out by their header
    comments. A second Mapper read the six doubtful files whole and built the map in under 4 minutes.
+   **Two checks on a built map, beyond its first line.** Read its `READ:` line (`<n> of <n> safe files read
+   whole`) and the `read whole <n> of <m>` at the end of each area's line.
+   - Where some safe files were not read whole and the Mapper ended with more than a fifth of its budget left
+     (`wall_minutes` of its manifest entry against the budget of its prompt file), the map is unfinished, by
+     the Mapper's own rule ([mapper.md](mapper.md#the-budget-and-when-a-map-is-partial)): handle it as
+     `MAP: PARTIAL`.
+   - Plan only on an area whose safe files were all read whole (`read whole <m> of <m>`). Name any other area
+     in the plan as not mapped, and start `mapper-2` on its files where the run's time allows.
+   A `MAP.md` with no `READ:` line is counted from `map/NOTES.md`. Where the notes do not say which files were
+   read whole, no area of it is planned on.
+   Why: in cold-start run R20261203-1 the map said `MAP: BUILT` with 49 of 154 safe files read whole, at 11
+   of 25 minutes, and only the first line was checked.
    The safe-list script is not built: the Mapper builds the safe list by hand, by the rule in the profile's
    field 8.
-   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`.
+   *Done when* `$RUN/map/MAP.md` starts `MAP: BUILT`, it passed the two checks, and every area the plan will
+   name was read whole.
 6. **Plan the run in writing, then Hunt.** The plan comes after the map, because its areas and methods are
    read from the map. It names the run kinds; the areas, by their ids in `$RUN/map/areas.json`, with one
    reason each; the method for each area, by the shapes of its files; the budget; the most fixers at once; and
@@ -50,6 +65,11 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    ([The Hunter's task file](#the-hunters-task-file), the budget slot). An area whose files do not fit one
    Hunter's budget is split into parts, each its own Hunter, and never handed whole to one Hunter that cannot
    read it.
+   **A Hunter given fewer than all of an area's files is a part**, whatever the reason: a split for the budget,
+   or a subset you chose. Its id is `<method>-<area>-part<n>`, and the plan names the area's other files, as
+   another part or as not looked at ([The parts of a split area](#the-hunters-id-and-folder)).
+   Why: in cold-start run R20261203-1 a Hunter given 4 of an area's 6 files under the plain `<method>-<area>`
+   id marked the other 2 as not read and ended `truncated` on a full job, and the run's one restart went to them.
    **The Hunt budget keeps a restart reserve: one restart for every three Hunters, rounded up** (one for 1 to
    3 Hunters, two for 4 to 6). Add the Hunters' budgets, then add the largest one once for each restart in
    the reserve, and plan the Hunt stage at that sum. A Hunter that is cut short is restarted once where the
@@ -75,8 +95,9 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
    "the whole site", and chose the Hunters afterwards.
    Then prepare the Hunters' reading copy, once for all of them
    ([One reading copy for all Hunters](#one-reading-copy-for-all-hunters)), give every Mapper lead to a
-   Hunter ([Leads](#leads)), and start one fresh Hunter per method and area,
-   each with only the areas the plan gives it, each with the `--id` `<method>-<area>` and a full task file
+   Hunter, or a public lead outside the start scope to `$RUN/sweep/LEADS.md` ([Leads](#leads)), and start one fresh Hunter per method and area,
+   each with only the areas the plan gives it, each with the `--id` `<method>-<area>` (`<method>-<area>-part<n>`
+   for a part) and a full task file
    ([The Hunter's task file](#the-hunters-task-file)). Hunters may run side by side. See
    [Honest coverage](coordinator.md#honest-coverage).
    Record each Hunter with `manifest.py role-start hunter --id <method>-<area>` right before it starts and
@@ -114,11 +135,16 @@ Repository facts come from the repo profile, `$RUN/REPO-PROFILE.md`.
 For the role `hunter` the launcher makes a private
 folder outside `$STATE_DIR`, puts a copy of the known list in it, and replaces the words `$OUT` and `$KNOWN` in
 the prompt file with that folder and that copy. When the Hunter exits, the launcher moves the folder to
-`$RUN/hunt/<id>/`. So the id is always `<method>-<area>`: the card's file name without `.md`, a hyphen, and the
+`$RUN/hunt/<id>/` and prints that path, in its output and in the role's log. The Hunter's final reply names
+the private folder, which is gone after the move: read `$RUN/hunt/<id>/`.
+Why: in cold-start run R20261203-1 each Hunter's reply named a temp folder that no longer existed. So the id is always `<method>-<area>`: the card's file name without `.md`, a hyphen, and the
 area id from the map. Every reader (the Decider, the next Mapper, the Coach) looks in
 `$RUN/hunt/<method>-<area>/`. The launcher refuses to start a Hunter whose folder already holds output.
 To start a Hunter again after a failed run, first move its folder to `$RUN/hunt-superseded/<id>-attempt<n>/`,
-then start it under the same id. The failed run keeps its own status in the manifest, and it is not a look by
+and move its prompt file `$RUN/prompts/<id>.md` into that folder with it. Then write the restart's prompt file
+and start it under the same id. The restart appends to the same log, `$RUN/logs/hunter-<id>.log`.
+Why: in cold-start run R20261203-1 the restart's prompt file overwrote the first run's, and the Coach found the
+first task file lost. The failed run keeps its own status in the manifest, and it is not a look by
 itself. Two things still read that folder:
 - **Its candidates reach the Decider.** Name the folder in the Decider's prompt file beside `$RUN/hunt/`
   ([decider.md](decider.md#what-you-are-given)), and add `--searches-for hunt-superseded` when you save the
@@ -198,7 +224,8 @@ to 4 hours.
 
 A lead is something a role noticed and did not prove. No lead ends without an outcome.
 
-**A Mapper lead goes to a Hunter in the same run.** The Mapper writes one line per lead, with the file, the
+**A Mapper lead goes to a Hunter in the same run,** unless its file is outside the session's start scope
+(below). The Mapper writes one line per lead, with the file, the
 line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/private/LEADS.md`
 (security-flavoured). It proves nothing. Before the first Hunter starts:
 
@@ -217,6 +244,15 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
   on this file here: read the code and its tests, run nothing, and say so in bounds" in its task file.
   Why: in dry run R20261202-1 the one lead was in Swift step-order code, no card could run on Swift on that
   machine, and the page did not say what to start.
+- **A public lead outside the session's start scope goes to no Hunter.** Where the area that holds its file
+  (by `areas.json`) is outside the start scope, copy the lead line into `$RUN/sweep/LEADS.md` before the first
+  Hunter starts, with its `file:line` and the words `outside scope`. `manifest.py leads --count` counts it as
+  resolved and lists it under `outside_scope`, so it does not make the run partial. Name each one in the
+  report, so the owner can aim a later run at it. A lead in an area inside the start scope that the plan does
+  not hunt still gets a `leads-<area>` Hunter, and a private lead is never sent to the Sweep this way: it goes
+  to a Hunter or stays open.
+  Why: in cold-start run R20261203-1 a one-area start scope with a cap of three Hunters left three Mapper leads
+  in other areas with no Hunter allowed, and the run closed `partial` for them.
 - A private lead is passed only as its line number in the private file, and the task file says to treat it as
   private from the first line.
 - A lead in a file that is off the safe list goes to no Hunter. Its outcome is `blocked`, with the safe
@@ -225,7 +261,8 @@ line and why it looks wrong, in `$RUN/map/LEADS.md` (public) or `$RUN/map/privat
 A Hunter ends each lead as a candidate, or as a "looked wrong and is fine" line with the reason
 ([hunter.md](hunter.md#leads-from-the-mapper)). After Hunt and again at close (step 17), run
 `manifest.py leads --count`: it counts the leads in (the lines of the two lead files) and the leads resolved
-(`blocked`, or a `candidate` or `fine` outcome in a Hunter's `run.json`), lists each open public lead by its
+(`blocked`, a `candidate` or `fine` outcome in a Hunter's `run.json`, or an `outside scope` line in
+`$RUN/sweep/LEADS.md`), lists each open public lead by its
 file and line and the private ones as a count, and writes all three in the manifest. A lead with no outcome makes the run `partial`, and `left` names it, a private one by number
 only.
 Why: in the 2026-12-01 dry run on a static site the Mapper wrote down

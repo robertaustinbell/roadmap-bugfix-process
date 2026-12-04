@@ -21,7 +21,7 @@
   "last_item_settled": null,
   "held_private": 0,
   "released_from_private": 0,
-  "leads": {"in": 0, "resolved": 0, "open": ["<file:line, or a private lead's number>"]},
+  "leads": {"in": 0, "resolved": 0, "open": ["<file:line, or a private lead's number>"], "outside_scope": ["<file:line of a public Mapper lead outside the start scope, sent to sweep/LEADS.md; the key is there only when there is one>"]},
   "coach_report": "<path of the report read at close, or null>",
   "limits": ["<each instrument dropped, each residual, each rule held by prompt only in this run>"],
   "next": ["<the Coordinator's next steps, so a fresh one can continue>"],
