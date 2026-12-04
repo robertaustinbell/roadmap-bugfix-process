@@ -2,25 +2,42 @@
 
 ## Quick start
 
-A dry run with publishing off, on a local copy of the repository with no remote. **What never happens:** nothing is
+A dry run with publishing off, on a local copy of the repository with no remote. The same steps, one line each
+with no reasons, are in [checklist.md](checklist.md). **What never happens:** nothing is
 pushed, no pull request or issue is opened, nothing is posted and no message is sent. `PUBLISH=off` makes the
 publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches or starts `gh`.
 
-1. **What you need** ([section 1](#1-what-you-need)): a shell, `git`, Python 3.9 or later, an agent command line
-   such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI, and the local copy.
+1. **What you need** ([section 1](#1-what-you-need)): a shell, `git` and `shasum`, Python 3.9 or later, an agent
+   command line such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI,
+   OpenSSL 3 or later where the repository's tests need it (the roadmap repository's do), and the local copy.
 2. **The kit:** `git clone https://github.com/robertaustinbell/roadmap-bugfix-process.git kit && cd kit`, then
    `python3 scripts/check_kit.py` prints `0 problem(s)`.
-3. **The folders, the copy's install and the scanner,** with no network: [A local copy with no
+3. **Name the folders in this shell,** before any command below uses them. Every path is written out in full,
+   and [the folder rule](#2-folders) says where each may sit:
+
+   ```sh
+   KIT="$PWD"                                      # the kit, where step 2 left you
+   ROOT="<full path of a new folder outside every repository>"      # state, worktrees, tools/gitleaks
+   SCRATCH="<full path of another new folder outside every repository>"
+   WORKDIR="<full path of the local copy>"         # the copy stays where it is
+   mkdir -p "$ROOT" "$SCRATCH"
+   ```
+
+   `loop.env` (step 5) holds the same values for the kit's scripts. It does not set them in your own shell:
+   these lines do. Later, `eval "$(python3 scripts/loopenv.py export)"` takes `ROOT` and `SCRATCH` from
+   `loop.env` into a shell that runs a gate, but not `WORKDIR` or `KIT`.
+4. **The folders, the copy's install and the scanner,** with no network: [A local copy with no
    remote](#a-local-copy-with-no-remote), then [the publisher's secret scanner](#the-publishers-secret-scanner).
-4. **Settings** ([section 3](#3-settings)): `cp loop.env.example loop.env`, then set `NO_FETCH=1`, `PUBLISH=off`,
-   `WORKDIR` to the copy, `TOOL_UPDATE=off` where the machine has no network, and the other keys of the table.
+5. **Settings** ([section 3](#3-settings)): `cp loop.env.example loop.env`, then set `NO_FETCH=1`, `PUBLISH=off`,
+   `WORKDIR`, `ROOT` and `SCRATCH` to the paths of step 3, `STATE_DIR` to `$ROOT/state` written out in full,
+   `TOOL_UPDATE=off` where the machine has no network, and the other keys of the table.
    `python3 scripts/loopenv.py check` prints `ok`.
-5. **Checks** ([section 4](#4-the-checks-to-run)): `python3 scripts/tools.py start`, the unit tests, then
+6. **Checks** ([section 4](#4-the-checks-to-run)): `python3 scripts/tools.py start`, the unit tests, then
    `python3 scripts/loop.py preflight` prints `ready` with no `MISSING:` line.
-6. **Start:** open one agent session in the kit's folder. Say, in your own words, what to work on, that publishing
+7. **Start:** open one agent session in the kit's folder. Say, in your own words, what to work on, that publishing
    is off, and to read and follow `agents/coordinator.md`. It does [section 5](#5-start-the-session-the-watch-and-the-probe)
    and [section 6](#6-one-small-pass-stage-by-stage).
-7. **After the pass:** [section 7](#7-what-a-good-first-pass-looks-like) says what a good first pass looks like,
+8. **After the pass:** [section 7](#7-what-a-good-first-pass-looks-like) says what a good first pass looks like,
    [section 8](#8-what-this-pass-did-not-exercise) what it did not exercise, and [section 9](#9-what-to-read-next)
    what to read next.
 
@@ -29,16 +46,15 @@ publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches 
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **v0.9, on main since 2026-12-03; this copy is v0.9.3** (the v0.9.2 tag of 2026-12-03 plus one fix). v0.9 is the
+> **v0.9, on main since 2026-12-03; this copy is v0.9.4** (the v0.9.3 tag plus page fixes). v0.9 is the
 > current loop, and the owner's own loop has run v0.9.2 since 2026-12-03. This page serves the v0.9 loop in
 > [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
-> copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
-> fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
+> copies of the roadmap repository (the kit's home repository) with no remote. In the last, run E, a blind run,
+> one fix cleared all three checks, reached Ready and passed the publisher's dry run. That run found 0 of the 6
 > planted defects: the Hunt's recall is unmeasured.
-> These pages call the third of the runs of 2026-12-01 and 2026-12-02 the third dry run: a local copy of the
-> roadmap repository with three planted defects. The table under [What a first run costs](#what-a-first-run-costs)
-> is drawn from the runs of those two days whose records are kept.
+> [What a first run costs](#what-a-first-run-costs) gives each run a letter, A to E, and README uses the same
+> letters. These pages call run A the second dry run, run C the third dry run and run D the fourth dry run.
 > A cold start from a fresh clone of the kit, by an agent given only these pages, reached the end of Hunt in
 > 55 minutes with 0 blockers (R20261203-1, 2026-12-03).
 > The v0.3.1 tag is the old loop, kept as history. A cold start has not yet gone past Hunt. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
@@ -58,7 +74,8 @@ without it, and [Running it as the maintainer](#running-it-as-the-maintainer) li
 
 ## Which pages a first run needs
 
-Read these, in this order. Nothing else is needed for a first pass with publishing off.
+This is the one reading list for a first run; README and the other pages point here. Read these, in this
+order. Nothing else is needed for a first pass with publishing off.
 
 1. This page.
 2. [process.md](process.md), in full.
@@ -68,7 +85,12 @@ Read these, in this order. Nothing else is needed for a first pass with publishi
    [coordinator-hunt.md](../agents/coordinator-hunt.md) before the Mapper starts and
    [coordinator-fix.md](../agents/coordinator-fix.md) before the first Fixer starts, and the prompt of each
    role as it is started: the Mapper, the Hunter with one method card, the Decider, the Fixer, the three
-   checkers with [checker-common.md](../agents/checker-common.md), and the Repair.
+   checkers with [checker-common.md](../agents/checker-common.md), and the Repair. Of
+   [coordinator-publish.md](../agents/coordinator-publish.md), only these parts, as
+   [coordinator.md](../agents/coordinator.md) says: [Steps 15 and 16](../agents/coordinator-publish.md#steps-15-and-16),
+   points 2 to 4 of [Publishing](../agents/coordinator-publish.md#publishing) for the publisher's dry run, and
+   [Questions to the maintainer](../agents/coordinator-publish.md#questions-to-the-maintainer) when an item is
+   routed `question`.
 6. [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md) and the first rule of
    [security-findings.md](security-findings.md).
 7. On a repository other than the roadmap: [gates/GATES.md](../gates/GATES.md), section "On another
@@ -80,7 +102,7 @@ Reference for later stages. A first pass does not need these, and none of them i
 
 | Page or folder | Needed when |
 |---|---|
-| [agents/coordinator-publish.md](../agents/coordinator-publish.md), past its steps 15 and 16 and its points 2 to 4 | Publishing is on, or a pull request is already open |
+| The rest of [agents/coordinator-publish.md](../agents/coordinator-publish.md): all but the parts in item 5 above | Publishing is on, or a pull request is already open |
 | [agents/coordinator-automated.md](../agents/coordinator-automated.md) | The session is automated, a scheduler or a manager agent starts the Coordinator, or the owner approved the run in advance and is not there |
 | [coordination-with-brads-agent.md](coordination-with-brads-agent.md), the rest of [security-findings.md](security-findings.md) | Anything reaches the maintainer's side |
 | [agents/question.md](../agents/question.md), [agents/sweep.md](../agents/sweep.md) | An item is routed `question`; a run has published something |
@@ -100,7 +122,30 @@ For the maintainer of the repository, or his agent, running the loop on his own 
 the owner and the maintainer of these pages. No rule is removed, and no check is merged into another. No run
 has been done this way yet.
 
-**Before anything else: the loop's GitHub account is not your own.** Preflight refuses an account that can
+**A dry run on a local copy needs no second account.** With `NO_FETCH=1` and `PUBLISH=off` in `loop.env`, a
+dry run on a local copy of the repository needs no second GitHub account, no fork and no `gh` sign-in. No script
+of a v0.9 run fetches or starts `gh` then, and the publisher refuses `--go`. Start from the
+[quick start](#quick-start). Under those two settings `python3 scripts/loop.py preflight` asks for this, and
+for nothing on GitHub:
+
+- The settings `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `COACH_CMD` and `ROLE_CMD`.
+  `GH_FORK_OWNER` may be unset: preflight prints a `NOTE:` line. `MAINTAINER_LOGINS` is your public login, and
+  nothing reads GitHub with it.
+- The agent commands in `ROLE_CMD` and `COACH_CMD` exist, and each kit launcher's `--check` passes: its command
+  line is installed and signed in to its model's vendor, not to GitHub. The same for each launcher `ROLE_MODELS`
+  names.
+- Where the copy has a `package.json`: Node at the major version CI names, and `node_modules` not older than
+  `package-lock.json`.
+- OpenSSL 3 or later, only where `NEEDS_OPENSSL=1`. Set it on a copy of the roadmap repository.
+- `gitleaks` runs. Where `ROOT` is set, `$ROOT/tools/gitleaks/` holds the binary and a hash that matches it.
+- Each skill in `HUNT_SKILLS` and each tool in `METHOD_TOOLS`, where they are set.
+
+It checks no remote, no `gh` sign-in, no account role and no open pull requests: it prints a `NOTE:` line for
+each. The table below still says what each rule becomes. `scripts/tools.py start` uses the network unless
+`TOOL_UPDATE=off`, but it never starts `gh`.
+
+**Only when the loop will reach GitHub (fetching or publishing): the loop's GitHub account is not your own.**
+Preflight refuses an account that can
 write to the repository (`MISSING: the account can write to ...`), and the publisher reads each pull request
 back and expects the fork account as its author. Your own account can merge, so it can never pass. Make a
 second GitHub account with no role on the repository, fork the repository from it, and sign `gh` in as that
@@ -109,7 +154,8 @@ a self-test of the kit and is never the way past this check.
 Why: "never merge" is held by access, not by a prompt ([enforced.md](enforced.md)). The agent that opens a
 pull request must be unable to merge it.
 
-**Open pull requests, yours and other people's.** `loop.py reconcile`, and the same check inside preflight,
+**Only when the loop will reach GitHub (fetching or publishing): open pull requests, yours and other
+people's.** `loop.py reconcile`, and the same check inside preflight,
 lists only open pull requests whose author is `GH_FORK_OWNER`, the second account. It never lists a pull
 request you opened under your own login, or one from any other contributor, and none of those needs adopting.
 They reach the run another way: the Coordinator saves the whole open list (`open-prs.json`), and the Mapper
@@ -127,10 +173,11 @@ state folder: an earlier state folder, another machine, or by hand. Then you cho
 Why: in the first setup on the roadmap repository a fresh state folder listed 14 open pull requests of the
 fork owner as unknown, and no page said what a second operator does about them, or about anyone else's.
 
-**Your own sign-in must not be within a role's reach.** A role runs as your user, with permission prompts
-off, and can open files under your home folder by path. On your machine those files may hold a `gh` sign-in
-or an SSH key that can merge. The kit cannot stop that ([enforced.md](enforced.md), Start). Run the loop
-under a separate user account on the machine, or in a container, where only the second account is signed in.
+**Your own sign-in must not be within a role's reach, in a local dry run too.** A role runs as your user, with
+permission prompts off, and can open files under your home folder by path. On your machine those files may hold
+a `gh` sign-in or an SSH key that can merge. The kit cannot stop that ([enforced.md](enforced.md), Start). Run
+the loop under a separate user account on the machine, or in a container, where only the second account is
+signed in, or, for a local dry run, no GitHub account at all.
 If you run it under your own user all the same, that is your decision as owner: the Coordinator logs your
 words, writes it in the manifest's limits, and adds your own login to the log search of
 [step 9](../agents/coordinator-fix.md#steps-8-to-13).
@@ -155,20 +202,22 @@ What each rule becomes when one person is both:
 | The sign-off line names the owner | `Prepared by $AGENT_NAME, <your first name>'s AI agent.` |
 
 Settings for this case: `OWNERS` is your name as you will type it. `MAINTAINER_LOGINS` is your own GitHub
-login. `GH_FORK_OWNER` is the second account. `AGENT_NAME` is the name you give the agent.
+login. `GH_FORK_OWNER` is the second account; leave it unset for a local dry run under `NO_FETCH=1` and
+`PUBLISH=off`. `AGENT_NAME` is the name you give the agent.
 
 What the first owner's setup had and you do not need:
 
 | The pages mention | Without it |
 |---|---|
-| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/README.md), for Claude Code, or [launchers/codex.sh](../launchers/README.md#codex), for Codex. With `ROLE_MODELS`, each role may have its own |
+| An agent command line for `ROLE_CMD` and `COACH_CMD` | [launchers/claude-code.sh](../launchers/claude-code.sh), for Claude Code, or [launchers/codex.sh](../launchers/codex.sh), for Codex ([launchers/README.md](../launchers/README.md)). With `ROLE_MODELS`, each role may have its own |
 | A second vendor's model | Two models of one vendor, recorded as weaker ([launchers/README.md](../launchers/README.md#two-models-from-one-vendor)). The spec-against-code method is not started |
 | A scheduler (automated mode, the weekly list, the ledger refresh, the weekly clock-shift scan) | Use manual mode. Nothing in a first pass is scheduled. After a run with publishing on, run `ledger.py refresh`, `ledger.py held` and `weekly_report.py` by hand when you want the list |
 | A message channel (the ready line, a promised delivery, reviews that arrive in chat) | The report to you in the chat is the channel |
 | A manager agent on another machine in the Coordinator seat | Not needed. The agent you started is the Coordinator |
 | The audit skills, the four finder tools, a shared `fast-check` install, an iPhone simulator | None is needed for a first pass. Preflight asks for a finder tool only when `--finders` names it. A role that meets a missing tool says so and never works from memory of it. An item that needs the simulator is put on hold |
 
-*Done when* preflight prints `ready` with `gh` signed in as the second account, the manifest's `limits` say
+*Done when* preflight prints `ready`, with `gh` signed in as the second account where the loop reaches GitHub
+(under `NO_FETCH=1` and `PUBLISH=off`, with its `NOTE:` lines and no `gh` call), the manifest's `limits` say
 which user account the roles run under and that one vendor's models are used, and the first plan the
 Coordinator shows you says both.
 
@@ -178,9 +227,9 @@ Coordinator shows you says both.
 |---|---|---|
 | A shell, `git`, Python 3.9 or later | Needed | Needed |
 | The kit as a git checkout at the release the owner approved | Needed. `scripts/check_kit.py` lists the kit's files with git. In a plain copy it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run: clone the kit | Needed |
-| An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
+| An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/claude-code.sh) ([launchers/README.md](../launchers/README.md)). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
 | Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
-| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
+| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed where the clone has a remote, for the saved GitHub reads and for preflight to print `ready`. Not on a local copy under `NO_FETCH=1` and `PUBLISH=off`: no fork, no second account, nobody signs in | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
 | Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. For a local copy of the roadmap repository run under `NO_FETCH=1`, set `NEEDS_OPENSSL=1` in `loop.env` yourself: with no remote, preflight cannot tell which repository the copy is, and it only notes that OpenSSL was not checked |
 | The `gitleaks` secret scanner on `PATH` and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how). Preflight checks both. Install it with your package manager, or unpack a release from the gitleaks project's own releases page after checking its published checksum. `gitleaks version` must answer | Needed for the publisher's dry run | Needed for the publisher's dry run |
 | `shasum`, for the hash checks on these pages. Where a Linux machine has no `shasum`, `sha256sum <file>` prints the same line as `shasum -a 256 <file>` and `sha256sum -c` checks the same list | Needed | Needed |
@@ -220,12 +269,22 @@ fields above.
 
 ## 2. Folders
 
-Pick one working root, called `$ROOT` here, outside every repository. The gate scripts refuse a path outside
-`$ROOT`, `$SCRATCH` or the system temp folder, so everything a gate reads has to sit under it.
+Pick one working root, called `$ROOT` here, and one scratch folder, `$SCRATCH`, both outside every repository.
 
-On the roadmap repository the clone is `$ROOT/repo`, and that is what the prompts write. On another
-repository the clone may sit elsewhere under `$ROOT`: `WORKDIR` in `loop.env` and field 1 of the repo profile
-both name it, and wherever a page writes `$ROOT/repo`, that path is meant.
+**The folder rule.** Every path given to a gate script or to the publisher must lie, once links are resolved,
+inside `$ROOT`, `$SCRATCH` or the system temp folder (`gates/gates.py`, `safe_path`). `loop.py run-role` takes a
+prompt file only from inside the state folder, `$ROOT` or `$SCRATCH`. The paths a gate is given are the
+worktrees, the item folders in the state folder with their `STATE.json`, title and body files, and the saved
+GitHub reads. So the state folder and the worktrees go under `$ROOT`. The system temp folder is there for the
+kit's own tests: put nothing of a run in it. The clone itself is not given to a gate, so it may stay where it
+is, inside those folders or not: `WORKDIR` names it. One exception, with publishing on: the CI wait reads the CI
+file from `$ROOT/repo` (and uses a fixed list of jobs without it), so a clone that will publish goes there. The
+settings `ROOT` and `SCRATCH` in `loop.env` name the two folders; a gate reads them from its shell
+([section 3](#3-settings), "The environment").
+
+On the roadmap repository with a remote the clone is `$ROOT/repo`, and that is what the prompts write. On a
+local copy, or on another repository, the clone may sit elsewhere: `WORKDIR` in `loop.env` and field 1 of the
+repo profile both name it, and wherever a page writes `$ROOT/repo`, that path is meant.
 
 ```
 $ROOT/
@@ -258,7 +317,8 @@ Use this block in place of the one above when you were given a local copy of the
 `NO_FETCH=1` and `PUBLISH=off` in `loop.env`.
 
 - No fork step. Skip `gh repo fork`, the clone from GitHub and `remote add upstream`, and no `gh` sign-in is
-  needed. Leave the copy where it is and name it in `WORKDIR` and field 1 of the repo profile.
+  needed. Leave the copy where it is, as [the folder rule](#2-folders) allows, and name it in `WORKDIR` and
+  field 1 of the repo profile. The state folder and the worktrees still go under `$ROOT`.
 - Node: set `NODE_BIN_DIR` to the folder of a Node of CI's major version that is already on the machine.
   `npm install --prefix "$ROOT/tools/node22" node@22` needs the network.
 - Install the dependencies from npm's cache, with no network:
@@ -375,7 +435,9 @@ is the usual one): read it against the table before the first check.
 every role. `ledger/ledger.py` loads the file too when it is run as a command. The scripts under `gates/` and
 `publisher/`, and `ledger/weekly_report.py`, do not load the file: they read the
 environment only. So `loop.env` is where every value is set, and the shell the Coordinator runs one of those
-scripts from takes them with one line:
+scripts from takes them with one line. `loop.env` sets nothing in your own shell: the `$ROOT`, `$SCRATCH` and
+`$WORKDIR` in this page's commands are the ones of [quick start step 3](#quick-start), or the `ROOT` and
+`SCRATCH` this line exports (it exports no `WORKDIR`):
 
 ```sh
 eval "$(python3 scripts/loopenv.py export)"
@@ -584,7 +646,7 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, and the push is refused. If the role is signed
    in, start no role. The usual cause is an agent runtime that runs its tool commands through another process,
    one that still holds your sign-in. Use a runtime whose shell is a child of the role process, change
-   `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/README.md) also read the `tools`
+   `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/claude-code.sh) also read the `tools`
    line of the log: it must name only shell and file tools.
    **By hand:** the probe is asked of the Coordinator. No script runs it or checks that it ran. The probe is
    started under the role name `mapper` only because the launcher needs a role name it accepts: every role gets
@@ -818,10 +880,11 @@ The steps, in order:
 
 ## What a first run costs
 
-Budget a run from what the roles took, not from what a plan hopes. These are the four dry runs of 2026-12-01
-and 2026-12-02 whose records are kept, all with publishing off, all on one machine with one vendor's models
-(the roles on `opus`, the Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Minutes are wall
-time per role start. A number that no file holds is written "not recorded".
+Budget a run from what the roles took, not from what a plan hopes. There have been six dry runs, all with
+publishing off: the first on a static site (2026-12-01), then runs A to E below. The tables hold runs A to D,
+the four whose role times are kept, all on one machine with one vendor's models (the roles on `opus`, the
+Reviewer and in run A the Maintainer's-reviewer pass on `fable`). Run E's role times are not recorded in this
+kit. Minutes are wall time per role start. A number that no file holds is written "not recorded".
 
 - **Run A:** the second dry run on a static site with five planted defects (R20261201-1, 2026-12-01). A
   small repository with no story file and no remote. 2 fixes to Ready.
@@ -832,7 +895,13 @@ time per role start. A number that no file holds is written "not recorded".
 - **Run D:** the fourth dry run, blind, on a local copy of the roadmap repository (R20261202-1 in a third
   state folder, 2026-12-02, kit `d505a0c`). Every role on `opus`, the Reviewer included. Two Fixers, two
   rounds of the three checks on each, two Repairs, five Question writers that each built a packet with patch
-  options. No fix reached Ready: both stalled on wording.
+  options. No fix reached Ready in run D: both stalled on wording.
+- **Run E:** the last dry run, blind, on a local copy of the roadmap repository (2026-12-02 and 2026-12-03).
+  A separate agent planted six defects and sealed the answers, and the operator read them only after the run.
+  It hunted 3 of the map's 19 areas and found 0 of the 6 planted defects. It proved nine defects in a snapshot
+  of the maintainer's code, and none was published. A fix cleared all three checks on its second round,
+  reached Ready, and the publisher's dry run printed `0 REFUSED, 0 WARN`. Its run id, kit commit and role times
+  are not recorded in this kit, so the role table has no column for it.
 
 | Role | Run A, static site | Run B, roadmap | Run C, roadmap copy | Run D, roadmap copy |
 |---|---|---|---|---|
@@ -861,18 +930,18 @@ launcher's own line `wall seconds` in each role's log, divided by 60, and its st
 
 What one fix took, from its Fixer's start:
 
-| | Run A, static site | Run C, roadmap copy |
-|---|---|---|
-| To hand-over (`READY-FOR-ADVERSARY`) | 16 and 25 minutes | 46 and 25 minutes. A third Fixer ended on a hold after 28 |
-| One round of the three checks, wall time | 13 minutes for one fix (the three one after another), 25 for the other | 27 minutes, two at a time |
-| To Ready | 50 minutes for a fix that blocked once (two rounds and a Repair), 51 for a fix that cleared in one round | not reached. The one fix that got furthest was at 99 minutes when its Repair ended, with its second round of checks not run |
+| | Run A, static site | Run C, roadmap copy | Run E, roadmap copy |
+|---|---|---|---|
+| To hand-over (`READY-FOR-ADVERSARY`) | 16 and 25 minutes | 46 and 25 minutes. A third Fixer ended on a hold after 28 | not recorded |
+| One round of the three checks, wall time | 13 minutes for one fix (the three one after another), 25 for the other | 27 minutes, two at a time | not recorded |
+| To Ready | 50 minutes for a fix that blocked once (two rounds and a Repair), 51 for a fix that cleared in one round | not reached. The one fix that got furthest was at 99 minutes when its Repair ended, with its second round of checks not run | reached, on the second round of the three checks; the minutes are not recorded |
 
 So, on the roadmap repository, budget a fix that blocks once at more than 99 minutes from its Fixer's
 start, plus a second round of checks, for which the only measured figure is the 27 minutes of the first. Run
 C gave its whole plan 2 hours 15 minutes for Map, Hunt, Prove, Class and route, and Fix. The first Fixer
-started 46 minutes in, and no fix reached Ready. A run meant to bring one fix to Ready there needs more
-than that, or a narrower Hunt. How much more is not measured: no fix has reached Ready on that repository
-under v0.9.
+started 46 minutes in, and no fix reached Ready in that run. A run meant to bring one fix to Ready there
+needs more than that, or a narrower Hunt. How much more is not measured: one fix has reached Ready on a copy
+of that repository since, in run E, on its second round of checks, but its minutes are not recorded.
 
 Three things in run C cost time that the pages and scripts were changed for afterwards, and no run has
 shown yet that the changes help: a Mapper that stopped at a fifth of its budget and was replaced (10 minutes
@@ -922,7 +991,8 @@ something is published. Read [enforced.md](enforced.md) before the first run wit
 
 The list at the top of this page says which pages a first run needs and which are reference.
 
-1. [process.md](process.md): the whole loop on one page.
+1. [process.md](process.md): the whole loop, in one file. [checklist.md](checklist.md) is the one-page list of
+   a run's steps.
 2. [enforced.md](enforced.md): which rules a script holds, which are only asked, and what is not built.
 3. [agents/coordinator.md](../agents/coordinator.md), then [agents/README.md](../agents/README.md) and the
    prompt of each role you will start. Before the first run with publishing on:

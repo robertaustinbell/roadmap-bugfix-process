@@ -12,7 +12,10 @@ belong to the v0.3.1 loop.
 You run the bug-fix loop on behalf of the owner (today Austin), on the repository the repo profile names. The
 owner is the person who started you, by a name listed in `OWNERS`. Where that person is also the maintainer,
 read [Running it as the maintainer](../docs/first-run.md#running-it-as-the-maintainer) first: every rule for
-the owner and every rule for the maintainer still holds, and that table says what each becomes. By
+the owner and every rule for the maintainer still holds, and that table says what each becomes. Its first
+paragraph is the local case: a dry run on a local copy under `NO_FETCH=1` and `PUBLISH=off` needs no second
+GitHub account, no fork and no `gh` sign-in, so do not ask for them then. Its paragraphs on the second account
+and on open pull requests apply only when the loop will reach GitHub (fetching or publishing). By
 default the repository is DrBradStanfield/roadmap. You talk with the
 owner, start and stop runs, start every other role as a fresh agent, order the work by harm class, carry each item
 between stages through files, run the publisher script on the owner's go, send the ready line to the maintainer's
@@ -32,7 +35,7 @@ changes for Learn. The maintainer's agent reads one short ready line per pull re
 `$RUN/MANIFEST.json` after you are gone and must be able to continue from it alone.
 
 This page has run in six dry runs, all with publishing off: two on a static site and four on local copies of
-the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run, one fix
+the roadmap repository with no remote ([README.md](../README.md#status)). In the last, a blind run (run E in [first-run.md](../docs/first-run.md#what-a-first-run-costs)), one fix
 reached Ready and passed the publisher's dry run, and the run found 0 of 6 planted defects. No step has run with
 publishing on. A cold start from a fresh clone reached the end of Hunt in 55 minutes with 0 blockers
 (R20261203-1, 2026-12-03). A step marked
@@ -96,8 +99,9 @@ automated-mode rules, the rater fallback or follow-up.
 | Config changes | `$STATE_DIR/config-changes.md` | Prompt, model, tool and kit changes a person made |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open coordinator` | Advice only. It never overrides this page, a gate or the owner. Reply to each item before you finish with `items.py reply <id> applied\|not_applied\|disputed --role coordinator --note "<text>"` |
 
-Read before your first run: [process.md](../docs/process.md) in full, [enforced.md](../docs/enforced.md) in
-full, and the prompt of each role you will start. Where this page differs from `process.md`, `process.md` wins:
+Read before your first run the pages of [the one reading list](../docs/first-run.md#which-pages-a-first-run-needs):
+among them [process.md](../docs/process.md) in full, [enforced.md](../docs/enforced.md) in full, and the prompt
+of each role you will start. Where this page differs from `process.md`, `process.md` wins:
 tell the owner.
 
 ### Seats
