@@ -346,6 +346,36 @@ class ItemsLeadsLimitsNext(Base):
         self.assertEqual(rc, 2)
         self.assertIn('the files disagree', out)
 
+    def test_a_lead_outcome_answers_only_the_lead_with_its_own_site(self):
+        # self-run R20261204-1 D-1: the row for a.ts:12 was taken by the lead a.ts:1 listed before it
+        pairs = (('src/a.ts:1', 'src/a.ts:12'), ('x.py:12', 'x.py:120'), ('notes/2026-12-04.md:3', 'notes/2026-12-04.md:31'))
+        for short, long_ in pairs:
+            for first, second in ((short, long_), (long_, short)):
+                with self.subTest(first=first, second=second):
+                    self.put('map/LEADS.md', f'{first} | forms | one\n{second} | forms | two\n')
+                    self.hunter('break-it-on-forms', leads=[{'lead': f'{long_} | forms | x', 'outcome': 'fine'}])
+                    self.ok('leads', '--count')
+                    self.assertEqual(self.manifest()['leads'], {'in': 2, 'resolved': 1, 'open': [short]})
+
+    def test_a_lead_with_no_outcome_is_never_counted_resolved(self):
+        self.put('map/LEADS.md', 'src/a.ts:1 | forms | first\nsrc/a.ts:12 | forms | second\n')
+        self.hunter('break-it-on-forms', leads=[{'lead': 'src/a.ts:12 | forms | second', 'outcome': 'fine'}])
+        self.hunter('unwritten-rules-on-forms', leads=[{'lead': 'src/a.ts:12 | forms | second', 'outcome': 'fine'}])
+        rc, out = self.do('leads', '--count')
+        self.assertEqual(rc, 2, out)
+        self.assertIn('the files disagree', out)
+
+    def test_a_row_pairs_by_its_site_field_whatever_its_list_mark_or_spacing(self):
+        self.put('map/LEADS.md', 'src/a.ts:1 | forms | first\nsrc/a.ts:12 | forms | second\n')
+        self.hunter('break-it-on-forms', leads=[{'lead': '- src/a.ts:1  | forms | first', 'outcome': 'fine'},
+                                                 {'lead': '* src/a.ts:12 | forms | second', 'outcome': 'candidate b-1'}])
+        self.ok('leads', '--count')
+        self.assertEqual(self.manifest()['leads'], {'in': 2, 'resolved': 2, 'open': []})
+        self.hunter('break-it-on-forms', leads=[{'lead': 'src/a.ts:12 looked fine', 'outcome': 'fine'}])
+        rc, out = self.do('leads', '--count')
+        self.assertEqual(rc, 2, 'a row whose site is not a lead\'s site is refused, not guessed at')
+        self.assertIn('the files disagree', out)
+
     def test_a_lead_outside_the_start_scope_sent_to_the_sweep_is_resolved(self):
         # cold-start run R20261203-1: a one-area scope left three Mapper leads in other areas, and the run closed partial
         self.put('map/LEADS.md', 'src/a.ts:12 | forms | looks off\nsrc/d.ts:1 | lists | hm\nsrc/e.ts:7 | grid | odd\n')

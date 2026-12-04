@@ -651,6 +651,12 @@ def names_site(line, site):
     return bool(site) and re.search(r'(?<![\w./-])' + re.escape(site) + r'(?![\w])', line) is not None
 
 
+def row_site(row):
+    """The file:line a Hunter's lead outcome row names: the text before its first ` | `, as in the lead line it copies.
+    A row pairs with a lead only when this equals the lead's site exactly, so `a.ts:12` never answers for `a.ts:1`."""
+    return row.split(' | ')[0].lstrip('-* ').strip()
+
+
 def count_leads(run):
     """(leads in, leads resolved, open, outside scope). Counted from the lead files, each Hunter's run.json, and the
     lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved."""
@@ -670,7 +676,7 @@ def count_leads(run):
     for line in public:
         site, area = (line.split(' | ') + [''])[:2]
         site = site.lstrip('-* ').strip()
-        hit = next((r for r in rows if r.lstrip('-* ').startswith(site)), None)
+        hit = next((r for r in rows if row_site(r) == site), None)
         if area.strip() == 'blocked':
             continue
         if hit is None and any(names_site(ln, site) for ln in sweep):
