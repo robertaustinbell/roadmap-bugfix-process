@@ -184,6 +184,32 @@ class Tick(Base):
         finally:
             p.wait()
 
+    # self-run R20261204-1 D-2: run started CMD before it checked ROLE, so a refused name left CMD running uncounted
+    BAD_ROLES = ('ocr scan', 'ocr/scan', '../x', '.hidden', '', '-x', 'a\nb', 'r' * 65)
+
+    def test_run_with_a_refused_role_name_never_starts_the_command(self):
+        out = os.path.join(self.tmp, 'child-ran.txt')
+        r = self.cli('run', 'ocr scan', '--', sys.executable, '-c', 'import sys; open(sys.argv[1], "w")', out)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn('bad name', r.stderr)
+        time.sleep(1.5)                     # a started child has written its file by now
+        self.assertFalse(os.path.exists(out), 'the command ran although its role name was refused')
+
+    def test_run_checks_every_kind_of_refused_name_before_it_starts_anything(self):
+        started = []
+        real = W.sp.Popen
+        W.sp.Popen = lambda *a, **k: started.append(a) or real([sys.executable, '-c', ''])
+        self.addCleanup(setattr, W.sp, 'Popen', real)
+        for bad in self.BAD_ROLES:
+            with self.subTest(bad), self.assertRaises(SystemExit):
+                W.main(['run', bad, '--', 'never-started'])
+        self.assertEqual(started, [])
+        self.assertEqual(W.status(self.c, time.time())['working'], [])
+
+    def test_run_with_the_longest_good_name_runs_the_command(self):
+        r = self.cli('run', 'r' * 64, '--', sys.executable, '-c', 'import sys; sys.exit(4)')
+        self.assertEqual(r.returncode, 4, r.stderr)
+
     def test_without_coach_cmd_tick_only_reports(self):
         W.begin(self.c, 'decider', 'r1')
         self.assertIn('COACH_CMD not set', W.tick(self.c))
