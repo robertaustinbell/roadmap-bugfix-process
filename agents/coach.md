@@ -640,6 +640,29 @@ written by the roles through `items.py reply`. You read that file and never writ
   the role's fault.
 - Report your hit rate: `helped` over items with a verdict, with the count.
 
+### Advice that proved itself goes into the role's page
+
+An item lives only in this state folder. A new install, or another operator's loop, starts with none of it. So
+advice that has earned its place is proposed for the role's own page, where it reaches every run.
+
+- **When.** A correction scored `helped` (no recurrence in 3 runs), or a keep item `held` in 3 runs since it
+  was written. Nothing graduates on fewer runs.
+- **What.** One proposal per item in `TRIALS-PROPOSED.md`, `Kind: graduate`. It gives the role page, the rule
+  the new sentence sits under, the exact sentence in the role's own terms, and a `Why:` line with the item id and
+  its count, as [process 8.6](../docs/process.md#8-how-a-rule-changes) asks of every rule. `Run on the defect
+  commit:` says `not run: a page sentence` unless the item named a script. `Bar:` is the item's own `check`.
+- **Limits.** A graduated sentence may only add or sharpen what the role does. One that would loosen a check,
+  lower a bar, or touch the three checks, the owner's holds, the harm class or a gate is not a graduation: write
+  it as an ordinary proposal for the owner. A `hunter` item graduates only into `hunter.md`, never into a method
+  card, and only on conduct (see Feedback items). Never put a harm class, a test-set answer or a security
+  detail in a page.
+- **After.** Once the sentence is on the kit's main branch, append a line withdrawing the item
+  (`"why": "graduated to <page>"`), so the role is not told the same thing twice.
+- Report graduations in `## Earlier feedback`: proposed, merged, and items close to the bar (2 of 3 runs).
+
+Why: the owner asked on 2026-12-04 that advice which works reach GitHub and other installs, not stay in one
+operator's state folder.
+
 ### What to watch for
 
 These are the things a count will not show unless you look while the work runs. Each observation needs a path.
@@ -781,7 +804,7 @@ Every table names its script and output file in `counts/`. Every claim names a p
 proposal, ranked as in the report:
 
     ## <n>. <the change in one line>
-    Kind: gate script | prompt rule | tooling | method standing | removal
+    Kind: gate script | prompt rule | tooling | method standing | removal | graduate
     Count behind it: <blocks, send-backs or misses it would have prevented, with the counts file>
     Run on the defect commit: <commit, command, what it caught and what it did not> | not run: <why>
     Bar: <what it must catch> | <at what added cost> | <over how many fixes>
