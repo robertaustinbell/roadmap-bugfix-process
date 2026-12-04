@@ -1,8 +1,8 @@
 # Roadmap bug-fix process
 
-An agent loop that finds defects in [DrBradStanfield/roadmap](https://github.com/DrBradStanfield/roadmap), proves
-each one with a failing test, fixes it in one small pull request, and hands that to the maintainer, who is the only
-person who merges.
+An experimental, agent-operated workflow for [DrBradStanfield/roadmap](https://github.com/DrBradStanfield/roadmap).
+It is built to find defects there, prove each one with a failing test, fix it in one small pull request, and hand
+that to the maintainer, who is the only person who merges.
 
 [![check](https://github.com/robertaustinbell/roadmap-bugfix-process/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/robertaustinbell/roadmap-bugfix-process/actions/workflows/check.yml)
 [![latest tag](https://img.shields.io/github/v/tag/robertaustinbell/roadmap-bugfix-process?sort=semver&label=latest%20tag)](https://github.com/robertaustinbell/roadmap-bugfix-process/tags)
