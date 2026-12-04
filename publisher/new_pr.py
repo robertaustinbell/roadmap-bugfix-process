@@ -16,7 +16,8 @@ Usage: new_pr.py <folder> --gates-20261104 [--github-dir DIR]
                                                       CI-INCOMPLETE.md; still pending -> exit 75. (2026-11-04b)
 Without --gates-20261104 it refuses: the caller is a driver started before 2026-11-04 (restart it).
 Folder: STATE.json {worktree, branch, head[, base]}, review*.md (latest APPROVE on head), adversary*.md (latest
-ADVERSARY: CLEAR on head, no open blocking finding), brad-adversary*.md (latest BRAD-ADVERSARY: CLEAR on head), no stop
+ADVERSARY: CLEAR on head, no open blocking finding), brad-adversary.md, brad-adversary2.md, ... (the highest number
+BRAD-ADVERSARY: CLEAR on head; any other brad-adversary*.md name is refused), no stop
 file (STOP_FILES) and no switch file (TEXT-DEFERRED.md and LEGACY-NO-FIRST-TRY are refused in v0.9: no check is waived),
 pr-title.txt, pr-body.md (no full-suite claim; "Prepared by $AGENT_NAME" line);
 optional WAIT-FOR-PUSH, LOCAL-SUITE (opt-in old suite: suite.json + suite-head.txt at head). All gh/git calls are argv
@@ -32,7 +33,7 @@ STORY_FILE,
 SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go is refused after every gate has run; a
 value that is not on or off refuses --go too. The dry run is unchanged).
 """
-import datetime, glob, json, os, re, sys
+import datetime, glob, json, os, re, sys, unicodedata
 if __name__ == '__main__':
     # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
     # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
@@ -92,10 +93,24 @@ def load_state(F):
 
 
 def suite_ok(F, wt, head):
+    """The opt-in local suite: suite.json at the head, every file passed or a known one rerun green. A report with no
+    test result in it (an empty or missing testResults list, numTotalTests 0, a result that is not an object), or with
+    no test that passed (numPassedTests 0, or every file's assertionResults holding none with status passed), is
+    could_not_run, which counts as a fail (docs/quality-gates.md, "Three outcomes": an empty test selection is
+    could_not_run, and vitest's JSON reporter lists a file whose tests were all skipped as passed)."""
     if open(f'{F}/suite-head.txt').read().strip() != head:
         raise GateError('LOCAL-SUITE: suite not at head')
+    rep = json.load(open(f'{F}/suite.json'))
+    results = rep.get('testResults') if isinstance(rep, dict) else None
+    if (not isinstance(results, list) or not results or not all(isinstance(f, dict) for f in results)
+            or rep.get('numTotalTests', 1) == 0 or rep.get('numPassedTests', 1) == 0
+            or (all(isinstance(f.get('assertionResults'), list) for f in results)
+                and not any(isinstance(a, dict) and a.get('status') == 'passed'
+                            for f in results for a in f['assertionResults']))):
+        raise GateError('LOCAL-SUITE: suite.json holds no test result that passed, so the suite could not run '
+                        '(could_not_run counts as fail)')
     bad = []
-    for f in json.load(open(f'{F}/suite.json'))['testResults']:
+    for f in results:
         if f['status'] == 'passed':
             continue
         rel = f['name'].split(wt.rstrip('/') + '/')[-1]
@@ -106,10 +121,21 @@ def suite_ok(F, wt, head):
         raise GateError(f'LOCAL-SUITE failures: {bad}')
 
 
+MAINTAINER_SERIES = re.compile(r'brad-adversary([2-9]|[1-9]\d+)?\.md')   # brad-adversary.md, then 2, 3, ...
+
+
 def maintainer_pass_ok(F, head):
     """(ok, why) for the maintainer's-reviewer pass: the newest brad-adversary*.md must read 'BRAD-ADVERSARY: CLEAR' on
-    line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main)."""
-    ba = sorted(glob.glob(f'{F}/brad-adversary*.md'), key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 0))
+    line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main).
+    The reports are the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ... (agents/maintainer-pass.md)
+    and the highest number is the newest. Any other brad-adversary*.md name (a date, a suffix, a copy, a 1 or a leading
+    zero) is refused, so which report is the newest is never a guess."""
+    names = sorted(os.path.basename(p) for p in glob.glob(f'{F}/brad-adversary*.md'))
+    off = [n for n in names if not MAINTAINER_SERIES.fullmatch(n)]
+    if off:   # a name outside the series
+        return False, (f'{", ".join(off)} not in the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ...; '
+                       'rename or remove it so the newest report is known')
+    ba = [f'{F}/{n}' for n in sorted(names, key=lambda n: int(MAINTAINER_SERIES.fullmatch(n).group(1) or 1))]
     if not ba:
         return False, 'no brad-adversary*.md (the repo .claude/agents/adversary.md pass on the fix merged onto main)'
     lines = open(ba[-1]).read().splitlines() + ['', '']
@@ -216,8 +242,13 @@ def words_check(F, wt, head, base_sha):
 
 
 def text_ok(title, body):
+    """The sign-off line in the body; a title of 1 to 199 characters on one line: no line break and no control
+    character of any kind (unicode categories Cc, Zl, Zp), since the title is posted and read back as one line."""
     if not G.AGENT_NAME or G.AGENT_NAME not in body or not title or len(title) >= 200:
         raise GateError('pr-body.md needs the "Prepared by $AGENT_NAME" line (AGENT_NAME must be set); title 1..199 chars')
+    bad = sorted({f'U+{ord(c):04X}' for c in title if unicodedata.category(c) in ('Cc', 'Zl', 'Zp')})
+    if bad:
+        raise GateError(f'pr-title.txt must be one line of text: it holds a line break or control character ({", ".join(bad)})')
 
 
 def added_lines_scan(wt, head):
@@ -476,12 +507,19 @@ def main(argv):
             pr_base = G.base_branch()
             run(['git', 'push', 'origin', f"{p['head']}:refs/heads/{p['branch']}"], p['wt'])
             url = run(['gh', 'pr', 'create', '--repo', UP, '--base', pr_base, '--head', f"{owner}:{p['branch']}", '--title', p['title'], '--body-file', p['body_file']])
-            v = G.gh_json(['pr', 'view', url, '--json', 'number,url,author,baseRefName,headRefOid,isDraft,title,body,state'])
-            ok = (v['author']['login'] == owner and v['baseRefName'] == pr_base and v['headRefOid'] == p['head'] and not v['isDraft']
-                  and v['title'] == p['title'] and v['body'].strip() == p['body'].strip() and v['state'] == 'OPEN')
-            rec = dict(folder=os.path.basename(F), branch=p['branch'], number=v['number'], url=v['url'], head=p['head'], verified=ok,
-                       ci='pending', at=datetime.datetime.now().isoformat(timespec='seconds'))
-            open(LEDGER, 'a').write(json.dumps(rec) + '\n'); R.info.append('PUBLISHED ' + json.dumps(rec))
+            # The pull request exists from here on, so its ledger line is written whatever the read-back does: verified
+            # only when the read-back ran and matched, else with the URL gh pr create printed and verified false.
+            m = re.search(r'/pull/(\d+)\s*$', url)
+            rec = dict(folder=os.path.basename(F), branch=p['branch'], number=int(m.group(1)) if m else None, url=url,
+                       head=p['head'], verified=False, ci='pending', at=datetime.datetime.now().isoformat(timespec='seconds'))
+            ok = False
+            try:
+                v = G.gh_json(['pr', 'view', url, '--json', 'number,url,author,baseRefName,headRefOid,isDraft,title,body,state'])
+                ok = (v['author']['login'] == owner and v['baseRefName'] == pr_base and v['headRefOid'] == p['head'] and not v['isDraft']
+                      and v['title'] == p['title'] and v['body'].strip() == p['body'].strip() and v['state'] == 'OPEN')
+                rec.update(number=v['number'], url=v['url'], verified=ok)
+            finally:
+                open(LEDGER, 'a').write(json.dumps(rec) + '\n'); R.info.append('PUBLISHED ' + json.dumps(rec))
             if not ok:
                 raise GateError('READBACK MISMATCH')
             open(f'{F}/PUSHED', 'w').write(p['head'] + '\n')

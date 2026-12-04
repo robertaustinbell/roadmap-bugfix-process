@@ -8,7 +8,7 @@ the secret-rule files on upstream main, a fake vitest, and the fork remote.
 Run: python3 -m unittest test_new_pr -v      (needs git and node, as test_presync_check does)
 NEW_PR=/path/to/copy.py points the tests at another copy of the script (used by the mutation run)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import hashlib, json, os, subprocess as sp, sys, unittest
+import hashlib, importlib.util, json, os, subprocess as sp, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -57,6 +57,22 @@ else:
 def read(path):
     with open(path) as fh:
         return fh.read()
+
+
+def publisher():
+    """The publisher (or the copy NEW_PR names) loaded as a module, for the gates that are plain functions."""
+    spec = importlib.util.spec_from_file_location('new_pr_under_test', SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def check_folder(files):
+    """A bare folder holding the given files, for the gates that read only the fix folder."""
+    F = tempfile.mkdtemp(prefix='np-', dir=TP.SCRATCH)
+    for name, text in files.items():
+        TP.write(f'{F}/{name}', text)
+    return F
 
 
 class Folder(TP.Fix):
@@ -277,6 +293,55 @@ class ThreeChecks(Base):
         self.refused(f.publish(), 'adversary check: adversary says CLEAR but lists an open blocking finding')
 
 
+class MaintainerSeries(Base):
+    """2026-12-04 (self-run R20261204-1 D-13): the maintainer-pass reports are the series brad-adversary.md,
+    brad-adversary2.md, brad-adversary3.md, ... and the highest number is the newest. A report under any other
+    brad-adversary*.md name is refused, so it can never be read as the newest."""
+    HEAD = 'b' * 40
+    CLEAR = f'BRAD-ADVERSARY: CLEAR\nHEAD: {HEAD}\n'
+    BLOCKING = f'BRAD-ADVERSARY: BLOCKING\nHEAD: {HEAD}\n'
+    OFF = ('brad-adversary-2026-12-04.md', 'brad-adversary20261204.md.md', 'brad-adversary9-old.md', 'brad-adversary-retry.md',
+           'brad-adversary2 copy.md', 'brad-adversary1.md', 'brad-adversary02.md', 'brad-adversary-.md', 'brad-adversaryX.md')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def test_a_name_outside_the_series_is_refused_whatever_it_says(self):
+        for name in self.OFF:
+            for text in (self.CLEAR, self.BLOCKING):
+                with self.subTest(name=name, text=text[:20]):
+                    F = check_folder({'brad-adversary.md': self.CLEAR, name: text, 'brad-adversary2.md': self.BLOCKING})
+                    ok, why = self.NP.maintainer_pass_ok(F, self.HEAD)
+                    self.assertFalse(ok)
+                    self.assertIn(f'{name} not in the series brad-adversary.md, brad-adversary2.md', why)
+            with self.subTest(name=name, alone=True):   # also when it is the only report
+                ok, why = self.NP.maintainer_pass_ok(check_folder({name: self.CLEAR}), self.HEAD)
+                self.assertFalse(ok)
+                self.assertIn('not in the series', why)
+
+    def test_the_highest_number_in_the_series_decides(self):
+        cases = (({'brad-adversary.md': self.BLOCKING, 'brad-adversary2.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR, 'brad-adversary2.md': self.BLOCKING}, False),
+                 ({'brad-adversary9.md': self.CLEAR, 'brad-adversary10.md': self.BLOCKING}, False),   # by number, not text
+                 ({'brad-adversary9.md': self.BLOCKING, 'brad-adversary10.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR}, True),
+                 ({'brad-adversary.md': self.CLEAR, 'brad-adversary.txt': self.BLOCKING, 'NOTES.md': 'x\n'}, True))
+        for files, want in cases:
+            with self.subTest(files=sorted(files)):
+                self.assertEqual(self.NP.maintainer_pass_ok(check_folder(files), self.HEAD)[0], want)
+
+    def test_publisher_refuses_a_dated_clear_report_beside_a_blocking_one(self):
+        f = Folder()
+        TP.write(f'{f.folder}/brad-adversary2.md', f'BRAD-ADVERSARY: BLOCKING\nHEAD: {f.head}\n')
+        TP.write(f'{f.folder}/brad-adversary-2026-12-04.md', f'BRAD-ADVERSARY: CLEAR\nHEAD: {f.head}\n')
+        self.refused(f.publish(), 'maintainer pass: brad-adversary-2026-12-04.md not in the series')
+        os.remove(f'{f.folder}/brad-adversary-2026-12-04.md')
+        self.refused(f.publish(), 'maintainer pass: brad-adversary2.md is not "BRAD-ADVERSARY: CLEAR"')
+        TP.write(f'{f.folder}/brad-adversary3.md', f'BRAD-ADVERSARY: CLEAR\nHEAD: {f.head}\n')
+        self.passed(f.publish())                                     # the quiet control: the series ends CLEAR
+
+
 class PostedText(Base):
     """The text check of prepost_check.py runs on every publish, on the title, the body and the commit messages."""
     def test_verdict_line_in_the_body_is_refused(self):
@@ -293,6 +358,41 @@ class PostedText(Base):
 
     def test_agent_name_unset_is_refused(self):
         self.refused(Folder().publish(AGENT_NAME=''), 'pr-body.md needs the "Prepared by $AGENT_NAME" line')
+
+    def test_title_of_two_lines_is_refused(self):
+        # 2026-12-04 (self-run R20261204-1 D-18): the title is posted and read back as one line
+        f = Folder()
+        TP.write(f'{f.folder}/pr-title.txt', TP.TITLE.strip() + '\nand a second line\n')
+        self.refused(f.publish(), 'pr-title.txt must be one line of text: it holds a line break or control character (U+000A)')
+        TP.write(f'{f.folder}/pr-title.txt', TP.TITLE)
+        self.passed(f.publish())
+
+
+class TitleOneLine(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-1 D-18): text_ok refuses a title holding any line break or control character."""
+    BODY = 'Why.\n\nPrepared by Agent Example, the owner\'s AI agent.\n'
+    TITLE = 'Keep Send off while a note is sending'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def setUp(self):
+        from unittest import mock
+        p = mock.patch.object(G, 'AGENT_NAME', 'Agent Example')
+        p.start(); self.addCleanup(p.stop)
+
+    def test_a_line_break_or_control_character_is_refused(self):
+        for c in ('\n', '\r', '\r\n', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029', '\t', '\x00',
+                  '\x1b', '\x7f'):
+            with self.subTest(c=repr(c)):
+                with self.assertRaisesRegex(G.GateError, 'pr-title.txt must be one line of text'):
+                    self.NP.text_ok(self.TITLE.replace(' off ', f' off{c}'), self.BODY)
+
+    def test_control_one_line_titles_pass(self):
+        for t in (self.TITLE, 'Fix \u00e9t\u00e9 dates \u2014 \U0001F468\u200d\U0001F469 in the US-12 note (AC3)', 'x' * 199):
+            with self.subTest(t=t[:30]):
+                self.NP.text_ok(t, self.BODY)
 
 
 class SixMore(Base):
@@ -316,6 +416,15 @@ class SixMore(Base):
         self.only(f.publish(), "LOCAL-SUITE failures: ['app/y.test.ts']")         # run on this head, one file red
         TP.write(f'{F}/suite.json', json.dumps({'testResults': [ok]}))
         self.passed(f.publish())                                                 # run on this head, green
+
+    def test_local_suite_with_no_test_result_is_refused(self):
+        # 2026-12-04 (self-run R20261204-1 D-12): an empty report is could_not_run, never a pass
+        f = Folder(); F = f.folder
+        TP.write(f'{F}/LOCAL-SUITE', 'opted in\n'); TP.write(f'{F}/suite-head.txt', f.head + '\n')
+        TP.write(f'{F}/suite.json', json.dumps({'testResults': []}))
+        self.only(f.publish(), 'LOCAL-SUITE: suite.json holds no test result')
+        TP.write(f'{F}/suite.json', json.dumps({'testResults': [{'name': f'{f.wt}/app/x.test.ts', 'status': 'passed'}]}))
+        self.passed(f.publish())
 
     def test_wait_for_push_holds_until_every_named_pr_was_pushed(self):
         f = Folder()
@@ -364,6 +473,46 @@ class SixMore(Base):
         self.passed(f.publish())
 
 
+class LocalSuiteReport(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-1 D-12): suite_ok on every shape of a report that holds no test result, or no test
+    that passed (a name filter that matched no test: vitest's JSON reporter still lists the file as passed and counts its
+    skipped tests in numTotalTests). Each is refused as could_not_run; a report with one passed file is the control."""
+    HEAD = 'a' * 40
+    OK = {'name': '/wt/app/a.test.ts', 'status': 'passed'}
+    SKIPPED = [{'title': 'one', 'status': 'skipped'}, {'title': 'two', 'status': 'skipped'}]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def folder(self, report):
+        return check_folder({'suite-head.txt': self.HEAD + '\n', 'suite.json': json.dumps(report)})
+
+    def test_a_report_with_no_test_result_is_refused(self):
+        for report in ({'testResults': []}, {}, {'testResults': None}, {'testResults': {}}, {'testResults': 'passed'},
+                       {'testResults': [None]}, {'testResults': ['passed']}, [], None, 'passed',
+                       {'testResults': [self.OK], 'numTotalTests': 0},
+                       # a name filter that matched no test: the file is "passed", its tests skipped, none passed
+                       {'testResults': [dict(self.OK, assertionResults=self.SKIPPED)], 'numTotalTests': 2,
+                        'numPassedTests': 0, 'numPendingTests': 2},
+                       {'testResults': [dict(self.OK, assertionResults=self.SKIPPED)], 'numTotalTests': 2},
+                       {'testResults': [dict(self.OK, assertionResults=[])], 'numTotalTests': 2},
+                       {'testResults': [self.OK], 'numTotalTests': 2, 'numPassedTests': 0}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE: suite.json holds no test result'):
+                    self.NP.suite_ok(self.folder(report), '/wt', self.HEAD)
+
+    def test_control_one_passed_file_passes_and_one_failed_file_is_refused(self):
+        self.NP.suite_ok(self.folder({'testResults': [self.OK]}), '/wt', self.HEAD)
+        self.NP.suite_ok(self.folder({'testResults': [self.OK], 'numTotalTests': 3}), '/wt', self.HEAD)
+        passed_one = [{'title': 'one', 'status': 'passed'}] + self.SKIPPED[1:]     # the same shape, one test passed
+        self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, assertionResults=passed_one)], 'numTotalTests': 2,
+                                      'numPassedTests': 1, 'numPendingTests': 1}), '/wt', self.HEAD)
+        self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, assertionResults=passed_one)]}), '/wt', self.HEAD)
+        with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE failures'):
+            self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, status='failed')]}), '/wt', self.HEAD)
+
+
 class Go(Base):
     """--go against the local fork and the fake gh: the read-back uses the fork owner from GH_FORK_OWNER."""
     def view(self, f, login, **over):
@@ -378,8 +527,9 @@ class Go(Base):
         self.assertEqual(args[args.index('--head') + 1], 'fork-owner-x:fix/x')
         self.assertEqual(f.pushed(), f'refs/heads/fix/x {f.head}')
         self.assertEqual(read(f'{f.folder}/PUSHED').strip(), f.head)
-        rec = json.loads(read(f'{f.t}/ledger/published.jsonl'))
+        rec = json.loads(read(f'{f.t}/ledger/published.jsonl'))   # one line, verified
         self.assertTrue(rec['verified'])
+        self.assertEqual((rec['number'], rec['url']), (7, 'https://github.com/DrBradStanfield/roadmap/pull/7'))
         self.refused(f.publish(), 'already published')
 
     def test_unset_setting_keeps_the_default_owner(self):
@@ -387,6 +537,25 @@ class Go(Base):
         self.passed(f.publish('--go'))
         args = json.loads(read(f'{f.t}/ghd/create.json'))
         self.assertEqual(args[args.index('--head') + 1], G.DEFAULT_FORK_OWNER + ':fix/x')
+
+    def test_a_read_back_that_fails_still_records_the_pull_request(self):
+        # 2026-12-04 (self-run R20261204-1 D-19): the pull request exists once gh pr create returns; its ledger line
+        # is written whatever the read-back does, so a rerun is refused and the URL is on record
+        f = Folder(); self.view(f, G.DEFAULT_FORK_OWNER)
+        gh = read(f'{f.t}/bin/gh').replace("elif a[:2] == ['pr', 'view']:", "elif a[:2] == ['pr', 'view'] and os.path.exists("
+                                           "os.path.join(d, 'view-broken')):\n    print('not json')\nelif a[:2] == ['pr', 'view']:")
+        self.assertIn('view-broken', gh); TP.write(f'{f.t}/bin/gh', gh)
+        TP.write(f'{f.t}/ghd/view-broken', 'x\n')
+        rc, out = f.publish('--go')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('pr create', f.gh_calls())
+        recs = [json.loads(l) for l in read(f'{f.t}/ledger/published.jsonl').splitlines() if l.strip()]
+        self.assertEqual(len(recs), 1, recs)
+        self.assertEqual((recs[0]['branch'], recs[0]['url'], recs[0]['number'], recs[0]['head'], recs[0]['verified']),
+                         ('fix/x', 'https://github.com/DrBradStanfield/roadmap/pull/7', 7, f.head, False))
+        self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+        self.refused(f.publish('--go'), 'already published')     # a rerun does not open a second pull request
+        self.assertEqual(f.gh_calls().count('pr create'), 1)
 
     def test_read_back_by_another_author_is_a_mismatch(self):
         f = Folder(); self.view(f, 'someone-else')

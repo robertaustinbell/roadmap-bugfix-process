@@ -653,5 +653,90 @@ class Shared(unittest.TestCase):
                 self.assertEqual(G.kit_shape_rules(plain), [])
 
 
+class KitShapeAddedLines(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-1 D-15): gates.kit_shape_hits reads every line the head adds as content, by the
+    hunk counts of a text diff, with its file and line number. Each case builds a two-commit repository; the token is
+    the synthetic one above."""
+    def repo(self, base_files, head_files, config=()):
+        r = TP._tmp('shape-')
+        g = lambda *a: sp.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *a], cwd=r, check=True,
+                              capture_output=True).stdout.decode().strip()
+        g('init', '-q')
+        for k, v in config:
+            g('config', k, v)
+        for files in (base_files, head_files):
+            for name, data in files.items():
+                os.makedirs(os.path.dirname(f'{r}/{name}'), exist_ok=True)
+                with open(f'{r}/{name}', 'wb') as fh:
+                    fh.write(data.encode() if isinstance(data, str) else data)
+            g('add', '-A'); g('commit', '-qm', 'c')
+            if files is base_files:
+                base = g('rev-parse', 'HEAD')
+        return G.kit_shape_hits(r, base, g('rev-parse', 'HEAD'))
+
+    def test_a_line_whose_text_starts_like_a_diff_header_is_read(self):
+        for text in (f"++ t = '{TOKEN}'", f"++ b/other.txt {TOKEN}", f"+++ {TOKEN}", f"++\t{TOKEN}"):
+            with self.subTest(text=text):
+                hits, read = self.repo({'a.txt': 'x\n'}, {'b.txt': text + '\n'})
+                self.assertEqual((hits, read), (['b.txt:1 github_token'], 1))
+        self.assertEqual(self.repo({'a.txt': 'x\n'}, {'b.txt': '++ plain\n'}), ([], 1))   # read, and no hit
+
+    def test_each_added_line_keeps_its_file_and_line_number(self):
+        hits, read = self.repo({'a.txt': 'x\n'}, {'b.txt': f"++ b/elsewhere.txt\nplain\nt = '{TOKEN}'\n",
+                                                   'c.txt': f"++ q\n{TOKEN}\n"})
+        self.assertEqual((sorted(hits), read), (['b.txt:3 github_token', 'c.txt:2 github_token'], 5))
+
+    def test_removed_lines_are_counted_and_added_lines_read(self):
+        hits, read = self.repo({'a.txt': '-- old\n-- older\nkeep\n'}, {'a.txt': f"++ {TOKEN}\nkeep\nnew {TOKEN}\n"})
+        self.assertEqual((hits, read), (['a.txt:1 github_token', 'a.txt:3 github_token'], 2))
+
+    def test_only_a_newline_ends_a_line(self):
+        for sep in ('\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029', '\r'):
+            with self.subTest(sep=repr(sep)):
+                hits, read = self.repo({'a.txt': 'x\n'}, {'b.txt': f"t = 1;{sep}{TOKEN}\n"})
+                self.assertEqual((hits, read), (['b.txt:1 github_token'], 1))
+
+    def test_every_file_is_read_as_text(self):
+        cases = ((({'.gitattributes': '* -diff\n'}), {}),
+                 (({'.gitattributes': '*.txt binary\n'}), {}),
+                 (({'.gitattributes': '* diff=hide\n'}), {'diff.hide.textconv': 'true'}),
+                 (({}), {}))
+        for attrs, config in cases:
+            with self.subTest(attrs=attrs, config=config):
+                hits, read = self.repo({'a.txt': 'x\n'}, dict(attrs, **{'b.txt': f"t = '{TOKEN}'\n"}),
+                                       config=tuple(config.items()))
+                self.assertIn('b.txt:1 github_token', hits)
+        hits, read = self.repo({'a.txt': 'x\n'}, {'blob.bin': b'\x00\x01\x02\n' + f"{TOKEN}\n".encode()})
+        self.assertIn('blob.bin:2 github_token', hits)
+
+    def test_control_plain_lines_in_two_hunks(self):
+        hits, read = self.repo({'a.txt': 'one\ntwo\nthree\nfour\n'}, {'a.txt': f"one\n{TOKEN}\nthree\nfour\nfive\n"})
+        self.assertEqual((hits, read), (['a.txt:2 github_token'], 2))
+
+    def test_a_hunk_that_holds_context_lines_is_read_by_its_counts(self):
+        # without and with diff.interHunkContext in the repository's config
+        base = 'one\ntwo\nthree\nfour\nfive\nsix\n'
+        head = f"one\nTWO\nthree\nfour\n++ t = '{TOKEN}'\nsix\n"
+        for config in ((), (('diff.interHunkContext', '5'),)):
+            with self.subTest(config=config):
+                hits, read = self.repo({'a.txt': base}, {'a.txt': head}, config=config)
+                self.assertEqual((hits, read), (['a.txt:5 github_token'], 2))
+
+    def test_a_context_or_blank_line_inside_a_hunk_counts_against_both_counts(self):
+        from unittest import mock
+        added = f"++ t = '{TOKEN}'".encode()
+        out = sp.CompletedProcess([], 0, b'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -2,4 +2,4 @@\n'
+                                  b'-two\n+TWO\n three\n\n-five\n+' + added + b'\n', b'')
+        with mock.patch.object(G.sp, 'run', return_value=out):
+            self.assertEqual(G.kit_shape_hits('/nowhere', 'a' * 40, 'b' * 40), (['a.txt:5 github_token'], 2))
+
+    def test_an_unreadable_hunk_header_is_could_not_run(self):
+        from unittest import mock
+        out = sp.CompletedProcess([], 0, b'diff --git a/b.txt b/b.txt\n+++ b/b.txt\n@@ garbled @@\n+x\n', b'')
+        with mock.patch.object(G.sp, 'run', return_value=out):
+            with self.assertRaisesRegex(G.GateError, 'secret check could not run'):
+                G.kit_shape_hits('/nowhere', 'a' * 40, 'b' * 40)
+
+
 if __name__ == '__main__':
     unittest.main()
