@@ -20,9 +20,9 @@ never a pass.
 Order (GATES.md, "On another repository"): the general checks run first, and all of them run on any repository.
   1. from the fix folder and the PR text alone: hold and pause files, house prose, the sign-off line, the generated
      block, claims.md, the "Not tested" section, and no 'VERDICT:' line or harm class in the title or the body;
-  2. from the diff against the base: universal claims, "untouched" claims, size, stated net prod-LOC, and in every
-     commit message the same two refusals, and an AI tool's trailer (check 14: a WARN, or a FAIL under
-     AI_TRAILER_CHECK=block);
+  2. from the diff against the base: universal claims, "untouched" claims, size, lines removed from a test file that
+     exists at base (check 15: a WARN only), stated net prod-LOC, and in every commit message the same two refusals,
+     and an AI tool's trailer (check 14: a WARN, or a FAIL under AI_TRAILER_CHECK=block);
   3. the checks written for one repository: the story ids (check 1, 2 and 4) and the shared health logic rule.
 A check of group 3 that does not apply prints a line starting "N/A: " with the reason; it is counted in the summary.
 Settings (environment; unset keeps the first repository's value): BASE_REF (the default of --base), STORY_FILE
@@ -299,6 +299,27 @@ if base is not None:
             if not _real:
                 res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
                             'or say in NOTES why the mock is enough (#1968)')
+
+    # 15. lines removed from a test file that exists at base (Coach trial R20261204-1, 2; a WARN that never fails).
+    # docs/quality-gates.md, Gate 0: a removed line in a test that exists at base needs a person's approval, recorded
+    # in the PR body. Its hand-run grep reads *.test.* and *.spec.* only, and in run R20261204-1 a fix removed a line
+    # from gates/test_surfaces.py that the grep did not see; the maintainer pass blocked on it. Python test_*.py files
+    # count here too. A deleted test file counts with all its lines; a rename is read as a delete and an add.
+    # By the gate rule (process.md, section 8) a new check stays a WARN until it has been attacked on about 200
+    # commits: in that run's history 29 of 148 commits would warn, not triaged for false warnings. A failed read
+    # here is a WARN too, so this check can never block.
+    _BASE_TEST = re.compile(r'(\.(test|spec)\.[^/]+$)|(^|/)test_[^/]*\.py$')
+    _rm = subprocess.run(['git', 'diff', '--numstat', '--no-renames', '--diff-filter=MD', f'{base}...HEAD'], cwd=W,
+                         capture_output=True, text=True)
+    if _rm.returncode:
+        res('WARN', f'removed lines in base test files were not read (git diff: {_rm.stderr.strip()[:200]}); check '
+                    'docs/quality-gates.md, Gate 0 by hand')
+    for _row in (x.split('\t', 2) for x in _rm.stdout.splitlines() if x.count('\t') >= 2):
+        if _BASE_TEST.search(_row[2]) and _row[1] not in ('0', '-'):
+            res('WARN', f'{_row[2]}: {_row[1]} line(s) removed from a test file that exists at base. A change to a '
+                        'test that exists at base needs a person\'s approval, recorded in the PR body (docs/quality-'
+                        'gates.md, Gate 0): restore the lines, or put the change to the owner under "Needs your '
+                        'decision". This line is a warning only; it does not supply that approval')
 
     # 12. net prod-LOC by script (2026-11-29, Meta catching-tests paper re-read, Austin approved). The maintainer sent
     # back #2235, #2244, #2255 and #2257 for a wrong or missing net prod-LOC; three of the four were raised by none of our

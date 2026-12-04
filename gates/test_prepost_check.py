@@ -613,6 +613,57 @@ class FixerFiles(Base):
         self.assertNotIn('lacks', f.run()[1])
 
 
+class BaseTestLinesRemoved(Base):
+    """Coach trial R20261204-1, 2: a WARN for each test file that exists at base and loses lines, Python test_*.py
+    included. It never fails the gate: a new check stays a WARN until it has been attacked on about 200 commits
+    (process.md, section 8)."""
+    OLD_TS = "it('one', () => {});\nit('two', () => {});\nit('three', () => {});\n"
+    OLD_PY = 'def test_a():\n    assert 1 == 1\n'
+
+    def fix_on_a_base_with_tests(self, files):
+        """A Fix whose base also holds app/old.test.ts, tools/test_old.py and app/gone.spec.ts, and whose branch then
+        makes one more commit writing files (a path mapped to None is deleted)."""
+        f = Fix()
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        for p, c in (('app/old.test.ts', self.OLD_TS), ('tools/test_old.py', self.OLD_PY),
+                     ('app/gone.spec.ts', "it('gone', () => {});\n")):
+            write(f'{f.wt}/{p}', c)
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'tests at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        for p, c in files.items():
+            if c is None:
+                os.remove(f'{f.wt}/{p}')
+            else:
+                write(f'{f.wt}/{p}', c)
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', MSG)
+        return f
+
+    def warned(self, out):
+        return [l for l in out.splitlines() if l.startswith('WARN: ') and 'a test file that exists at base' in l]
+
+    def test_removed_lines_in_base_tests_warn_by_file_and_fail_nothing(self):
+        f = self.fix_on_a_base_with_tests({'app/old.test.ts': self.OLD_TS.replace("it('two', () => {});\n", ''),
+                                           'tools/test_old.py': self.OLD_PY.replace('1 == 1', '1 == 2'),
+                                           'app/gone.spec.ts': None})
+        rc, out = f.run()
+        self.clean((rc, out))
+        w = self.warned(out)
+        self.assertEqual(len(w), 3, out)
+        for p in ('app/old.test.ts: 1 line', 'tools/test_old.py: 1 line', 'app/gone.spec.ts: 1 line'):
+            self.assertTrue(any(p in l for l in w), (p, out))
+
+    def test_new_test_files_appended_lines_and_production_edits_do_not_warn(self):
+        f = self.fix_on_a_base_with_tests({'app/old.test.ts': self.OLD_TS + "it('four', () => {});\n",
+                                           # a comment and a file under tests/: netloc.py counts neither, so the
+                                           # stated net prod-LOC of 0 still holds (a test_*.py elsewhere counts there)
+                                           'tools/test_old.py': self.OLD_PY + '# a second case follows\n',
+                                           'tests/test_new.py': 'def test_c():\n    assert 3 == 3\n'})
+        rc, out = f.run()
+        self.clean((rc, out))
+        self.assertEqual(self.warned(out), [], out)    # app/x.ts loses a line too: production, not a test
+
+
 THEIRS = STORY0.replace('- AC1: one\n', '- AC1: one\n- AC2: theirs\n')   # another writer adds US-01 AC2
 STORY_PR = [{'number': 5, 'title': 't', 'headRefName': 'b', 'headRefOid': '1' * 40, 'body': '', 'author': {'login': 'x'},
              'files': [{'path': 'docs/user-stories.md', 'additions': 1, 'deletions': 0}]}]
