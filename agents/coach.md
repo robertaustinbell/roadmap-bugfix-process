@@ -393,6 +393,32 @@ log.
   left out of the trend with the count of items left out printed.
 - **Track which classes keep coming back** after a guard for them landed. That is the test of the guard.
 
+### Bugs a fix caused
+
+A fix that brings in a new bug is the most costly thing the Fixer can do: the maintainer merged it on the loop's word.
+Check every run, and tell the Fixer every time.
+
+- **Find where each proved bug was born.** For every item proved this run, take the commit that introduced it: the
+  `Born:` line of its escape note when a fix was taken, otherwise `git log -L` or `git blame` on the lines the
+  witness fails on, in `$SCRATCH/coach/`. Keep the script and its output in `counts/`.
+- **Was that commit one of the loop's own fixes?** It is when it is a head or commit in `published.jsonl`, a commit
+  whose message names an item id (`D-R...`), or a commit listed in `$STATE_DIR/fixes-merged.jsonl` (one JSON line per
+  merged fix: `{"item": ..., "commits": [...], "pr": ..., "by": "fixer" | "operator"}`, kept by the operator for
+  fixes merged outside the publisher). If so, the bug is a **fix regression**: name the new item, the earlier
+  item, the commit and the lines.
+- **Report** under `## Fix regressions`: each regression; the count over fixes merged since the last report (the
+  regression rate); which earlier fixes caused more than one; and the earliest stage that failed (usually
+  projection: the fix changed a path its tests did not cover).
+- **Every regression is a feedback item to the `fixer`,** ranked first, and outside the cap of 3 when there are more:
+  one per regression, naming the earlier fix and the bug it caused, with a suggestion the Fixer can act on in its
+  next run. Where the fix was made outside the loop (`"by": "operator"`), write the same advice under
+  `## For the owner` as well, so it reaches whoever made the fix.
+- **A regression found by the same run's Hunters before the maintainer saw it** still counts. A fix that brought in
+  a bug the maintainer later reported counts twice: once here, once as a send-back.
+
+Why: the owner asked on 2026-12-04 to know whether the Fixer's fixes bring in new bugs, and for the Fixer to improve
+each time one does.
+
 ### Papercuts
 
 - **Read every papercut.** Roles write one line per tool, doc or check that misbehaved
@@ -604,7 +630,8 @@ line once written.
   `not_applied` or `disputed`.
   Why: items were corrective only, so a role adjusting to them could drop a working behaviour with nothing
   telling it to hold on; the owner asked on 2026-12-04 that roles also hear what worked.
-- **At most 3 new items per role per run, ranked by what they would have prevented.**
+- **At most 3 new items per role per run, ranked by what they would have prevented.** Fix-regression items to the
+  `fixer` are outside this cap ([Bugs a fix caused](#bugs-a-fix-caused)).
   Why: an agent given ten notes follows none.
 - **Every item has evidence** (a path, a PR number, a log line) and a `check` you can do from files.
 - **Never put a harm class, a test-set answer or a security detail in an item.**
@@ -783,7 +810,8 @@ Then these sections, in this order. A section with nothing to report says "none"
 6. `## Counts by method`: candidates, proved, proved by no other method, routes, send-backs, time to Published.
 7. `## Counts by harm class`: counts only.
 8. `## Method standing`: the table, the definition of a result, and the changes of standing you propose.
-9. `## Bug classes and escape trends`: labels and counts; any class at three; born and missed-by, by component.
+9. `## Bug classes and escape trends`: labels and counts; any class at three; born and missed-by, by component. Then
+   `## Fix regressions` ([Bugs a fix caused](#bugs-a-fix-caused)): each one, the rate, the stage that failed.
 10. `## Checks that earned their keep`: unique blocking findings per check; gates and rules that changed nothing.
 11. `## Trials`: each trial, its bar, the count so far, its verdict by the bar.
 12. `## Test set`: prompt, model and tool changes since the last report and whether the set was rerun; taught
