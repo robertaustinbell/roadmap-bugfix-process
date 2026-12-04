@@ -7,7 +7,9 @@ environment wins over the file, so a one-off override still works.
 
 File: $LOOP_CONFIG if set, else `loop.env` in the kit root (git-ignored; copy loop.env.example).
 Format: KEY=VALUE lines, `#` comments, optional quotes around the value. Only the keys in KEYS
-are accepted, so a typo fails loudly instead of being ignored. Secrets never go in this file:
+are accepted, so a typo fails loudly instead of being ignored. A comment goes on a line of its own: a `#` after the
+value that follows a space or starts the value (`NO_FETCH=1  # no remote`) is an error naming the line and the
+setting, never part of the value (owner, 2026-12-04). A `#` inside a value written in quotes is kept. Secrets never go in this file:
 a name that looks like a token, key or password is refused.
 
     python3 scripts/loopenv.py show     effective settings and where each came from
@@ -141,6 +143,7 @@ PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 
 INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'DRIVER_PATH', 'PATH', 'LOOP_ROLE'}
 SECRET = re.compile(r'TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL|^GH_TOKEN$|^GITHUB_TOKEN$', re.I)
 LINE = re.compile(r'^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$')
+NOTE = re.compile(r'(?:^|\s)#')   # a `#` that starts the value or follows a space: a note, refused in parse
 
 
 # ---------------------------------------------------------------- ROLE_MODELS: a launcher and a model per role
@@ -278,6 +281,10 @@ def parse(text, where='loop.env'):
             raise ConfigError(f'{where}:{n}: {key} looks like a secret; secrets never go in this file')
         if key not in KEYS:
             raise ConfigError(f'{where}:{n}: unknown setting {key} (see loop.env.example)')
+        quoted = len(val) >= 2 and val[0] == val[-1] and val[0] in '"\'' and val[0] not in val[1:-1]
+        if not quoted and NOTE.search(val):
+            raise ConfigError(f'{where}:{n}: {key} has a note after its value; a note goes on a line of its own that '
+                              'starts with #, and a value that holds " #" is written in quotes')
         if len(val) >= 2 and val[0] == val[-1] and val[0] in '"\'':
             val = val[1:-1]
         if not val:
