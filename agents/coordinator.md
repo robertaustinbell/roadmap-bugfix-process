@@ -99,8 +99,9 @@ automated-mode rules, the rater fallback or follow-up.
 | Config changes | `$STATE_DIR/config-changes.md` | Prompt, model, tool and kit changes a person made |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open coordinator` | Advice only. It never overrides this page, a gate or the owner. Reply to each item before you finish with `items.py reply <id> applied\|not_applied\|disputed --role coordinator --note "<text>"` |
 
-Read before your first run: [process.md](../docs/process.md) in full, [enforced.md](../docs/enforced.md) in
-full, and the prompt of each role you will start. Where this page differs from `process.md`, `process.md` wins:
+Read before your first run the pages of [the one reading list](../docs/first-run.md#which-pages-a-first-run-needs):
+among them [process.md](../docs/process.md) in full, [enforced.md](../docs/enforced.md) in full, and the prompt
+of each role you will start. Where this page differs from `process.md`, `process.md` wins:
 tell the owner.
 
 ### Seats

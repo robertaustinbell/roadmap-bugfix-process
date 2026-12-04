@@ -8,7 +8,8 @@
 > ([its record](../evidence/lessons/PIPELINE-HISTORY.md)). This page joins the two with the
 > v0.8 design ([design/v0.8](design/v0.8/PROCESS-v0.8.md)) into one loop.
 
-This is the whole process on one page. It is written for two readers: an agent picking
+This is the whole process in one file, about 800 lines; [checklist.md](checklist.md) lists a run's steps on one
+page. It is written for two readers: an agent picking
 the loop up cold (Brad's agent, or anyone's), and the owner running it today. Each role
 has one prompt in [agents/](../agents/). What a script enforces and what is only asked of
 an agent is listed in [enforced.md](enforced.md).

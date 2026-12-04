@@ -2,7 +2,8 @@
 
 ## Quick start
 
-A dry run with publishing off, on a local copy of the repository with no remote. **What never happens:** nothing is
+A dry run with publishing off, on a local copy of the repository with no remote. The same steps, one line each
+with no reasons, are in [checklist.md](checklist.md). **What never happens:** nothing is
 pushed, no pull request or issue is opened, nothing is posted and no message is sent. `PUBLISH=off` makes the
 publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches or starts `gh`.
 
@@ -73,7 +74,8 @@ without it, and [Running it as the maintainer](#running-it-as-the-maintainer) li
 
 ## Which pages a first run needs
 
-Read these, in this order. Nothing else is needed for a first pass with publishing off.
+This is the one reading list for a first run; README and the other pages point here. Read these, in this
+order. Nothing else is needed for a first pass with publishing off.
 
 1. This page.
 2. [process.md](process.md), in full.
@@ -83,7 +85,12 @@ Read these, in this order. Nothing else is needed for a first pass with publishi
    [coordinator-hunt.md](../agents/coordinator-hunt.md) before the Mapper starts and
    [coordinator-fix.md](../agents/coordinator-fix.md) before the first Fixer starts, and the prompt of each
    role as it is started: the Mapper, the Hunter with one method card, the Decider, the Fixer, the three
-   checkers with [checker-common.md](../agents/checker-common.md), and the Repair.
+   checkers with [checker-common.md](../agents/checker-common.md), and the Repair. Of
+   [coordinator-publish.md](../agents/coordinator-publish.md), only these parts, as
+   [coordinator.md](../agents/coordinator.md) says: [Steps 15 and 16](../agents/coordinator-publish.md#steps-15-and-16),
+   points 2 to 4 of [Publishing](../agents/coordinator-publish.md#publishing) for the publisher's dry run, and
+   [Questions to the maintainer](../agents/coordinator-publish.md#questions-to-the-maintainer) when an item is
+   routed `question`.
 6. [ledger/HARM-RUBRIC.md](../ledger/HARM-RUBRIC.md) and the first rule of
    [security-findings.md](security-findings.md).
 7. On a repository other than the roadmap: [gates/GATES.md](../gates/GATES.md), section "On another
@@ -95,7 +102,7 @@ Reference for later stages. A first pass does not need these, and none of them i
 
 | Page or folder | Needed when |
 |---|---|
-| [agents/coordinator-publish.md](../agents/coordinator-publish.md), past its steps 15 and 16 and its points 2 to 4 | Publishing is on, or a pull request is already open |
+| The rest of [agents/coordinator-publish.md](../agents/coordinator-publish.md): all but the parts in item 5 above | Publishing is on, or a pull request is already open |
 | [agents/coordinator-automated.md](../agents/coordinator-automated.md) | The session is automated, a scheduler or a manager agent starts the Coordinator, or the owner approved the run in advance and is not there |
 | [coordination-with-brads-agent.md](coordination-with-brads-agent.md), the rest of [security-findings.md](security-findings.md) | Anything reaches the maintainer's side |
 | [agents/question.md](../agents/question.md), [agents/sweep.md](../agents/sweep.md) | An item is routed `question`; a run has published something |
@@ -984,7 +991,8 @@ something is published. Read [enforced.md](enforced.md) before the first run wit
 
 The list at the top of this page says which pages a first run needs and which are reference.
 
-1. [process.md](process.md): the whole loop on one page.
+1. [process.md](process.md): the whole loop, in one file. [checklist.md](checklist.md) is the one-page list of
+   a run's steps.
 2. [enforced.md](enforced.md): which rules a script holds, which are only asked, and what is not built.
 3. [agents/coordinator.md](../agents/coordinator.md), then [agents/README.md](../agents/README.md) and the
    prompt of each role you will start. Before the first run with publishing on:
