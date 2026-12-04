@@ -538,7 +538,7 @@ fail the gate until it has been replayed on real history (the setting `AI_TRAILE
 so a gate log with `0 FAIL` can still hold such a line: read the WARN lines. It knows a
 list of names and three line shapes, so read the messages all the same.
 Lines it marks `[U]` hold a universal
-word. Report every copy of a wide sentence in one pass. A wide sentence found in a later
+word, or are the PR title or a commit subject (marked whatever their words). Report every copy of a wide sentence in one pass. A wide sentence found in a later
 round that was already in the first round's diff is a first-round miss
 ([Round 2 judges the change](#round-2-judges-the-change)).
 
