@@ -86,8 +86,8 @@ What run-role enforces, and what it does not:
   names in ROLE_PASS (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
 - gh sees an empty config folder, so it is signed out. git has every credential helper turned
   off and every github.com push URL rewritten to an address that fails, so `git push` cannot work.
-- Finders and Hunters write to a fresh private folder outside STATE_DIR with their own copy of
-  known.json; their output moves into place only when they exit: a finder's into
+- Finders and Hunters write to a fresh private folder outside STATE_DIR (under $SCRATCH/tmp where
+  SCRATCH is set, never the system temp folder then) with their own copy of known.json; their output moves into place only when they exit: a finder's into
   <round or run folder>/findings/<id>/, a Hunter's into <round or run folder>/hunt/<id>/ (the
   Coordinator names <id> for the method and area, for example break-it.sleep-import). Neither can
   read another's output by its known path while both run. A Hunter's known.json is the round or
@@ -812,7 +812,7 @@ def run_role(a):
     if pid_file:
         write_pid(pid_file, dict(record, pid=os.getpid(), started=now_utc(), state='running'))
     if private:
-        out = tempfile.mkdtemp(prefix=f'{role}-{mid}-')
+        out = tempfile.mkdtemp(prefix=f'{role}-{mid}-', dir=scratch_tmp() or None)   # under $SCRATCH where it is set
         known = next((p for p in (os.path.join(rd, 'known.json'), os.path.join(sd, 'memory', 'known.json'))
                       if os.path.exists(p)), '')
         if known:
