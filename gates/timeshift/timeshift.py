@@ -27,7 +27,8 @@ the offset from now: at a shift of whole days SHIFT_DAYS holds it and SHIFT_MS i
 holds it, to the millisecond, and SHIFT_DAYS is 0) and each --clock-env NAME=FORMAT (formats: days, ms, seconds,
 faketime "+<seconds>s", epoch, iso; days is whole days, rounded down). The runner, or a shim it loads, must read one
 of those and move its clock; this script cannot do that for it. Exit status 0 of the command is a pass, anything else
-a failure of that file.
+a failure of that file, whatever the number: a file that fails at shift 0 is not counted at any shift, and the bisect
+looks for the first day the file fails at all (the report shows the status seen where the failure was found).
 The probe prints the current Unix time in seconds as the runner sees it. It is run at shift 0 and at +400 days: when
 the two do not differ by about 400 days the runner cannot be clock-shifted this way, and the script says so and
 exits 3. --cmd without --probe-cmd also exits 3: a run nobody showed to be shifted is not a clean run.
@@ -225,12 +226,19 @@ def run(wt, files, shift, workers, shift_ms=None):
     return parse_report(data, wt)
 
 
+def failure_id(key):
+    """What makes two failures the same one. Under --cmd a failure is its file's, whatever exit status the command
+    gave (a runner may exit with its count of failing tests, so the status changes from day to day); under vitest it
+    is the named test. Used at every comparison: shift 0, the bisect, the edge moments (self-run R20261204-2 D-11)."""
+    return key[0] if CMD is not None else key
+
+
 def bisect(wt, key, hi, workers):
-    """First shift in (0, hi] at which `key` fails, by binary search on its file alone."""
+    """First shift in (0, hi] at which `key` fails (failure_id), by binary search on its file alone."""
     lo = 0
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        if key in run(wt, [key[0]], mid, workers):
+        if failure_id(key) in {failure_id(k) for k in run(wt, [key[0]], mid, workers)}:
             hi = mid
         else:
             lo = mid
@@ -317,6 +325,7 @@ def main():
         return text, rows
 
     base = run(wt, files, 0, a.workers)
+    base_ids = {failure_id(k) for k in base}
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=wt, capture_output=True, text=True,
                           check=False).stdout.strip()
     mode = "suite" if a.suite else "gate"
@@ -327,15 +336,18 @@ def main():
         lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}"
                      + (f"; {edge_moved:.3f} days under SHIFT_MS={PROBE_EDGE_MS} (as at an edge moment)"
                         if edge_moved is not None else ""))
-    found, skipped = [], 0
+    found, skipped, bisected = [], 0, set()
     todo = [f"+{s}" for s in shifts] + (["the edge moments"] if a.edges else [])
     save(lines, found, skipped, f"not finished: shift 0 has run; still to run: {', '.join(todo)}")
     for i, s in enumerate(shifts):
-        new = {k: v for k, v in run(wt, files, s, a.workers).items() if k not in base}
+        new = {k: v for k, v in run(wt, files, s, a.workers).items() if failure_id(k) not in base_ids}
         for key, msg in sorted(new.items()):
             if key[0] in known:
                 skipped += 1
                 continue
+            if failure_id(key) in bisected:   # found at an earlier shift already: its first day is in the report
+                continue
+            bisected.add(failure_id(key))
             day = bisect(wt, key, s, a.workers)
             found.append((today + dt.timedelta(days=day), day, key, msg))
         lines.append(f"Shift +{s}: {len(new)} new failures")
@@ -347,15 +359,15 @@ def main():
         hits = {}
         for n, at in enumerate(moments, 1):
             new = run(wt, files, 0, a.workers, int((at - now).total_seconds() * 1000))
-            for key, msg in new.items():
-                if key not in base and key[0] not in known:
-                    hits.setdefault(key, (at, msg))
+            for key, msg in sorted(new.items()):
+                if failure_id(key) not in base_ids and key[0] not in known:
+                    hits.setdefault(failure_id(key), (key, at, msg))
             edge_found = found + [(h_at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg)
-                                  for key, (h_at, msg) in hits.items()]
+                                  for key, h_at, msg in hits.values()]
             save(lines + [f"Edge instants tried: {n} of {len(moments)}; tests failing at one: {len(hits)}"], edge_found,
                  skipped, f"not finished: {n} of {len(moments)} edge moments have run")
         lines.append(f"Edge instants tried: {len(moments)}; tests failing at one: {len(hits)}")
-        for key, (at, msg) in sorted(hits.items()):
+        for key, at, msg in sorted(hits.values(), key=lambda h: h[0]):
             found.append((at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg))
     text, rows = save(lines, found, skipped, "complete")
     print(text, end="")

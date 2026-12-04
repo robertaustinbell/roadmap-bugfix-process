@@ -202,6 +202,66 @@ class OtherRunner(unittest.TestCase):
         self.could_not_run((p.returncode, p.stdout), 'vitest wrote no JSON report at shift 0')
 
 
+# 2026-12-04, self-run R20261204-2 D-11: under --cmd a failure was keyed by its exit status, so a runner that exits with
+# its count of failing tests was bisected to the day its status first reached the last value seen, not to its first
+# failing day. The runners below read the offset (SHIFT_DAYS + SHIFT_MS) as whole days.
+DAYS = 'import os, sys\nday = int(os.environ.get("SHIFT_DAYS", "0")) + int(os.environ.get("SHIFT_MS", "0")) // 86400000\n'
+
+
+def status_runner(*steps):
+    """A test file that exits with the status of the last (day, status) step reached, 0 before the first."""
+    return DAYS + 'sys.exit(max([0] + [s for d, s in %r if day >= d][-1:]))\n' % (list(steps),)
+
+
+class CmdExitStatus(unittest.TestCase):
+    """A file is one failure whatever exit status the command gives: shift 0, the bisect and the edge moments compare
+    the file, and the report has one row for it."""
+    def run_with(self, text, *args):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/counted.py', text)
+        return r.run(*args, 'tests/counted.py')
+
+    @staticmethod
+    def rows(out, name='tests/counted.py'):
+        return [l for l in out.split('\n') if l.startswith('- **') and f'`{name}`' in l]
+
+    def test_a_runner_whose_exit_status_counts_failures_is_bisected_to_the_first_failing_day(self):
+        rc, out = self.run_with(status_runner((10, 1), (20, 2)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 2)', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+
+    def test_a_status_that_falls_after_the_first_failing_day_is_still_bisected_to_that_day(self):
+        rc, out = self.run_with(status_runner((10, 2), (20, 1)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+
+    def test_a_file_found_at_two_shifts_with_two_statuses_is_one_row(self):
+        rc, out = self.run_with(status_runner((10, 1), (20, 2)), '--shifts', '15,31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+
+    def test_a_file_that_fails_at_shift_0_is_not_counted_whatever_status_it_gives_later(self):
+        rc, out = self.run_with(status_runner((0, 1), (20, 2)), '--shifts', '31')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Failing at shift 0 (not counted): 1\n- shift 0: `tests/counted.py` > (exit status 1)', out)
+        self.assertIn('Shift +31: 0 new failures', out)
+        self.assertEqual(self.rows(out), [], out)
+
+    def test_a_file_failing_at_edge_moments_with_two_statuses_is_one_edge_row(self):
+        rc, out = self.run_with(status_runner((100, 1), (200, 2)), '--shifts', '1', '--edges')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('tests failing at one: 1', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+        self.assertRegex(self.rows(out)[0], r'UTC \(edge\)\*\* +`tests/counted.py` > \(exit status 1\)')
+
+    def test_control_a_runner_with_one_failure_status_is_bisected_to_the_first_failing_day(self):
+        rc, out = self.run_with(status_runner((10, 1)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+
+
 def load_timeshift():
     spec = importlib.util.spec_from_file_location('timeshift_under_test', SCRIPT)
     m = importlib.util.module_from_spec(spec)
