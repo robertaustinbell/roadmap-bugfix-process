@@ -353,5 +353,101 @@ class Sources(unittest.TestCase):
         self.assertIn('surface lines', self.out(*ok))
 
 
+SENTENCE = 'No reading is ever lost.'
+
+
+def committed_rows(case, files, *config):
+    """(folder, diff_rows) for one commit that writes `files` ({path: text}) into a new repository in the system temp
+    folder, with git's own diff. The folder is removed when the test ends."""
+    tmp = tempfile.TemporaryDirectory(prefix='surfaces-diff-')
+    case.addCleanup(tmp.cleanup)
+    d = os.path.realpath(tmp.name)
+    git(d, 'init', '-q')
+    for c in config:
+        git(d, 'config', *c)
+    write(f'{d}/README.md', 'base\n')
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'base')
+    for path, text in files.items():
+        os.makedirs(os.path.dirname(f'{d}/{path}'), exist_ok=True)
+        with open(f'{d}/{path}', 'w', encoding='utf-8') as f:
+            f.write(text)
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'fix')
+    return d, S.diff_rows(git_diff(d))
+
+
+def git_diff(d, *args):
+    """git's own -U0 diff of the last commit, decoded without turning a '\\r' into a line break."""
+    return sp.run(['git', *(args or ('diff', '-U0', '--no-color', 'HEAD~1..HEAD', '--'))], cwd=d, check=True,
+                  capture_output=True).stdout.decode('utf-8', 'replace')
+
+
+class DiffPaths(unittest.TestCase):
+    """Every added line of every file is read: whatever the file is named, and whatever the line starts with
+    (self-run R20261204-2 D-5). The diff is git's own, as surfaces.py asks for it."""
+    def listed(self, files, where, *config):
+        _, rows = committed_rows(self, files, *config)
+        self.assertIn(('code comment', where, SENTENCE), rows, rows)
+
+    def test_a_comment_in_a_file_whose_name_has_a_space_is_listed(self):
+        self.listed({'app/my notes.ts': f'// {SENTENCE}\n'}, 'app/my notes.ts:1')
+
+    def test_a_comment_in_a_file_whose_name_is_not_ascii_is_listed(self):
+        self.listed({'app/café.ts': f'// {SENTENCE}\n'}, 'app/café.ts:1')
+        self.listed({'app/café.ts': f'// {SENTENCE}\n'}, 'app/café.ts:1', ('core.quotePath', 'false'))
+
+    def test_a_comment_in_a_file_whose_name_git_quotes_for_another_reason_is_listed(self):
+        for name in ('app/my café.ts', 'app/q"x.ts', 'app/back\\slash.ts', 'app/tab\tx.ts', 'app/日本.swift'):
+            with self.subTest(name=name):
+                self.listed({name: f'// {SENTENCE}\n'}, f'{name}:1')
+
+    def test_a_comment_after_an_added_line_that_starts_with_two_plus_signs_is_listed(self):
+        self.listed({'app/a.js': f'let i = 0;\n++ i;\n// {SENTENCE}\n'}, 'app/a.js:3')
+        self.listed({'app/a.js': f'let i = 0;\n++i;\n++ b/x;\n// {SENTENCE}\n'}, 'app/a.js:4')
+
+    def test_a_removed_line_that_starts_with_two_minus_signs_beside_an_added_one_with_two_plus_signs(self):
+        d, _ = committed_rows(self, {'app/a.js': 'let i = 0;\n-- i;\n'})
+        write(f'{d}/app/a.js', f'let i = 0;\n++ i;\n// {SENTENCE}\n')
+        git(d, 'commit', '-q', '-am', 'swap')
+        self.assertEqual(S.diff_rows(git_diff(d)), [('code comment', 'app/a.js:3', SENTENCE)])
+
+    def test_a_comment_after_a_line_holding_a_form_feed_or_a_unicode_line_break_is_listed_at_its_line(self):
+        for sep in ('\x0c', '\x0b', '\x1c', '\x85', '\u2028', '\u2029', '\r'):
+            with self.subTest(sep=repr(sep)):
+                self.listed({'app/s.ts': f'const s = "a{sep}b";\n// {SENTENCE}\n'}, 'app/s.ts:2')
+        d, _ = committed_rows(self, {'app/s.ts': f'const s = "a\rb";\r\n// {SENTENCE}\r\n'})   # CRLF, read by collect
+        rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+        self.assertIn(('code comment', 'app/s.ts:2', SENTENCE), rows)
+
+    def test_a_comment_in_the_file_after_a_deleted_or_a_binary_file_is_listed(self):
+        d, _ = committed_rows(self, {'app/old.ts': '// gone\n', 'app/img.bin': 'a\x00b'})
+        os.remove(f'{d}/app/old.ts')
+        with open(f'{d}/app/img.bin', 'wb') as f:
+            f.write(b'c\x00d')
+        write(f'{d}/app/z.ts', f'// {SENTENCE}\n')
+        git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'more')
+        self.assertEqual(S.diff_rows(git_diff(d)), [('code comment', 'app/z.ts:1', SENTENCE)])
+
+    def test_a_diff_git_does_not_write_is_refused_not_read(self):
+        head = 'diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n'
+        for bad in (head + '@@ garbled @@\n+// x\n',                     # a hunk header it cannot read
+                    head + '@@ -0,0 +1,2 @@\n+// x\n',                    # cut short
+                    head + '@@ -0,0 +1 @@\n+// x\nstray\n+// y\n',      # an added line outside a hunk
+                    head + '@@ -1 +1 @@\nstray\n',                        # a line the counts do not allow
+                    'diff --git x.ts x.ts\n--- x.ts\n+++ x.ts\n@@ -0,0 +1 @@\n+// x\n'):   # no b/ prefix
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                S.diff_rows(bad)
+
+    def test_collect_asks_for_the_prefixes_whatever_the_repository_sets(self):
+        for setting in (('diff.noprefix', 'true'), ('diff.mnemonicPrefix', 'true'), ('core.quotePath', 'true')):
+            with self.subTest(setting=setting):
+                d, _ = committed_rows(self, {'app/my café.ts': f'// {SENTENCE}\n'})
+                git(d, 'config', *setting)                     # after the plain diff above, before collect's own
+                rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+                self.assertIn(('code comment', 'app/my café.ts:1', SENTENCE), rows)
+
+    def test_control_a_comment_in_a_plain_file_name_is_listed(self):
+        self.listed({'app/b.js': f'let i = 0;\n// {SENTENCE}\n'}, 'app/b.js:2')
+
+
 if __name__ == '__main__':
     unittest.main()

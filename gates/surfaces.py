@@ -30,11 +30,12 @@ folder (gates.safe_path); base and head must be plain refs or shas (gates.checke
 import argparse, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+import netloc as NL  # noqa: E402  (header_path: the one reader of a diff header's path)
 
 UNIVERSAL = re.compile(r"\b(any|every|each|all|always|never|cannot|can't|no|none|nothing|only|whole|as on main)\b", re.I)
 TITLE_CALL = re.compile(r"""\b(?:describe|it|test)(?:\.each\([^)]*\))?\s*\(\s*(['"`])(.+?)\1""")
 TEST_FILE = re.compile(r"\.test\.[cm]?[jt]sx?$")
-HUNK_START = re.compile(r"\+(\d+)")
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 CODE_EXT = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".py")
 
 
@@ -60,10 +61,13 @@ def comment_text(line):
 
 
 def git(wt, *args):
-    """stdout of one git call in the checked worktree (cwd=, never -C). args: fixed words and checked refs only."""
+    """stdout of one git call in the checked worktree (cwd=, never -C). args: fixed words and checked refs only.
+    Read as bytes and decoded here: text mode would turn a '\r' inside a line into a line break, and the diff's hunk
+    counts would no longer match its lines."""
     wt = G.safe_path(wt)
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
-    return subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True, env=env, check=True).stdout
+    out = subprocess.run(["git", *args], cwd=wt, capture_output=True, env=env, check=True).stdout
+    return out.decode("utf-8", "replace")
 
 
 def read(path):
@@ -73,17 +77,37 @@ def read(path):
 
 
 def added_lines(diff_text):
-    """Yield (path, line_no, text) for every added line of a -U0 diff."""
-    path, n = None, 0
-    for line in diff_text.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+    """Yield (path, line_no, text) for every added line of a -U0 diff (self-run R20261204-2 D-5).
+    Inside a hunk every line is content, counted by the hunk header's line counts, so an added line that starts with
+    '++ ' is text, not a header (as netloc.count_revs and gates.kit_shape_hits read it). The path comes from the '+++ '
+    header by netloc.header_path: a name with a space, a non-ASCII letter or a quote mark is read back, not dropped.
+    Lines are split at '\n' only, as git counts them. ValueError for a diff git does not write (a hunk header it
+    cannot read, a line the counts do not allow, an added line outside a hunk, a hunk cut short): never a guess."""
+    path, n, left_o, left_n = None, 0, 0, 0
+    for line in diff_text.split("\n"):
+        if left_o or left_n:
+            if line.startswith("+") and left_n:
+                yield path, n, line[1:]
+                n, left_n = n + 1, left_n - 1
+            elif line.startswith("-") and left_o:
+                left_o -= 1
+            elif line.startswith(" ") and left_o and left_n:   # a context line: one of each count
+                n, left_o, left_n = n + 1, left_o - 1, left_n - 1
+            elif not line.startswith("\\"):                   # '\ No newline at end of file' is no line
+                raise ValueError(f"a diff line its hunk's counts do not allow: {line[:80]!r}")
+        elif line.startswith("diff --git "):
+            path = None
+        elif line.startswith("+++ "):
+            path = NL.header_path(line)
         elif line.startswith("@@"):
-            m = HUNK_START.search(line)
-            n = int(m.group(1)) if m else 0
-        elif line.startswith("+") and path:
-            yield path, n, line[1:]
-            n += 1
+            m = HUNK.match(line)
+            if not m:
+                raise ValueError(f"a hunk header surfaces.py cannot read: {line[:80]!r}")
+            left_o, n, left_n = int(m.group(1) or 1), int(m.group(2)), int(m.group(3) or 1)
+        elif line.startswith("+"):
+            raise ValueError(f"an added line outside a hunk: {line[:80]!r}")
+    if left_o or left_n:
+        raise ValueError("the diff ends inside a hunk (cut short)")
 
 
 WHOLE_CLAIM = ("PR title", "commit subject")   # each states the whole fix in one line: always marked
@@ -223,7 +247,10 @@ def collect(folder=None, worktree=None, base=None, head=None, title_file=None, b
     for sha_subj in git(wt, "log", "--format=%h %s", f"{base}..{head}", "--").splitlines():
         sha, _, subj = sha_subj.partition(" ")
         rows.append(("commit subject", sha, subj))
-    rows += diff_rows(git(wt, "diff", "-U0", "--no-color", f"{base}..{head}", "--"))
+    # The prefixes are given, not left to diff.noPrefix or diff.mnemonicPrefix; no external diff or textconv rewrites a
+    # line, and --text reads a file git would call binary (added_lines reads the a/ b/ headers and every hunk line).
+    rows += diff_rows(git(wt, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--src-prefix=a/",
+                          "--dst-prefix=b/", f"{base}..{head}", "--"))
     if body and os.path.exists(body):
         rows += body_rows(read(body), os.path.basename(body))
     ignored = [p for p in git(wt, "ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
