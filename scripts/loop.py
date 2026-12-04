@@ -388,14 +388,18 @@ def openssl_needed(probs):
 
 def scanner_folder_problem(root):
     """'' when $ROOT/tools/gitleaks/ holds the binary and a gitleaks.sha256 that matches it, else what is wrong.
-    gates/gates.py (gitleaks_if_present) needs the same three things and refuses a publish without them."""
+    gates/gates.py (gitleaks_scan) needs the same three things and refuses a publish without them, so this passes
+    only what the gate accepts: a binary this user can run, and a recorded hash equal, as written, to the binary's
+    SHA-256 in lower-case hex (the gate compares the text as it stands; docs/first-run.md names that form)."""
     folder = os.path.join(root, 'tools', 'gitleaks')
     binary, shafile = os.path.join(folder, 'gitleaks'), os.path.join(folder, 'gitleaks.sha256')
     if not os.path.isfile(binary) or not os.path.isfile(shafile):
         return f'the publisher\'s secret scanner is not installed: {folder} needs the binary `gitleaks` and `gitleaks.sha256`'
+    if not os.access(binary, os.X_OK):
+        return f'the publisher\'s secret scanner {binary} is not executable; the publisher could not run it'
     try:
         with open(shafile, encoding='utf-8', errors='replace') as f:
-            want = (f.read().split() or [''])[0].lower()
+            want = (f.read().split() or [''])[0]
         h = hashlib.sha256()
         with open(binary, 'rb') as f:
             for chunk in iter(lambda: f.read(1 << 20), b''):
@@ -403,7 +407,9 @@ def scanner_folder_problem(root):
     except OSError as e:
         return f'the publisher\'s secret scanner in {folder} could not be read ({e})'
     if h.hexdigest() != want:
-        return f'the publisher\'s secret scanner in {folder} does not match gitleaks.sha256; the publisher would refuse it'
+        hint = ' (write it in lower-case hex)' if h.hexdigest() == want.lower() else ''
+        return (f'the publisher\'s secret scanner in {folder} does not match gitleaks.sha256{hint}; '
+                'the publisher would refuse it')
     return ''
 
 
