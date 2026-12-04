@@ -402,7 +402,8 @@ one.
      release of v0.9, it uses the head of the kit's branch as it stands in the checkout, and you log
      which: the branch and the full sha in the manifest's `kit` and in the run log. Log nothing as kind
      `kit-approval` that he did not say for that commit. A run with publishing on never starts that way:
-     it needs his approval of the commit, and after the first tagged release every run does. Before telling anyone which version
+     it needs his approval of the commit, and after the first tagged release every run does. The first tagged
+     release of v0.9 was v0.9.1 (2026-12-03), so every run now needs it. Before telling anyone which version
      runs, check which worktree of the kit holds `loop.env` (`git -C $KIT worktree list`). Why: the kit tells
      you what to do, so whoever can change it steers an agent that can open pull requests.
    - If the kit commit, a prompt, a model or a tool changed since the last line of `$STATE_DIR/config-changes.md`,
