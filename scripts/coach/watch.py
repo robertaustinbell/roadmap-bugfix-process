@@ -5,7 +5,8 @@ No AI and no network. It only records who is working and starts the Coach comman
 itself is read-only on loop state (agents/coach.md); this script never changes loop state either.
 
 How activity is recorded (all files under $STATE_DIR/activity/):
-  watch.py run ROLE -- CMD...   run CMD; ROLE counts as working until CMD exits.
+  watch.py run ROLE -- CMD...   run CMD; ROLE counts as working until CMD exits. A ROLE that is
+                                not a good name is refused before CMD starts.
                                 For launchers that start a process (OCR scans, scripted agents).
   watch.py begin ROLE [--id X]  ROLE is working. For agents started inside an agent runtime,
                                 which have no process id. Expires after ACTIVITY_TTL_MIN unless
@@ -308,6 +309,7 @@ def main(argv):
         role, cmd = rest[0], rest[2:]
         if not cmd:
             sys.exit('usage: watch.py run ROLE -- CMD...')
+        safe(role)                          # a refused name can never count as working, so CMD never starts
         pr = sp.Popen(cmd)
         mid = f'pid{pr.pid}'
         begin(c, role, mid, pid=pr.pid)
