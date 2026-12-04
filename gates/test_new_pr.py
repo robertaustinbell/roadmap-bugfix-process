@@ -379,6 +379,15 @@ class SixMore(Base):
         TP.write(f'{F}/suite.json', json.dumps({'testResults': [ok]}))
         self.passed(f.publish())                                                 # run on this head, green
 
+    def test_local_suite_with_no_test_result_is_refused(self):
+        # 2026-12-04 (self-run R20261204-1 D-12): an empty report is could_not_run, never a pass
+        f = Folder(); F = f.folder
+        TP.write(f'{F}/LOCAL-SUITE', 'opted in\n'); TP.write(f'{F}/suite-head.txt', f.head + '\n')
+        TP.write(f'{F}/suite.json', json.dumps({'testResults': []}))
+        self.only(f.publish(), 'LOCAL-SUITE: suite.json holds no test result')
+        TP.write(f'{F}/suite.json', json.dumps({'testResults': [{'name': f'{f.wt}/app/x.test.ts', 'status': 'passed'}]}))
+        self.passed(f.publish())
+
     def test_wait_for_push_holds_until_every_named_pr_was_pushed(self):
         f = Folder()
         TP.write(f'{f.folder}/WAIT-FOR-PUSH', '11 12\n')
@@ -424,6 +433,46 @@ class SixMore(Base):
         self.passed(f.publish())
         TP.git(f.wt, 'push', '-q', 'origin', f'{f.other}:refs/heads/fix/y')        # another branch at another commit
         self.passed(f.publish())
+
+
+class LocalSuiteReport(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-1 D-12): suite_ok on every shape of a report that holds no test result, or no test
+    that passed (a name filter that matched no test: vitest's JSON reporter still lists the file as passed and counts its
+    skipped tests in numTotalTests). Each is refused as could_not_run; a report with one passed file is the control."""
+    HEAD = 'a' * 40
+    OK = {'name': '/wt/app/a.test.ts', 'status': 'passed'}
+    SKIPPED = [{'title': 'one', 'status': 'skipped'}, {'title': 'two', 'status': 'skipped'}]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def folder(self, report):
+        return check_folder({'suite-head.txt': self.HEAD + '\n', 'suite.json': json.dumps(report)})
+
+    def test_a_report_with_no_test_result_is_refused(self):
+        for report in ({'testResults': []}, {}, {'testResults': None}, {'testResults': {}}, {'testResults': 'passed'},
+                       {'testResults': [None]}, {'testResults': ['passed']}, [], None, 'passed',
+                       {'testResults': [self.OK], 'numTotalTests': 0},
+                       # a name filter that matched no test: the file is "passed", its tests skipped, none passed
+                       {'testResults': [dict(self.OK, assertionResults=self.SKIPPED)], 'numTotalTests': 2,
+                        'numPassedTests': 0, 'numPendingTests': 2},
+                       {'testResults': [dict(self.OK, assertionResults=self.SKIPPED)], 'numTotalTests': 2},
+                       {'testResults': [dict(self.OK, assertionResults=[])], 'numTotalTests': 2},
+                       {'testResults': [self.OK], 'numTotalTests': 2, 'numPassedTests': 0}):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE: suite.json holds no test result'):
+                    self.NP.suite_ok(self.folder(report), '/wt', self.HEAD)
+
+    def test_control_one_passed_file_passes_and_one_failed_file_is_refused(self):
+        self.NP.suite_ok(self.folder({'testResults': [self.OK]}), '/wt', self.HEAD)
+        self.NP.suite_ok(self.folder({'testResults': [self.OK], 'numTotalTests': 3}), '/wt', self.HEAD)
+        passed_one = [{'title': 'one', 'status': 'passed'}] + self.SKIPPED[1:]     # the same shape, one test passed
+        self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, assertionResults=passed_one)], 'numTotalTests': 2,
+                                      'numPassedTests': 1, 'numPendingTests': 1}), '/wt', self.HEAD)
+        self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, assertionResults=passed_one)]}), '/wt', self.HEAD)
+        with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE failures'):
+            self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, status='failed')]}), '/wt', self.HEAD)
 
 
 class Go(Base):

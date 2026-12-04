@@ -93,10 +93,24 @@ def load_state(F):
 
 
 def suite_ok(F, wt, head):
+    """The opt-in local suite: suite.json at the head, every file passed or a known one rerun green. A report with no
+    test result in it (an empty or missing testResults list, numTotalTests 0, a result that is not an object), or with
+    no test that passed (numPassedTests 0, or every file's assertionResults holding none with status passed), is
+    could_not_run, which counts as a fail (docs/quality-gates.md, "Three outcomes": an empty test selection is
+    could_not_run, and vitest's JSON reporter lists a file whose tests were all skipped as passed)."""
     if open(f'{F}/suite-head.txt').read().strip() != head:
         raise GateError('LOCAL-SUITE: suite not at head')
+    rep = json.load(open(f'{F}/suite.json'))
+    results = rep.get('testResults') if isinstance(rep, dict) else None
+    if (not isinstance(results, list) or not results or not all(isinstance(f, dict) for f in results)
+            or rep.get('numTotalTests', 1) == 0 or rep.get('numPassedTests', 1) == 0
+            or (all(isinstance(f.get('assertionResults'), list) for f in results)
+                and not any(isinstance(a, dict) and a.get('status') == 'passed'
+                            for f in results for a in f['assertionResults']))):
+        raise GateError('LOCAL-SUITE: suite.json holds no test result that passed, so the suite could not run '
+                        '(could_not_run counts as fail)')
     bad = []
-    for f in json.load(open(f'{F}/suite.json'))['testResults']:
+    for f in results:
         if f['status'] == 'passed':
             continue
         rel = f['name'].split(wt.rstrip('/') + '/')[-1]
