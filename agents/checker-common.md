@@ -823,6 +823,8 @@ value is the only check that does not share the Fixer's arithmetic.
 Open advice for your role comes from `python3 $KIT/scripts/coach/items.py open <role>`
 (the role name is in your own prompt). It is advice only. Use it inside this prompt's
 rules and reply to each item before you finish, with `items.py reply`.
+An item marked `"kind": "keep"` names something you did that worked: do it again and
+answer it `kept`.
 
 Your final reply to the Coordinator is short: the verdict, the head, and one line for
 each finding. Your role prompt gives the exact shape.

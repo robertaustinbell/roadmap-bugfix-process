@@ -16,6 +16,10 @@ Replies are append-only and one per item: a second reply to the same item is ref
 `applied` means the role did what the item suggested in this run; `not_applied` needs a reason;
 `disputed` needs evidence. Advice never overrides a role's template, the evidence bar or a gate.
 
+An item with "kind": "keep" names something the role did that worked, with the count that shows it.
+It is answered `kept` (the role did it again this run), `not_applied` (it did not, and why) or
+`disputed`. `applied` does not answer a keep item and `kept` does not answer any other item.
+
 Configuration: STATE_DIR (required).
 """
 import fcntl
@@ -42,7 +46,7 @@ def _loop_settings():
 
 _loop_settings()
 
-VERBS = ('applied', 'not_applied', 'disputed')
+VERBS = ('applied', 'kept', 'not_applied', 'disputed')
 ROLES = ('coordinator', 'decider', 'bug-fixer', 'repair', 'independent-reviewer', 'ocr-pipeline-agent',
          'fmsm', 'tech-debt-audit', 'trail-of-bits', 'open-code-review',
          'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'question', 'sweep', 'mapper', 'hunter', 'rater')
@@ -108,6 +112,11 @@ def reply(item_id, verb, role, note, evidence):
         sys.exit(f'items.py: item {item_id} was withdrawn by the Coach')
     if item.get('to') != role:
         sys.exit(f'items.py: item {item_id} is addressed to {item.get("to")}, not {role}')
+    keep = item.get('kind') == 'keep'
+    if keep and verb == 'applied':
+        sys.exit(f'items.py: {item_id} is a keep item: a keep item is answered kept, not_applied or disputed')
+    if not keep and verb == 'kept':
+        sys.exit(f'items.py: {item_id} is not a keep item: kept answers only a keep item')
     os.makedirs(os.path.dirname(resp_p), exist_ok=True)
     with open(resp_p, 'a+', encoding='utf-8') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -133,6 +142,9 @@ def main(argv):
             print(json.dumps(i, ensure_ascii=False))
         if not todo:      # on standard error, so standard output stays JSON lines only
             print(f'items.py: no open items for {argv[1]}', file=sys.stderr)
+        elif any(i.get('kind') == 'keep' for i in todo):
+            print('items.py: "kind": "keep" marks something that worked: do it again, and answer a keep item '
+                  'kept (or not_applied with the reason)', file=sys.stderr)
         if bad:
             print(f'items.py: {bad} unreadable line(s) skipped; tell the Coach', file=sys.stderr)
         return 0
