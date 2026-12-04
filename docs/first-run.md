@@ -100,7 +100,30 @@ For the maintainer of the repository, or his agent, running the loop on his own 
 the owner and the maintainer of these pages. No rule is removed, and no check is merged into another. No run
 has been done this way yet.
 
-**Before anything else: the loop's GitHub account is not your own.** Preflight refuses an account that can
+**A dry run on a local copy needs no second account.** With `NO_FETCH=1` and `PUBLISH=off` in `loop.env`, a
+dry run on a local copy of the repository needs no second GitHub account, no fork and no `gh` sign-in. No script
+of a v0.9 run fetches or starts `gh` then, and the publisher refuses `--go`. Start from the
+[quick start](#quick-start). Under those two settings `python3 scripts/loop.py preflight` asks for this, and
+for nothing on GitHub:
+
+- The settings `STATE_DIR`, `WORKDIR`, `OWNERS`, `MAINTAINER_LOGINS`, `COACH_CMD` and `ROLE_CMD`.
+  `GH_FORK_OWNER` may be unset: preflight prints a `NOTE:` line. `MAINTAINER_LOGINS` is your public login, and
+  nothing reads GitHub with it.
+- The agent commands in `ROLE_CMD` and `COACH_CMD` exist, and each kit launcher's `--check` passes: its command
+  line is installed and signed in to its model's vendor, not to GitHub. The same for each launcher `ROLE_MODELS`
+  names.
+- Where the copy has a `package.json`: Node at the major version CI names, and `node_modules` not older than
+  `package-lock.json`.
+- OpenSSL 3 or later, only where `NEEDS_OPENSSL=1`. Set it on a copy of the roadmap repository.
+- `gitleaks` runs. Where `ROOT` is set, `$ROOT/tools/gitleaks/` holds the binary and a hash that matches it.
+- Each skill in `HUNT_SKILLS` and each tool in `METHOD_TOOLS`, where they are set.
+
+It checks no remote, no `gh` sign-in, no account role and no open pull requests: it prints a `NOTE:` line for
+each. The table below still says what each rule becomes. `scripts/tools.py start` uses the network unless
+`TOOL_UPDATE=off`, but it never starts `gh`.
+
+**Only when the loop will reach GitHub (fetching or publishing): the loop's GitHub account is not your own.**
+Preflight refuses an account that can
 write to the repository (`MISSING: the account can write to ...`), and the publisher reads each pull request
 back and expects the fork account as its author. Your own account can merge, so it can never pass. Make a
 second GitHub account with no role on the repository, fork the repository from it, and sign `gh` in as that
@@ -109,7 +132,8 @@ a self-test of the kit and is never the way past this check.
 Why: "never merge" is held by access, not by a prompt ([enforced.md](enforced.md)). The agent that opens a
 pull request must be unable to merge it.
 
-**Open pull requests, yours and other people's.** `loop.py reconcile`, and the same check inside preflight,
+**Only when the loop will reach GitHub (fetching or publishing): open pull requests, yours and other
+people's.** `loop.py reconcile`, and the same check inside preflight,
 lists only open pull requests whose author is `GH_FORK_OWNER`, the second account. It never lists a pull
 request you opened under your own login, or one from any other contributor, and none of those needs adopting.
 They reach the run another way: the Coordinator saves the whole open list (`open-prs.json`), and the Mapper
@@ -127,10 +151,11 @@ state folder: an earlier state folder, another machine, or by hand. Then you cho
 Why: in the first setup on the roadmap repository a fresh state folder listed 14 open pull requests of the
 fork owner as unknown, and no page said what a second operator does about them, or about anyone else's.
 
-**Your own sign-in must not be within a role's reach.** A role runs as your user, with permission prompts
-off, and can open files under your home folder by path. On your machine those files may hold a `gh` sign-in
-or an SSH key that can merge. The kit cannot stop that ([enforced.md](enforced.md), Start). Run the loop
-under a separate user account on the machine, or in a container, where only the second account is signed in.
+**Your own sign-in must not be within a role's reach, in a local dry run too.** A role runs as your user, with
+permission prompts off, and can open files under your home folder by path. On your machine those files may hold
+a `gh` sign-in or an SSH key that can merge. The kit cannot stop that ([enforced.md](enforced.md), Start). Run
+the loop under a separate user account on the machine, or in a container, where only the second account is
+signed in, or, for a local dry run, no GitHub account at all.
 If you run it under your own user all the same, that is your decision as owner: the Coordinator logs your
 words, writes it in the manifest's limits, and adds your own login to the log search of
 [step 9](../agents/coordinator-fix.md#steps-8-to-13).
@@ -155,7 +180,8 @@ What each rule becomes when one person is both:
 | The sign-off line names the owner | `Prepared by $AGENT_NAME, <your first name>'s AI agent.` |
 
 Settings for this case: `OWNERS` is your name as you will type it. `MAINTAINER_LOGINS` is your own GitHub
-login. `GH_FORK_OWNER` is the second account. `AGENT_NAME` is the name you give the agent.
+login. `GH_FORK_OWNER` is the second account; leave it unset for a local dry run under `NO_FETCH=1` and
+`PUBLISH=off`. `AGENT_NAME` is the name you give the agent.
 
 What the first owner's setup had and you do not need:
 
@@ -168,7 +194,8 @@ What the first owner's setup had and you do not need:
 | A manager agent on another machine in the Coordinator seat | Not needed. The agent you started is the Coordinator |
 | The audit skills, the four finder tools, a shared `fast-check` install, an iPhone simulator | None is needed for a first pass. Preflight asks for a finder tool only when `--finders` names it. A role that meets a missing tool says so and never works from memory of it. An item that needs the simulator is put on hold |
 
-*Done when* preflight prints `ready` with `gh` signed in as the second account, the manifest's `limits` say
+*Done when* preflight prints `ready`, with `gh` signed in as the second account where the loop reaches GitHub
+(under `NO_FETCH=1` and `PUBLISH=off`, with its `NOTE:` lines and no `gh` call), the manifest's `limits` say
 which user account the roles run under and that one vendor's models are used, and the first plan the
 Coordinator shows you says both.
 
@@ -180,7 +207,7 @@ Coordinator shows you says both.
 | The kit as a git checkout at the release the owner approved | Needed. `scripts/check_kit.py` lists the kit's files with git. In a plain copy it prints one plain line saying the kit must be a git checkout and exits 2. A plain copy is not a supported way to run: clone the kit | Needed |
 | An agent command line that takes a prompt as its last argument and can run shell commands. For Claude Code the kit has one: [launchers/claude-code.sh](../launchers/README.md). It needs the `claude` command installed and signed in (`claude --version`, `claude auth status`) | Needed | Needed |
 | Two agent seats that are different agents: one for the Coordinator, one for the Coach. With one vendor: two separate processes with separate contexts, on two models where the sign-in offers two. The Coordinator is the session you talk to, and the Coach is started by the watch from `COACH_CMD` | Needed | Needed |
-| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed for the saved GitHub reads and for preflight to print `ready` | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
+| `gh` signed in as an account that owns a fork of the maintainer's repo and has no write role on it. The maintainer's own account cannot be that account ([Running it as the maintainer](#running-it-as-the-maintainer)) | Needed where the clone has a remote, for the saved GitHub reads and for preflight to print `ready`. Not on a local copy under `NO_FETCH=1` and `PUBLISH=off`: no fork, no second account, nobody signs in | Only where the repository has a remote on GitHub. With none, nothing is read and nobody signs in |
 | Node at the major version the roadmap repo's CI uses (22 today), and OpenSSL 3 or later first on `PATH`. Check with `openssl version`: it must print `OpenSSL` and a version of 3 or more. macOS ships another library under that name, so install OpenSSL with your package manager and put the folder that holds its `openssl` in `EXTRA_PATH` | Needed on the roadmap repository | No. The repo profile names the runtime this repository's tests need. Preflight checks Node only where the clone has a `package.json`, and OpenSSL only where `NEEDS_OPENSSL=1`. For a local copy of the roadmap repository run under `NO_FETCH=1`, set `NEEDS_OPENSSL=1` in `loop.env` yourself: with no remote, preflight cannot tell which repository the copy is, and it only notes that OpenSSL was not checked |
 | The `gitleaks` secret scanner on `PATH` and under `$ROOT/tools/gitleaks/` (for the publisher; section 2 says how). Preflight checks both. Install it with your package manager, or unpack a release from the gitleaks project's own releases page after checking its published checksum. `gitleaks version` must answer | Needed for the publisher's dry run | Needed for the publisher's dry run |
 | `shasum`, for the hash checks on these pages. Where a Linux machine has no `shasum`, `sha256sum <file>` prints the same line as `shasum -a 256 <file>` and `sha256sum -c` checks the same list | Needed | Needed |

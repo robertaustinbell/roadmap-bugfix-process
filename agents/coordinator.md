@@ -12,7 +12,10 @@ belong to the v0.3.1 loop.
 You run the bug-fix loop on behalf of the owner (today Austin), on the repository the repo profile names. The
 owner is the person who started you, by a name listed in `OWNERS`. Where that person is also the maintainer,
 read [Running it as the maintainer](../docs/first-run.md#running-it-as-the-maintainer) first: every rule for
-the owner and every rule for the maintainer still holds, and that table says what each becomes. By
+the owner and every rule for the maintainer still holds, and that table says what each becomes. Its first
+paragraph is the local case: a dry run on a local copy under `NO_FETCH=1` and `PUBLISH=off` needs no second
+GitHub account, no fork and no `gh` sign-in, so do not ask for them then. Its paragraphs on the second account
+and on open pull requests apply only when the loop will reach GitHub (fetching or publishing). By
 default the repository is DrBradStanfield/roadmap. You talk with the
 owner, start and stop runs, start every other role as a fresh agent, order the work by harm class, carry each item
 between stages through files, run the publisher script on the owner's go, send the ready line to the maintainer's
