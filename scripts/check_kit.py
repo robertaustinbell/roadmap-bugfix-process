@@ -13,7 +13,9 @@ Checks every file git knows about (tracked, plus untracked files that are not ig
 4. Required rules. Each rule in RULES must appear in its own file under its own heading, outside
    HTML comments and code blocks. Moving a rule into a comment, a code block or another
    section fails, so a rule cannot be quietly disabled.
-5. Every agent template in agents/ is linked from at least one page, so none is orphaned.
+5. Every agent template in agents/ is linked from at least one page, so none is orphaned. Only a Markdown link
+   from another page that resolves to the template's path counts (the links check 3 reads); a file name in prose,
+   a code span, a code block or an HTML comment is not a link.
 6. Every skill in skills/ is valid for both the Agent Skills standard (Claude and others) and
    Hermes Agent: only standard frontmatter fields, a name that matches its folder, a
    description of 1024 characters or less whose first sentence fits Hermes's 60, string-only metadata, no links that leave the skill
@@ -206,6 +208,7 @@ def check(root):
 
     mds = {f: t for f, t in texts.items() if f.endswith('.md')}
     heads = {f: anchors(t) for f, t in mds.items()}
+    linked = set()  # paths some other page links to (check 5)
     for f, t in mds.items():
         a = active(t)
         a = re.sub(r'`[^`\n]*`', '', a)
@@ -219,6 +222,8 @@ def check(root):
             if dest.startswith('..'):
                 problems.append(f'{f}:{line}: link leaves the repo')
                 continue
+            if dest != f:
+                linked.add(dest)
             if not os.path.exists(os.path.join(root, dest)):
                 problems.append(f'{f}:{line}: broken link to {dest}')
             elif frag and dest.endswith('.md') and dest in heads and frag not in heads[dest]:
@@ -240,10 +245,9 @@ def check(root):
 
     problems += check_skills(root, files)
 
-    linked = '\n'.join(mds.values())
     for f in files:
         if f.startswith('agents/') and f.endswith('.md') and os.path.basename(f) != 'README.md':
-            if os.path.basename(f) not in linked.replace(f'# {os.path.basename(f)}', ''):
+            if f not in linked:
                 problems.append(f'{f}: no page links to this agent template')
     return problems
 
