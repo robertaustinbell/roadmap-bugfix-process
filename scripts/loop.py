@@ -49,8 +49,8 @@
         built from a short allow-list. In a v0.9 run (--run), where ROLE_MODELS names the role (role=launcher:model), the command is
         the kit's launchers/<launcher>.sh with that model as its first argument instead, --model replaces the
         model, and the start is refused until an isolation probe of that launcher is recorded as passed in this
-        run or round (`probe-result`). A start whose --id is isolation-probe or isolation-probe-<launcher> is the
-        probe itself and is not refused. dispatch.json records the launcher, the model and which setting chose
+        run or round (`probe-result`). A start whose --id is isolation-probe-<launcher>, naming the launcher this
+        start uses, is the probe itself and is not refused; any other id, plain isolation-probe included, is. dispatch.json records the launcher, the model and which setting chose
         them (`via`). See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
@@ -678,9 +678,6 @@ def role_command(role, model, v09=True):
                        'ROLE_CMD' + (' and --model' if model else ''))
 
 
-PROBE_ID = re.compile(r'isolation-probe(-[a-z0-9-]+)?')
-
-
 def probe_file(rd, launcher):
     return os.path.join(rd, 'probes', launcher + '.json')     # launcher: the text LAUNCHER_RE matched
 
@@ -845,7 +842,8 @@ def run_role(a):
         if alive:
             sys.exit(f'loop.py: {pid_file} names process {alive}, which is still running: never two copies of one role')
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
-    if how.via.startswith('ROLE_MODELS') and not PROBE_ID.fullmatch(mid):
+    # the one start let through before its launcher's probe passed: the probe of the launcher this start uses
+    if how.via.startswith('ROLE_MODELS') and mid != f'isolation-probe-{how.launcher}':
         why = probe_problem(rd, how.launcher)
         if why:
             sys.exit(f'loop.py: {role} {mid} is not started: {why}')
