@@ -163,6 +163,29 @@ class Files(unittest.TestCase):
         self.assertFalse(ok('VERDICT: APPROVE\nHEAD: ' + SHA))
         self.assertFalse(ok('ADVERSARY: CLEAR'))
 
+    def test_an_open_blocking_finding_under_clear_is_refused_in_every_line_form(self):
+        """agents/adversary.md: any line that starts with a B number and the word BLOCKING, not followed by fixed,
+        resolved or closed, is open (self-run R20261204-2 D-3: a numbered list item was not read)."""
+        clear = lambda line: f'ADVERSARY: CLEAR\nHEAD: {SHA}\n\n## Findings\n{line}\n'
+        for line in ('1. [B1] BLOCKING open: the refusal does not fire', '2) [B2] BLOCKING open: the count is wrong',
+                     '  10. B3 BLOCKING: no status given', '+ [B1] BLOCKING open: x', '> - [B1] BLOCKING open: x',
+                     '- [ ] [B1] BLOCKING open: x', '[B1] BLOCKING open: x', '### [B1] BLOCKING open: x',
+                     '| B1 | BLOCKING | open |', '- **[B1] BLOCKING open**: x', '- [B1] **BLOCKING** open: x',
+                     '1. [b1] blocking open: x'):
+            with self.subTest(line=line):
+                ok, why = G.adversary_verdict(clear(line), SHA)
+                self.assertFalse(ok, why)
+                self.assertIn('open blocking finding', why)
+
+    def test_control_a_closed_blocking_finding_under_clear_passes_in_every_line_form(self):
+        clear = lambda line: f'ADVERSARY: CLEAR\nHEAD: {SHA}\n\n## Findings\n{line}\n'
+        for line in ('1. [B1] BLOCKING fixed: the refusal fires', '2) [B2] BLOCKING (resolved) y',
+                     '+ [B1] BLOCKING - closed: x', '> - [B1] BLOCKING fixed: x', '| B1 | BLOCKING | fixed |',
+                     '- **[B1] BLOCKING fixed**: x', '- [B1] **BLOCKING** fixed: x', '- [B1] BLOCKING: **resolved**',
+                     '1. [R1] RESIDUAL: cross-tab write window', 'The note says B1 BLOCKING open was answered.'):
+            with self.subTest(line=line):
+                self.assertEqual(G.adversary_verdict(clear(line), SHA), (True, 'adversary CLEAR on head'))
+
     def test_latest_files_by_number(self):
         with tempfile.TemporaryDirectory() as d:
             open(f'{d}/adversary.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n')

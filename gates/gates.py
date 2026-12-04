@@ -205,13 +205,19 @@ def review_verdict(text, head):
     return True, 'review APPROVE on head'
 
 
-OPEN_BLOCKING = re.compile(r'^[^\S\n]*[-*]\s*\[?B\d+\]?\s*(?::\s*)?BLOCKING\b(?!\s*(?:[:(-]\s*)?(fixed|resolved|closed)\b)', re.I | re.M)
+# A finding line: a B number then the word BLOCKING at the start of a line, after any Markdown that can lead a line
+# (a list marker -, *, + or 1. / 1), a quote >, a heading #, a table |, a task box [ ] / [x], bold or italic marks), or
+# none. It is open unless fixed, resolved or closed follows BLOCKING. 2026-12-04 (self-run R20261204-2 D-3): a
+# numbered list item was not read, so a CLEAR report listing an open blocking finding that way passed.
+_LEAD = r'(?:(?:>|[-*+]|\d+[.)]|#{1,6}|\||\[[ xX]\])\s*)*'
+OPEN_BLOCKING = re.compile(r'^[^\S\n]*' + _LEAD + r'[*_]*\[?B\d+\]?[*_]*\s*(?:[:|]\s*)?[*_]*BLOCKING\b'
+                           r'(?![*_]*\s*(?:[:(|-]\s*)?[*_]*(fixed|resolved|closed)\b)', re.I | re.M)
 
 
 def adversary_verdict(text, head):
     """(ok, why). Contract: line 1 `ADVERSARY: CLEAR` or `ADVERSARY: BLOCKING`; line 2 `HEAD: <sha>`; then findings,
     each `- [B<n>] BLOCKING open|fixed: ...` or `- [R<n>] RESIDUAL: ...`. Pass only on CLEAR at this head with no
-    blocking finding still open."""
+    blocking finding still open, in whatever list or Markdown form it is written (OPEN_BLOCKING)."""
     rl = text.splitlines()
     if len(rl) < 2:
         return False, 'adversary file has fewer than 2 lines'
