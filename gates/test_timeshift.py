@@ -5,7 +5,7 @@ once its dated value has passed. One planted dated test, one frozen control, and
 measured: no probe, a probe whose clock does not move, a command that does not start. The vitest path is not run here.
 Run: python3 -m unittest test_timeshift -v"""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, subprocess as sp, sys, unittest
+import json, os, shutil, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -158,10 +158,104 @@ class OtherRunner(unittest.TestCase):
                    capture_output=True, text=True)
         self.could_not_run((p.returncode, p.stdout), 'timeshift.py: --cmd must be a JSON list of strings')
 
+    # 2026-12-04, self-run R20261204-1 D-6: an edge moment is given in SHIFT_MS with SHIFT_DAYS 0, and the probe moved
+    # the runner by whole days only, so a runner that read SHIFT_DAYS was never moved and the edges were reported clean.
+    def edge_runner(self, r, now):
+        """A dated test and a probe for a runner whose clock is `now` (python text that sets now from the environment)."""
+        TP.write(f'{r.wt}/tests/dated_x.py', now + DATED.split(NOW, 1)[1])
+        TP.write(f'{r.wt}/tests/now_x.py', now + 'print(int(now))\n')
+
+    def test_edges_with_a_runner_that_reads_only_whole_days_is_could_not_run(self):
+        for what, now, extra in (
+                ('SHIFT_DAYS', 'import os, time\nnow = time.time() + float(os.environ.get("SHIFT_DAYS", "0")) * 86400\n', ()),
+                ('--clock-env X=days', 'import os, time\nnow = time.time() + int(os.environ["X"]) * 86400\n', ('--clock-env', 'X=days')),
+                ('SHIFT_MS to the hour', 'import os, time\nnow = time.time() + int(os.environ.get("SHIFT_DAYS", "0")) * 86400'
+                                         ' + int(os.environ.get("SHIFT_MS", "0")) // 3600000 * 3600\n', ())):
+            with self.subTest(runner=what):
+                r = Repo()
+                self.edge_runner(r, now)
+                rc_out = r.run('--shifts', '1', '--edges', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.could_not_run(rc_out, '--edges: this runner does not reach the edge moments: probe clock moved 400.0 '
+                                           'days under +400, but ')
+                self.assertNotIn('Edge instants tried', rc_out[1])     # refused before any test ran
+                rc, out = r.run('--shifts', '1,31', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.assertEqual(rc, 1, out)               # the control: without --edges the same runner is measured
+                self.assertIn('(shift +20) `tests/dated_x.py`', out)
+
+    def test_edges_with_a_runner_that_reads_the_offset_to_the_second_reach_the_far_edges(self):
+        for what, now, extra in (
+                ('SHIFT_DAYS + SHIFT_MS', NOW, ()),
+                ('--clock-env X=seconds', 'import os, time\nnow = time.time() + int(os.environ["X"])\n', ('--clock-env', 'X=seconds')),
+                ('--clock-env X=epoch', 'import os\nnow = float(os.environ["X"])\n', ('--clock-env', 'X=epoch'))):
+            with self.subTest(runner=what):
+                r = Repo()
+                self.edge_runner(r, now)
+                rc, out = r.run('--shifts', '1', '--edges', *extra, 'tests/dated_x.py', probe='tests/now_x.py')
+                self.assertEqual(rc, 1, out)
+                self.assertIn('days under SHIFT_MS=34605000000 (as at an edge moment)', out)
+                self.assertNotIn('tests failing at one: 0', out)
+                self.assertRegex(out.split('## Dated failures')[1], r'UTC \(edge\)\*\* +`tests/dated_x.py` > \(exit status 1\)')
+
     def test_vitest_that_is_not_there_is_could_not_run_not_a_finding(self):
         r = Repo()
         p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, 'tests/frozen.py'], capture_output=True, text=True)
         self.could_not_run((p.returncode, p.stdout), 'vitest wrote no JSON report at shift 0')
+
+
+# 2026-12-04, self-run R20261204-1 D-8: under a shift the shim made Date a class, and Date() called without new threw,
+# so a test whose code stamps a string with Date() failed at every shift and was reported as a dated failure.
+SHIM = os.path.join(HERE, 'timeshift', 'shift.mjs')
+NODE = os.environ.get('NODE22_BIN') or shutil.which(
+    'node', path=os.pathsep.join((os.environ.get('NODE_BIN_DIR') or '/opt/homebrew/opt/node@22/bin', os.environ.get('PATH', ''))))
+DAY = 86400000
+SHIM_PROGRAM = r"""
+const out = {};
+try { out.call = typeof Date(); out.callYear = new Date(Date()).getUTCFullYear(); out.callArgs = typeof Date(2020, 0, 1); }
+catch (e) { out.call = 'throws ' + e.name; }
+const d = new Date();
+class Sub extends Date { tag() { return 'sub'; } }
+const s = new Sub();
+Object.assign(out, {
+  made: typeof d, year: d.getUTCFullYear(), nowAhead: Date.now() - performance.timeOrigin - performance.now(),
+  instance: d instanceof Date, ctor: d.constructor === Date, fixed: new Date(0).getTime(), utc: Date.UTC(2020, 0, 1),
+  parse: Date.parse('2020-01-01T00:00:00Z'), sub: s instanceof Sub && s instanceof Date && s.tag() === 'sub',
+  subYear: s.getUTCFullYear(), realYear: new Date(Date.now()).getUTCFullYear(),
+});
+console.log(JSON.stringify(out));
+"""
+
+
+def under_shim(**env):
+    e = dict(os.environ, SHIFT_DAYS='0', SHIFT_MS='0', TZ='UTC', NODE_OPTIONS=f'--import {SHIM}')
+    e.update({k: str(v) for k, v in env.items()})
+    p = sp.run([NODE, '-e', SHIM_PROGRAM], env=e, capture_output=True, text=True, timeout=60)
+    if p.returncode:
+        raise AssertionError(f'node did not run: {p.stderr[-400:]}')
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(NODE, 'node not found (NODE22_BIN, NODE_BIN_DIR or PATH)')
+class Shim(unittest.TestCase):
+    def test_date_called_without_new_returns_a_string_at_every_shift(self):
+        for env in ({'SHIFT_DAYS': 1}, {'SHIFT_DAYS': 400}, {'SHIFT_MS': 400 * DAY + 45000000}, {'SHIFT_DAYS': 0}):
+            with self.subTest(**env):
+                got = under_shim(**env)
+                self.assertEqual((got['call'], got.get('callArgs')), ('string', 'string'))
+
+    def test_date_called_without_new_shows_the_shifted_time(self):
+        got = under_shim(SHIFT_DAYS=400)
+        self.assertEqual((got['call'], got.get('callYear')), ('string', got['year']))
+        self.assertGreater(got['year'], under_shim()['year'])            # 400 days is always a later year
+
+    def test_the_rest_of_date_behaves_as_before_under_a_shift(self):
+        for env, ms in (({'SHIFT_DAYS': 400}, 400 * DAY), ({'SHIFT_MS': 400 * DAY + 45000000}, 400 * DAY + 45000000)):
+            with self.subTest(**env):
+                got = under_shim(**env)
+                self.assertEqual(got['made'], 'object')
+                self.assertLess(abs(got['nowAhead'] - ms), 60000)        # Date.now() is shifted by the offset
+                self.assertTrue(got['instance']); self.assertTrue(got['ctor']); self.assertTrue(got['sub'])
+                self.assertEqual((got['subYear'], got['realYear']), (got['year'], got['year']))
+                self.assertEqual((got['fixed'], got['utc'], got['parse']), (0, 1577836800000, 1577836800000))
 
 
 if __name__ == '__main__':

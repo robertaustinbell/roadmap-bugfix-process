@@ -22,13 +22,19 @@ Another test runner (2026-12-01): give the command as a JSON list with the place
 plus a probe that shows the runner's clock really moves:
   timeshift.py --worktree W --cmd '["python3","tests/run_one.py","{files}"]' \
                --probe-cmd '["python3","tests/print_now.py"]' [--clock-env FAKETIME=faketime] FILE...
-The command runs once per test file and per shift, in the worktree, with SHIFT_DAYS and SHIFT_MS set (the offset
-from now) and each --clock-env NAME=FORMAT (formats: days, ms, seconds, faketime "+<seconds>s", epoch, iso). The
-runner, or a shim it loads, must read one of those and move its clock; this script cannot do that for it. Exit
-status 0 of the command is a pass, anything else a failure of that file.
+The command runs once per test file and per shift, in the worktree, with SHIFT_DAYS and SHIFT_MS set (between them
+the offset from now: at a shift of whole days SHIFT_DAYS holds it and SHIFT_MS is 0; at an --edges moment SHIFT_MS
+holds it, to the millisecond, and SHIFT_DAYS is 0) and each --clock-env NAME=FORMAT (formats: days, ms, seconds,
+faketime "+<seconds>s", epoch, iso; days is whole days, rounded down). The runner, or a shim it loads, must read one
+of those and move its clock; this script cannot do that for it. Exit status 0 of the command is a pass, anything else
+a failure of that file.
 The probe prints the current Unix time in seconds as the runner sees it. It is run at shift 0 and at +400 days: when
 the two do not differ by about 400 days the runner cannot be clock-shifted this way, and the script says so and
 exits 3. --cmd without --probe-cmd also exits 3: a run nobody showed to be shifted is not a clean run.
+With --edges the probe is also run as an edge moment is (SHIFT_DAYS 0, SHIFT_MS 400 days 12 h 30 min): unless its
+clock moves by that much, within 10 minutes, the runner would not reach the edge moments, and the script exits 3
+before any test runs (2026-12-04, self-run R20261204-1: a runner that read only SHIFT_DAYS stayed at 0 at every
+edge moment and the edges were reported clean).
 
 Each failure that appears at a shift and not at 0 is bisected to the first failing day.
 Exit status: 0 no dated failure; 1 a dated failure was found; 3 COULD-NOT-RUN (the runner did not start, wrote no
@@ -52,6 +58,8 @@ import gates as G  # noqa: E402  (safe_path: the arguments are agent-chosen)
 NODE = os.environ.get("NODE22_BIN") or "node"
 COULD_NOT_RUN = 3          # exit status: distinct from 0 (no dated failure) and 1 (a dated failure was found)
 PROBE_DAYS = 400
+PROBE_EDGE_MS = ((PROBE_DAYS * 24 + 12) * 60 + 30) * 60000   # --edges probe: a part-day offset, the way an edge run sets it
+PROBE_EDGE_SLACK_S = 600
 CLOCK_FORMATS = ("days", "ms", "seconds", "faketime", "epoch", "iso")
 CMD = None                 # --cmd: the caller's test command, a list with one "{files}" element
 CLOCK_ENV = []             # --clock-env: (NAME, FORMAT) pairs set for each run of CMD
@@ -106,25 +114,39 @@ def run_cmd(wt, files, shift, shift_ms=None):
     return fails
 
 
-def probe(wt, cmd):
+def probe(wt, cmd, edges=False):
     """Run the probe at shift 0 and at +PROBE_DAYS days; could-not-run unless its printed Unix time moved by about
-    that much."""
+    that much. With edges, also run it as an edge moment is run (the offset in SHIFT_MS, SHIFT_DAYS 0); could-not-run
+    unless its clock moved by PROBE_EDGE_MS within PROBE_EDGE_SLACK_S. Returns (days moved, edge days moved or None)."""
     seen = []
-    for days in (0, PROBE_DAYS):
+    runs = [(0, None, "shift +0"), (PROBE_DAYS, None, f"shift +{PROBE_DAYS}")]
+    if edges:
+        runs.append((0, PROBE_EDGE_MS, f"SHIFT_MS {PROBE_EDGE_MS}"))
+    for days, ms, label in runs:
         try:
-            p = subprocess.run(cmd, cwd=wt, env=shift_env(days, None), capture_output=True, text=True, check=False)
+            p = subprocess.run(cmd, cwd=wt, env=shift_env(days, ms), capture_output=True, text=True, check=False)
         except OSError as e:
             could_not_run(f"the probe did not start ({cmd[0]}: {e})")
         last = (p.stdout.strip().splitlines() or [""])[-1].strip()
         if p.returncode or not last.replace(".", "", 1).isdigit():
-            could_not_run(f"the probe did not print a Unix time at shift +{days} (exit {p.returncode}, last line {last[:80]!r})")
+            could_not_run(f"the probe did not print a Unix time at {label} (exit {p.returncode}, last line {last[:80]!r})")
         seen.append(float(last))
     moved = (seen[1] - seen[0]) / 86400
     if abs(moved - PROBE_DAYS) > 2:
         could_not_run(f"this runner cannot be clock-shifted this way: the probe's clock moved {moved:.1f} days under a "
                       f"+{PROBE_DAYS} day shift. The runner (or a shim it loads) must read SHIFT_DAYS/SHIFT_MS or a "
                       "--clock-env variable; until it does, no dated failure can be found here")
-    return moved
+    if not edges:
+        return moved, None
+    edge_moved = seen[2] - seen[0]
+    if abs(edge_moved - PROBE_EDGE_MS / 1000) > PROBE_EDGE_SLACK_S:
+        could_not_run(f"--edges: this runner does not reach the edge moments: probe clock moved {moved:.1f} days under "
+                      f"+{PROBE_DAYS}, but {edge_moved / 86400:.3f} days under SHIFT_MS={PROBE_EDGE_MS} with SHIFT_DAYS=0 (want "
+                      f"{PROBE_EDGE_MS / 86400000:.3f}, within {PROBE_EDGE_SLACK_S // 60} minutes). An edge moment is "
+                      "given in SHIFT_MS, to the millisecond; a runner that reads only SHIFT_DAYS or a --clock-env "
+                      "NAME=days stays short of it. Make the runner read SHIFT_MS (or a --clock-env in ms, seconds, "
+                      "faketime, epoch or iso), or run without --edges")
+    return moved, edge_moved / 86400
 
 
 def node_env(shift, shift_ms):
@@ -261,7 +283,7 @@ def main():
         if probe_cmd is None:
             could_not_run("--cmd was given without --probe-cmd, so nothing shows that this runner's clock moves under "
                           "the shift; a run that was never shown to be shifted is not a clean run")
-        moved = probe(wt, probe_cmd)
+        moved, edge_moved = probe(wt, probe_cmd, a.edges)
     try:
         with open(known_path, encoding="utf-8") as f:
             known = json.load(f)["files"]
@@ -295,7 +317,9 @@ def main():
              f"Failing at shift 0 (not counted): {len(base)}"]
     lines += [f"- shift 0: `{f}` > {t}" for f, t in sorted(base)]     # by name: the state of the suite, a lead
     if CMD is not None:
-        lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}")
+        lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}"
+                     + (f"; {edge_moved:.3f} days under SHIFT_MS={PROBE_EDGE_MS} (as at an edge moment)"
+                        if edge_moved is not None else ""))
     found, skipped = [], 0
     todo = [f"+{s}" for s in shifts] + (["the edge moments"] if a.edges else [])
     save(lines, found, skipped, f"not finished: shift 0 has run; still to run: {', '.join(todo)}")
