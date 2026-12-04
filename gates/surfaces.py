@@ -37,6 +37,8 @@ TITLE_CALL = re.compile(r"""\b(?:describe|it|test)(?:\.each\([^)]*\))?\s*\(\s*([
 TEST_FILE = re.compile(r"\.test\.[cm]?[jt]sx?$")
 HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 CODE_EXT = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".py")
+PY_TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")   # as netloc.TEST: its titles, comments and docstrings are written by hand
+PY_PREFIX = set("rRbBuUfFtT")                         # letters that may stand before a Python string's quote
 
 
 def comment_text(line):
@@ -58,6 +60,102 @@ def comment_text(line):
     if body[:1].isspace():
         body = body[1:]
     return body
+
+
+def slash_comment(line):
+    """Text of the first '//' or '/*' comment on a line of a '//' language, after code too (`n = 2; // never zero`),
+    else None. A '//' or '/*' inside a '...', "..." or `...` string on the line is not one. A regex literal that holds
+    '//' reads as a comment start (listed, not dropped)."""
+    q, i = None, 0
+    while i < len(line):
+        c = line[i]
+        if q:
+            if c == "\\":
+                i += 1
+            elif c == q:
+                q = None
+        elif c in "'\"`":
+            q = c
+        elif line.startswith(("//", "/*"), i):
+            return comment_text(line[i:])
+        i += 1
+    return None
+
+
+def _py_close(line, i, q):
+    """Index just past the quote q that closes a string at or after i, else -1. A backslash escapes the next char."""
+    while i < len(line):
+        if line[i] == "\\":
+            i += 2
+        elif line.startswith(q, i):
+            return i + len(q)
+        else:
+            i += 1
+    return -1
+
+
+def _doc_ends(rest):
+    """True when what follows a closed string leaves it a statement by itself: nothing, a comment or ';'."""
+    rest = rest.strip()
+    return not rest or rest[0] in "#;"
+
+
+def python_notes(lines, first=1):
+    """{line number: [text, ...]} of the '#' comments and docstring lines in Python source lines numbered from first
+    (self-run R20261204-2 D-4). A '#' comment is read alone on its line or after code; a '#' inside a string is not
+    one. A docstring is a string that stands as a statement by itself (only its prefix letters before it on the line,
+    outside any bracket, and nothing but a comment or ';' after it); each of its lines is listed at its own number.
+    The scan starts outside any string: given lines from the middle of a file, it reads them from their first line,
+    and a string still open at the end is listed, not dropped. A first line that starts '#!' is not a comment."""
+    notes = {}
+
+    def add(n, text):
+        if text.strip():
+            notes.setdefault(n, []).append(text.strip())
+
+    quote, doc, depth = None, None, 0
+    for n, line in enumerate(lines, first):
+        i = 0
+        if n == 1 and line.startswith("#!"):
+            continue
+        if quote:                                  # inside a string opened on an earlier line
+            end = _py_close(line, 0, quote)
+            if end < 0:
+                if doc is not None:
+                    doc.append((n, line))
+                continue
+            if doc is not None:
+                doc.append((n, line[:end - len(quote)]))
+                for m, t in (doc if _doc_ends(line[end:]) else []):
+                    add(m, t)
+                doc = None
+            quote, i = None, end
+        while i < len(line):
+            c = line[i]
+            if c == "#":
+                add(n, line[i + 1:])
+                break
+            if c in "'\"":
+                q = c * 3 if line.startswith(c * 3, i) else c
+                lead = line[:i].strip()
+                stmt = depth == 0 and len(lead) <= 2 and set(lead) <= PY_PREFIX
+                end = _py_close(line, i + len(q), q)
+                if end < 0:                        # open at the end of the line
+                    if len(q) == 3 or line.endswith("\\"):
+                        quote, doc = q, ([(n, line[i + len(q):])] if stmt else None)
+                    break
+                if stmt and _doc_ends(line[end:]):
+                    add(n, line[i + len(q):end - len(q)])
+                i = end
+                continue
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth = max(0, depth - 1)
+            i += 1
+    for m, t in doc or []:
+        add(m, t)
+    return notes
 
 
 def git(wt, *args):
@@ -118,20 +216,46 @@ def mark(text, surface=None):
     return "[U] " if surface in WHOLE_CLAIM or UNIVERSAL.search(text) else ""
 
 
-def diff_rows(diff_text):
-    """Story lines, test titles and comments from the added lines of a diff, as (surface, where, text)."""
-    rows = []
-    for path, n, text in added_lines(diff_text):
+def python_file_notes(added, path, source):
+    """python_notes for the added lines of one .py file: read over the whole file at the head when source(path) gives
+    it, so a line added inside an older docstring is seen as one; else over each run of added lines from its start."""
+    whole = source(path) if source else None
+    if whole is not None:
+        return python_notes(whole.split("\n"))
+    notes, run = {}, []
+    for p, n, text in added + [(None, 0, "")]:
+        if run and (p != path or n != run[-1][0] + 1):
+            notes.update(python_notes([t for _, t in run], run[0][0]))
+            run = []
+        if p == path:
+            run.append((n, text))
+    return notes
+
+
+def diff_rows(diff_text, source=None):
+    """Story lines, test titles and comments from the added lines of a diff, as (surface, where, text).
+    In the '//' languages: a comment line ('//', '/*', a '*' line) and a '//' or '/*' comment after code. In a .py file
+    that is not a test_*.py file: every '#' comment, alone or after code, and every docstring line (python_notes).
+    source(path), when given, is the file's text at the head (see python_file_notes)."""
+    added, rows, py = list(added_lines(diff_text)), [], {}
+    for path, n, text in added:
         is_test = TEST_FILE.search(path) is not None
         if path.endswith("user-stories.md") and text.strip():
             rows.append(("story line", f"{path}:{n}", text.strip()))
             continue
-        if not path.endswith(CODE_EXT):
+        if not path.endswith(CODE_EXT) or PY_TEST_FILE.search(path):
+            continue
+        if path.endswith(".py"):
+            if path not in py:
+                py[path] = python_file_notes(added, path, source)
+            rows += [("code comment", f"{path}:{n}", c) for c in py[path].get(n, [])]
             continue
         if is_test:
             for m in TITLE_CALL.finditer(text):
                 rows.append(("test title", f"{path}:{n}", m.group(2)))
         c = comment_text(text)
+        if c is None:
+            c = slash_comment(text)
         if c and c.strip():
             rows.append(("test comment" if is_test else "code comment", f"{path}:{n}", c.strip()))
     return rows
@@ -249,8 +373,13 @@ def collect(folder=None, worktree=None, base=None, head=None, title_file=None, b
         rows.append(("commit subject", sha, subj))
     # The prefixes are given, not left to diff.noPrefix or diff.mnemonicPrefix; no external diff or textconv rewrites a
     # line, and --text reads a file git would call binary (added_lines reads the a/ b/ headers and every hunk line).
+    def at_head(path):
+        try:
+            return git(wt, "show", f"{head}:{path}")
+        except subprocess.CalledProcessError:
+            return None
     rows += diff_rows(git(wt, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--src-prefix=a/",
-                          "--dst-prefix=b/", f"{base}..{head}", "--"))
+                          "--dst-prefix=b/", f"{base}..{head}", "--"), at_head)
     if body and os.path.exists(body):
         rows += body_rows(read(body), os.path.basename(body))
     ignored = [p for p in git(wt, "ls-files", "--others", "--ignored", "--exclude-standard").splitlines()

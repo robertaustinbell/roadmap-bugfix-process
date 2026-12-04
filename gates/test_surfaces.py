@@ -449,5 +449,82 @@ class DiffPaths(unittest.TestCase):
         self.listed({'app/b.js': f'let i = 0;\n// {SENTENCE}\n'}, 'app/b.js:2')
 
 
+class PythonCodeComments(unittest.TestCase):
+    """A '#' comment (alone or after code) and each docstring line a fix adds to a Python file that is not a test_*.py
+    file are listed; a comment after code in a '//' language too (self-run R20261204-2 D-4)."""
+    def rows(self, path, text):
+        return committed_rows(self, {path: text})[1]
+
+    def texts(self, path, text):
+        return [r[2] for r in self.rows(path, text)]
+
+    def test_a_hash_comment_added_to_a_python_file_is_listed(self):
+        self.assertEqual(self.rows('gates/fix.py', '# The guard never lets an empty list through.\nX = 1\n'),
+                         [('code comment', 'gates/fix.py:1', 'The guard never lets an empty list through.')])
+
+    def test_an_indented_hash_comment_in_a_python_function_is_listed(self):
+        self.assertIn('every refusal now fires on any input',
+                      self.texts('gates/fix.py', 'def f(xs):\n    # every refusal now fires on any input\n    return xs\n'))
+
+    def test_a_hash_comment_after_code_is_listed_and_a_hash_inside_a_string_is_not(self):
+        self.assertEqual(self.texts('a.py', 'x = 1  # never zero\ns = "a # b"\nt = \'c # d\'  # real one\n'
+                                            'u = """e # f"""\nv = f"{x} # g"\n'), ['never zero', 'real one'])
+
+    def test_a_one_line_docstring_added_to_a_python_function_is_listed(self):
+        self.assertEqual(self.rows('gates/fix.py', 'def f(xs):\n    """Always refuse an empty list."""\n    return xs\n'),
+                         [('code comment', 'gates/fix.py:2', 'Always refuse an empty list.')])
+
+    def test_every_line_of_a_docstring_that_spans_lines_is_listed_at_its_own_line(self):
+        text = 'def f():\n    """Refuse it.\n\n    Every row is kept.\n    No row is lost."""\n    return 1\n'
+        self.assertEqual(self.rows('m.py', text), [('code comment', 'm.py:2', 'Refuse it.'),
+                                                   ('code comment', 'm.py:4', 'Every row is kept.'),
+                                                   ('code comment', 'm.py:5', 'No row is lost.')])
+        text = '"""\nModule text, never empty.\n"""  # and a note\nimport os\n'
+        self.assertEqual(self.texts('m.py', text), ['Module text, never empty.', 'and a note'])
+
+    def test_each_quote_and_prefix_form_of_a_docstring_is_listed(self):
+        q3 = "'" * 3
+        for doc in ("'Single.'", '"Double."', f'{q3}Triple single.{q3}', 'r"""Raw."""', 'u"Unicode."',
+                    f'R{q3}Raw.{q3}', '"Ends with a semicolon.";'):
+            with self.subTest(doc=doc):
+                self.assertEqual(len(self.texts('m.py', f'class C:\n    {doc}\n')), 1)
+
+    def test_a_string_that_is_not_a_statement_by_itself_is_not_listed(self):
+        text = ('x = """data, every row"""\nfoo("a message, never shown")\ncall(\n    "an argument, always",\n)\n'
+                'y = """\n# not a comment\nmore data\n"""\nz = """a {}""".format(1)\nw = ("text"\n     "more")\n')
+        self.assertEqual(self.texts('m.py', text), [])
+
+    def test_a_line_added_inside_an_older_docstring_or_string_is_read_from_the_whole_file(self):
+        d, _ = committed_rows(self, {'m.py': 'def f():\n    """Refuse it.\n\n    Old text.\n    """\n'
+                                             'S = """\nold data\n"""\n'})
+        write(f'{d}/m.py', 'def f():\n    """Refuse it.\n\n    Every row is kept.\n    """\nS = """\n# data, never a comment\n"""\n')
+        git(d, 'commit', '-q', '-am', 'edit')
+        rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+        self.assertIn(('code comment', 'm.py:4', 'Every row is kept.'), rows)
+        self.assertNotIn('data, never a comment', [r[2] for r in rows])
+
+    def test_a_shebang_is_not_a_comment_and_a_note_beside_an_import_is(self):
+        self.assertEqual(self.texts('s.py', '#!/usr/bin/env python3\nimport os  # noqa: F401 (read by the caller)\n'),
+                         ['noqa: F401 (read by the caller)'])
+
+    def test_control_a_python_test_file_is_still_written_by_hand(self):
+        self.assertEqual(self.rows('gates/test_fix.py', '# every row\ndef test_x():\n    """Always."""\n'), [])
+
+    def test_a_comment_after_code_in_a_slash_language_is_listed_and_one_inside_a_string_is_not(self):
+        for path, line, want in (('app/a.ts', 'const n = 2; // never zero', ['never zero']),
+                                 ('app/a.ts', 'const n = 2; /* never zero */', ['never zero */']),
+                                 ('app/a.swift', 'let n = 2 // never zero', ['never zero']),
+                                 ('app/a.js', 'const u = "http://x"; // the real one', ['the real one']),
+                                 ('app/a.js', "const u = 'a // b', v = `c /* d`;", []),
+                                 ('app/a.js', 'const e = "say \\"//\\" twice";', [])):
+            with self.subTest(line=line):
+                self.assertEqual(self.texts(path, line + '\n'), want)
+        self.assertEqual(self.rows('app/a.test.ts', "it('keeps rows', () => {}); // every row\n"),
+                         [('test title', 'app/a.test.ts:1', 'keeps rows'), ('test comment', 'app/a.test.ts:1', 'every row')])
+
+    def test_control_a_slash_comment_added_to_a_typescript_file_is_listed(self):
+        self.assertEqual(self.rows('app/fix.ts', '// The guard never lets an empty list through.\nexport const x = 1;\n'),
+                         [('code comment', 'app/fix.ts:1', 'The guard never lets an empty list through.')])
+
 if __name__ == '__main__':
     unittest.main()
