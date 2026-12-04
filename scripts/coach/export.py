@@ -36,6 +36,7 @@ import os
 import re
 import subprocess as sp
 import sys
+import tempfile
 import time
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -44,9 +45,10 @@ FIELDS = ('Kind', 'Count behind it', 'Run on the defect commit', 'Bar', 'Feeds',
           'Removes or merges', 'Test-set rerun needed', 'Row for memory/trials.md')
 KINDS = ('gate script', 'prompt rule', 'tooling', 'method standing', 'removal', 'graduate')
 
-HEADER = re.compile(r'^#\s+Proposed trials,\s*(?P<run>[^,]*),\s*(?P<at>\S.*?)\s*$')
+HEADER = re.compile(r'^#\s+Proposed trials,(?P<run>[^,]*),(?P<at>[^\n]*)$')
 BLOCK = re.compile(r'^##\s+\d+\.\s+\S')
 SECTION = re.compile(r'^##\s')
+FIELD_LINE = re.compile(r'^([A-Za-z][A-Za-z /.-]*):([^\n]*)$')
 
 # rule -> patterns. Case-insensitive unless the pattern sets its own flags.
 _NB = r'(?<![A-Za-z0-9_])'     # not inside a word
@@ -214,7 +216,7 @@ def problems(path, lines, blocks):
             for rule, pats in RULES:
                 if any(p.search(ln) for p in pats):
                     out.append((n, rule))
-            m = re.match(r'^([A-Za-z][A-Za-z /.-]*?):\s*(.*)$', ln)
+            m = FIELD_LINE.match(ln)
             if m and m.group(1) in FIELDS:
                 seen.setdefault(m.group(1), (n, m.group(2).strip()))
         for f in FIELDS:
@@ -229,7 +231,7 @@ def problems(path, lines, blocks):
 
 
 def bundle(run_dir, header, blocks, red):
-    at = header.group('at') if header else 'not recorded'
+    at = (header.group('at').strip() or 'not recorded') if header else 'not recorded'
     kinds = {}
     for _, blk in blocks:
         k = next((ln.split(':', 1)[1].strip() for ln in blk if ln.startswith('Kind:')), '?')
@@ -252,15 +254,25 @@ def bundle(run_dir, header, blocks, red):
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
+def _inside(path, roots):
+    """The real path when it lies inside one of roots, else None."""
+    real = os.path.realpath(path)
+    for r in roots:
+        r = os.path.realpath(r).rstrip(os.sep) + os.sep
+        if real.startswith(r):
+            return real
+    return None
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog='export.py', description='Export the Coach\'s proposed trials as an issue bundle.')
     ap.add_argument('--run', required=True, help='the run folder (holds coach/TRIALS-PROPOSED.md)')
     ap.add_argument('--out', help='where to write the bundle (default RUN/coach/EXPORT.md)')
     ap.add_argument('--check', action='store_true', help='check only; write nothing')
     a = ap.parse_args(argv)
-    run_dir = os.path.abspath(os.path.expanduser(a.run))
-    src = os.path.join(run_dir, 'coach', 'TRIALS-PROPOSED.md')
-    if not os.path.isfile(src):
+    run_dir = os.path.realpath(os.path.expanduser(a.run))
+    src = _inside(os.path.join(run_dir, 'coach', 'TRIALS-PROPOSED.md'), [run_dir])
+    if src is None or not os.path.isfile(src):
         print(f'export.py: no coach/TRIALS-PROPOSED.md in {a.run}: is --run a run folder, and has the Coach '
               'written its proposed trials?', file=sys.stderr)
         return 2
@@ -287,7 +299,12 @@ def main(argv):
     if a.check:
         print(f'export.py: ok: {len(blocks)} proposal(s), {red.count} path(s) would be redacted; nothing written')
         return 0
-    out = os.path.abspath(os.path.expanduser(a.out)) if a.out else os.path.join(run_dir, 'coach', 'EXPORT.md')
+    want = os.path.expanduser(a.out) if a.out else os.path.join(run_dir, 'coach', 'EXPORT.md')
+    out = _inside(want, [run_dir, os.getcwd(), tempfile.gettempdir()])
+    if out is None:
+        print(f'export.py: --out {a.out} is outside the run folder, the current folder and the temp folder; '
+              'nothing written', file=sys.stderr)
+        return 2
     tmp = out + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write(text)

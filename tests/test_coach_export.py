@@ -215,5 +215,25 @@ class Errors(Base):
         self.assertEqual(self.written(), ['TRIALS-PROPOSED.md'])
 
 
+class OutPlace(Base):
+    """--out may only name a file inside the run folder, the current folder or the temp folder."""
+
+    def test_out_outside_the_allowed_folders_is_refused(self):
+        self.put(CLEAN)
+        bad = '/var/empty/coach-export-test.md'   # outside the run folder, cwd and the (redirected) temp folder
+        r = sp.run([sys.executable, '-I', SCRIPT, '--run', self.run_dir, '--out', bad],
+                   capture_output=True, text=True, cwd=self.run_dir,
+                   env={'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': self.home, 'LANG': 'C.UTF-8',
+                        'TMPDIR': os.path.join(self.run_dir, 'coach')})
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn('outside the run folder', r.stderr)
+        self.assertFalse(os.path.exists(bad))
+
+    def test_out_in_the_run_folder_is_written(self):
+        self.put(CLEAN)
+        r = self.run_('--run', self.run_dir, '--out', os.path.join(self.run_dir, 'mine.md'))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()
