@@ -46,7 +46,7 @@ publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches 
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **v0.9, on main since 2026-12-03; this copy is v0.9.3** (the v0.9.2 tag of 2026-12-03 plus one fix). v0.9 is the
+> **v0.9, on main since 2026-12-03; this copy is v0.9.4** (the v0.9.3 tag plus page fixes). v0.9 is the
 > current loop, and the owner's own loop has run v0.9.2 since 2026-12-03. This page serves the v0.9 loop in
 > [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local

@@ -143,9 +143,9 @@ Where Mermaid does not render: [the same graph as a picture](diagrams/loop-v0.9.
 
 ## Status
 
-This page describes **v0.9.3**: the v0.9.2 release (tagged 2026-12-03) plus one fix, in which the publisher's
-self-test reads `loop.env`. The tag v0.9.3 follows once this change is merged. v0.9 is the current loop, written out
-in [docs/process.md](docs/process.md). The owner's own loop has run v0.9.2 since 2026-12-03. The v0.3.1 tag is
+This page describes **v0.9.4**: the v0.9.3 release plus page fixes from a fresh-eyes review, with no change to
+what the loop does. The tag v0.9.4 follows once this change is merged. v0.9 is the current loop, written out in
+[docs/process.md](docs/process.md). The owner's own loop has run v0.9.2 since 2026-12-03. The v0.3.1 tag is
 the old loop, kept as history.
 
 **What v0.9 has shown**

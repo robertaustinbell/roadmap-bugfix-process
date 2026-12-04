@@ -1,6 +1,6 @@
 # The bug-fix loop, v0.9
 
-> **This is v0.9, merged to main on 2026-12-03; this copy is v0.9.3** ([status](../README.md#status)). v0.9 is the
+> **This is v0.9, merged to main on 2026-12-03; this copy is v0.9.4** ([status](../README.md#status)). v0.9 is the
 > current loop: it has tagged releases since v0.9.1, and the owner's own loop has run v0.9.2 since 2026-12-03. The
 > v0.3.1 tag is the old loop, and its pages are kept under [docs/v0.3.1/](v0.3.1/README.md). A run uses the kit
 > commit the owner approved ([coordinator.md, step 1](../agents/coordinator.md)). Why: cold-start run R20261203-1
