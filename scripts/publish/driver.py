@@ -348,6 +348,14 @@ def gitleaks_ok(wt):
     return r.returncode == 0
 
 
+def rel_to(name, wt):
+    """A test file name from a vitest report (absolute, or relative to wt) as a path relative to the worktree, compared
+    by real path: node reports the real path of a folder reached through a symlink (/tmp and /var on macOS), so a
+    worktree path given through one never matched (self-run R20261204-2 D-8)."""
+    real = os.path.realpath(wt)
+    return os.path.relpath(os.path.realpath(os.path.join(real, name)), real)
+
+
 def suite_ok_at_head(d, wt, head):
     """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head. A report with no
     test result in it (an empty or missing testResults list, a result that is not an object, numTotalTests 0) or with
@@ -367,7 +375,7 @@ def suite_ok_at_head(d, wt, head):
     for f in sj['testResults']:
         if f['status'] == 'passed':
             continue
-        rel = f['name'].split(wt.rstrip('/') + '/')[-1]
+        rel = rel_to(f['name'], wt)
         lg = f'{d}/rerun-{os.path.basename(rel)}.log'
         ok = (rel in KNOWN and os.path.exists(lg) and open(lg).readline().strip() == head
               and re.search(r'Tests\s+(\d+) passed \(\1\)', open(lg).read()))
@@ -730,7 +738,7 @@ def loop(R, NEWDIR):
 
     def failures(d, st):
         sj = json.load(open(f'{d}/suite.json'))
-        return [f['name'].split(st['worktree'].rstrip('/') + '/')[-1] for f in sj['testResults'] if f['status'] != 'passed']
+        return [rel_to(f['name'], st['worktree']) for f in sj['testResults'] if f['status'] != 'passed']
 
     def refuse(d, text, msg):
         with open(f'{d}/PUSH-REFUSED.md', 'w') as f:

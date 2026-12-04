@@ -199,7 +199,9 @@ def vitest(cwd, files):
     suite_ok): no JSON report; a report with no test result (an empty or missing testResults list, a result that is
     not an object); no file failed and numTotalTests or numPassedTests is 0; a file given that the report does not
     list; or a file listed with a status other than failed and no test that passed (vitest's JSON reporter lists a
-    file whose tests were all skipped as passed). Only status failed is a failure."""
+    file whose tests were all skipped as passed). Only status failed is a failure. File names are compared by real
+    path (2026-12-04, self-run R20261204-2 D-8): node reports the real path of a folder reached through a symlink, as
+    the default temp folders on macOS are (/var -> private/var, /tmp -> private/tmp)."""
     js = tempfile.NamedTemporaryFile(suffix='.json', delete=False).name
     p = subprocess.run(['node', 'node_modules/vitest/vitest.mjs', 'run', *files, '--maxWorkers=2', '--reporter=json',
                         f'--outputFile={js}'], cwd=cwd, capture_output=True, text=True, env=ENV)
@@ -212,8 +214,10 @@ def vitest(cwd, files):
             or not all(isinstance(r, dict) and isinstance(r.get('name'), str) for r in results)):
         return None, 'the report holds no test result (testResults empty, missing or not a list of results)'
 
+    real = os.path.realpath(cwd)
+
     def rel(name):
-        return os.path.relpath(os.path.join(cwd, name), cwd)
+        return os.path.relpath(os.path.realpath(os.path.join(real, name)), real)
 
     failed, ran = set(), set()
     for r in results:
@@ -265,7 +269,7 @@ else:
         res('FAIL', f'scanner tests did not run: {err}')
     elif failed:
         # Same files on the base, in a temporary detached worktree that shares node_modules.
-        tmp = tempfile.mkdtemp(prefix='presync-main-')
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix='presync-main-'))
         sh(['git', 'worktree', 'add', '-q', '--detach', tmp, main])
         try:
             os.symlink(f'{W}/node_modules', f'{tmp}/node_modules')

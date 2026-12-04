@@ -88,10 +88,11 @@ class Sync:
                                   f'cat "{self.t}/gh-live"\n')
         os.chmod(f'{self.t}/bin/gh', 0o755)
 
-    def run(self, *extra, tests=False):
-        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], TMPDIR=f'{self.t}/tmp', GIT_CONFIG_COUNT='1',
+    def run(self, *extra, tests=False, tmpdir=None, worktree=None):
+        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], TMPDIR=tmpdir or f'{self.t}/tmp',
+                   GIT_CONFIG_COUNT='1',
                    GIT_CONFIG_KEY_0='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_0='https://github.com/')
-        args = [sys.executable, '-I', SCRIPT, '--worktree', self.wt, *extra] + ([] if tests else ['--no-tests'])
+        args = [sys.executable, '-I', SCRIPT, '--worktree', worktree or self.wt, *extra] + ([] if tests else ['--no-tests'])
         p = sp.run(args, capture_output=True, text=True, env=env, timeout=60)
         return p.returncode, p.stdout + p.stderr
 
@@ -215,6 +216,40 @@ class ScannerTests(Base):
         s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
         out = self.clean(s.run(tests=True))
         self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', out)
+
+
+class KnownFailureThroughSymlink(Base):
+    """A scanner file failing at HEAD and on the base is KNOWN, not FAIL, also when the temp folder or the worktree
+    path is reached through a symlink, as the default temp folders are on macOS (/var -> private/var): node reports
+    the real path (self-run R20261204-2 D-8)."""
+    def sync(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        os.symlink(f'{s.t}/tmp', f'{s.t}/linked-tmp')
+        os.symlink(s.wt, f'{s.t}/linked-wt')
+        return s
+
+    def known(self, rc_out):
+        out = self.clean(rc_out)
+        self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', out)
+        self.assertNotIn('this change breaks a repo-wide scanner', out)
+
+    def test_a_failure_on_the_base_too_is_known_when_the_temp_folder_is_a_symlink(self):
+        s = self.sync()
+        self.known(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp'))
+
+    def test_a_failure_on_the_base_too_is_known_when_the_worktree_is_given_through_a_symlink(self):
+        s = self.sync()
+        self.known(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp', worktree=f'{s.t}/linked-wt'))
+
+    def test_control_a_failure_on_the_base_too_is_known_when_the_temp_folder_is_real(self):
+        s = self.sync()
+        self.known(s.run(tests=True))
+
+    def test_control_a_new_failure_through_a_symlinked_temp_folder_still_fails(self):
+        s = Sync(branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        os.symlink(f'{s.t}/tmp', f'{s.t}/linked-tmp')
+        self.seeded(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp'),
+                    'tests/scan.test.ts fails at HEAD and passes on upstream/main')
 
 
 # Writes the report shape named in $FAKE_REPORT (self-run R20261204-2 D-1); a file holding FAILME fails, as above.
