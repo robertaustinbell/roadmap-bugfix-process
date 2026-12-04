@@ -356,6 +356,41 @@ class PostedText(Base):
     def test_agent_name_unset_is_refused(self):
         self.refused(Folder().publish(AGENT_NAME=''), 'pr-body.md needs the "Prepared by $AGENT_NAME" line')
 
+    def test_title_of_two_lines_is_refused(self):
+        # 2026-12-04 (self-run R20261204-1 D-18): the title is posted and read back as one line
+        f = Folder()
+        TP.write(f'{f.folder}/pr-title.txt', TP.TITLE.strip() + '\nand a second line\n')
+        self.refused(f.publish(), 'pr-title.txt must be one line of text: it holds a line break or control character (U+000A)')
+        TP.write(f'{f.folder}/pr-title.txt', TP.TITLE)
+        self.passed(f.publish())
+
+
+class TitleOneLine(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-1 D-18): text_ok refuses a title holding any line break or control character."""
+    BODY = 'Why.\n\nPrepared by Agent Example, the owner\'s AI agent.\n'
+    TITLE = 'Keep Send off while a note is sending'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def setUp(self):
+        from unittest import mock
+        p = mock.patch.object(G, 'AGENT_NAME', 'Agent Example')
+        p.start(); self.addCleanup(p.stop)
+
+    def test_a_line_break_or_control_character_is_refused(self):
+        for c in ('\n', '\r', '\r\n', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029', '\t', '\x00',
+                  '\x1b', '\x7f'):
+            with self.subTest(c=repr(c)):
+                with self.assertRaisesRegex(G.GateError, 'pr-title.txt must be one line of text'):
+                    self.NP.text_ok(self.TITLE.replace(' off ', f' off{c}'), self.BODY)
+
+    def test_control_one_line_titles_pass(self):
+        for t in (self.TITLE, 'Fix \u00e9t\u00e9 dates \u2014 \U0001F468\u200d\U0001F469 in the US-12 note (AC3)', 'x' * 199):
+            with self.subTest(t=t[:30]):
+                self.NP.text_ok(t, self.BODY)
+
 
 class SixMore(Base):
     """Six refusals that had no seeded test until 2026-12-01. Each test seeds one fault in a folder that is otherwise

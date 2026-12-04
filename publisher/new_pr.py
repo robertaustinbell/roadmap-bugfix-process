@@ -33,7 +33,7 @@ STORY_FILE,
 SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go is refused after every gate has run; a
 value that is not on or off refuses --go too. The dry run is unchanged).
 """
-import datetime, glob, json, os, re, sys
+import datetime, glob, json, os, re, sys, unicodedata
 if __name__ == '__main__':
     # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
     # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
@@ -242,8 +242,13 @@ def words_check(F, wt, head, base_sha):
 
 
 def text_ok(title, body):
+    """The sign-off line in the body; a title of 1 to 199 characters on one line: no line break and no control
+    character of any kind (unicode categories Cc, Zl, Zp), since the title is posted and read back as one line."""
     if not G.AGENT_NAME or G.AGENT_NAME not in body or not title or len(title) >= 200:
         raise GateError('pr-body.md needs the "Prepared by $AGENT_NAME" line (AGENT_NAME must be set); title 1..199 chars')
+    bad = sorted({f'U+{ord(c):04X}' for c in title if unicodedata.category(c) in ('Cc', 'Zl', 'Zp')})
+    if bad:
+        raise GateError(f'pr-title.txt must be one line of text: it holds a line break or control character ({", ".join(bad)})')
 
 
 def added_lines_scan(wt, head):
