@@ -1,9 +1,36 @@
 # First run
 
+## Quick start
+
+A dry run with publishing off, on a local copy of the repository with no remote. **What never happens:** nothing is
+pushed, no pull request or issue is opened, nothing is posted and no message is sent. `PUBLISH=off` makes the
+publisher refuse `--go`, and under `NO_FETCH=1` no script of a v0.9 run fetches or starts `gh`.
+
+1. **What you need** ([section 1](#1-what-you-need)): a shell, `git`, Python 3.9 or later, an agent command line
+   such as Claude Code, signed in, `gitleaks`, Node at the major version of the repository's CI, and the local copy.
+2. **The kit:** `git clone https://github.com/robertaustinbell/roadmap-bugfix-process.git kit && cd kit`, then
+   `python3 scripts/check_kit.py` prints `0 problem(s)`.
+3. **The folders, the copy's install and the scanner,** with no network: [A local copy with no
+   remote](#a-local-copy-with-no-remote), then [the publisher's secret scanner](#the-publishers-secret-scanner).
+4. **Settings** ([section 3](#3-settings)): `cp loop.env.example loop.env`, then set `NO_FETCH=1`, `PUBLISH=off`,
+   `WORKDIR` to the copy, `TOOL_UPDATE=off` where the machine has no network, and the other keys of the table.
+   `python3 scripts/loopenv.py check` prints `ok`.
+5. **Checks** ([section 4](#4-the-checks-to-run)): `python3 scripts/tools.py start`, the unit tests, then
+   `python3 scripts/loop.py preflight` prints `ready` with no `MISSING:` line.
+6. **Start:** open one agent session in the kit's folder. Say, in your own words, what to work on, that publishing
+   is off, and to read and follow `agents/coordinator.md`. It does [section 5](#5-start-the-session-the-watch-and-the-probe)
+   and [section 6](#6-one-small-pass-stage-by-stage).
+7. **After the pass:** [section 7](#7-what-a-good-first-pass-looks-like) says what a good first pass looks like,
+   [section 8](#8-what-this-pass-did-not-exercise) what it did not exercise, and [section 9](#9-what-to-read-next)
+   what to read next.
+
+## About this page
+
 For someone picking this kit up cold: the maintainer's agent, or anyone's. It takes you from a fresh clone to one
 small manual pass with publishing off. Nothing on this page pushes, posts or opens a pull request.
 
-> **v0.9, on main since 2026-12-03; this copy is v0.9.2, not yet tagged.** This page serves the v0.9 loop in
+> **v0.9, on main since 2026-12-03; this copy is v0.9.3** (the v0.9.2 tag of 2026-12-03 plus one fix). v0.9 is the
+> current loop, and the owner's own loop has run v0.9.2 since 2026-12-03. This page serves the v0.9 loop in
 > [process.md](process.md). The status is the one in [README.md](../README.md#status).
 > It has had six dry runs, all with publishing off and nothing pushed: two on a static site, and four on local
 > copies of the roadmap repository (the kit's home repository) with no remote. In the last, a blind run, one
@@ -14,7 +41,7 @@ small manual pass with publishing off. Nothing on this page pushes, posts or ope
 > is drawn from the runs of those two days whose records are kept.
 > A cold start from a fresh clone of the kit, by an agent given only these pages, reached the end of Hunt in
 > 55 minutes with 0 blockers (R20261203-1, 2026-12-03).
-> The pinned release is still the v0.3.1 tag. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
+> The v0.3.1 tag is the old loop, kept as history. A cold start has not yet gone past Hunt. Several steps have no script yet. Each one is marked **By hand** below, with what to do instead.
 > The full list is in [enforced.md](enforced.md).
 
 Who does what: a person (the owner) starts the loop in their own words. An agent (the Coordinator) follows
@@ -124,7 +151,7 @@ What each rule becomes when one person is both:
 | The harm class and the weekly high-harm list go to the owner only | To you, in the report. The class still never goes into a pull request, an issue, a commit or a comment: those are public |
 | A send-back is the maintainer's ask or the owner's | Your ask on the pull request, or in the chat. It is logged word for word before a Repair starts |
 | The maintainer's pause request stops the loop | `session.py stop --by <you>`, or your word in the chat, which the Coordinator records the same way |
-| The owner approves the kit release and every rule change | You approve the kit commit that runs on your machine, by its full sha, logged as kind `kit-approval`. A tag made by the kit's author is not your approval. Until v0.9 has a tagged release, a dry run with publishing off uses the head of the kit's branch, and the Coordinator logs the branch and the sha |
+| The owner approves the kit release and every rule change | You approve the kit commit that runs on your machine, by its full sha, logged as kind `kit-approval`. A tag made by the kit's author is not your approval. Until v0.9 had a tagged release, a dry run with publishing off used the head of the kit's branch, and the Coordinator logged the branch and the sha. v0.9 has had tagged releases since v0.9.1 (2026-12-03), so every run now needs your approval of the commit ([coordinator.md, step 1](../agents/coordinator.md)) |
 | The sign-off line names the owner | `Prepared by $AGENT_NAME, <your first name>'s AI agent.` |
 
 Settings for this case: `OWNERS` is your name as you will type it. `MAINTAINER_LOGINS` is your own GitHub
