@@ -151,14 +151,38 @@ class Render(unittest.TestCase):
         self.assertTrue(text.startswith('# Shipped surfaces (surfaces.py)\n'))
         self.assertIn('## PR title\n\n- [U] `pr-title.txt`: Keep every row\n', text)
         self.assertEqual(text.count('## commit subject'), 1)
-        self.assertIn('- `abc1234`: fix parser', text)
+        self.assertIn('- [U] `abc1234`: fix parser', text)
         self.assertIn('## WARN: test files git ignores (they are not in the commit)\n\n- app/backup.test.ts', text)
-        self.assertTrue(text.endswith('3 surface lines, 1 with a universal word, 1 ignored test files.\n'))
+        self.assertTrue(text.endswith('3 surface lines, 3 marked [U] (1 with a universal word), 1 ignored test files.\n'))
 
     def test_render_without_ignored_files(self):
         text = S.render([], [])
         self.assertNotIn('WARN', text)
-        self.assertTrue(text.endswith('0 surface lines, 0 with a universal word, 0 ignored test files.\n'))
+        self.assertTrue(text.endswith('0 surface lines, 0 marked [U] (0 with a universal word), 0 ignored test files.\n'))
+
+
+class TitleAndSubjectsMarked(unittest.TestCase):
+    """The PR title and each commit subject are marked [U] whatever their words (Coach trial R20261204-1, 1). Why: 3
+    of the 9 blocking findings of that run sat on a title or commit subject that held no universal word, so the
+    claim-property rule (agents/fixer.md, "Claim properties") never reached them."""
+    ROWS = [('PR title', 'pr-title.txt', 'Fix the parser'), ('commit subject', 'abc1234', 'fix parser'),
+            ('commit subject', 'def5678', 'add test'), ('code comment', 'app/x.ts:3', 'keeps the first value'),
+            ('PR body', 'pr-body.md:2 (Summary)', 'Keeps the first value.')]
+
+    def test_title_and_each_subject_are_marked_and_other_plain_lines_are_not(self):
+        text = S.render(self.ROWS, [])
+        for line in ('- [U] `pr-title.txt`: Fix the parser', '- [U] `abc1234`: fix parser', '- [U] `def5678`: add test',
+                     '- `app/x.ts:3`: keeps the first value', '- `pr-body.md:2 (Summary)`: Keeps the first value.'):
+            self.assertIn(line + '\n', text)
+        self.assertTrue(text.endswith('5 surface lines, 3 marked [U] (0 with a universal word), 0 ignored test files.\n'), text)
+
+    def test_since_marks_a_new_title_and_subject_too(self):
+        text = S.render_since(self.ROWS[:2], [], 'surfaces-round1.md')
+        self.assertIn('- [U] `pr-title.txt`: Fix the parser\n', text)
+        self.assertIn('- [U] `abc1234`: fix parser\n', text)
+
+    def test_a_saved_list_with_the_marks_reads_back(self):
+        self.assertEqual(S.saved_rows(S.render(self.ROWS, [])), self.ROWS)
 
 
 class Since(unittest.TestCase):
@@ -245,17 +269,17 @@ class Sources(unittest.TestCase):
     def test_runs_from_arguments_before_state_json_exists(self):
         text = self.out('--worktree', self.wt, '--base', self.base, '--title-file', f'{self.t}/title.txt',
                         '--body-file', f'{self.t}/body.md')
-        self.assertIn('- `title.txt`: Keep the first value', text)
-        self.assertIn(f'- `{self.mid[:7]}`: fix: keep the first value', text)
+        self.assertIn('- [U] `title.txt`: Keep the first value', text)
+        self.assertIn(f'- [U] `{self.mid[:7]}`: fix: keep the first value', text)
         self.assertIn('- [U] `app/x.ts:1`: keeps every row', text)
         self.assertIn('- [U] `app/x.test.ts:1`: never drops a row', text)
         self.assertIn('- [U] `body.md:2 (Summary)`: Only spaces count.', text)
-        self.assertTrue(text.endswith('6 surface lines, 3 with a universal word, 0 ignored test files.\n'), text)
+        self.assertTrue(text.endswith('6 surface lines, 6 marked [U] (3 with a universal word), 0 ignored test files.\n'), text)
 
     def test_folder_without_state_json_takes_its_title_and_body(self):
         write(f'{self.folder}/pr-title.txt', 'Folder title\n')
         text = self.out(self.folder, '--worktree', self.wt, '--base', self.base, '--head', self.mid)
-        self.assertIn('- `pr-title.txt`: Folder title', text)
+        self.assertIn('- [U] `pr-title.txt`: Folder title', text)
         self.assertNotIn('never drops a row', text, '--head stops at the first commit')
         self.assertIn('keeps every row', text)
 
@@ -263,10 +287,10 @@ class Sources(unittest.TestCase):
         write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'base': self.base, 'head': self.mid}))
         write(f'{self.folder}/pr-title.txt', 'Folder title\n'); write(f'{self.folder}/pr-body.md', 'Folder body.\n')
         text = self.out(self.folder)
-        self.assertIn('- `pr-title.txt`: Folder title', text); self.assertIn('pr-body.md:1 ()`: Folder body.', text)
+        self.assertIn('- [U] `pr-title.txt`: Folder title', text); self.assertIn('pr-body.md:1 ()`: Folder body.', text)
         self.assertNotIn('never drops a row', text)
         text = self.out(self.folder, '--head', self.head, '--title-file', f'{self.t}/title.txt')
-        self.assertIn('never drops a row', text); self.assertIn('- `title.txt`: Keep the first value', text)
+        self.assertIn('never drops a row', text); self.assertIn('- [U] `title.txt`: Keep the first value', text)
         self.assertIn('Folder body.', text)
         out = f'{self.folder}/surfaces.md'
         self.out(self.folder, '--out', out)
@@ -308,7 +332,7 @@ class Sources(unittest.TestCase):
         text = self.out(self.folder, '--head', self.head, '--since', saved)
         self.assertIn('- [U] `app/x.test.ts:1`: never drops a row', text)
         self.assertIn('`pr-body.md:2 (Limits)`: Red on 2026-12-31 and from 2027.', text)
-        self.assertIn(f'- `{self.head[:7]}`: test: rows', text)
+        self.assertIn(f'- [U] `{self.head[:7]}`: test: rows', text)
         self.assertNotIn('Folder title', text.split('## Removed')[0])
         self.assertIn('- PR body, `pr-body.md:2 (Limits)`: Red from 2027.', text)
         self.assertIn('3 changed or added surface lines, 1 removed.', text)

@@ -583,7 +583,8 @@ approved. [The trial list](../evidence/lessons/TRIALS.md) predates them.)
 - **Universal words.** "any", "every", "all", "only", "same as", never, always, "as on main": each enumerates its
   forms, gets a "Not covered" line, and appears in `claims.md` under `## Universal claims` with its proof.
   `prepost_check.py` fails without that section. A closed list beats a universal: name the cases.
-- **Claim properties.** Trial. Every line `surfaces.py` marks `[U]` (any, every, never, cannot, only, no, each...)
+- **Claim properties.** Trial. Every line `surfaces.py` marks `[U]` (any, every, never, cannot, only, no, each...;
+  and, since trial R20261204-1, the PR title and each commit subject whatever their words)
   is either rewritten as a closed list or checked by a generator over the class the sentence names: all Unicode
   punctuation for "any punctuation", random spans for "any span", every joining word, every street word. Log it
   in `probes.log` under `## Claim properties`: the sentence, the generator, the number of cases, and the

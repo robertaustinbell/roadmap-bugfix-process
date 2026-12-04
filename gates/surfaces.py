@@ -12,7 +12,10 @@ Reads <fix-folder>/STATE.json (worktree, base, head), pr-title.txt and pr-body.m
 --title-file and --body-file replaces the value the folder would give, so the script also runs before STATE.json
 exists: then --worktree and --base are required, and --head defaults to the worktree's HEAD.
 Lines with a universal word are marked [U]: each needs a claim property (generate the class the
-sentence names) or a closed list. Also warns about test files git ignores (they never get committed).
+sentence names) or a closed list. The PR title and each commit subject are marked [U] whatever their words
+(Coach trial R20261204-1, 1): 3 of the 9 blocking findings of that run sat on a title or commit subject with no
+universal word, which the claim-property rule then never reached. Also warns about test files git ignores (they
+never get committed).
 Helper only: prints, never fails a publish.
 
 --since (2026-12-02): compare with a list this script saved earlier (the Coordinator keeps the list of the round the
@@ -83,8 +86,12 @@ def added_lines(diff_text):
             n += 1
 
 
-def mark(text):
-    return "[U] " if UNIVERSAL.search(text) else ""
+WHOLE_CLAIM = ("PR title", "commit subject")   # each states the whole fix in one line: always marked
+
+
+def mark(text, surface=None):
+    """'[U] ' for a line with a universal word, and for the PR title and each commit subject whatever their words."""
+    return "[U] " if surface in WHOLE_CLAIM or UNIVERSAL.search(text) else ""
 
 
 def diff_rows(diff_text):
@@ -227,18 +234,20 @@ def collect(folder=None, worktree=None, base=None, head=None, title_file=None, b
 def render(rows, ignored):
     out = ["# Shipped surfaces (surfaces.py)", "",
            "Every line below ships. Each needs a clause-table row: the test row or labelled probe that",
-           "fails if it is false. [U] = universal word: needs a claim property or a closed list.", ""]
+           "fails if it is false. [U] = universal word, or the PR title or a commit subject (marked whatever",
+           "their words): needs a claim property or a closed list.", ""]
     last = None
     for surface, where, text in rows:
         if surface != last:
             out += ["", f"## {surface}", ""]
             last = surface
-        out.append(f"- {mark(text)}`{where}`: {text}")
+        out.append(f"- {mark(text, surface)}`{where}`: {text}")
     if ignored:
         out += ["", "## WARN: test files git ignores (they are not in the commit)", ""]
         out += [f"- {p}" for p in ignored]
-    u = sum(1 for _, _, t in rows if UNIVERSAL.search(t))
-    out += ["", f"{len(rows)} surface lines, {u} with a universal word, {len(ignored)} ignored test files."]
+    u = sum(1 for s, _, t in rows if mark(t, s))
+    w = sum(1 for _, _, t in rows if UNIVERSAL.search(t))
+    out += ["", f"{len(rows)} surface lines, {u} marked [U] ({w} with a universal word), {len(ignored)} ignored test files."]
     return "\n".join(out) + "\n"
 
 
@@ -280,13 +289,13 @@ def since(rows, earlier):
 def render_since(new, removed, name):
     out = [f"# Surfaces changed or added since {name} (surfaces.py --since)", "",
            "Round 2 and later judge these lines for wording (checker-common.md, \"Round 2 judges the change\").",
-           "Each needs a clause-table row. [U] = universal word.", ""]
+           "Each needs a clause-table row. [U] = universal word, or the PR title or a commit subject.", ""]
     last = None
     for surface, where, text in new:
         if surface != last:
             out += ["", f"## {surface}", ""]
             last = surface
-        out.append(f"- {mark(text)}`{where}`: {text}")
+        out.append(f"- {mark(text, surface)}`{where}`: {text}")
     if removed:
         out += ["", "## Removed since (not a surface any more)", ""]
         out += [f"- {surface}, `{where}`: {text}" for surface, where, text in removed]
