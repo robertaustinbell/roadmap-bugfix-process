@@ -68,3 +68,32 @@ From the Coach's `TRIALS-PROPOSED.md` of the third dry run (its proposals 1 to 4
 - script: scripts/manifest.py role-end --budget-minutes
 - bar: over the next 2 runs, every early stop under 80% of budget flagged and restarted once where the plan allows
 - result: none yet
+
+## Approved 2026-12-04 by Austin: round 1 of the kit's self-run (R20261204-1)
+
+Austin approved auto-apply for Coach proposals that add or tighten a check ("Yes auto apply") and approved
+proposal 3 by name ("Ok do your recommendation"). From the Coach's `TRIALS-PROPOSED.md` of `R20261204-1`:
+
+### Approved: surfaces.py marks title and commit subject [U]
+- approved: Austin, 2026-12-04
+- script: gates/surfaces.py
+- bar: over 10 fixes, >=1 title or subject clause changed before round 1, and <1 in 5 fixes with a blocking title or subject finding; <=10 added minutes per fix
+- result: none yet
+
+### Approved: base-test removed-line WARN
+- approved: Austin, 2026-12-04
+- script: gates/prepost_check.py (check 15, WARN only)
+- bar: over 10 fixes, 0 first-round blocks for an unannounced removed base-test line; <1 added minute
+- result: none yet
+
+### Approved: netloc.py test_*.py form
+- approved: Austin, 2026-12-04
+- script: gates/netloc.py
+- bar: over 10 Python fixes, 0 blocks or papercuts for test lines counted as production; 0 worse calibration cases
+- result: none yet
+
+### Approved: kit-contracts test copies without .git
+- approved: Austin, 2026-12-04
+- script: tests/test_kit_contracts.py
+- bar: over 5 fixes, 0 index changes after the full local check
+- result: none yet
