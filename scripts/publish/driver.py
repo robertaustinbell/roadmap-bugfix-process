@@ -339,12 +339,49 @@ def body_problems(body):
     return p
 
 
+def base_file(wt, rev, path):
+    """The bytes of the file path at rev, or None when rev has none. Refuses when it is there and is not a plain file."""
+    r = sp.run(['git', 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
+    need(r.returncode == 0, f'{path} could not be listed at {rev}')
+    if not r.stdout:
+        return None
+    mode, kind, oid = r.stdout.split(b'\t', 1)[0].decode().split()
+    need(kind == 'blob' and mode in ('100644', '100755'), f'{path} at {rev} is not a plain file')
+    r = sp.run(['git', 'cat-file', 'blob', oid], cwd=wt, capture_output=True)
+    need(r.returncode == 0, f'{path} could not be read at {rev}')
+    return r.stdout
+
+
 def gitleaks_ok(wt):
+    """gitleaks over the worktree, by the rules at <upstream>/main: the base's .gitleaks.toml (gitleaks' default rules
+    when it has none) and .gitleaksignore, copied to a temp folder and named on the command line, so the branch's
+    own copies are not read; a .gitleaksignore at the top of the worktree that is not the base's is refused, since
+    gitleaks reads that copy whatever it is told. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML are not passed on. Call after merges_clean,
+    which fetches the base. Twin: gitleaks_scan in gates/gates.py."""
+    import tempfile
     if not shutil.which(GITLEAKS) and not os.path.exists(GITLEAKS):
         sys.exit('gitleaks not found (set GITLEAKS_BIN); refusing rather than skipping the secret scan')
-    cfg = ['--config', '.gitleaks.toml'] if os.path.exists(os.path.join(wt, '.gitleaks.toml')) else []
-    r = sp.run([GITLEAKS, 'dir', '.', '--redact', '--no-banner', *cfg, '--exit-code', '1'],
-               cwd=wt, capture_output=True, text=True)
+    base = f'{UP_REMOTE}/main'
+    ok = sp.run(['git', 'rev-parse', '--verify', '-q', '--end-of-options', base + '^{commit}'], cwd=wt,
+                capture_output=True).returncode == 0
+    need(ok, f'{base} does not name a commit, so its gitleaks rules cannot be read')
+    rules, ignore = base_file(wt, base, '.gitleaks.toml'), base_file(wt, base, '.gitleaksignore')
+    p = os.path.join(wt, '.gitleaksignore')          # gitleaks reads the scanned folder's own copy whatever it is told
+    here = None if not os.path.lexists(p) else (open(p, 'rb').read() if os.path.isfile(p) and not os.path.islink(p)
+                                                 else b'\0not a plain file')
+    need(here == ignore, f".gitleaksignore in the worktree is not the one at {base}; the tree scan takes its ignore "
+         'list from the base only')
+    env = {k: v for k, v in os.environ.items() if k not in ('GITLEAKS_CONFIG', 'GITLEAKS_CONFIG_TOML')}
+    with tempfile.TemporaryDirectory(prefix='gitleaks-base-') as td:
+        cfg, ign = os.path.join(td, 'gitleaks.toml'), os.path.join(td, 'ignore')
+        os.mkdir(ign)
+        with open(cfg, 'wb') as f:
+            f.write(b'[extend]\nuseDefault = true\n' if rules is None else rules)
+        if ignore is not None:
+            with open(os.path.join(ign, '.gitleaksignore'), 'wb') as f:
+                f.write(ignore)
+        r = sp.run([GITLEAKS, 'dir', '.', '--redact', '--no-banner', '--config', cfg, '--gitleaks-ignore-path', ign,
+                    '--exit-code', '1'], cwd=wt, capture_output=True, text=True, env=env)
     return r.returncode == 0
 
 

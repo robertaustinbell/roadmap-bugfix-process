@@ -362,7 +362,8 @@ cp "$(command -v gitleaks)" "$ROOT/tools/gitleaks/gitleaks"      # or unpack a r
 "$ROOT/tools/gitleaks/gitleaks" version
 ```
 
-The gate then runs that binary in the fix's worktree with the roadmap repo's own `.gitleaks.toml`.
+The gate then runs that binary in the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
+`.gitleaksignore` as they are at the base, never the fix branch's copies.
 
 What a missing install looks like. The dry run in section 6 ends with
 

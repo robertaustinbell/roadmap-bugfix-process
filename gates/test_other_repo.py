@@ -38,6 +38,23 @@ TOKEN = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'      # token-shaped, assembled her
 FAILING_GH = '#!/bin/sh\necho "$*" >> "{log}"\necho "gh must not be called on this repository" >&2\nexit 9\n'
 
 
+# The stand-in gitleaks prints its arguments, the two settings that could choose its rules, the config file and the
+# ignore list it was handed, and leaves with the given status.
+LEAKS = '''#!/bin/sh
+echo "args: $*"
+echo "env: ${{GITLEAKS_CONFIG-unset}} ${{GITLEAKS_CONFIG_TOML-unset}}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --config) echo "config<<$(cat "$2")>>";;
+    --gitleaks-ignore-path) echo "ignore<<$(cat "$2/.gitleaksignore" 2>/dev/null)>>";;
+  esac
+  shift
+done
+exit {exit_status}
+'''
+DEFAULT_RULES = 'config<<[extend]\nuseDefault = true>>'
+
+
 class Plain:
     """site (a repository with no remote and no story file, on branch fix/x one commit above its base), items/D-1 (the
     fix folder: title, body, claims, STATE.json, the three checks) and tools/gitleaks (a stand-in binary)."""
@@ -82,7 +99,7 @@ class Plain:
             if os.path.exists(f'{d}/gitleaks'):
                 os.remove(f'{d}/gitleaks')
             return
-        TP.write(f'{d}/gitleaks', f'#!/bin/sh\necho "args: $*"\nexit {exit_status}\n'); os.chmod(f'{d}/gitleaks', 0o755)
+        TP.write(f'{d}/gitleaks', LEAKS.format(exit_status=exit_status)); os.chmod(f'{d}/gitleaks', 0o755)
         with open(f'{d}/gitleaks', 'rb') as fh:
             TP.write(f'{d}/gitleaks.sha256', hashlib.sha256(fh.read()).hexdigest() + '\n')
 
@@ -365,7 +382,7 @@ class Publisher(Base):
         self.assertIn(NA + ': the story checks', out)
         self.assertIn('N/A: the push and the pull request are not available on this repository (NO_FETCH=1', out)
         self.assertIn("WARN: the repository's own secret rules were not found (tools/secret-rules.mjs is not on", out)
-        self.assertIn("WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml in the worktree)", out)
+        self.assertIn("WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml on the base " + f.base + ")", out)
         self.assertIn('presync_check: 0 FAIL, 0 WARN, 3 N/A; ', out)
         self.assertIn('prepost_check: 0 FAIL, ', out)
         self.assertIn(f'fix/x @{f.head[:8]} (0 commits behind {f.base}; merge clean): {TITLE}; '
@@ -423,16 +440,70 @@ class Publisher(Base):
         self.assertNotIn(TOKEN, out)                              # the value is never printed
         f = Plain(leaks_exit=1)
         out = self.refused(f.publish(), 'gitleaks flags this tree (values redacted):')
-        self.assertNotIn('--config', out)                         # no .gitleaks.toml: gitleaks ran with its default rules
+        self.assertIn(DEFAULT_RULES, out)                         # no .gitleaks.toml: gitleaks ran with its default rules
         self.assertIn('gitleaks ran with its default rules', out)
-        f = Plain(leaks_exit=1); TP.write(f'{f.wt}/.gitleaks.toml', '# rules\n')       # untracked: the worktree stays clean
-        self.assertIn('args: dir . --redact --no-banner --exit-code 1 --config .gitleaks.toml', self.refused(f.publish(), 'gitleaks flags this tree'))
+        f = Plain(leaks_exit=1, base_files={'.gitleaks.toml': '# base rules\n'})
+        self.assertIn('config<<# base rules>>', self.refused(f.publish(), 'gitleaks flags this tree'))
+        f = Plain(base_files={'.gitleaksignore': 'a:b:1\n'}, files={'.gitleaksignore': 'a:b:1\nc:d:2\n'})
+        self.refused(f.publish(), "gitleaks could not run: the worktree's .gitleaksignore is not the one at the base")
+        self.refused(Plain().publish(BASE_REF='no-such-ref'), 'gitleaks could not run: the base no-such-ref does not name a commit')
         f = Plain(leaks_exit=2)
         self.refused(f.publish(), 'gitleaks could not run (exit 2):')
         f = Plain(leaks_exit=None)
         self.refused(f.publish(), 'gitleaks could not run: binary or gitleaks.sha256 missing in ')
         f = Plain(); TP.write(f'{f.t}/tools/gitleaks/gitleaks', '#!/bin/sh\nexit 0\n# changed\n')
         self.refused(f.publish(), 'gitleaks could not run: binary hash does not match gitleaks.sha256')
+
+    def test_the_tree_scan_reads_its_rules_at_the_base_only(self):
+        """The base's .gitleaks.toml and .gitleaksignore decide what the tree scan flags; a copy the branch adds,
+        edits or leaves untracked does not (self-run R20261204-2 D-41)."""
+        for name, kw, untracked, want in (
+                ('added by the branch', {'files': {'.gitleaks.toml': '# branch rules\n'}}, None, DEFAULT_RULES),
+                ('edited by the branch', {'base_files': {'.gitleaks.toml': '# base rules\n'},
+                                          'files': {'.gitleaks.toml': '# branch rules\n'}}, None, 'config<<# base rules>>'),
+                ('removed by the branch', {'base_files': {'.gitleaks.toml': '# base rules\n'}}, '.gitleaks.toml',
+                 'config<<# base rules>>'),
+                ('untracked', {}, '.gitleaks.toml', DEFAULT_RULES)):
+            with self.subTest(name):
+                f = Plain(leaks_exit=1, **kw)
+                if untracked:
+                    if os.path.exists(f'{f.wt}/{untracked}'):
+                        TP.git(f.wt, 'rm', '-q', untracked); f.commit({}, 'drop the rules'); f.state(); f.checks()
+                    else:
+                        TP.write(f'{f.wt}/{untracked}', '# untracked rules\n')
+                out = self.refused(f.publish(), 'gitleaks flags this tree')
+                self.assertIn(want, out)
+                self.assertNotIn('branch rules', out); self.assertNotIn('untracked rules', out)
+                self.assertNotIn('--config .gitleaks.toml', out)
+        f = Plain(leaks_exit=1)
+        out = self.refused(f.publish(GITLEAKS_CONFIG='/x/rules.toml', GITLEAKS_CONFIG_TOML='[x]'), 'gitleaks flags this tree')
+        self.assertIn('env: unset unset', out)
+
+    def test_a_gitleaksignore_that_is_not_the_bases_is_refused(self):
+        msg = "gitleaks could not run: the worktree's .gitleaksignore is not the one at the base"
+        for name, kw, untracked in (('added', {'files': {'.gitleaksignore': 'f:r:1\n'}}, None),
+                                    ('edited', {'base_files': {'.gitleaksignore': 'a:b:1\n'},
+                                                'files': {'.gitleaksignore': 'a:b:1\nf:r:1\n'}}, None),
+                                    ('untracked', {}, 'f:r:1\n')):
+            with self.subTest(name):
+                f = Plain(**kw)
+                if untracked:
+                    TP.write(f'{f.wt}/.gitleaksignore', untracked)
+                self.refused(f.publish(), msg)
+        f = Plain(); os.symlink('index.html', f'{f.wt}/.gitleaksignore')
+        self.refused(f.publish(), msg)
+        f = Plain(); os.makedirs(f'{f.wt}/.gitleaksignore')
+        self.refused(f.publish(), msg)
+        # controls: the base's own list, unchanged, is handed to gitleaks; one in a subfolder is not gitleaks' list
+        f = Plain(leaks_exit=1, base_files={'.gitleaksignore': 'a:b:1\n'})
+        out = self.refused(f.publish(), 'gitleaks flags this tree')
+        self.assertIn('ignore<<a:b:1>>', out); self.assertNotIn(msg, out)
+        rc, out = Plain(files={'sub/.gitleaksignore': 'f:r:1\n'}).publish()
+        self.assertEqual(lines(out, 'REFUSED: '), [], out)
+
+    def test_rules_at_the_base_that_are_not_a_plain_file_are_refused(self):
+        f = Plain(base_files={'.gitleaks.toml/x': 'y\n'})
+        self.refused(f.publish(), 'gitleaks could not run: .gitleaks.toml at ')
 
     def test_one_run_shows_everything_that_is_wrong(self):
         f = Plain()
@@ -453,7 +524,7 @@ class Publisher(Base):
                            'the base upstream/main does not name a commit in the worktree',
                            'presync_check failed', 'prepost_check failed')
         self.assertLess(out.index('REFUSED: HOLD.md present'), out.index('REFUSED: the base upstream/main was not fetched'))
-        self.assertIn('gitleaks ran with its default rules', out)             # the tree scan ran without the base
+        self.assertIn('REFUSED: gitleaks could not run: the base upstream/main does not name a commit', out)   # never its own rules
         self.assertEqual(lines(out, 'N/A: '), [], out)
         out = self.refused(Plain().publish(NO_FETCH=None), 'the base was not fetched: the base ')
         self.assertIn('is not <remote>/<branch>', out)

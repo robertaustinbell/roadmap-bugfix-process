@@ -466,6 +466,62 @@ def git(args, cwd):
                   cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+class GitleaksRulesAtBase(unittest.TestCase):
+    """The v0.3.1 driver's tree scan reads .gitleaks.toml and .gitleaksignore at upstream/main, never the branch's
+    own copies (the twin of gates/gates.py gitleaks_scan; self-run R20261204-2 D-41)."""
+    LEAKS = ('#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in\n'
+             '  --config) cat "$2" > "$GL_SEEN";;\n'
+             '  --gitleaks-ignore-path) cat "$2/.gitleaksignore" >> "$GL_SEEN" 2>/dev/null;;\n'
+             'esac; shift; done\necho "${GITLEAKS_CONFIG-unset}" >> "$GL_SEEN"\nexit 0\n')
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.wt, self.seen = os.path.join(self.t, 'wt'), os.path.join(self.t, 'seen')
+        os.makedirs(self.wt)
+        bin_ = os.path.join(self.t, 'gitleaks')
+        put(bin_, self.LEAKS); os.chmod(bin_, 0o755)
+        old = D.GITLEAKS
+        D.GITLEAKS = bin_
+        self.addCleanup(setattr, D, 'GITLEAKS', old)
+        env = {k: os.environ.get(k) for k in ('GL_SEEN', 'GITLEAKS_CONFIG')}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in env.items()])
+        os.environ['GL_SEEN'] = self.seen
+        os.environ['GITLEAKS_CONFIG'] = os.path.join(self.t, 'other.toml')
+
+    def repo(self, base, branch):
+        git(['init', '-q', '-b', 'main'], self.wt)
+        put(os.path.join(self.wt, 'a.txt'), 'a\n')
+        for k, v in base.items():
+            put(os.path.join(self.wt, k), v)
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'base'], self.wt)
+        git(['update-ref', f'refs/remotes/{D.UP_REMOTE}/main', 'HEAD'], self.wt)
+        git(['checkout', '-qb', 'fix'], self.wt)
+        for k, v in branch.items():
+            put(os.path.join(self.wt, k), v)
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'fix', '--allow-empty'], self.wt)
+
+    def scan(self):
+        ok = D.gitleaks_ok(self.wt)
+        with open(self.seen) as f:
+            return ok, f.read()
+
+    def test_the_branch_rules_are_not_read(self):
+        self.repo({}, {'.gitleaks.toml': '# branch rules\n'})
+        self.assertEqual(self.scan(), (True, '[extend]\nuseDefault = true\nunset\n'))
+
+    def test_the_base_rules_and_ignore_list_are_read(self):
+        self.repo({'.gitleaks.toml': '# base rules\n', '.gitleaksignore': 'a:b:1\n'}, {'.gitleaks.toml': '# branch rules\n'})
+        self.assertEqual(self.scan(), (True, '# base rules\na:b:1\nunset\n'))
+
+    def test_an_ignore_list_that_is_not_the_bases_is_refused(self):
+        self.repo({'.gitleaksignore': 'a:b:1\n'}, {'.gitleaksignore': 'a:b:1\nf:r:1\n'})
+        with self.assertRaises(SystemExit) as e:
+            D.gitleaks_ok(self.wt)
+        self.assertIn('.gitleaksignore in the worktree is not the one at', str(e.exception))
+        self.assertFalse(os.path.exists(self.seen), 'gitleaks did not run')
+
+
 class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()
