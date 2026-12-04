@@ -182,10 +182,18 @@ def local_suite_on(folder):
 
 # ---------- review and adversary files ----------
 
-def _numbered(folder, stem):
-    """review.md, review2.md, ... sorted by number (no number = 1)."""
-    fs = [p for p in glob.glob(os.path.join(folder, f'{stem}*.md')) if re.fullmatch(rf'{stem}\d*\.md', os.path.basename(p))]
-    return sorted(fs, key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 1))
+def report_series(folder, stem):
+    """(paths oldest first, problem) for the reports stem.md, stem2.md, stem3.md, ... in folder. The last path is the
+    newest. Every stem*.md in the folder must belong to that series and the series must have no gap; otherwise the
+    paths are [] and problem names the files, so which report is the newest is never a guess (owner, 2026-12-04:
+    a dated, suffixed, copied or zero-padded name, or a gap, is refused). No stem*.md at all: ([], '')."""
+    names = sorted(os.path.basename(p) for p in glob.glob(os.path.join(glob.escape(folder), f'{stem}*.md')))
+    series = [f'{stem}.md'] + [f'{stem}{k}.md' for k in range(2, len(names) + 1)]
+    if sorted(series[:len(names)]) == names:
+        return [os.path.join(folder, n) for n in series[:len(names)]], ''
+    off = [n for n in names if n not in series[:len(names)]]
+    return [], (f'{", ".join(off)} not in the series {stem}.md, {stem}2.md, {stem}3.md, ... with no gap, so two '
+                f'reports could each be the newest; rename or remove it so the newest report is known')
 
 
 def _head_line(line, head):
@@ -229,14 +237,18 @@ def adversary_verdict(text, head):
 
 
 def latest_review_ok(folder, head):
-    revs = _numbered(folder, 'review')
+    revs, off = report_series(folder, 'review')
+    if off:
+        return False, off
     if not revs:
         return False, 'no review*.md'
     return review_verdict(open(revs[-1]).read(), head)
 
 
 def latest_adversary_ok(folder, head):
-    adv = _numbered(folder, 'adversary')
+    adv, off = report_series(folder, 'adversary')
+    if off:
+        return False, off
     if not adv:
         return False, 'no adversary*.md (gate 6: fresh adversarial pass required)'
     return adversary_verdict(open(adv[-1]).read(), head)

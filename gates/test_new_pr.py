@@ -284,6 +284,20 @@ class ThreeChecks(Base):
                 TP.write(f'{f.folder}/{name}', f'{self.CLEAR[which]}\nHEAD: {f.other}\n')
                 self.refused(f.publish(), stale)
 
+    def test_a_review_or_adversary_report_named_outside_its_series_is_refused(self):
+        # 2026-12-04 (self-run R20261204-2 D-2): two files that could each be the newest are refused, not picked
+        for stem, name, said, blocks in (('review', 'review20261204.md', 'VERDICT: APPROVE', 'VERDICT: CHANGES'),
+                                         ('adversary', 'adversary02.md', 'ADVERSARY: CLEAR', 'ADVERSARY: BLOCKING')):
+            with self.subTest(name):
+                want = f'{stem} check: {name} not in the series'
+                f = Folder()
+                TP.write(f'{f.folder}/{stem}2.md', f'{blocks}\nHEAD: {f.head}\n')
+                TP.write(f'{f.folder}/{name}', f'{said}\nHEAD: {f.head}\n')
+                self.refused(f.publish(), want)
+                os.remove(f'{f.folder}/{name}')
+                os.remove(f'{f.folder}/{stem}2.md')
+                self.passed(f.publish())                             # the quiet control: the same folder, series only
+
     def test_newest_file_of_a_check_decides(self):
         f = Folder()
         TP.write(f'{f.folder}/review2.md', f'CHANGES REQUESTED\nHEAD: {f.head}\n')    # a later round blocked
@@ -301,11 +315,16 @@ class MaintainerSeries(Base):
     CLEAR = f'BRAD-ADVERSARY: CLEAR\nHEAD: {HEAD}\n'
     BLOCKING = f'BRAD-ADVERSARY: BLOCKING\nHEAD: {HEAD}\n'
     OFF = ('brad-adversary-2026-12-04.md', 'brad-adversary20261204.md.md', 'brad-adversary9-old.md', 'brad-adversary-retry.md',
-           'brad-adversary2 copy.md', 'brad-adversary1.md', 'brad-adversary02.md', 'brad-adversary-.md', 'brad-adversaryX.md')
+           'brad-adversary2 copy.md', 'brad-adversary1.md', 'brad-adversary02.md', 'brad-adversary-.md', 'brad-adversaryX.md',
+           'brad-adversary20261204.md')   # 2026-12-04 (R20261204-2 D-2): a date in digits only, too
 
     @classmethod
     def setUpClass(cls):
         cls.NP = publisher()
+
+    def upto(self, n, text):
+        """brad-adversary.md .. brad-adversary<n>.md, every one saying text."""
+        return {'brad-adversary.md': text, **{f'brad-adversary{k}.md': text for k in range(2, n + 1)}}
 
     def test_a_name_outside_the_series_is_refused_whatever_it_says(self):
         for name in self.OFF:
@@ -323,13 +342,23 @@ class MaintainerSeries(Base):
     def test_the_highest_number_in_the_series_decides(self):
         cases = (({'brad-adversary.md': self.BLOCKING, 'brad-adversary2.md': self.CLEAR}, True),
                  ({'brad-adversary.md': self.CLEAR, 'brad-adversary2.md': self.BLOCKING}, False),
-                 ({'brad-adversary9.md': self.CLEAR, 'brad-adversary10.md': self.BLOCKING}, False),   # by number, not text
-                 ({'brad-adversary9.md': self.BLOCKING, 'brad-adversary10.md': self.CLEAR}, True),
+                 ({**self.upto(9, self.CLEAR), 'brad-adversary10.md': self.BLOCKING}, False),   # by number, not text
+                 ({**self.upto(9, self.BLOCKING), 'brad-adversary10.md': self.CLEAR}, True),
                  ({'brad-adversary.md': self.CLEAR}, True),
                  ({'brad-adversary.md': self.CLEAR, 'brad-adversary.txt': self.BLOCKING, 'NOTES.md': 'x\n'}, True))
         for files, want in cases:
             with self.subTest(files=sorted(files)):
                 self.assertEqual(self.NP.maintainer_pass_ok(check_folder(files), self.HEAD)[0], want)
+
+    def test_a_gap_in_the_series_is_refused(self):
+        # 2026-12-04 (self-run R20261204-2 D-2): a gap means a report could be a date or a copy, not a round
+        for files, named in (({'brad-adversary.md': self.BLOCKING, 'brad-adversary3.md': self.CLEAR}, 'brad-adversary3.md'),
+                             ({'brad-adversary2.md': self.CLEAR}, 'brad-adversary2.md'),
+                             ({**self.upto(2, self.BLOCKING), 'brad-adversary20261204.md': self.CLEAR}, 'brad-adversary20261204.md')):
+            with self.subTest(files=sorted(files)):
+                ok, why = self.NP.maintainer_pass_ok(check_folder(files), self.HEAD)
+                self.assertFalse(ok)
+                self.assertIn(f'{named} not in the series brad-adversary.md, brad-adversary2.md', why)
 
     def test_publisher_refuses_a_dated_clear_report_beside_a_blocking_one(self):
         f = Folder()
