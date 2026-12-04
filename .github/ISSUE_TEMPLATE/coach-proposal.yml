@@ -1,0 +1,49 @@
+name: Coach proposal
+description: Your loop's Coach proposed a change to the kit. Send it here, exported with scripts/coach/export.py.
+title: "Coach proposal: <the change in one line>"
+labels: [coach-proposal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The kit's agents never post here; you, the operator, do. Paste only the bundle that
+        `python3 -I scripts/coach/export.py --run <run folder>` wrote, after reading it whole.
+        Please do not include security weaknesses, personal data or health data, or anything
+        from the test set (answers, answer keys or planted bugs). A proposal is read as evidence
+        from your run, not applied as it stands: see docs/coach-proposals-upstream.md.
+  - type: input
+    id: kit-commit
+    attributes:
+      label: Kit commit
+      description: The "Kit commit" line of the bundle (git rev-parse HEAD of the kit you ran).
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target repo
+      description: The repository the loop ran on, as owner/name, or "private".
+    validations:
+      required: true
+  - type: textarea
+    id: bundle
+    attributes:
+      label: The exported bundle
+      description: The whole of EXPORT.md, as export.py wrote it. Edit nothing by hand; rerun the export instead.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Optional. What you saw that the bundle does not say, and whether you already tried any of these.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you submit
+      options:
+        - label: I ran scripts/coach/export.py on the run folder and read the whole bundle before pasting it.
+          required: true

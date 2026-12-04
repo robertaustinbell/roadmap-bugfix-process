@@ -817,6 +817,9 @@ proposal, ranked as in the report:
 Then `## Results to record`: for each running trial that reached its bar's number of fixes, the count and the
 verdict the bar gives (kept, changed, cut), with the exact line for `memory/trials.md`.
 
+You never post these; the operator may export them for the kit's repository with
+[scripts/coach/export.py](../scripts/coach/export.py) ([how](../docs/coach-proposals-upstream.md)).
+
 ## Final reply
 
 Under 15 lines. First, the contents of `URGENT.md` if it exists. Then: the report's path; the runs counted; the

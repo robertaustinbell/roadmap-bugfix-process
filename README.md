@@ -207,6 +207,8 @@ If you run this somewhere new, please send a
 [field report](https://github.com/robertaustinbell/roadmap-bugfix-process/issues/new?template=field-report.yml):
 what you ran, on what, and what broke.
 
+If your Coach proposed changes to the kit, you can send them too: [Coach proposals upstream](docs/coach-proposals-upstream.md).
+
 ## Choosing models and Hunter skills
 
 Three optional lines in `loop.env` (new in v0.9.2):
