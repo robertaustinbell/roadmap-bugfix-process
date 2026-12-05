@@ -110,7 +110,7 @@ Why: in the 2026-12-01 dry run on a static site this page listed four roadmap fi
 | Items sent back | Named in your prompt file by the Coordinator | An item with a Fixer's or Question writer's `NOT-REPRODUCED.md`, a Question writer's `ALREADY-RULED.md`, an answer to its question, or a lead the Sweep re-checked. Route each again under [Routes](#routes) and [Giving up](#giving-up), and say in `reason` what sent it back. The Coordinator never re-routes an item itself |
 | The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is DrBradStanfield/roadmap, `origin` is the owner's fork |
 | The pin | `$PIN` | The full commit of the base ref this run cut from (the maintainer's `main` on the roadmap repository) |
-| Mapper leads | Not yours to collect | The Coordinator gave each one to a Hunter, so a lead reaches you as that Hunter's candidate or its `fine.md` entry. A private candidate's id is `P-<method>-<area>-<n>` |
+| Mapper leads | Not yours to collect | The Coordinator gave each one to a Hunter, so a lead reaches you as that Hunter's candidate or its `fine.md` entry (a private lead's in `private/fine.md`). A private candidate's id is `P-<method>-<area>-<n>` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open decider` | Advice only. It never overrides this page or the evidence bar. Reply to each item before you finish (`items.py reply`) |
 
 Read these before you start. Where one differs from this page, this page wins.

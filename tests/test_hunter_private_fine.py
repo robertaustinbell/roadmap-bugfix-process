@@ -38,6 +38,16 @@ class PrivateFineLead(unittest.TestCase):
     def test_the_decider_reads_it(self):
         self.assertIn('`private/fine.md` for each private lead that ended fine', read('agents', 'decider.md'))
 
+    def test_the_end_every_lead_bullet_names_the_private_file(self):
+        leads = section(read('agents', 'hunter.md'), '### Leads from the Mapper')
+        bullet = leads[leads.index('- **End every lead one of two ways.**'):]
+        bullet = bullet[:re.search(r'\n- ', bullet).start()]
+        self.assertIn('a private lead in `private/fine.md`', ' '.join(bullet.split()))
+
+    def test_the_deciders_mapper_leads_row_names_the_private_file(self):
+        row = next(line for line in read('agents', 'decider.md').splitlines() if line.startswith('| Mapper leads |'))
+        self.assertIn("a private lead's in `private/fine.md`", row)
+
 
 if __name__ == '__main__':
     unittest.main()

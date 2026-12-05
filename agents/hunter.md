@@ -248,7 +248,8 @@ Your task file may list leads: things the Mapper saw while mapping that looked w
 and a reason. The Mapper proved nothing about them.
 
 - **End every lead one of two ways.** Trace it as you would your own suspicion. It becomes a candidate, with
-  every field a candidate needs, or it becomes an entry in `fine.md` with the line that makes it fine.
+  every field a candidate needs, or it becomes an entry in `fine.md` with the line that makes it fine (a private
+  lead in `private/fine.md`, below).
 - **Record the outcome** in `run.json` `leads`: the lead as given, then `candidate <id>` or `fine`. A lead you
   did not get to is `not checked`, with the reason, and your run is then not a full run.
 - **A private lead** is given to you as a line number in `$RUN/map/private/LEADS.md`. That one file is the only
