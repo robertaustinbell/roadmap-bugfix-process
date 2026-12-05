@@ -947,11 +947,12 @@ def run_role(a):
             claim.close()          # the detached child takes the claim itself
         with open(log_path, 'a') as log:
             p = sp.Popen(child, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT, start_new_session=True)
-        write_pid(pid_file, dict(record, pid=p.pid, started=now_utc(), state='running'))
+        # the child leads a new session: its process group holds run-role and the role's own children, nothing else
+        write_pid(pid_file, dict(record, pid=p.pid, pgid=p.pid, started=now_utc(), state='running'))
         print(f'{a.role} {mid} started detached: pid {p.pid}; pid file {pid_file}; log {log_path}')
         return 0
     if pid_file:
-        write_pid(pid_file, dict(record, pid=os.getpid(), started=now_utc(), state='running'))
+        write_pid(pid_file, dict(record, pid=os.getpid(), started=now_utc(), state='running', **own_group()))
     if private:
         out = tempfile.mkdtemp(prefix=f'{role}-{mid}-', dir=scratch_tmp() or None)   # under $SCRATCH where it is set
         known = next((p for p in (os.path.join(rd, 'known.json'), os.path.join(sd, 'memory', 'known.json'))
@@ -1029,6 +1030,13 @@ def claim_output(path):
         f.close()
         return None
     return f
+
+
+def own_group():
+    """{'pgid': N} when this run-role leads its own process group (a --detach start), else {}. A run-role in the
+    foreground shares its caller's group, so naming that group would let a stop by group reach the caller."""
+    pid = os.getpid()
+    return {'pgid': pid} if os.getpgid(0) == pid else {}
 
 
 def now_utc():

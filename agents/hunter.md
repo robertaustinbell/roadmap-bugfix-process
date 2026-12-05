@@ -68,6 +68,13 @@ harness lessons come from the hunts named on each card.
 - **Write a `VERDICT:` line** anywhere. Why: the repo's auto-ship workflow reacts to one (process rule 8).
 - **Edit the kit, the map, the known list or the known-fine list.** You propose. Suggested changes to a prompt
   or a card go in `run.json` under `suggestions`.
+- **Stop only a process you started yourself, by its process id; never by a name or a pattern.** No `pkill`,
+  `killall`, `pgrep ... | xargs kill` or `kill $(pgrep ...)`, and no `kill 0` or `kill -1`, which reach every
+  process of your group or of the user. Stop a process by the id you got when you started it (`$!` in the shell,
+  or the `pid` of a pid file you wrote). A process whose id you do not know stays running: say so in your reply.
+  Why: in self-run R20261204-3 a Hunter ran `pkill -f "unittest" -P 1` to stop its own test runs. On macOS that
+  matched about 58 processes of the owner's user: two other Hunters, the Coordinator's jobs and the Coach. Other
+  roles and the owner's own programs run the same commands on this machine.
 
 ## Inputs and setup
 
