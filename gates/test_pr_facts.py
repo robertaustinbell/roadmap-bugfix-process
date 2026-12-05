@@ -90,6 +90,17 @@ class Facts(unittest.TestCase):
         os.utime(log, (time.time(), time.time()))
         self.assertEqual(PF.latest_green(r.folder, r.wt, r.head)[0], 'test files 3 passed; tests 41 passed')
 
+    def test_a_green_log_without_both_summary_lines_has_no_summary(self):
+        """A green log needs the 'Test Files' line and the 'Tests' line; with one alone it gives no counts (self-run
+        R20261204-3 D-20)."""
+        r = Repo()
+        log = f'{r.folder}/green.log'
+        for text in (' Test Files  3 passed (3)\n', '      Tests  41 passed (41)\n', 'no summary here\n'):
+            with self.subTest(text=text):
+                write(log, text)
+                os.utime(log, (time.time() + 5, time.time() + 5))
+                self.assertEqual(PF.latest_green(r.folder, r.wt, r.head), (None, 'green.log has no vitest summary'))
+
 
 class OpenPrs(unittest.TestCase):
     """open_prs(): the live read behind the block's overlap lines. A fake gh on PATH prints the list."""

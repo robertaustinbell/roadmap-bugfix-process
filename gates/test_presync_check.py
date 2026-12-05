@@ -272,6 +272,7 @@ const reports = {
   'failed-else-skipped': {testResults: files.map(f => st(f) === 'failed' ? one(f) : {name: name(f), status: 'skipped', assertionResults: []})},
   'first-file-only': {testResults: files.slice(0, 1).map(f => one(f))},
   'passed': {testResults: files.map(f => one(f))},
+  'counted': {numTotalTests: files.length, numPassedTests: files.filter(f => st(f) === 'passed').length, testResults: files.map(f => one(f))},
   'passed-beside-skipped': {testResults: files.map(f => ({...one(f), assertionResults: [{title: 's', status: 'skipped'}, {title: 't', status: 'passed'}]}))},
 };
 fs.writeFileSync(out, JSON.stringify(reports[shape]));
@@ -347,6 +348,16 @@ class ScannerReportWithNoTestThatRan(Base):
     def test_control_a_failing_file_is_still_a_failure_not_a_run_that_did_not_happen(self):
         rc, out = self.gate('passed', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
         self.seeded((rc, out), 'tests/scan.test.ts fails at HEAD and passes on upstream/main')
+
+    def test_a_report_counting_no_passed_test_because_every_test_failed_is_a_failure(self):
+        """A report whose counts say no test passed is could_not_run only when no file failed: a file whose every test
+        failed is a failure, and gets the base run (self-run R20261204-3 D-20)."""
+        rc, out = self.gate('counted', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.seeded((rc, out), 'tests/scan.test.ts fails at HEAD and passes on upstream/main')
+        self.assertNotIn('scanner tests did not run', out)
+
+    def test_control_the_counted_report_with_every_test_passing_is_a_pass(self):
+        self.assertIn('INFO: 1 scanner test files pass at HEAD', self.clean(self.gate('counted')))
 
 
 class ScannerListMatchingNothing(Base):
