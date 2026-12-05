@@ -159,6 +159,7 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', 'if base_sha != before:', 'the words check and both secret scans run again when the fetch moves the base (2026-12-05)', [f'{N}.BaseMovedByFetch.test_the_secret_scan_reads_the_fetched_base_rules', f'{N}.BaseMovedByFetch.test_a_secret_scan_refusal_is_made_once_by_the_fetched_base_rules', f'{N}.BaseMovedByFetch.test_the_words_check_reads_the_commits_once_the_fetch_makes_the_base_known']),
     ('pr_facts.py', "raise RuntimeError('the open PRs were not read", 'NO_FETCH=1: open_prs() starts no gh process (2026-12-02)', [f'{F}.NoFetch.test_open_prs_starts_no_gh_under_no_fetch']),
     ('pr_facts.py', "open PRs, the number one read asks for", 'a list of exactly 200 open PRs read for the generated block (2026-12-01)', [f'{F}.OpenPrs.test_full_list_is_reported_and_never_read_as_the_whole_list']),
+    ('pr_facts.py', "test-run summaries '", 'a green log holding more than one test-run summary (2026-12-05)', [f'{F}.OneRunPerGreenLog.test_a_log_with_two_runs_is_refused_and_the_error_names_the_log']),
 ]
 
 

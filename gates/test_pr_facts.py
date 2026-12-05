@@ -102,6 +102,77 @@ class Facts(unittest.TestCase):
                 self.assertEqual(PF.latest_green(r.folder, r.wt, r.head), (None, 'green.log has no vitest summary'))
 
 
+FAILED_RUN = ' Test Files  1 failed | 2 passed (3)\n      Tests  1 failed | 40 passed (41)\n'
+GREEN_RUN = ' Test Files  3 passed (3)\n      Tests  41 passed (41)\n'
+
+
+class OneRunPerGreenLog(unittest.TestCase):
+    """A green log that holds more than one test-run summary gives no counts: latest_green refuses, naming the log,
+    and the publisher turns that into a generated-facts refusal (self-run R20261204-3 D-22)."""
+
+    def log(self, text, name='green.log', age=0):
+        r = Repo()
+        p = f'{r.folder}/{name}'
+        with open(p, 'w', newline='') as f:
+            f.write(text)
+        t = time.time() - age
+        os.utime(p, (t, t))
+        return r
+
+    def refused(self, r, name='green.log'):
+        with self.assertRaises(RuntimeError) as cm:
+            PF.latest_green(r.folder, r.wt, r.head)
+        self.assertIn(f'{name} holds ', str(cm.exception))
+        self.assertIn('test-run summaries', str(cm.exception))
+        return str(cm.exception)
+
+    def test_a_log_with_two_runs_is_refused_and_the_error_names_the_log(self):
+        msg = self.refused(self.log(FAILED_RUN + GREEN_RUN))
+        self.assertIn('green.log holds 2 test-run summaries', msg)
+
+    def test_every_order_and_count_of_runs_is_refused(self):
+        for text in (GREEN_RUN + FAILED_RUN, GREEN_RUN + GREEN_RUN, FAILED_RUN + GREEN_RUN + GREEN_RUN,
+                     '\x1b[32m' + GREEN_RUN + '\x1b[0m\n' + '\x1b[31m' + FAILED_RUN + '\x1b[0m',
+                     (FAILED_RUN + GREEN_RUN).replace('\n', '\r\n')):
+            with self.subTest(text=text):
+                self.refused(self.log(text))
+        self.assertIn('3 test-run summaries', self.refused(self.log(GREEN_RUN * 3)))
+
+    def test_a_second_summary_line_of_either_kind_is_refused(self):
+        files, tests = GREEN_RUN.splitlines(keepends=True)
+        for text in (files + files + tests, files + tests + tests, files + files):
+            with self.subTest(text=text):
+                self.refused(self.log(text))
+
+    def test_the_name_is_that_of_the_newest_log(self):
+        r = self.log(GREEN_RUN, name='green1.log', age=0)
+        with open(f'{r.folder}/green2.log', 'w') as f:
+            f.write(GREEN_RUN + GREEN_RUN)
+        self.refused(r, name='green2.log')
+
+    def test_build_refuses_rather_than_writing_a_block(self):
+        r = self.log(FAILED_RUN + GREEN_RUN)
+        with self.assertRaises(RuntimeError) as cm:
+            PF.build(r.wt, r.head, r.folder, prs=[], now='T')
+        self.assertIn('green.log holds 2 test-run summaries', str(cm.exception))
+
+    def test_control_one_run_gives_its_counts(self):
+        for text in (GREEN_RUN, FAILED_RUN, 'vitest v3\n\n' + GREEN_RUN + '   Duration  1.2s\n'):
+            with self.subTest(text=text):
+                r = self.log(text)
+                got = PF.latest_green(r.folder, r.wt, r.head)
+                self.assertIsNone(got[1])
+                self.assertIn(got[0], ('test files 3 passed; tests 41 passed',
+                                       'test files 1 failed | 2 passed; tests 1 failed | 40 passed'))
+
+    def test_control_an_older_log_with_two_runs_is_not_read(self):
+        r = self.log(GREEN_RUN + FAILED_RUN, name='green1.log')
+        with open(f'{r.folder}/green2.log', 'w') as f:
+            f.write(GREEN_RUN)
+        os.utime(f'{r.folder}/green1.log', (time.time() - 5, time.time() - 5))
+        self.assertEqual(PF.latest_green(r.folder, r.wt, r.head), ('test files 3 passed; tests 41 passed', None))
+
+
 class OpenPrs(unittest.TestCase):
     """open_prs(): the live read behind the block's overlap lines. A fake gh on PATH prints the list."""
     def read(self, prs):
