@@ -131,6 +131,57 @@ class NoFetch(unittest.TestCase):
         self.assertIn('Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).', block)
 
 
+NOT_CHECKED = 'Open PRs on the same code files: not checked (NO_FETCH=1: no remote was read).'
+SCRIPT = os.environ.get('PR_FACTS', os.path.join(HERE, 'pr_facts.py'))
+
+
+class NoNetworkPreview(unittest.TestCase):
+    """The block never says "none" for open PRs it did not read: not under NO_FETCH=1 whatever list the caller gave,
+    and not in the preview's --no-network (self-run R20261204-2 D-7; GATES.md: "The block says `Open PRs on the same
+    code files: not checked (NO_FETCH=1: no remote was read).`")."""
+    def preview(self, *extra, no_fetch=True):
+        r = Repo()
+        env = {k: v for k, v in os.environ.items() if k != 'NO_FETCH'}
+        env.update(BASE_REF='upstream/main', STORY_FILE='none', SCRATCH=r.t, PATH=f'{r.t}/bin:' + os.environ['PATH'])
+        if no_fetch:
+            env['NO_FETCH'] = '1'
+        write(f'{r.t}/bin/gh', '#!/bin/sh\necho "gh started" >&2; exit 9\n'); os.chmod(f'{r.t}/bin/gh', 0o755)
+        p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, '--head', r.head, '--folder', r.folder, *extra],
+                   capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn('gh started', p.stderr)
+        return p.stdout
+
+    def test_the_no_network_preview_under_no_fetch_says_the_open_prs_were_not_checked(self):
+        out = self.preview('--no-network')
+        self.assertIn(NOT_CHECKED, out)
+        self.assertNotIn('Open PRs on the same code files: none', out)
+
+    def test_the_no_network_preview_with_a_remote_says_the_open_prs_were_not_checked(self):
+        out = self.preview('--no-network', no_fetch=False)
+        self.assertIn('Open PRs on the same code files: not checked (--no-network: the open PRs were not read).', out)
+        self.assertNotIn('Open PRs on the same code files: none', out)
+
+    def test_build_under_no_fetch_given_a_list_says_not_checked(self):
+        r = Repo()
+        pr = {'number': 7, 'title': 't', 'headRefOid': '1' * 40, 'files': [{'path': 'app/x.ts'}]}
+        for prs in ([], [pr]):
+            with self.subTest(prs=prs), mock.patch.object(PF, 'NO_FETCH', True), \
+                    mock.patch.object(PF, 'open_prs', side_effect=AssertionError('read')):
+                block = PF.build(r.wt, r.head, r.folder, prs=prs)
+                self.assertIn(NOT_CHECKED, block)
+                self.assertNotIn('#7', block)
+
+    def test_control_the_plain_preview_under_no_fetch_says_the_open_prs_were_not_checked(self):
+        self.assertIn(NOT_CHECKED, self.preview())
+
+    def test_control_a_list_that_was_read_and_is_empty_says_none(self):
+        r = Repo()
+        with mock.patch.object(PF, 'NO_FETCH', False):
+            block = PF.build(r.wt, r.head, r.folder, prs=[])
+        self.assertIn('Open PRs on the same code files: none', block)
+
+
 BODY_OK = f"""## What happens
 x
 

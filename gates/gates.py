@@ -205,13 +205,22 @@ def review_verdict(text, head):
     return True, 'review APPROVE on head'
 
 
-OPEN_BLOCKING = re.compile(r'^[^\S\n]*[-*]\s*\[?B\d+\]?\s*(?::\s*)?BLOCKING\b(?!\s*(?:[:(-]\s*)?(fixed|resolved|closed)\b)', re.I | re.M)
+# A finding line: a B number then the word BLOCKING at the start of a line, after any Markdown that can lead a line
+# (a list marker -, *, + or 1. / 1), a quote >, a heading #, a table |, a task box [ ] / [x], bold or italic marks), or
+# none. It is open unless fixed, resolved or closed follows BLOCKING. 2026-12-04 (self-run R20261204-2 D-3): a
+# numbered list item was not read, so a CLEAR report listing an open blocking finding that way passed.
+# Each mark is read one way only, on its own line: a run of # is one heading mark, and a * before the B number is a list
+# or bold mark of _LEAD, so a line of many such marks is read in linear time (review repair of D-3: a line of 24 # took
+# 4 s and grew exponentially).
+_LEAD = r'(?:(?:>|[-*+]|\d+[.)]|#+(?!#)|\||\[[ xX]\])[^\S\n]*)*'
+OPEN_BLOCKING = re.compile(r'^[^\S\n]*' + _LEAD + r'(?:_[*_]*)?\[?B\d+\]?[*_]*\s*(?:[:|]\s*)?[*_]*BLOCKING\b'
+                           r'(?![*_]*\s*(?:[:(|-]\s*)?[*_]*(fixed|resolved|closed)\b)', re.I | re.M)
 
 
 def adversary_verdict(text, head):
     """(ok, why). Contract: line 1 `ADVERSARY: CLEAR` or `ADVERSARY: BLOCKING`; line 2 `HEAD: <sha>`; then findings,
     each `- [B<n>] BLOCKING open|fixed: ...` or `- [R<n>] RESIDUAL: ...`. Pass only on CLEAR at this head with no
-    blocking finding still open."""
+    blocking finding still open, in whatever list or Markdown form it is written (OPEN_BLOCKING)."""
     rl = text.splitlines()
     if len(rl) < 2:
         return False, 'adversary file has fewer than 2 lines'
@@ -777,18 +786,53 @@ _SECRET_RES = [
     re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)'),
 ]
-_SECRET_KV = re.compile(r'(?i)(\b(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)\b["\']?\s*(?:[:=]\s*)?["\']?)([^\s"\',;)]{8,})')
+# A key: a secret key word (token, password, api_key, ...), alone or as the last part of a name joined by _ or -
+# (GITHUB_TOKEN, DB_PASSWORD, x-api-key), not followed by a letter, digit, _ or -. Then the value: after : or = an auth
+# scheme word (Authorization: Basic ...) is part of the key; a quoted value runs to its closing quote or the end of the
+# line, spaces included; an unquoted value runs to a space, quote, comma, semicolon or ) and has no shortest length.
+# A key word standing where the value would be is not a value ("a bearer token is required").
+_KEY_WORD = r'(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)'
+_SECRET_KV = re.compile(
+    r'(?i)(?<![A-Za-z0-9_-])(?P<key>[_-]*(?:[A-Za-z0-9]+[_-]+)*(?P<word>' + _KEY_WORD + r')(?![A-Za-z0-9_-])["\']?\s*'
+    r'(?:(?P<sep>[:=])\s*(?:(?:bearer|basic|digest|token)[^\S\n]+)?)?)'
+    r'(?:(?<=[\s:=])(?P<q>["\'])(?P<qval>(?:\\.|(?!(?P=q))[^\\\n])+)(?:(?P<close>(?P=q))|(?=\n|\Z))'
+    r'|(?!' + _KEY_WORD + r'(?![A-Za-z0-9_-]))(?P<val>[^\s"\',;)]+))')
 _LONG = re.compile(r'(?<![A-Za-z0-9+/=_])[A-Za-z0-9+=_]{32,}(?![A-Za-z0-9+/=_])')
+# Words that stand in for a value in ordinary error or settings text ("token: required", "password: none").
+_PLACEHOLDER = re.compile(r'(?i)required|undefined|missing|optional|redacted|placeholder|unconfigured|configured|'
+                          r'incorrect|invalid|mismatch|malformed|unauthorized|forbidden|rejected|truncated|unchanged|'
+                          r'disabled|provided|supplied|unknown|unavailable|expected|none|null|nil|empty|unset|set|'
+                          r'true|false')
+
+
+def _kv_value(m):
+    """The value after a key (_SECRET_KV) is masked unless it is already masked or one placeholder word (_PLACEHOLDER).
+    When only spaces (or the key name's closing quote) stand between the key and an unquoted value, and the key word is
+    not bearer, one lower-case word, a commit sha (7 to 40 hex) or a value with no letter or digit also stays, as prose.
+    After : or =, a quoted value, a sha-shaped value is masked: an API key can be hex.
+    2026-12-04 (self-run R20261204-2 D-42 and its review repair)."""
+    key, quoted = m.group('key'), m.group('q') is not None
+    val = m.group('qval') if quoted else m.group('val')
+    if re.fullmatch(r'\*+', val) or _PLACEHOLDER.fullmatch(val):
+        keep = True
+    elif quoted or m.group('sep') or m.group('word').lower() == 'bearer':
+        keep = False
+    else:
+        keep = bool(re.fullmatch(r'[a-z]+|[0-9a-f]{7,40}|[^A-Za-z0-9]+', val))
+    if not quoted:
+        return key + (val if keep else '***')
+    return key + m.group('q') + (val if keep else '***') + (m.group('close') or '')
 
 
 def mask_secrets(text):
     """Mask token-shaped strings (GitHub/OpenAI/AWS/Slack tokens, JWTs, private keys, key=value secrets, long mixed-case
-    random strings). Plain hex (commit shas) and ordinary words stay."""
+    random strings). Plain hex (commit shas) and ordinary words stay; a value after a secret key (_SECRET_KV) is masked
+    unless it is one of the few forms _kv_value keeps."""
     if not text:
         return text or ''
     for rx in _SECRET_RES:
         text = rx.sub('***', text)
-    text = _SECRET_KV.sub(lambda m: m.group(1) + ('***' if not re.fullmatch(r'[0-9a-f]{7,40}|\*+|[a-z-]+', m.group(2)) else m.group(2)), text)
+    text = _SECRET_KV.sub(_kv_value, text)
 
     def long_one(m):
         s = m.group(0)

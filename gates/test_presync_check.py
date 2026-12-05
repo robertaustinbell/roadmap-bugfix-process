@@ -88,10 +88,11 @@ class Sync:
                                   f'cat "{self.t}/gh-live"\n')
         os.chmod(f'{self.t}/bin/gh', 0o755)
 
-    def run(self, *extra, tests=False):
-        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], TMPDIR=f'{self.t}/tmp', GIT_CONFIG_COUNT='1',
+    def run(self, *extra, tests=False, tmpdir=None, worktree=None):
+        env = dict(os.environ, PATH=f'{self.t}/bin:' + os.environ['PATH'], TMPDIR=tmpdir or f'{self.t}/tmp',
+                   GIT_CONFIG_COUNT='1',
                    GIT_CONFIG_KEY_0='url.file:///nonexistent/.insteadOf', GIT_CONFIG_VALUE_0='https://github.com/')
-        args = [sys.executable, '-I', SCRIPT, '--worktree', self.wt, *extra] + ([] if tests else ['--no-tests'])
+        args = [sys.executable, '-I', SCRIPT, '--worktree', worktree or self.wt, *extra] + ([] if tests else ['--no-tests'])
         p = sp.run(args, capture_output=True, text=True, env=env, timeout=60)
         return p.returncode, p.stdout + p.stderr
 
@@ -215,6 +216,137 @@ class ScannerTests(Base):
         s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
         out = self.clean(s.run(tests=True))
         self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', out)
+
+
+class KnownFailureThroughSymlink(Base):
+    """A scanner file failing at HEAD and on the base is KNOWN, not FAIL, also when the temp folder or the worktree
+    path is reached through a symlink, as the default temp folders are on macOS (/var -> private/var): node reports
+    the real path (self-run R20261204-2 D-8)."""
+    def sync(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        os.symlink(f'{s.t}/tmp', f'{s.t}/linked-tmp')
+        os.symlink(s.wt, f'{s.t}/linked-wt')
+        return s
+
+    def known(self, rc_out):
+        out = self.clean(rc_out)
+        self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', out)
+        self.assertNotIn('this change breaks a repo-wide scanner', out)
+
+    def test_a_failure_on_the_base_too_is_known_when_the_temp_folder_is_a_symlink(self):
+        s = self.sync()
+        self.known(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp'))
+
+    def test_a_failure_on_the_base_too_is_known_when_the_worktree_is_given_through_a_symlink(self):
+        s = self.sync()
+        self.known(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp', worktree=f'{s.t}/linked-wt'))
+
+    def test_control_a_failure_on_the_base_too_is_known_when_the_temp_folder_is_real(self):
+        s = self.sync()
+        self.known(s.run(tests=True))
+
+    def test_control_a_new_failure_through_a_symlinked_temp_folder_still_fails(self):
+        s = Sync(branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        os.symlink(f'{s.t}/tmp', f'{s.t}/linked-tmp')
+        self.seeded(s.run(tests=True, tmpdir=f'{s.t}/linked-tmp'),
+                    'tests/scan.test.ts fails at HEAD and passes on upstream/main')
+
+
+# Writes the report shape named in $FAKE_REPORT (self-run R20261204-2 D-1); a file holding FAILME fails, as above.
+SHAPED_VITEST = r"""import fs from 'node:fs'; import path from 'node:path';
+const args = process.argv.slice(2).filter(a => a !== 'run');
+const out = args.find(a => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const files = args.filter(a => !a.startsWith('--'));
+const shape = process.env.FAKE_REPORT;
+const name = f => path.resolve(process.cwd(), f);
+const st = f => fs.readFileSync(f, 'utf8').includes('FAILME') ? 'failed' : 'passed';
+const one = (f, t) => ({name: name(f), status: st(f), assertionResults: [{title: 't', status: t || st(f)}]});
+const reports = {
+  'empty': {numTotalTests: 0, numPassedTests: 0, testResults: []},
+  'missing': {numTotalTests: 0},
+  'a-list': [],
+  'not-objects': {testResults: files.map(f => name(f))},
+  'all-skipped': {testResults: files.map(f => ({...one(f, 'skipped'), status: 'passed'}))},
+  'skipped-status': {testResults: files.map(f => ({name: name(f), status: 'skipped', assertionResults: []}))},
+  'no-passed-count': {numTotalTests: 1, numPassedTests: 0, testResults: files.map(f => ({name: name(f), status: 'passed'}))},
+  'failed-else-skipped': {testResults: files.map(f => st(f) === 'failed' ? one(f) : {name: name(f), status: 'skipped', assertionResults: []})},
+  'first-file-only': {testResults: files.slice(0, 1).map(f => one(f))},
+  'passed': {testResults: files.map(f => one(f))},
+  'passed-beside-skipped': {testResults: files.map(f => ({...one(f), assertionResults: [{title: 's', status: 'skipped'}, {title: 't', status: 'passed'}]}))},
+};
+fs.writeFileSync(out, JSON.stringify(reports[shape]));
+"""
+
+
+class ScannerReportWithNoTestThatRan(Base):
+    """A scanner report that holds no test that ran is could_not_run, a FAIL, never 'scanner test files pass'
+    (docs/quality-gates.md, "Three outcomes"; self-run R20261204-2 D-1, the twin of publisher/new_pr.py suite_ok).
+    So is a named scanner file the report does not list or lists with no test that passed."""
+    def setUp(self):
+        saved = {k: os.environ.get(k) for k in ('SCANNER_TESTS', 'FAKE_REPORT')}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in saved.items()])
+
+    def gate(self, shape, scanners='tests/scan.test.ts', **kw):
+        s = Sync(**kw)
+        write(f'{s.wt}/node_modules/vitest/vitest.mjs', SHAPED_VITEST)
+        os.environ.update(FAKE_REPORT=shape, SCANNER_TESTS=scanners)
+        return s.run(tests=True)
+
+    def refused(self, shape, **kw):
+        rc, out = self.gate(shape, **kw)
+        self.seeded((rc, out), 'scanner tests did not run')
+        self.assertNotIn('scanner test files pass', out)
+
+    def test_a_report_with_an_empty_test_results_list_is_not_a_pass(self):
+        self.refused('empty')
+
+    def test_a_report_with_no_test_results_list_is_not_a_pass(self):
+        self.refused('missing')
+
+    def test_a_report_that_is_not_an_object_or_holds_no_result_objects_is_not_a_pass(self):
+        for shape in ('a-list', 'not-objects'):
+            with self.subTest(shape=shape):
+                self.refused(shape)
+
+    def test_a_report_whose_scanner_file_had_every_test_skipped_is_not_a_pass(self):
+        self.refused('all-skipped')
+
+    def test_a_file_with_a_status_other_than_passed_or_failed_is_not_a_pass(self):
+        self.refused('skipped-status')
+
+    def test_a_report_counting_no_passed_test_is_not_a_pass(self):
+        self.refused('no-passed-count')
+
+    def test_a_named_scanner_file_missing_from_the_report_is_not_a_pass(self):
+        rc, out = self.gate('first-file-only', scanners='tests/scan.test.ts,tests/two.test.ts',
+                            main_extra={'tests/two.test.ts': "it('ok', () => {});\n"})
+        self.seeded((rc, out), 'scanner tests did not run')
+        self.assertIn('tests/two.test.ts', out)
+
+    def test_a_file_failing_at_head_and_skipped_on_the_base_is_not_known(self):
+        rc, out = self.gate('failed-else-skipped', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(fails(out), out)
+        self.assertNotIn('KNOWN:', out)
+
+    def test_a_failure_at_head_whose_base_run_could_not_run_says_so(self):
+        """When the base run is could_not_run, the FAIL says the base run could not run, never that the file passes on
+        the base (review repair of self-run R20261204-2 D-1)."""
+        rc, out = self.gate('failed-else-skipped', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.seeded((rc, out), 'tests/scan.test.ts fails at HEAD, and the same file could not run on upstream/main')
+        self.assertIn('no test ran in tests/scan.test.ts', out)
+        self.assertNotIn('passes on upstream/main', out)
+
+    def test_control_a_report_with_one_test_that_passed_is_a_pass(self):
+        for shape in ('passed', 'passed-beside-skipped'):
+            with self.subTest(shape=shape):
+                out = self.clean(self.gate(shape))
+                self.assertIn('INFO: 1 scanner test files pass at HEAD', out)
+
+    def test_control_a_failing_file_is_still_a_failure_not_a_run_that_did_not_happen(self):
+        rc, out = self.gate('passed', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.seeded((rc, out), 'tests/scan.test.ts fails at HEAD and passes on upstream/main')
 
 
 class ScannerListMatchingNothing(Base):

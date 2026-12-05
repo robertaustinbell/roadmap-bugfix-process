@@ -321,6 +321,63 @@ class SuiteEnv(unittest.TestCase):
         self.assertTrue(os.path.isdir(env['TMPDIR']))
 
 
+class SuiteReportWithNoTestThatRan(unittest.TestCase):
+    """suite_ok_at_head refuses a suite.json that holds no test that ran, as publisher/new_pr.py suite_ok does
+    (could_not_run counts as fail; self-run R20261204-2 D-1)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+
+    def check(self, rep):
+        put(f'{self.d}/suite.json', json.dumps(rep))
+        return D.suite_ok_at_head(self.d, '/wt', A)
+
+    def test_reports_with_no_test_that_ran_are_refused(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        for rep in ({'testResults': []}, {}, [], {'testResults': ['/wt/a.test.ts']},
+                    {'numTotalTests': 0, 'testResults': [one]}, {'numPassedTests': 0, 'testResults': [one]},
+                    {'testResults': [{**one, 'assertionResults': [{'status': 'skipped'}]}]}):
+            with self.subTest(rep=rep), self.assertRaises(SystemExit):
+                self.check(rep)
+
+    def test_control_a_report_with_a_test_that_passed_is_accepted(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        self.assertIsNone(self.check({'testResults': [one]}))
+        self.assertIsNone(self.check({'testResults': [{**one, 'assertionResults': [
+            {'status': 'skipped'}, {'status': 'passed'}]}]}))
+
+
+class SuiteNamesThroughSymlink(unittest.TestCase):
+    """A known flaky file with a green solo rerun is accepted also when the worktree path is given through a symlink:
+    node reports the real path, so names are compared by real path (self-run R20261204-2 D-8)."""
+
+    def setUp(self):
+        self.t = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.wt, self.d = f'{self.t}/wt', f'{self.t}/fix'
+        os.makedirs(f'{self.wt}/app/lib'); os.makedirs(self.d)
+        os.symlink(self.wt, f'{self.t}/linked-wt')
+        known = 'app/lib/matched-content.test.ts'
+        self.assertIn(known, D.KNOWN)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+        put(f'{self.d}/suite.json', json.dumps({'testResults': [
+            {'name': f'{self.wt}/{known}', 'status': 'failed'},
+            {'name': f'{self.wt}/app/lib/range.test.ts', 'status': 'passed'}]}))
+        put(f'{self.d}/rerun-matched-content.test.ts.log', f'{A}\n Tests  4 passed (4)\n')
+
+    def test_a_known_flaky_file_is_accepted_when_the_worktree_path_is_a_symlink(self):
+        self.assertIsNone(D.suite_ok_at_head(self.d, f'{self.t}/linked-wt', A))
+
+    def test_names_are_relative_to_the_worktree_by_real_path(self):
+        self.assertEqual(D.rel_to(f'{self.wt}/app/lib/x.test.ts', f'{self.t}/linked-wt'), 'app/lib/x.test.ts')
+        self.assertEqual(D.rel_to('app/lib/x.test.ts', f'{self.t}/linked-wt'), 'app/lib/x.test.ts')
+
+    def test_control_the_real_worktree_path_is_accepted(self):
+        self.assertIsNone(D.suite_ok_at_head(self.d, self.wt, A))
+
+
 class Addressed(unittest.TestCase):
     """Who counts for the start gate: only MAINTAINER_LOGINS, never a passer-by or our own close."""
 

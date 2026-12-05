@@ -194,6 +194,14 @@ else:
 
 
 def vitest(cwd, files):
+    """(the files that failed, '') from a vitest run of these files in cwd, or (None, why) when the run is
+    could_not_run, which counts as a fail (docs/quality-gates.md, "Three outcomes"; 2026-12-04, as publisher/new_pr.py
+    suite_ok): no JSON report; a report with no test result (an empty or missing testResults list, a result that is
+    not an object); no file failed and numTotalTests or numPassedTests is 0; a file given that the report does not
+    list; or a file listed with a status other than failed and no test that passed (vitest's JSON reporter lists a
+    file whose tests were all skipped as passed). Only status failed is a failure. File names are compared by real
+    path (2026-12-04, self-run R20261204-2 D-8): node reports the real path of a folder reached through a symlink, as
+    the default temp folders on macOS are (/var -> private/var, /tmp -> private/tmp)."""
     js = tempfile.NamedTemporaryFile(suffix='.json', delete=False).name
     p = subprocess.run(['node', 'node_modules/vitest/vitest.mjs', 'run', *files, '--maxWorkers=2', '--reporter=json',
                         f'--outputFile={js}'], cwd=cwd, capture_output=True, text=True, env=ENV)
@@ -201,8 +209,30 @@ def vitest(cwd, files):
         data = json.load(open(js))
     except (OSError, ValueError):
         return None, p.stdout[-800:] + p.stderr[-800:]
-    failed = sorted({os.path.relpath(r['name'], cwd) for r in data.get('testResults', []) if r.get('status') != 'passed'})
-    return failed, ''
+    results = data.get('testResults') if isinstance(data, dict) else None
+    if (not isinstance(results, list) or not results
+            or not all(isinstance(r, dict) and isinstance(r.get('name'), str) for r in results)):
+        return None, 'the report holds no test result (testResults empty, missing or not a list of results)'
+
+    real = os.path.realpath(cwd)
+
+    def rel(name):
+        return os.path.relpath(os.path.realpath(os.path.join(real, name)), real)
+
+    failed, ran = set(), set()
+    for r in results:
+        tests = r.get('assertionResults')
+        if r.get('status') == 'failed':
+            failed.add(rel(r['name']))
+        elif r.get('status') == 'passed' and (not isinstance(tests, list) or any(
+                isinstance(t, dict) and t.get('status') == 'passed' for t in tests)):
+            ran.add(rel(r['name']))
+    if not failed and (data.get('numTotalTests', 1) == 0 or data.get('numPassedTests', 1) == 0):
+        return None, 'the report counts no test that passed (numTotalTests or numPassedTests is 0)'
+    not_run = [f for f in files if rel(f) not in failed | ran]
+    if not_run:
+        return None, f'no test ran in {", ".join(not_run)} (not in the report, or no test in it passed)'
+    return sorted(failed), ''
 
 
 def scanner_files():
@@ -239,15 +269,19 @@ else:
         res('FAIL', f'scanner tests did not run: {err}')
     elif failed:
         # Same files on the base, in a temporary detached worktree that shares node_modules.
-        tmp = tempfile.mkdtemp(prefix='presync-main-')
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix='presync-main-'))
         sh(['git', 'worktree', 'add', '-q', '--detach', tmp, main])
         try:
             os.symlink(f'{W}/node_modules', f'{tmp}/node_modules')
-            base_failed, _ = vitest(tmp, failed)
+            base_failed, base_err = vitest(tmp, failed)
         finally:
             sh(['git', 'worktree', 'remove', '--force', tmp], check=False)
         for f in failed:
-            if base_failed and f in base_failed:
+            # A base run that is could_not_run says nothing about the base: the FAIL says so (review repair of D-1).
+            if base_failed is None:
+                res('FAIL', f'{f} fails at HEAD, and the same file could not run on {BASE} {main[:12]}, so whether it '
+                            f'fails there too is not known: {" ".join(base_err.split())[-400:]}')
+            elif f in base_failed:
                 res('KNOWN', f'{f} fails at HEAD and on {BASE} {main[:12]} too (not this change)')
             else:
                 res('FAIL', f'{f} fails at HEAD and passes on {BASE}: this change breaks a repo-wide scanner')

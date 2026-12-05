@@ -348,16 +348,34 @@ def gitleaks_ok(wt):
     return r.returncode == 0
 
 
+def rel_to(name, wt):
+    """A test file name from a vitest report (absolute, or relative to wt) as a path relative to the worktree, compared
+    by real path: node reports the real path of a folder reached through a symlink (/tmp and /var on macOS), so a
+    worktree path given through one never matched (self-run R20261204-2 D-8)."""
+    real = os.path.realpath(wt)
+    return os.path.relpath(os.path.realpath(os.path.join(real, name)), real)
+
+
 def suite_ok_at_head(d, wt, head):
-    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head."""
+    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head. A report with no
+    test result in it (an empty or missing testResults list, a result that is not an object, numTotalTests 0) or with
+    no test that passed (numPassedTests 0, or every file's assertionResults holding none with status passed: vitest's
+    JSON reporter lists a file whose tests were all skipped as passed) is could_not_run and refused, as
+    publisher/new_pr.py suite_ok refuses it (self-run R20261204-2 D-1)."""
     need(open(f'{d}/suite-head.txt').read().strip() == head, 'suite not at head')
     sj = strict_load(f'{d}/suite.json')
-    need(isinstance(sj.get('testResults'), list) and sj['testResults'], 'suite.json has no test results')
+    res = sj.get('testResults') if isinstance(sj, dict) else None
+    need(isinstance(res, list) and res and all(isinstance(f, dict) for f in res), 'suite.json has no test results')
+    need(sj.get('numTotalTests', 1) != 0 and sj.get('numPassedTests', 1) != 0
+         and not (all(isinstance(f.get('assertionResults'), list) for f in res)
+                  and not any(isinstance(a, dict) and a.get('status') == 'passed'
+                              for f in res for a in f['assertionResults'])),
+         'suite.json holds no test that passed, so the suite could not run (could_not_run counts as fail)')
     bad = []
     for f in sj['testResults']:
         if f['status'] == 'passed':
             continue
-        rel = f['name'].split(wt.rstrip('/') + '/')[-1]
+        rel = rel_to(f['name'], wt)
         lg = f'{d}/rerun-{os.path.basename(rel)}.log'
         ok = (rel in KNOWN and os.path.exists(lg) and open(lg).readline().strip() == head
               and re.search(r'Tests\s+(\d+) passed \(\1\)', open(lg).read()))
@@ -720,7 +738,7 @@ def loop(R, NEWDIR):
 
     def failures(d, st):
         sj = json.load(open(f'{d}/suite.json'))
-        return [f['name'].split(st['worktree'].rstrip('/') + '/')[-1] for f in sj['testResults'] if f['status'] != 'passed']
+        return [rel_to(f['name'], st['worktree']) for f in sj['testResults'] if f['status'] != 'passed']
 
     def refuse(d, text, msg):
         with open(f'{d}/PUSH-REFUSED.md', 'w') as f:
