@@ -943,6 +943,70 @@ class TriageRed(unittest.TestCase):
             G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
             self.assertEqual(G.red_kind(d, SHA), 'real')   # a later poll of the same attempt keeps the triage
 
+    TOK = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'     # assembled at run time
+
+    def test_every_file_of_a_red_holds_only_masked_ci_text(self):
+        """Each text field of a failed check (name, url, output) is masked once, before CI-RED.md and
+        ci-red-detail.json are written from it (self-run R20261204-3 D-32). Synthetic values."""
+        for field in ('output', 'url', 'name'):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as d:
+                f = dict(failed('ext check')[0], id=None, output='deploy failed: lint error')
+                f[field] = f'{f[field]} {self.TOK}'
+                det = {'failed': [f], 'ci_attempt': 1}
+                G.write_ci_result(d, SHA, 'red', det, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
+                for name in ('CI-RED.md', 'ci-red-detail.json'):
+                    self.assertNotIn(self.TOK[:8], open(os.path.join(d, name)).read(), name)
+                self.assertIn(self.TOK, det['failed'][0][field])    # the caller's detail is left as it was
+        with tempfile.TemporaryDirectory() as d:     # control: plain text and the job id are kept for triage
+            G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'),
+                              excerpt=lambda i: '')
+            rec = json.load(open(os.path.join(d, 'ci-red-detail.json')))
+            self.assertEqual(rec['detail']['failed'], failed('unit (3)'))
+
+    def test_test_names_from_a_ci_log_are_masked_in_ci_red_and_ci_flaky(self):
+        fl = 'app/x.test.ts'
+        for job, name, test in (('unit (1)', fl, f'keeps {self.TOK}'), ('unit (1)', f'app/{self.TOK}.test.ts', ''),
+                                (f'unit {self.TOK}', fl, 'a case')):
+            with self.subTest(name=name, test=test[:8], job=job[:8]):
+                plan = {'tests': [(job, name, test)], 'files': [name], 'excerpts': {}}
+                triage = {'why': [f'{name}: 0/3 local runs passed'], 'tests': plan['tests']}
+                red = G.ci_red_md(SHA, {'failed': []}, [], kind='real', triage=triage)
+                flaky = G.ci_flaky_md(SHA, 1, 1, plan, {name: [True] * 3}, 'PR worktree', 'line')
+                for text in (red, flaky):
+                    self.assertNotIn(self.TOK[:8], text)
+        red = G.ci_red_md(SHA, {'failed': []}, [], kind='real', triage={'why': [f'{self.TOK}: 0/3'], 'tests': []})
+        self.assertNotIn(self.TOK[:8], red)
+
+    def triage_attempt(self, d, attempt, fl):
+        log = ts(f' FAIL  {fl} > suite > a case\n##[error]Process completed with exit code 1.')
+        G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (1)'), 'ci_attempt': attempt}, os.path.join(d, 'ci.jsonl'),
+                          excerpt=lambda i: '')
+        return G.triage_red(d, SHA, 794, os.path.join(d, 'outbox.txt'), '/wt', fetch_log=lambda i: log,
+                            fetch_info=lambda i: {}, rerun=lambda wt, f, logdir=None: [True] * 3, aggregate='test')[0]
+
+    def test_a_file_called_flaky_before_is_flaky_suspect_whatever_the_mask_does_to_its_name(self):
+        """A file called flaky on an earlier CI attempt of this head that fails CI again is flaky-suspect. CI-FLAKY.md
+        holds file names masked, so the current file names are masked the same way before they are compared."""
+        for fl in ('app/routes/api.google-token.test.ts', 'widget-src/auth-token.test.ts', 'app/secret.test.ts',
+                   'plain.test.ts'):
+            with self.subTest(fl=fl), tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.triage_attempt(d, 1, fl), 'flaky')
+                self.assertEqual(self.triage_attempt(d, 2, fl), 'flaky-suspect')
+        with tempfile.TemporaryDirectory() as d:     # control: another file failing on the next attempt is not "again"
+            self.assertEqual(self.triage_attempt(d, 1, 'plain.test.ts'), 'flaky')
+            self.assertEqual(self.triage_attempt(d, 2, 'other.test.ts'), 'flaky')
+        with tempfile.TemporaryDirectory() as d:     # a CI-FLAKY.md written before file names were masked is still read
+            fl = 'app/routes/api.google-token.test.ts'
+            open(os.path.join(d, 'CI-FLAKY.md'), 'w').write(
+                f'CI FLAKY at {SHA}\nHEAD: {SHA}\nATTEMPT: 1\nPR: #794\n\nFailing in CI (job: file > test):\n'
+                f'- unit (1): {fl} > suite > a case\n\nLocal re-runs at {SHA} (PR worktree):\n- {fl}: pass, pass, pass\n')
+            self.assertEqual(self.triage_attempt(d, 2, fl), 'flaky-suspect')
+        with tempfile.TemporaryDirectory() as d:     # control: only the re-run lines name the files called flaky
+            open(os.path.join(d, 'CI-FLAKY.md'), 'w').write(
+                f'CI FLAKY at {SHA}\nHEAD: {SHA}\nATTEMPT: 1\nPR: #794\n\nLocal re-runs at {SHA} (PR worktree):\n'
+                f'- plain.test.ts: pass, pass, pass\n\n## unit (1) (CI log excerpt)\n```\n- other.test.ts: (log text)\n```\n')
+            self.assertEqual(self.triage_attempt(d, 2, 'other.test.ts'), 'flaky')
+
     def test_non_test_red_skips_reruns(self):
         with tempfile.TemporaryDirectory() as d:
             k, line, calls, ob = self.run_triage(d, [True] * 3, jobs=('checks', 'test'), logs={300: Triage.GL_LOG, 301: ''})
