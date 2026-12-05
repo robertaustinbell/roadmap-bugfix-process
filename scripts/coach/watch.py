@@ -158,10 +158,12 @@ def last_activity(c, now):
     return t
 
 
-def touch_last(c, t):
+def touch_last(c, t, now=None):
+    """Activity at time t, seen at time now (default t: it happened just now). The stored time only moves forward;
+    the clock-jump correction in last_activity is asked with the real now, never with an older event's time."""
     os.makedirs(c['dir'], exist_ok=True)
     p = os.path.join(c['dir'], 'last.json')
-    if t > last_activity(c, t):
+    if t > last_activity(c, t if now is None else max(now, t)):
         write_json(p, {'t': t})
 
 
@@ -178,7 +180,7 @@ def pulse_from_files(c, now):
         sig = [st.st_mtime_ns, st.st_size]
         if seen.get(f) != sig:
             if f in seen:  # the first sighting is a baseline, not an event
-                touch_last(c, min(st.st_mtime, now))
+                touch_last(c, min(st.st_mtime, now), now)
             seen[f] = sig
             changed = True
     if changed:

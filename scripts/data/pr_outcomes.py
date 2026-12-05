@@ -9,6 +9,10 @@ Usage:
 
 --ledger-map is optional JSON {"<pr number>": "<finder>"}. Without it, finder is guessed from the
 branch name (branches containing "ocr" are Open Code Review) and everything else is "unattributed".
+
+`addressed` is a maintainer action only: a merge, a maintainer comment or review, or a close by the maintainer.
+A PR closed by anyone else with no maintainer comment or review is `no`; when the closer cannot be read it is
+`unknown`, never `yes`.
 """
 import argparse, csv, datetime, json, subprocess, sys
 
@@ -18,6 +22,14 @@ REPO = 'DrBradStanfield/roadmap'
 def gh(*args):
     r = subprocess.run(['gh', *args], capture_output=True, text=True, check=True)
     return json.loads(r.stdout)
+
+
+def closer(repo, n):
+    """The login that last closed PR n, or None when it could not be read (unknown is not "nobody")."""
+    r = subprocess.run(['gh', 'api', f'repos/{repo}/issues/{n}/events', '--paginate', '-q',
+                        '.[] | select(.event == "closed") | .actor.login'], capture_output=True, text=True)
+    logins = r.stdout.split() if r.returncode == 0 else []
+    return logins[-1] if logins else None
 
 
 def days(a, b):
@@ -47,9 +59,17 @@ def main():
             d = gh('pr', 'view', str(p['number']), '--repo', a.repo, '--json', 'comments,reviews')
             mine = [c for c in d['comments'] + d.get('reviews', []) if c['author']['login'] == a.maintainer and c.get('body')]
             note = mine[-1]['body'].replace('\n', ' ')[:260] if mine else ''
-            if p['state'] == 'OPEN':
-                # Addressed = any maintainer action. CI and bot comments never count.
-                addressed = 'yes (comment)' if mine or any(r['author']['login'] == a.maintainer for r in d.get('reviews', [])) else 'no'
+            # Addressed = any maintainer action. CI, bot comments and a close by anyone else never count.
+            if mine or any(r['author']['login'] == a.maintainer for r in d.get('reviews', [])):
+                addressed = 'yes (comment)'
+            elif p['state'] == 'OPEN':
+                addressed = 'no'
+            else:
+                who = closer(a.repo, p['number'])
+                if who is None:
+                    print(f"pr_outcomes: #{p['number']}: could not read who closed it; addressed = unknown",
+                          file=sys.stderr)
+                addressed = 'unknown' if who is None else 'yes (closed)' if who == a.maintainer else 'no'
         decided = p['mergedAt'] or p['closedAt']
         w.writerow(dict(number=p['number'], url=p['url'], title=p['title'], finder=finder, state=p['state'].lower(),
                         created=p['createdAt'][:10], decided=(decided or '')[:10],
