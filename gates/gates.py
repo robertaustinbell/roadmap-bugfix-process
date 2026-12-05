@@ -1074,12 +1074,38 @@ def ci_red_md(sha, detail, excerpts, kind='untriaged', attempt=None, triage=None
     return '\n'.join(out) + '\n'
 
 
+def flaky_rerun_prefix(fl):
+    """The start of a file's local re-run line in CI-FLAKY.md: the file name, masked. prior_flaky_files masks the
+    current file names with it as well, so a name the mask changes still matches (self-run R20261204-3 D-32)."""
+    return mask_secrets(f'- {fl}: ')
+
+
+def prior_flaky_files(folder, sha, files):
+    """The files in `files` that CI-FLAKY.md at sha already called flaky. Its re-run lines hold masked file names, so
+    each current name is masked the same way (flaky_rerun_prefix) before it is compared; the raw names an earlier
+    unmasked CI-FLAKY.md lists are read as well."""
+    if ci_state_file_head(folder, 'CI-FLAKY.md') != sha:
+        return []
+    lines = open(os.path.join(folder, 'CI-FLAKY.md')).read().splitlines()
+    raw = {x for x in (l.split(': ', 1)[1].split(' > ')[0] for l in lines if l.startswith('- ') and ': ' in l)
+           if re.fullmatch(TEST_FILE, x)}
+    reruns, inside = [], False
+    for l in lines:
+        if l.startswith('Local re-runs at '):
+            inside = True
+        elif inside and not l:
+            break
+        elif inside:
+            reruns.append(l)
+    return [fl for fl in files if fl in raw or any(l.startswith(flaky_rerun_prefix(fl)) for l in reruns)]
+
+
 def ci_flaky_md(sha, pr, attempt, plan, reruns, wt_note, outbox_line):
     out = [f'CI FLAKY at {sha}', f'HEAD: {sha}', f'ATTEMPT: {attempt}', f'PR: #{pr}', '',
            'Failing in CI (job: file > test):']
     out += [mask_secrets(f"- {job}: {fl}{' > ' + t if t else ''}") for job, fl, t in plan['tests']]
     out += ['', f'Local re-runs at {sha} ({wt_note}; TZ=UTC, Node 22, --maxWorkers=1, one file at a time):']
-    out += [mask_secrets(f"- {fl}: ") + ', '.join('pass' if x else 'fail' for x in reruns.get(fl, [])) for fl in plan['files']]
+    out += [flaky_rerun_prefix(fl) + ', '.join('pass' if x else 'fail' for x in reruns.get(fl, [])) for fl in plan['files']]
     for job, ex in plan['excerpts'].items():
         out += ['', f'## {job} (CI log excerpt)', '```', ex.strip() or '(no log text)', '```']
     out += ['', 'Verdict: flaky. Every failing file passed all 3 local runs at this exact head. Not a repair.',
@@ -1236,11 +1262,7 @@ def triage_red(folder, sha, pr, outbox, wt, wt_note='PR worktree', fetch_log=job
     if not plan['non_test'] and plan['files'] and len(plan['files']) <= TRIAGE_MAX_FILES:
         for fl in plan['files']:
             reruns[fl] = rerun(wt, fl, logdir=os.path.join(folder, 'ci-triage'))
-    prior = []
-    if ci_state_file_head(folder, 'CI-FLAKY.md') == sha:
-        prior = [x for x in (l.split(': ', 1)[1].split(' > ')[0] for l in open(os.path.join(folder, 'CI-FLAKY.md')).read().splitlines()
-                             if l.startswith('- ') and ': ' in l) if re.fullmatch(TEST_FILE, x)]
-    kind, why = triage_decision(plan, reruns, prior)
+    kind, why = triage_decision(plan, reruns, prior_flaky_files(folder, sha, plan['files']))
     why = why + [f'local re-runs in {wt_note}' if reruns else 'no local re-run']
     detail = dict(failed=failed, ci_attempt=attempt)
     if kind == 'flaky':
