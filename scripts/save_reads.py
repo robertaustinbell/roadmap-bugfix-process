@@ -100,7 +100,9 @@ An empty list with a receipt of 0 beside NO-REMOTE.md is how `gates/prepost_chec
 fact", where an empty list alone would read the same as a read that failed. pr/, pr-diffs/ and searches/ are not
 written: there is no pull request and no issue to read, and NO-REMOTE.md says so.
 
-A read that fails is never written as an empty file. For the two lists the gate reads, the receipt
+A read that fails is never written as an empty file. A gh call that exits 0 and prints nothing is a failed read
+(gh prints `[]` for an empty list), and so is a paged file list (nothing printed included) shorter than the part
+the first read showed. For the two lists the gate reads, the receipt
 (`open-prs.json.exit`, `branches.json.exit`) then holds a status that is not 0 and the older list, if any, stays as it
 was: the gate refuses a list whose receipt is not 0. Every failed read is printed as a line that starts `FAILED:`,
 the last line is `save_reads: N file(s) written, M read(s) failed`, and the exit status is 1 when M is not 0.
@@ -364,8 +366,11 @@ class Saver:
         if rc:
             self.fail(what, rc, err or out)
             return None
+        if not out.strip():      # gh prints [] for an empty list: nothing at all is not an answer (TRUTH-1)
+            self.fail(what, 1, 'gh exited 0 and printed nothing')
+            return None
         try:
-            return json.loads(out or 'null')
+            return json.loads(out)
         except ValueError:
             self.fail(what, 1, 'gh printed something that is not JSON')
             return None
@@ -389,6 +394,10 @@ class Saver:
         if isinstance(files, list) and len(files) >= 100:
             paged = self.all_files(number)
             if paged is None:
+                return False
+            if len(paged) < len(files):     # the whole list cannot be shorter than the part already shown
+                self.fail(f'the file list of pull request {number}', 1,
+                          f'the paged read gave {len(paged)} file(s), fewer than the {len(files)} the first read showed')
                 return False
             pr['files'] = paged
         return True

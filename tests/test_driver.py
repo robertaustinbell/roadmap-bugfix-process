@@ -730,6 +730,26 @@ class GitleaksBranchCommits(unittest.TestCase):
                 self.assertFalse(self.flagged_by(mode)[0])
 
 
+class ExistingPrRead(unittest.TestCase):
+    """existing_pr: gh prints [] when no PR exists; a call that printed nothing is a failed read, never "no PR".
+    Self-run R20261204-3 D-3 (the same reading in scripts/save_reads.py)."""
+    def answer(self, out):
+        old = D.run
+        D.run = lambda *a, **k: out
+        try:
+            return D.existing_pr('claude/x')
+        finally:
+            D.run = old
+
+    def test_a_list_that_printed_nothing_stops_the_publish(self):
+        with self.assertRaises(SystemExit) as e:
+            self.answer('')
+        self.assertIn('printed nothing', str(e.exception))
+
+    def test_control_an_empty_list_is_no_pr(self):
+        self.assertIsNone(self.answer('[]'))
+
+
 class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()

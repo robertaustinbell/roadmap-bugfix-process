@@ -41,6 +41,7 @@ MUTATIONS = [
     ('PR body sections (new PR)', "    p = body_problems(body)\n    need(not p, 'PR body: ' + '; '.join(p))\n    text_checks({'title'",
      "    text_checks({'title'"),
     ('adopt an existing PR', '    prior = existing_pr(branch)', '    prior = None'),
+    ('gh printing nothing is not "no PR"', "    need(out, f'gh pr list printed nothing for {branch}", "    need(True, f'gh pr list printed nothing for {branch}"),
     ('attempted before writing', "    ledger_append(ledger, dict(rec, status='attempted'))", '    pass'),
     ('already published', "need(not ledger_has(ledger, 'branch', branch),", "need(True,"),
     ('suite keeps only listed variables', 'env = {k: base[k] for k in SUITE_KEEP if k in base}', 'env = dict(base)'),
