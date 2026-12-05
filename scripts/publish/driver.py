@@ -406,7 +406,10 @@ def gitleaks_ok(wt):
     extends = None if rules is None else gitleaks_extends(rules)
     need(extends is None, f'.gitleaks.toml at {base} extends another rules file ([extend] {extends}); the scans take '
          "every rule from the base's own file")
-    p = os.path.join(wt, '.gitleaksignore')          # gitleaks reads the scanned folder's own copy whatever it is told
+    root = os.path.realpath(wt)
+    p = os.path.join(root, '.gitleaksignore')        # gitleaks reads the scanned folder's own copy whatever it is told
+    need(os.path.dirname(os.path.realpath(p)) == root or os.path.islink(p),
+         f'.gitleaksignore in {wt} resolves outside the worktree')
     here = None if not os.path.lexists(p) else (open(p, 'rb').read() if os.path.isfile(p) and not os.path.islink(p)
                                                  else b'\0not a plain file')
     need(here == ignore, f".gitleaksignore in the worktree is not the one at {base}; the tree scan takes its ignore "

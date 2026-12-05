@@ -14,7 +14,7 @@ branch name (branches containing "ocr" are Open Code Review) and everything else
 A PR closed by anyone else with no maintainer comment or review is `no`; when the closer cannot be read it is
 `unknown`, never `yes`.
 """
-import argparse, csv, datetime, json, subprocess, sys
+import argparse, csv, datetime, json, re, subprocess, sys
 
 REPO = 'DrBradStanfield/roadmap'
 
@@ -24,8 +24,17 @@ def gh(*args):
     return json.loads(r.stdout)
 
 
+REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
+
+
 def closer(repo, n):
-    """The login that last closed PR n, or None when it could not be read (unknown is not "nobody")."""
+    """The login that last closed PR n, or None when it could not be read (unknown is not "nobody"). The repository
+    must be a plain owner/name and n a positive whole number; anything else is refused before gh runs."""
+    if not REPO_RE.fullmatch(repo) or '..' in repo:
+        raise SystemExit(f'pr_outcomes.py: --repo must be owner/name, got {repo!r}')
+    n = int(n)
+    if n <= 0:
+        raise SystemExit(f'pr_outcomes.py: a pull request number must be positive, got {n}')
     r = subprocess.run(['gh', 'api', f'repos/{repo}/issues/{n}/events', '--paginate', '-q',
                         '.[] | select(.event == "closed") | .actor.login'], capture_output=True, text=True)
     logins = r.stdout.split() if r.returncode == 0 else []
