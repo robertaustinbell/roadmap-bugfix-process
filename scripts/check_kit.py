@@ -37,7 +37,9 @@ SCRUB = {
     'banned phrase': r'load-bearing',
     'em dash': '\u2014',
     'phone number': r'(?<![\w.-])(?:\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])',
-    'e-mail address': r'[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net|invalid)\b)(?!users\.noreply\.github\.com\b)'
+    # the exceptions hold only when the domain ends there (scripts/coach/export.py has the same rule)
+    'e-mail address': r'[A-Za-z0-9._%+-]+@(?!(?:example\.(?:com|org|net|invalid)|users\.noreply\.github\.com)'
+                      r'(?![\w-]|\.[A-Za-z0-9-]))'
                       r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}',
     'transport artifact': r'\[(?:output )?truncated\]|<truncated>|\b\d[\d,]* (?:bytes|lines|chars|characters|tokens) omitted\b',
 }

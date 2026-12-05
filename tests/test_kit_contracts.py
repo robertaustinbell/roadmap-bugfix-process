@@ -191,6 +191,25 @@ class OwnerStartsTheLoop(unittest.TestCase):
         self.assertIn('watch.py" run coordinator --', line)
 
 
+class ScrubAddresses(unittest.TestCase):
+    """check_kit.py's address rule: the example and GitHub noreply exceptions hold only when the domain ends there
+    (the twin of scripts/coach/export.py's rule; self-run R20261204-2 D-47)."""
+
+    def test_the_exceptions_end_with_their_domain(self):
+        sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+        import check_kit
+        rx = re.compile(check_kit.SCRUB['e-mail address'], re.I)
+        at = '@'
+        for addr in ('a' + at + 'example.com.au', 'a' + at + 'example.org.uk', 'a' + at + 'example.net-x.io',
+                     'a' + at + 'users.noreply.github.com.example.io', 'a' + at + 'mail.test'):
+            with self.subTest(addr=addr):
+                self.assertTrue(rx.search(addr))
+        for ok in ('a' + at + 'example.com', 'a' + at + 'example.com.', 'a' + at + 'example.org,', '<a' + at + 'example.net>',
+                   '1+a' + at + 'users.noreply.github.com'):
+            with self.subTest(ok=ok):
+                self.assertIsNone(rx.search(ok))
+
+
 class SkillIsPortable(unittest.TestCase):
     SKILL = 'skills/roadmap-bugfix-loop/SKILL.md'
 

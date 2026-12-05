@@ -7,6 +7,9 @@ listed by a piece of text that sits on exactly one FAIL line of the script (a li
 edit). The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, and the raise on the listed line
 becomes the no-op; a refusal that gates.py raises reaches the publisher through one `R.attempt(...)` call, and then
 that call on the listed line becomes the no-op. pr_facts.py refuses with `raise RuntimeError(...)`.
+gates.py is mutated itself for the gitleaks refusals (2026-12-04): the listed `return False, [...]` or `bad.append(...)`
+line becomes an expression that refuses nothing, the copy sits in a temp folder with the other gate scripts, and
+the seeded tests start the publisher with GATES_DIR set to that folder (test_other_repo.py reads GATES_PY).
 Killed = the seeded test fails on the mutant.
 The real scripts are never edited: every mutant is a copy in its own temp folder, so a run that is interrupted
 leaves no mutated file in the kit. Each temp folder is removed when its run ends, also on Ctrl-C, on SIGTERM and on
@@ -20,7 +23,7 @@ HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
 P, S, N, O, F = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo', 'test_pr_facts'
 PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
 ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR',
-           'pr_facts.py': 'PR_FACTS'}
+           'pr_facts.py': 'PR_FACTS', 'gates.py': 'GATES_PY'}
 # The text that makes a line a refusal, per script, and the no-op that replaces it.
 RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 # 2026-12-02: a guard that keeps a script from starting gh or a fetch under NO_FETCH=1 is a condition, not a refusal
@@ -35,6 +38,7 @@ CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt('
                        ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')"),
                        ('if off:', 'if False:')),
          'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
+         'gates.py': (('return False, [', 'False, ['), ('bad.append(', '(lambda *_: None)(')),
          'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
          'presync_check.py': RES + (('if a.pr and G.NO_FETCH:', 'if False:'),)}
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
@@ -116,7 +120,10 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError(f'pr-title.txt must be one line", 'a title holding a line break or control character (2026-12-04)', [f'{N}.PostedText.test_title_of_two_lines_is_refused', f'{N}.TitleOneLine.test_a_line_break_or_control_character_is_refused']),
     ('new_pr.py', "raise GateError('READBACK MISMATCH')", 'the PR read back differs from what was sent', [f'{N}.Go.test_read_back_by_another_author_is_a_mismatch']),
     ('new_pr.py', "raise GateError('words check: '", "the publisher's own words check, before any fetch (2026-12-01)", [f'{O}.Publisher.test_words_check_trips_before_any_fetch']),
-    ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01)', [f'{O}.Publisher.test_secret_scan_is_never_skipped']),
+    ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01); since 2026-12-04 also rules at the base that cannot be read, a .gitleaksignore that is not the base\'s, rules at the base that extend another file, or a finding in the branch\'s commits', [f'{O}.Publisher.test_secret_scan_is_never_skipped', f'{O}.Publisher.test_a_gitleaksignore_that_is_not_the_bases_is_refused', f'{O}.Publisher.test_rules_at_the_base_that_are_not_a_plain_file_are_refused', f'{O}.Publisher.test_rules_at_the_base_that_extend_another_file_are_refused', f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read']),
+    ('gates.py', "extends another rules file", "gitleaks: rules at the base whose [extend] names another rules file (2026-12-04)", [f'{O}.Publisher.test_rules_at_the_base_that_extend_another_file_are_refused']),
+    ('gates.py', "gitleaks flags the branch's commits", "gitleaks: a finding in the branch's own commits, allow comments not honoured (2026-12-04)", [f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read', f'{O}.Publisher.test_a_secret_on_the_branch_is_found_with_an_allow_comment_or_removed_later']),
+    ('gates.py', "gitleaks could not run on the branch's commits", "gitleaks: the run over the branch's commits ends with a status but 0 or 1 (2026-12-04)", [f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read']),
     ('new_pr.py', "raise GateError(f'the base was not fetched: {plan[1]}')", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
     ('new_pr.py', "was not fetched, so it may be stale or missing", 'a fetch that should run and fails (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
     ('new_pr.py', "does not name a commit in the worktree, so these did not run", 'a base that does not resolve (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
@@ -166,6 +173,10 @@ def copy_of(script, line=None):
         # The scripts read the kit's loop.env when run as commands (scripts/loopenv.py); a copy here has no kit
         # around it, so loopenv.py goes beside it. The temp folder holds no loop.env, so no setting is read from a file.
         shutil.copy(os.path.join(HERE, '..', 'scripts', 'loopenv.py'), d)
+        if script == 'gates.py':   # the publisher runs the other gate scripts from the folder that holds gates.py
+            for name in sorted(os.listdir(HERE)):
+                if name.endswith(('.py', '.mjs')) and not name.startswith('test_') and name not in HELPERS:
+                    shutil.copy(os.path.join(HERE, name), d)
         if line is None:
             shutil.copy(source(script), d)
         else:
