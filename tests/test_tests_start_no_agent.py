@@ -75,17 +75,19 @@ class NoRealAgentStarts(unittest.TestCase):
 class NoAgentsScrubsEachKey(unittest.TestCase):
     # written out here, not read from no_agents.AGENT_KEYS, so a key dropped there fails this test
     KEYS = ('COACH_CMD', 'ROLE_CMD', 'ROLE_MODELS', 'CODEX_BIN', 'NOTIFY_CMD', 'COACH_TRIGGER', 'COACH_START',
-            'WATCH_FILES', 'WATCH_VERBOSE', 'LOOP_ROLE')
+            'WATCH_FILES', 'WATCH_VERBOSE')
 
     def test_each_agent_key_is_removed_and_no_loop_env_is_read(self):
         code = (f'import sys, os, json; sys.path.insert(0, {TESTS!r}); import no_agents; '
                 'print(json.dumps(dict(os.environ)))')
-        env = dict(os.environ, LOOP_CONFIG='/some/loop.env', **{k: 'agent --go' for k in self.KEYS})
+        env = dict(os.environ, LOOP_CONFIG='/some/loop.env', LOOP_ROLE='fixer', **{k: 'agent --go' for k in self.KEYS})
         r = sp.run([sys.executable, '-I', '-c', code], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         self.assertEqual(sorted(k for k in self.KEYS if k in got), [])
         self.assertEqual(got.get('LOOP_CONFIG'), os.devnull)
+        # LOOP_ROLE makes scripts/tools.py refuse inside a role: a refusal signal is never scrubbed
+        self.assertEqual(got.get('LOOP_ROLE'), 'fixer')
 
 
 # a module hands its environment to a child when it copies os.environ whole

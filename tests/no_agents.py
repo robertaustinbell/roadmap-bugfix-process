@@ -15,7 +15,7 @@ AGENT_KEYS = (
     'COACH_CMD', 'ROLE_CMD', 'ROLE_MODELS',          # the commands that start an agent (scripts/loopenv.py)
     'CODEX_BIN', 'NOTIFY_CMD',                        # a launcher's command line; a command run on a notice
     'COACH_TRIGGER', 'COACH_START',                   # set only by watch.py for the Coach it starts
-    'WATCH_FILES', 'WATCH_VERBOSE', 'LOOP_ROLE',
+    'WATCH_FILES', 'WATCH_VERBOSE',
 )
 
 for _key in AGENT_KEYS:
