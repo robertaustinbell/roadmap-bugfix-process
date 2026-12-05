@@ -5,7 +5,7 @@ once its dated value has passed. One planted dated test, one frozen control, and
 measured: no probe, a probe whose clock does not move, a command that does not start. The vitest path is not run here.
 Run: python3 -m unittest test_timeshift -v"""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, shutil, subprocess as sp, sys, unittest
+import bisect, datetime as dt, importlib.util, json, os, shutil, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -202,6 +202,130 @@ class OtherRunner(unittest.TestCase):
         self.could_not_run((p.returncode, p.stdout), 'vitest wrote no JSON report at shift 0')
 
 
+# 2026-12-04, self-run R20261204-2 D-11: under --cmd a failure was keyed by its exit status, so a runner that exits with
+# its count of failing tests was bisected to the day its status first reached the last value seen, not to its first
+# failing day. The runners below read the offset (SHIFT_DAYS + SHIFT_MS) as whole days.
+DAYS = 'import os, sys\nday = int(os.environ.get("SHIFT_DAYS", "0")) + int(os.environ.get("SHIFT_MS", "0")) // 86400000\n'
+
+
+def status_runner(*steps):
+    """A test file that exits with the status of the last (day, status) step reached, 0 before the first."""
+    return DAYS + 'sys.exit(max([0] + [s for d, s in %r if day >= d][-1:]))\n' % (list(steps),)
+
+
+class CmdExitStatus(unittest.TestCase):
+    """A file is one failure whatever exit status the command gives: shift 0, the bisect and the edge moments compare
+    the file, and the report has one row for it."""
+    def run_with(self, text, *args):
+        r = Repo()
+        TP.write(f'{r.wt}/tests/counted.py', text)
+        return r.run(*args, 'tests/counted.py')
+
+    @staticmethod
+    def rows(out, name='tests/counted.py'):
+        return [l for l in out.split('\n') if l.startswith('- **') and f'`{name}`' in l]
+
+    def test_a_runner_whose_exit_status_counts_failures_is_bisected_to_the_first_failing_day(self):
+        rc, out = self.run_with(status_runner((10, 1), (20, 2)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 2)', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+
+    def test_a_status_that_falls_after_the_first_failing_day_is_still_bisected_to_that_day(self):
+        rc, out = self.run_with(status_runner((10, 2), (20, 1)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+
+    def test_a_file_found_at_two_shifts_with_two_statuses_is_one_row(self):
+        rc, out = self.run_with(status_runner((10, 1), (20, 2)), '--shifts', '15,31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+
+    def test_a_file_that_fails_at_shift_0_is_not_counted_whatever_status_it_gives_later(self):
+        rc, out = self.run_with(status_runner((0, 1), (20, 2)), '--shifts', '31')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Failing at shift 0 (not counted): 1\n- shift 0: `tests/counted.py` > (exit status 1)', out)
+        self.assertIn('Shift +31: 0 new failures', out)
+        self.assertEqual(self.rows(out), [], out)
+
+    def test_a_file_failing_at_edge_moments_with_two_statuses_is_one_edge_row(self):
+        rc, out = self.run_with(status_runner((100, 1), (200, 2)), '--shifts', '1', '--edges')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('tests failing at one: 1', out)
+        self.assertEqual(len(self.rows(out)), 1, out)
+        self.assertRegex(self.rows(out)[0], r'UTC \(edge\)\*\* +`tests/counted.py` > \(exit status 1\)')
+
+    def test_control_a_runner_with_one_failure_status_is_bisected_to_the_first_failing_day(self):
+        rc, out = self.run_with(status_runner((10, 1)), '--shifts', '31')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +10) `tests/counted.py` > (exit status 1)', out)
+
+
+def load_timeshift():
+    spec = importlib.util.spec_from_file_location('timeshift_under_test', SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+UTC = dt.timezone.utc
+
+
+class EdgeWindow(unittest.TestCase):
+    """edge_instants(now) holds every month start plus 13 h before, 30 min before and 30 min after that lies in
+    (now, now + 366 days]: also when the window reaches into a second new year (self-run R20261204-2 D-12)."""
+    T = load_timeshift()
+
+    @staticmethod
+    def every_moment(first_year, last_year):
+        """All the moments of every month start from first_year to last_year, built without the window."""
+        return sorted(dt.datetime(y, m, 1, tzinfo=UTC) + off for y in range(first_year, last_year + 1)
+                      for m in range(1, 13) for off in (dt.timedelta(hours=-13), dt.timedelta(minutes=-30),
+                                                        dt.timedelta(minutes=30)))
+
+    def test_run_on_31_december_the_year_end_366_days_later_is_tried(self):
+        got = self.T.edge_instants(dt.datetime(2026, 12, 31, 12, 0, tzinfo=UTC))
+        for at in (dt.datetime(2027, 12, 31, 11, 0, tzinfo=UTC), dt.datetime(2027, 12, 31, 23, 30, tzinfo=UTC),
+                   dt.datetime(2028, 1, 1, 0, 30, tzinfo=UTC)):
+            self.assertIn(at, got)
+
+    def test_run_on_30_december_the_moment_13_hours_before_the_year_end_in_the_window_is_tried(self):
+        self.assertIn(dt.datetime(2027, 12, 31, 11, 0, tzinfo=UTC),
+                      self.T.edge_instants(dt.datetime(2026, 12, 30, 11, 0, tzinfo=UTC)))
+
+    def test_run_before_a_leap_year_end_the_window_of_366_days_is_kept(self):
+        # 2027-12-31 23:00 + 366 days is 2028-12-31 23:00 (2028 is a leap year): the 23:30 and 00:30 moments are past it
+        got = self.T.edge_instants(dt.datetime(2027, 12, 31, 23, 0, tzinfo=UTC))
+        self.assertIn(dt.datetime(2028, 12, 31, 11, 0, tzinfo=UTC), got)
+        self.assertNotIn(dt.datetime(2028, 12, 31, 23, 30, tzinfo=UTC), got)
+        self.assertIn(dt.datetime(2027, 12, 31, 23, 30, tzinfo=UTC), got)
+
+    def test_every_hour_of_2026_to_2028_gets_exactly_the_moments_in_its_window(self):
+        moments = self.every_moment(2025, 2031)
+        now = dt.datetime(2026, 1, 1, tzinfo=UTC)
+        while now.year < 2029:
+            with self.subTest(now=now):
+                lo = bisect.bisect_right(moments, now)
+                hi = bisect.bisect_right(moments, now + dt.timedelta(days=366))
+                self.assertEqual(self.T.edge_instants(now), moments[lo:hi])
+            now += dt.timedelta(hours=1)
+
+    def test_a_moment_at_now_is_not_kept_and_one_at_the_window_end_is(self):
+        now = dt.datetime(2026, 12, 31, 23, 30, tzinfo=UTC)                 # a moment itself
+        got = self.T.edge_instants(now)
+        self.assertNotIn(now, got)
+        self.assertEqual(got[0], dt.datetime(2027, 1, 1, 0, 30, tzinfo=UTC))
+        now = dt.datetime(2026, 12, 31, 0, 30, tzinfo=UTC)                  # 366 days on is 2028-01-01 00:30
+        self.assertEqual(self.T.edge_instants(now)[-1], dt.datetime(2028, 1, 1, 0, 30, tzinfo=UTC))
+
+    def test_control_run_in_june_the_next_year_end_is_tried(self):
+        got = self.T.edge_instants(dt.datetime(2026, 6, 15, 12, 0, tzinfo=UTC))
+        for at in (dt.datetime(2026, 12, 31, 11, 0, tzinfo=UTC), dt.datetime(2026, 12, 31, 23, 30, tzinfo=UTC),
+                   dt.datetime(2027, 1, 1, 0, 30, tzinfo=UTC)):
+            self.assertIn(at, got)
+
+
 # 2026-12-04, self-run R20261204-1 D-8: under a shift the shim made Date a class, and Date() called without new threw,
 # so a test whose code stamps a string with Date() failed at every shift and was reported as a dated failure.
 SHIM = os.path.join(HERE, 'timeshift', 'shift.mjs')
@@ -256,6 +380,69 @@ class Shim(unittest.TestCase):
                 self.assertTrue(got['instance']); self.assertTrue(got['ctor']); self.assertTrue(got['sub'])
                 self.assertEqual((got['subYear'], got['realYear']), (got['year'], got['year']))
                 self.assertEqual((got['fixed'], got['utc'], got['parse']), (0, 1577836800000, 1577836800000))
+
+# 2026-12-04, self-run R20261204-2 (the twin of D-1 in presync_check.py): a vitest report in which no test ran was read
+# as "no dated failure". A stand-in vitest (node_modules/vitest/vitest.mjs in the worktree) writes the report the
+# row gives: {wt} becomes the worktree, "{at20}" becomes "failed" from day 20 on and "passed" before it.
+FAKE_VITEST = r"""
+import fs from 'node:fs';
+const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const day = Number(process.env.SHIFT_DAYS || 0) + Math.floor(Number(process.env.SHIFT_MS || 0) / 86400000);
+const text = process.env.FAKE_REPORT.split('{wt}').join(process.cwd()).split('"{at20}"').join(day >= 20 ? '"failed"' : '"passed"');
+fs.writeFileSync(out, text);
+"""
+
+
+def file_result(name, *statuses, status=None):
+    tests = [{'status': s, 'fullName': f'{name} t{i}', 'title': f't{i}', 'failureMessages': ['boom'] if s != 'passed' else []}
+             for i, s in enumerate(statuses)]
+    return {'name': '{wt}/' + name, 'status': status or ('failed' if 'failed' in statuses else 'passed'),
+            'assertionResults': tests}
+
+
+@unittest.skipUnless(NODE, 'node not found (NODE22_BIN, NODE_BIN_DIR or PATH)')
+class VitestReportWithNoTestThatRan(unittest.TestCase):
+    """Without --cmd, a report in which no test of a named file ran is could-not-run (exit 3), at every shift."""
+    def run_vitest(self, report, *files, args=('--shifts', '31')):
+        r = Repo()
+        TP.write(f'{r.wt}/node_modules/vitest/vitest.mjs', FAKE_VITEST)
+        p = sp.run([sys.executable, '-I', SCRIPT, '--worktree', r.wt, *args, *(files or ('app/a.test.ts',))],
+                   capture_output=True, text=True, timeout=300,
+                   env=dict(os.environ, NODE22_BIN=NODE, FAKE_REPORT=json.dumps(report), SCRATCH=r.t))
+        return p.returncode, p.stdout + p.stderr
+
+    def refused(self, report, why, *files):
+        rc, out = self.run_vitest(report, *files)
+        self.assertEqual(rc, 3, out)
+        self.assertIn('COULD-NOT-RUN: vitest at shift 0: ' + why, out)
+        self.assertNotIn('No dated failures', out)
+
+    def test_an_empty_or_missing_test_result_list_is_could_not_run(self):
+        for report in ({'testResults': []}, {}, {'testResults': 'x'}, {'testResults': [1]}, []):
+            with self.subTest(report=report):
+                self.refused(report, 'the report holds no test result')
+
+    def test_a_report_that_counts_no_test_that_passed_is_could_not_run(self):
+        self.refused({'numTotalTests': 0, 'testResults': [file_result('app/a.test.ts', 'passed')]},
+                     'the report counts no test that passed')
+        self.refused({'numPassedTests': 0, 'testResults': [file_result('app/a.test.ts', 'passed')]},
+                     'the report counts no test that passed')
+
+    def test_a_named_file_the_report_does_not_list_or_whose_tests_were_all_skipped_is_could_not_run(self):
+        self.refused({'testResults': [file_result('app/b.test.ts', 'passed')]}, 'no test ran in app/a.test.ts')
+        self.refused({'testResults': [file_result('app/a.test.ts', 'skipped', 'todo')]}, 'no test ran in app/a.test.ts')
+        self.refused({'testResults': [file_result('app/a.test.ts', 'passed'), file_result('app/b.test.ts', 'pending')]},
+                     'no test ran in app/b.test.ts', 'app/a.test.ts', 'app/b.test.ts')
+
+    def test_control_a_report_where_the_named_file_ran_is_measured(self):
+        rc, out = self.run_vitest({'testResults': [file_result('app/a.test.ts', 'passed', 'skipped')]})
+        self.assertEqual(rc, 0, out)
+        self.assertIn('## No dated failures', out)
+        dated = {'testResults': [{'name': '{wt}/app/a.test.ts', 'status': '{at20}', 'assertionResults': [
+            {'status': '{at20}', 'fullName': 'a dated test', 'failureMessages': ['boom']}]}]}
+        rc, out = self.run_vitest(dated)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('(shift +20) `app/a.test.ts` > a dated test: boom', out)
 
 
 if __name__ == '__main__':

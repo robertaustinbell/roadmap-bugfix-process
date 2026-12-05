@@ -158,7 +158,9 @@ def find(script, line):
     with open(source(script)) as f:
         src = f.read().split('\n')
     at = [(i, call, noop) for i, l in enumerate(src) if line in l for call, noop in CALLS.get(script, RES) if call in l]
-    assert len(at) == 1, (script, line, [i + 1 for i, _, _ in at])
+    if len(at) != 1:   # not `assert`: python -O strips asserts, and this stop must hold however Python is started
+        raise RuntimeError(f'{script}: the text {line!r} is on {len(at)} refusal lines, not one '
+                           f'(lines {[i + 1 for i, _, _ in at]})')
     return (src,) + at[0]
 
 
@@ -201,7 +203,8 @@ def control():
         tests = sorted({t for c in CHECKS if c[0] == script for t in c[3]})
         with copy_of(script) as (_, path):
             p = run_tests(script, path, tests)
-        assert p.returncode == 0, f'control run of {script} failed:\n{p.stderr[-2000:]}'
+        if p.returncode != 0:   # not `assert`: under python -O a failing control would let every mutant count as killed
+            sys.exit(f'control run of {script} failed, so no mutant was run:\n{p.stderr[-2000:]}')
         print(f'control: {len(tests)} seeded tests pass on an unmutated copy of {script}', flush=True)
 
 
@@ -212,7 +215,10 @@ def _terminated(signum, _frame):
 def main():
     signal.signal(signal.SIGTERM, _terminated)
     for c in CHECKS:
-        find(c[0], c[1])   # a listed text that is on no refusal line, or on two, stops the run before any test
+        try:               # a listed text that is on no refusal line, or on two, stops the run before any test
+            find(c[0], c[1])
+        except RuntimeError as e:
+            sys.exit(str(e))   # one line on stderr and exit status 1
     control()
     rows, survived = [], 0
     for script, line, what, tests in CHECKS:

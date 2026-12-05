@@ -50,6 +50,48 @@ GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff',
             '-M', '-U0']
 
 
+C_ESCAPES = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
+
+
+def _unquote(q):
+    """The name a C-style quoted git path holds ("b/caf\\303\\251.ts" -> b/café.ts). ValueError if it is not one."""
+    if len(q) < 2 or not q.endswith('"'):
+        raise ValueError(f'a quoted path that does not close: {q[:120]!r}')
+    body, out, i = q[1:-1], bytearray(), 0
+    while i < len(body):
+        c = body[i]
+        if c != '\\':
+            out += c.encode('utf-8')
+            i += 1
+        elif body[i + 1:i + 2] in C_ESCAPES:   # '' (a backslash at the end) is no key
+            out.append(C_ESCAPES[body[i + 1]])
+            i += 2
+        elif len(body[i + 1:i + 4]) == 3 and all(d in '01234567' for d in body[i + 1:i + 4]):
+            out.append(int(body[i + 1:i + 4], 8))
+            i += 4
+        else:
+            raise ValueError(f'a quoted path with an escape git does not write: {q[:120]!r}')
+    return out.decode('utf-8', 'replace')
+
+
+def header_path(line):
+    """The path a '--- a/...' or '+++ b/...' diff header line names, without the prefix; None for /dev/null. git ends a
+    name that holds a space with a tab, and writes a name holding a quote mark, a backslash, a control character or
+    (under core.quotePath) a non-ASCII letter in double quotes with C escapes; both are read back (self-run R20261204-2
+    D-5). ValueError for any other form: a path is never guessed."""
+    p = line[4:]
+    if p.endswith('\t'):
+        p = p[:-1]
+    if p == '/dev/null':
+        return None
+    if p.startswith('"'):
+        p = _unquote(p)
+    want = 'a/' if line.startswith('--- ') else 'b/'
+    if not p.startswith(want):
+        raise ValueError(f'a diff header without its {want} prefix: {line[:120]!r}')
+    return p[2:]
+
+
 def kind(path):
     if TEST.search(path):
         return 'test'
@@ -105,7 +147,7 @@ def code_lines(text, path):
     out, in_block = set(), False
     hashy = bool(HASH.search(path)) or bool(WORKFLOW.search(path))
     cstyle = not hashy and not PROMPT.search(path)
-    for n, raw in enumerate(text.splitlines(), 1):
+    for n, raw in enumerate(text.split('\n'), 1):   # git numbers lines by '\n' only; splitlines() also splits at \f, U+2028
         s = raw.strip()
         if in_block:
             if '*/' in s:
@@ -147,7 +189,7 @@ def count_revs(wt, old, new):
     old_path = new_path = path = None
     old_code = new_code = None
     o = nw = left_o = left_n = 0
-    for line in diff.splitlines():
+    for line in diff.split('\n'):   # not splitlines(): a \f or U+2028 inside a line would end it early
         if left_o or left_n:   # inside a hunk: the @@ counts say which lines are content, so '-- x' is not a header
             if line.startswith('-') and left_o:
                 left_o -= 1
@@ -170,13 +212,9 @@ def count_revs(wt, old, new):
             old_path = new_path = path = None
             old_code = new_code = None
         elif line.startswith('--- '):
-            p = line[4:]
-            p = p.rstrip('\t')   # git ends a path holding a space with a tab
-            old_path = None if p == '/dev/null' else (p[2:] if p.startswith('a/') else p)
+            old_path = header_path(line)
         elif line.startswith('+++ '):
-            p = line[4:]
-            p = p.rstrip('\t')
-            new_path = None if p == '/dev/null' else (p[2:] if p.startswith('b/') else p)
+            new_path = header_path(line)
             path = new_path or old_path   # a deleted file keeps its old path
             k = kind(path) if path else 'data'
             if k == 'data' and path:
