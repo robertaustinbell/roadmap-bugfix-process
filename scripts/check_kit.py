@@ -192,10 +192,37 @@ def drop_code_spans(text):
 # one is read from its last [, with the same path, and each scan stops at the next bracket: linear time.
 INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 
+# A reference definition, `[label]: path` (the path may sit on the next line, or in <>), and a reference use:
+# `[text][label]`, `[label][]` or `[label]`. Brackets are not allowed in a label, so each scan stops at the next one.
+REF_DEF_RE = re.compile(r'^ {0,3}\[([^\[\]\n]+)\]:(?:[ \t]*\n)?[ \t]*(?:<([^<>\n]*)>|([^\s<]\S*))', re.M)
+REF_USE_RE = re.compile(r'\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?')
 
-def link_targets(text):
-    """(offset, target) of every inline link and image in text."""
-    return [(m.start(), m.group(1)) for m in INLINE_LINK_RE.finditer(text)]
+
+def _label(text):
+    return ' '.join(text.split()).casefold()
+
+
+def link_targets(text, used_only=False):
+    """(offset, target) of every link in text: inline links and images, and reference definitions. With used_only,
+    only the definitions a reference on the page uses (GitHub renders no link for an unused one). Self-run
+    R20261204-3 D-2: reference-style links were not read at all."""
+    out = [(m.start(), m.group(1)) for m in INLINE_LINK_RE.finditer(text)]
+    defs = ref_definitions(text)
+    if used_only:
+        used = set()
+        for m in REF_USE_RE.finditer(text):
+            if m.group(2) is None and text[m.end():m.end() + 1] in ('(', ':'):
+                continue                       # an inline link's text, or a definition's label
+            used.add(_label(m.group(2) or m.group(1)))
+        defs = [d for d in defs if d[1] in used]
+    return sorted(out + [(at, target) for at, _, target in defs])
+
+
+def ref_definitions(text):
+    """(offset, label, target) of every reference definition in text; the label as GitHub matches it (case and runs
+    of white space do not count)."""
+    return [(m.start(), _label(m.group(1)), m.group(2) if m.group(2) is not None else m.group(3))
+            for m in REF_DEF_RE.finditer(text)]
 
 
 def _plain(text):
@@ -306,7 +333,7 @@ def check(root):
             elif frag and dest.endswith('.md') and dest in heads and frag not in heads[dest]:
                 problems.append(f'{f}:{line}: no heading #{frag} in {dest}')
         live = drop_code_spans(active(t))
-        for _, target in link_targets(live):
+        for _, target in link_targets(live, used_only=True):
             path = target.partition('#')[0]
             dest = os.path.normpath(os.path.join(os.path.dirname(f), path)) if path else f
             if not re.match(r'[a-z]+:', target) and dest != f:
@@ -408,8 +435,9 @@ def check_skills(root, files):
         elif not re.fullmatch(r'[0-9a-f]{40}|v\d+\.\d+\.\d+', str(meta.get('kit_ref', ''))):
             problems.append(f'{f}: metadata.kit_ref must name the approved kit as a full commit SHA or a vX.Y.Z tag')
         body = active(text, indented=False)
-        for m in re.finditer(r'\]\(([^)#\s]+)', body):
-            dest = m.group(1)
+        targets = [m.group(1) for m in re.finditer(r'\]\(([^)#\s]+)', body)] + [t for _, _, t in ref_definitions(body)]
+        for target in targets:
+            dest = target.partition('#')[0]
             if '://' in dest:
                 continue
             if os.path.normpath(os.path.join(os.path.dirname(f), dest)).split(os.sep)[:2] != f.split('/')[:2]:
