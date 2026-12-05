@@ -261,12 +261,17 @@ class PushUrlInARole(unittest.TestCase):
     def refs(self, bare):
         return self.git('for-each-ref', cwd=bare).stdout.strip()
 
-    def push_is_refused_by_the_hook(self, remote, bare):
+    def push_is_refused_by_the_hook(self, remote, bare, or_by_git=False):
         r = self.git('push', remote, 'HEAD:refs/heads/never-pushed')
         self.assertNotEqual(r.returncode, 0, f'the push to {remote} went through')
+        self.assertEqual(self.refs(bare), '', 'the remote received a ref')
+        if or_by_git and HOOK_SAYS not in r.stderr:
+            # An upper-case scheme names a remote helper: on a case-sensitive system (Linux CI) git finds no
+            # git-remote-HTTP and stops before the hook runs; on macOS it finds git-remote-http and the hook refuses.
+            self.assertIn("remote helper 'HTTP'", r.stderr)
+            return
         self.assertIn(HOOK_SAYS, r.stderr)
         self.assertIn(OFF, r.stderr)
-        self.assertEqual(self.refs(bare), '', 'the remote received a ref')
 
     def push_goes_on(self, remote, bare):
         r = self.git('push', remote, 'HEAD:refs/heads/pushed')
@@ -334,7 +339,7 @@ class PushUrlInARole(unittest.TestCase):
                                + 'github.com/o/r.git', 'http://WWW.github.com/o/r.git')):
             with self.subTest(url=u):
                 self.git('remote', 'add', f'h{n}', u, check=True)
-                self.push_is_refused_by_the_hook(f'h{n}', bare)
+                self.push_is_refused_by_the_hook(f'h{n}', bare, or_by_git=u.startswith('HTTP:'))
 
     def test_an_explicit_push_url_to_the_server_is_refused_by_the_hook(self):
         url, bare = self.http_server()
