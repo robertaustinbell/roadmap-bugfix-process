@@ -313,7 +313,10 @@ class Presync(Base):
         self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
         self.assertIn('INFO: 1 scanner test files pass at HEAD', out)
         f.commit({'checks/scan.test.ts': "it('FAILME', () => {});\n"}, 'break the scanner')
-        self.seeded(f.presync(SCANNER_TESTS='checks/*.test.ts'), 'checks/scan.test.ts fails at HEAD and passes on ')
+        # the file is not on the base, so the base run could not run, and the FAIL says so (review repair of D-1)
+        out = self.seeded(f.presync(SCANNER_TESTS='checks/*.test.ts'),
+                          'checks/scan.test.ts fails at HEAD, and the same file could not run on ')
+        self.assertNotIn('passes on', out)
         rc, out = f.presync(SCANNER_TESTS='/etc/passwd')
         self.assertIn("FAIL: presync_check could not run to the end, so this is not a pass: setting SCANNER_TESTS holds '/etc/passwd'", out)
 

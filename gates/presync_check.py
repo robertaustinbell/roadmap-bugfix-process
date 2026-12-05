@@ -280,7 +280,7 @@ else:
             # A base run that is could_not_run says nothing about the base: the FAIL says so (review repair of D-1).
             if base_failed is None:
                 res('FAIL', f'{f} fails at HEAD, and the same file could not run on {BASE} {main[:12]}, so whether it '
-                            f'fails there too is not known: {base_err}')
+                            f'fails there too is not known: {" ".join(base_err.split())[-400:]}')
             elif f in base_failed:
                 res('KNOWN', f'{f} fails at HEAD and on {BASE} {main[:12]} too (not this change)')
             else:
