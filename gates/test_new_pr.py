@@ -433,6 +433,28 @@ class TitleOneLine(unittest.TestCase):
             with self.subTest(t=t[:30]):
                 self.NP.text_ok(t, self.BODY)
 
+    # 2026-12-05 (self-run R20261204-3 D-23): each clause of text_ok's first rule, "a title of 1 to 199 characters"
+    # and the sign-off line in the body (new_pr.py text_ok), on its own.
+    def test_a_title_of_200_characters_or_more_is_refused(self):
+        for n in (200, 201, 1000):
+            with self.subTest(n=n):
+                with self.assertRaisesRegex(G.GateError, r'title 1\.\.199 chars'):
+                    self.NP.text_ok('x' * n, self.BODY)
+
+    def test_an_empty_title_is_refused(self):
+        with self.assertRaisesRegex(G.GateError, r'title 1\.\.199 chars'):
+            self.NP.text_ok('', self.BODY)
+
+    def test_a_body_without_the_sign_off_line_is_refused(self):
+        for body in ('Why.\n', 'Why.\n\nPrepared by Agent Exampl, the owner\'s AI agent.\n'):
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(G.GateError, 'pr-body.md needs the "Prepared by \\$AGENT_NAME" line'):
+                    self.NP.text_ok(self.TITLE, body)
+        from unittest import mock
+        with mock.patch.object(G, 'AGENT_NAME', ''):     # unset: every body "holds" the empty name
+            with self.assertRaisesRegex(G.GateError, 'AGENT_NAME must be set'):
+                self.NP.text_ok(self.TITLE, self.BODY)
+
 
 class SixMore(Base):
     """Six refusals that had no seeded test until 2026-12-01. Each test seeds one fault in a folder that is otherwise
@@ -550,6 +572,167 @@ class LocalSuiteReport(unittest.TestCase):
         self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, assertionResults=passed_one)]}), '/wt', self.HEAD)
         with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE failures'):
             self.NP.suite_ok(self.folder({'testResults': [dict(self.OK, status='failed')]}), '/wt', self.HEAD)
+
+
+class SuiteRerun(unittest.TestCase):
+    """2026-12-05 (self-run R20261204-3 D-23): suite_ok's "a known one rerun green". A failed file passes only when it
+    is in KNOWN, its rerun log's first line is the head, and the log says every test passed (`Tests N passed (N)`);
+    each clause is held by one row here. The twin rule in scripts/publish/driver.py is held by tests/test_driver.py."""
+    HEAD, OTHER = 'a' * 40, 'b' * 40
+    OK = {'name': '/wt/app/a.test.ts', 'status': 'passed', 'assertionResults': [{'status': 'passed'}]}
+    KNOWN_FILE = 'app/lib/matched-content.test.ts'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+        assert cls.KNOWN_FILE in cls.NP.KNOWN
+
+    def folder(self, failed_rel, log):
+        report = {'testResults': [self.OK, {'name': f'/wt/{failed_rel}', 'status': 'failed',
+                                            'assertionResults': [{'status': 'failed'}]}]}
+        files = {'suite-head.txt': self.HEAD + '\n', 'suite.json': json.dumps(report)}
+        if log is not None:
+            files[f'rerun-{os.path.basename(failed_rel)}.log'] = log
+        return check_folder(files)
+
+    def refused(self, failed_rel, log):
+        with self.assertRaisesRegex(G.GateError, 'LOCAL-SUITE failures'):
+            self.NP.suite_ok(self.folder(failed_rel, log), '/wt', self.HEAD)
+
+    def test_a_failed_file_that_is_not_known_flaky_is_refused_even_with_a_green_rerun(self):
+        for rel in ('app/lib/other.test.ts', 'other/app/lib/matched-content.test.ts'):
+            with self.subTest(rel=rel):
+                self.refused(rel, f'{self.HEAD}\n Tests  4 passed (4)\n')
+
+    def test_a_known_file_with_no_rerun_log_is_refused(self):
+        self.refused(self.KNOWN_FILE, None)
+
+    def test_a_rerun_log_from_another_commit_does_not_count(self):
+        for first in (self.OTHER, self.HEAD[:12], '', f'{self.HEAD} and more', f' Tests  4 passed (4)'):
+            with self.subTest(first=first):
+                self.refused(self.KNOWN_FILE, f'{first}\n Tests  4 passed (4)\n')
+
+    def test_a_rerun_log_where_not_every_test_passed_does_not_count(self):
+        for line in (' Tests  3 passed (4)', ' Tests  4 passed (44)', ' Tests  44 passed (4)',
+                     ' Tests  3 passed | 1 failed (4)', ' Tests  4 passed', ' Tests  4 failed (4)', ''):
+            with self.subTest(line=line):
+                self.refused(self.KNOWN_FILE, f'{self.HEAD}\n{line}\n')
+
+    def test_control_a_known_flaky_file_rerun_green_at_the_head_passes(self):
+        for line in (' Tests  4 passed (4)', 'Tests 12 passed (12)'):
+            with self.subTest(line=line):
+                self.NP.suite_ok(self.folder(self.KNOWN_FILE, f'{self.HEAD}\n{line}\n'), '/wt', self.HEAD)
+
+    def test_the_rerun_pattern_reads_a_long_line_in_linear_time(self):
+        import time
+        log = f'{self.HEAD}\n' + 'Tests' + ' ' * 200000 + '1' * 200000 + ' passed\n'
+        t0 = time.monotonic()
+        self.refused(self.KNOWN_FILE, log)
+        self.assertLess(time.monotonic() - t0, 2.0)
+
+
+class MaintainerPassFirstLine(unittest.TestCase):
+    """2026-12-05 (self-run R20261204-3 D-23): maintainer_pass_ok reads 'BRAD-ADVERSARY: CLEAR' exactly on line 1 and
+    'HEAD: <the full head>' exactly on line 2 of the newest brad-adversary*.md (new_pr.py maintainer_pass_ok), as
+    ThreeChecks.test_a_review_whose_first_line_is_not_exactly_the_approving_form_is_refused does for the review."""
+    HEAD = 'a' * 40
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def ok(self, text):
+        return self.NP.maintainer_pass_ok(check_folder({'brad-adversary.md': text}), self.HEAD)[0]
+
+    def test_a_first_line_that_is_not_exactly_the_clear_form_is_not_clear(self):
+        for first in ('BRAD-ADVERSARY: CLEARED WITH BLOCKERS', 'BRAD-ADVERSARY: CLEAR WITH BLOCKERS',
+                      'BRAD-ADVERSARY: CLEAR, 1 blocking', 'BRAD-ADVERSARY: NOT CLEAR', 'BRAD-ADVERSARY: clear',
+                      'NOT BRAD-ADVERSARY: CLEAR', 'BRAD-ADVERSARY:CLEAR', ''):
+            with self.subTest(first=first):
+                self.assertFalse(self.ok(f'{first}\nHEAD: {self.HEAD}\n'))
+
+    def test_a_second_line_that_is_not_exactly_the_full_head_is_not_clear(self):
+        for second in (f'HEAD: {self.HEAD[:12]}', f'HEAD: {self.HEAD}b', f'HEAD: {self.HEAD} and another', 'HEAD: ',
+                       ''):
+            with self.subTest(second=second):
+                self.assertFalse(self.ok(f'BRAD-ADVERSARY: CLEAR\n{second}\n'))
+        self.assertFalse(self.ok('BRAD-ADVERSARY: CLEAR\n'))
+
+    def test_control_the_exact_clear_form_is_clear(self):
+        self.assertTrue(self.ok(f'BRAD-ADVERSARY: CLEAR\nHEAD: {self.HEAD}\n'))
+        self.assertTrue(self.ok(f'BRAD-ADVERSARY: CLEAR\nHEAD: {self.HEAD}\nnotes\n'))
+
+
+class CiStep(unittest.TestCase):
+    """2026-12-05 (self-run R20261204-3 D-23): ci_step (--ci), called directly with GitHub and CI replaced by
+    stand-ins, so nothing is read from GitHub. new_pr.py's usage: green -> CI-GREEN and 'PR #N ready' in outbox.txt;
+    red, blocked or incomplete -> exit 1 and no ready line; still pending -> exit 75; refused when not published at
+    this head (no ledger line, or no PUSHED at the head), or when the pull request's head is not the published one."""
+    HEAD, OTHER = 'a' * 40, 'b' * 40
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def step(self, verdict='green', pushed='head', pr_head='head', recorded=None, rec=True, written=None):
+        """(exit status, ready lines written). pushed/pr_head 'head' stand for the head; written: the verdict
+        write_ci_result returns (default: the one CI gave)."""
+        from unittest import mock
+        H = self.HEAD
+        pushed, pr_head = (H if pushed == 'head' else pushed), (H if pr_head == 'head' else pr_head)
+        F = check_folder({} if pushed is None else {'PUSHED': f'{pushed}\n'})
+        outbox, views = [], []
+
+        def view(args, **kw):
+            views.append(args); return {'headRefOid': pr_head, 'state': 'OPEN'}
+        patches = [
+            mock.patch.object(self.NP, 'load_state', lambda F: ({}, 'fix/x', H)),
+            mock.patch.object(self.NP, 'ledger_rec', lambda branch: {'number': 7} if rec else None),
+            mock.patch.object(G, 'ci_state', lambda F, h: recorded if h == H else None),
+            mock.patch.object(G, 'gh_json', view),
+            mock.patch.object(G, 'wait_ci', lambda h, timeout_s=None, **kw: (verdict, {'synthetic': True})),
+            mock.patch.object(G, 'write_ci_result', lambda F, h, v, d, L, pushed_at=None, **kw: written or v),
+            mock.patch.object(G, 'append_outbox', lambda path, pr, sha: outbox.append((pr, sha)) or 'PR ready'),
+        ]
+        for p in patches:
+            p.start(); self.addCleanup(p.stop)
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.NP.ci_step(F, ['--ci']), outbox
+
+    def test_a_head_that_is_not_green_exits_1_and_writes_no_ready_line(self):
+        for verdict in ('red', 'blocked', 'incomplete'):
+            with self.subTest(verdict=verdict):
+                self.assertEqual(self.step(verdict), (1, []))
+
+    def test_a_pending_head_turned_incomplete_by_the_record_exits_1(self):
+        self.assertEqual(self.step('pending', written='incomplete'), (1, []))
+
+    def test_a_still_pending_head_exits_75(self):
+        self.assertEqual(self.step('pending'), (75, []))
+
+    def test_a_folder_not_pushed_at_this_head_is_refused(self):
+        for pushed in (self.OTHER, self.HEAD[:12], None):
+            with self.subTest(pushed=pushed):
+                with self.assertRaisesRegex(G.GateError, 'no PUSHED'):
+                    self.step(pushed=pushed)
+
+    def test_a_branch_with_no_ledger_line_is_refused(self):
+        with self.assertRaisesRegex(G.GateError, 'no PUSHED'):
+            self.step(rec=False)
+
+    def test_a_pull_request_whose_head_moved_is_refused(self):
+        with self.assertRaisesRegex(G.GateError, 'PR head'):
+            self.step(pr_head=self.OTHER)
+
+    def test_a_ci_result_already_recorded_exits_0_only_when_green(self):
+        for state in ('red', 'flaky', 'incomplete', 'blocked'):
+            with self.subTest(state=state):
+                self.assertEqual(self.step(recorded=state), (1, []))
+        self.assertEqual(self.step(recorded='green'), (0, []))
+
+    def test_control_a_green_head_exits_0_with_one_ready_line(self):
+        self.assertEqual(self.step('green'), (0, [(7, self.HEAD)]))
 
 
 class Go(Base):

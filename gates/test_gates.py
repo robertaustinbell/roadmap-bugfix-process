@@ -265,6 +265,22 @@ class ReviewFirstLine(unittest.TestCase):
         self.assertFalse(self.verdict('VERDICT: APPROVE', OTHER)[0])                              # another head
 
 
+class AdversaryFirstLine(unittest.TestCase):
+    """2026-12-05 (self-run R20261204-3 D-23, the adversary twin of the maintainer-pass rows in test_new_pr): an
+    adversary report is clear only when line 1 is exactly `ADVERSARY: CLEAR` (agents/adversary.md); a longer line that
+    starts with it is not."""
+    def test_a_first_line_that_only_starts_with_the_clear_form_is_not_clear(self):
+        for first in ('ADVERSARY: CLEARED WITH BLOCKERS', 'ADVERSARY: CLEAR WITH BLOCKERS', 'ADVERSARY: CLEAR?',
+                      'ADVERSARY: CLEAR, 1 blocking open', 'ADVERSARY: NOT CLEAR', 'NOT ADVERSARY: CLEAR',
+                      'ADVERSARY: clear', 'ADVERSARY:CLEAR', 'BRAD-ADVERSARY: CLEAR', ''):
+            with self.subTest(first=first):
+                ok, why = G.adversary_verdict(f'{first}\nHEAD: {SHA}\n', SHA)
+                self.assertFalse(ok, why)
+
+    def test_control_the_exact_clear_form_is_clear(self):
+        self.assertEqual(G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n', SHA), (True, 'adversary CLEAR on head'))
+
+
 class ReportSeries(unittest.TestCase):
     """2026-12-04 (self-run R20261204-2 D-2, owner's decision): the review and adversary reports are the series
     review.md, review2.md, review3.md, ... (and adversary.md, adversary2.md, ...) with no gap, and the highest number is
