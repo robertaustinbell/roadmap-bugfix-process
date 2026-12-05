@@ -227,6 +227,7 @@ refused by every script with a FAIL.
 | `UPSTREAM_REPO` | `DrBradStanfield/roadmap` | The GitHub repository. Read by `gates.py`, `pr_facts.py`, `prepost_check.py` (also for the URL of the maintainer's branches), `presync_check.py` and `new_pr.py` |
 | `ALLOW_AI_TRAILER` | unset | `1`: a commit message may carry an AI tool's trailer, and check 14 of `prepost_check.py` prints an `INFO:` line in place of its WARN or FAIL. Any other value: not allowed |
 | `AI_TRAILER_CHECK` | `warn` | What check 14 does with such a trailer: `warn` prints a `WARN:` line, `block` a `FAIL:` line. It is the owner's setting, not a fact of the repository: it stays `warn` until the replay and his word ("Check 14"). A value that is neither is refused with a FAIL |
+| `NODE_BIN_DIR` | `$ROOT/tools/node22/node_modules/node/bin` | The folder of CI's Node, the one preflight checked: `gates.py` runs `secret_check.mjs` and the suite with it. `scripts/loopenv.py export` prints it (since 2026-12-05, self-run R20261204-3 D-16), so gates run by hand in a shell set up from that export use the same Node |
 
 A run on a repository with no remote, no story file and no scanner tests:
 
