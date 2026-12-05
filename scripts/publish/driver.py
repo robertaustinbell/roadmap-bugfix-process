@@ -352,20 +352,59 @@ def base_file(wt, rev, path):
     return r.stdout
 
 
+GITLEAKS_EXTEND_OK = ('usedefault', 'disabledrules')   # the [extend] keys that name no other rules file
+
+
+def _toml_key(k):
+    return '.'.join(p.strip().strip('"\'').strip().lower() for p in k.split('.'))
+
+
+def gitleaks_extends(rules):
+    """The [extend] key of the config text rules (bytes) that makes gitleaks read another rules file, None when
+    there is none: every [extend] key but useDefault and disabledRules, as a table, a dotted key or an inline table,
+    read without case; triple-quoted strings and comments hold no key. Twin of gitleaks_extends in gates/gates.py."""
+    text = re.sub(r"'''.*?'''|\"\"\".*?\"\"\"", "''", rules.decode('utf-8', 'replace'), flags=re.S)
+    table = ''
+    for line in (l.strip() for l in text.splitlines()):
+        head = re.match(r'\[\[\s*([^\[\]]+?)\s*\]\]|\[\s*([^\[\]]+?)\s*\]', line)
+        if head:
+            table = _toml_key(head.group(1) or head.group(2))
+            continue
+        m = re.match(r'([A-Za-z0-9_\-."\' ]+?)\s*=(.*)', line)
+        if not m:
+            continue
+        key = _toml_key(f'{table}.{m.group(1)}' if table else m.group(1))
+        if key == 'extend':                                           # an inline table: extend = { ... }
+            inner = [_toml_key(k) for k in re.findall(r'([A-Za-z0-9_\-"\']+)\s*=', m.group(2))]
+            bad = [k for k in inner if k not in GITLEAKS_EXTEND_OK]
+            if bad or not inner:
+                return bad[0] if bad else 'extend'
+        elif key.startswith('extend.') and key.split('.')[1] not in GITLEAKS_EXTEND_OK:
+            return key.split('.', 1)[1]
+    return None
+
+
 def gitleaks_ok(wt):
-    """gitleaks over the worktree, by the rules at <upstream>/main: the base's .gitleaks.toml (gitleaks' default rules
-    when it has none) and .gitleaksignore, copied to a temp folder and named on the command line, so the branch's
-    own copies are not read; a .gitleaksignore at the top of the worktree that is not the base's is refused, since
-    gitleaks reads that copy whatever it is told. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML are not passed on. Call after merges_clean,
-    which fetches the base. Twin: gitleaks_scan in gates/gates.py."""
+    """Two gitleaks runs, both by the rules at <upstream>/main: `gitleaks dir` over the worktree, and `gitleaks git`
+    over the branch's own commits (<upstream>/main..HEAD) with --ignore-gitleaks-allow, so every line a branch commit
+    adds is read, including one with an allow comment and one a later commit removes. The rules are the base's
+    .gitleaks.toml (gitleaks' default rules when it has none) and .gitleaksignore, copied to a temp folder and named
+    on the command line, so the branch's own copies are not read; a .gitleaksignore at the top of the worktree that
+    is not the base's is refused, since gitleaks reads that copy whatever it is told, and so is a base .gitleaks.toml
+    whose [extend] names another rules file. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML are not passed on. Call after
+    merges_clean, which fetches the base. Twin: gitleaks_scan in gates/gates.py."""
     import tempfile
     if not shutil.which(GITLEAKS) and not os.path.exists(GITLEAKS):
         sys.exit('gitleaks not found (set GITLEAKS_BIN); refusing rather than skipping the secret scan')
     base = f'{UP_REMOTE}/main'
-    ok = sp.run(['git', 'rev-parse', '--verify', '-q', '--end-of-options', base + '^{commit}'], cwd=wt,
-                capture_output=True).returncode == 0
-    need(ok, f'{base} does not name a commit, so its gitleaks rules cannot be read')
+    r = sp.run(['git', 'rev-parse', '--verify', '-q', '--end-of-options', base + '^{commit}'], cwd=wt,
+               capture_output=True, text=True)
+    sha = r.stdout.strip() if r.returncode == 0 else ''
+    need(bool(sha), f'{base} does not name a commit, so its gitleaks rules cannot be read')
     rules, ignore = base_file(wt, base, '.gitleaks.toml'), base_file(wt, base, '.gitleaksignore')
+    extends = None if rules is None else gitleaks_extends(rules)
+    need(extends is None, f'.gitleaks.toml at {base} extends another rules file ([extend] {extends}); the scans take '
+         "every rule from the base's own file")
     p = os.path.join(wt, '.gitleaksignore')          # gitleaks reads the scanned folder's own copy whatever it is told
     here = None if not os.path.lexists(p) else (open(p, 'rb').read() if os.path.isfile(p) and not os.path.islink(p)
                                                  else b'\0not a plain file')
@@ -380,9 +419,11 @@ def gitleaks_ok(wt):
         if ignore is not None:
             with open(os.path.join(ign, '.gitleaksignore'), 'wb') as f:
                 f.write(ignore)
-        r = sp.run([GITLEAKS, 'dir', '.', '--redact', '--no-banner', '--config', cfg, '--gitleaks-ignore-path', ign,
-                    '--exit-code', '1'], cwd=wt, capture_output=True, text=True, env=env)
-    return r.returncode == 0
+        common = ['--redact', '--no-banner', '--config', cfg, '--gitleaks-ignore-path', ign, '--exit-code', '1']
+        tree = sp.run([GITLEAKS, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
+        commits = sp.run([GITLEAKS, 'git', f'--log-opts={sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+                         cwd=wt, capture_output=True, text=True, env=env)
+    return tree.returncode == 0 and commits.returncode == 0
 
 
 def suite_ok_at_head(d, wt, head):
@@ -529,7 +570,7 @@ def publish(folder, go):
     suite_ok_at_head(F, wt, head)
     merges_clean(wt, head)
     fix_commits_present(wt, head)
-    need(gitleaks_ok(wt), 'gitleaks (the CI secret scan) flags this tree')
+    need(gitleaks_ok(wt), "gitleaks (the CI secret scan) flags this tree or the branch's commits")
     title = open(f'{F}/pr-title.txt').read().strip()
     body = open(f'{F}/pr-body.md').read()
     need(0 < len(title) < 200, 'title missing or too long')
@@ -595,7 +636,7 @@ def repair(folder, go):
     need(ff or force, 'repair is not a fast-forward of the pushed head (set ALLOW_FORCE_WITH_LEASE=1 to allow)')
     merges_clean(wt, head)
     fix_commits_present(wt, head)
-    need(gitleaks_ok(wt), 'gitleaks (the CI secret scan) flags this tree')
+    need(gitleaks_ok(wt), "gitleaks (the CI secret scan) flags this tree or the branch's commits")
     comment = open(f'{d}/comment.md').read()
     body = open(f'{d}/body.md').read() if os.path.exists(f'{d}/body.md') else None
     title = open(f'{d}/title.txt').read().strip() if os.path.exists(f'{d}/title.txt') else None

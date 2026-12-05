@@ -258,9 +258,10 @@ def added_lines_scan(wt, head):
 
 
 def tree_scan(wt):
-    """gitleaks over the worktree, by the rules at the base: the base's .gitleaks.toml and .gitleaksignore, never the
-    branch's own copies. It fails closed without its binary or a base it can read; without a .gitleaks.toml at the
-    base it runs with gitleaks' default rules and says so. Returns the scan's lines."""
+    """gitleaks over the worktree, and over the branch's own commits with allow comments not honoured, both by the
+    rules at the base: the base's .gitleaks.toml and .gitleaksignore, never the branch's own copies. It fails closed
+    without its binary or a base it can read; without a .gitleaks.toml at the base it runs with gitleaks' default
+    rules and says so. Returns the scan's lines."""
     ok, lines = G.gitleaks_scan(wt)
     if not ok:
         raise GateError('\n'.join(lines))

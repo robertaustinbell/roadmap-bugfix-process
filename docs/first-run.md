@@ -363,7 +363,8 @@ cp "$(command -v gitleaks)" "$ROOT/tools/gitleaks/gitleaks"      # or unpack a r
 ```
 
 The gate then runs that binary in the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
-`.gitleaksignore` as they are at the base, never the fix branch's copies.
+`.gitleaksignore` as they are at the base, never the fix branch's copies, and a second time over the fix branch's
+own commits, where a `gitleaks:allow` comment on a line the branch adds is not honoured.
 
 What a missing install looks like. The dry run in section 6 ends with
 

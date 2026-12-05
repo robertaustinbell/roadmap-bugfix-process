@@ -1240,6 +1240,39 @@ def file_at(wt, rev, path):
     return r.stdout
 
 
+GITLEAKS_EXTEND_OK = ('usedefault', 'disabledrules')   # the [extend] keys that name no other rules file
+
+
+def _toml_key(k):
+    return '.'.join(p.strip().strip('"\'').strip().lower() for p in k.split('.'))
+
+
+def gitleaks_extends(rules):
+    """The [extend] key of the config text rules (bytes) that makes gitleaks read another rules file, None when
+    there is none. Every [extend] key but useDefault and disabledRules counts (path, url, a subtable, a key not
+    known here), written as a table, a dotted key or an inline table. Keys are read without case, as gitleaks reads
+    them; triple-quoted strings and comments hold no key."""
+    text = re.sub(r"'''.*?'''|\"\"\".*?\"\"\"", "''", rules.decode('utf-8', 'replace'), flags=re.S)
+    table = ''
+    for line in (l.strip() for l in text.splitlines()):
+        head = re.match(r'\[\[\s*([^\[\]]+?)\s*\]\]|\[\s*([^\[\]]+?)\s*\]', line)
+        if head:
+            table = _toml_key(head.group(1) or head.group(2))
+            continue
+        m = re.match(r'([A-Za-z0-9_\-."\' ]+?)\s*=(.*)', line)
+        if not m:
+            continue
+        key = _toml_key(f'{table}.{m.group(1)}' if table else m.group(1))
+        if key == 'extend':                                           # an inline table: extend = { ... }
+            inner = [_toml_key(k) for k in re.findall(r'([A-Za-z0-9_\-"\']+)\s*=', m.group(2))]
+            bad = [k for k in inner if k not in GITLEAKS_EXTEND_OK]
+            if bad or not inner:
+                return bad[0] if bad else 'extend'
+        elif key.startswith('extend.') and key.split('.')[1] not in GITLEAKS_EXTEND_OK:
+            return key.split('.', 1)[1]
+    return None
+
+
 def worktree_ignore(wt):
     """The bytes of .gitleaksignore at the top of the worktree, None when there is none; b'' marks one that is not
     a plain file, which never equals the base's."""
@@ -1252,17 +1285,26 @@ def worktree_ignore(wt):
         return f.read()
 
 
+def _gitleaks_tail(r):
+    return (r.stdout + r.stderr).strip()[-1200:]
+
+
 def gitleaks_scan(wt, base=None):
-    """(ok, lines) for the local gitleaks run over the worktree, before any push. It fails CLOSED and is never skipped:
-    a missing binary, a missing or changed hash, a base whose rules cannot be read, or a run that ends with anything
-    but exit 0 is ok=False, and the first line says which ('gitleaks could not run: ...' or 'gitleaks flags this
-    tree'). The binary lives in $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once
-    turned the scan off).
+    """(ok, lines) for the local gitleaks runs, before any push. It fails CLOSED and is never skipped: a missing
+    binary, a missing or changed hash, a base whose rules cannot be read, or a run that ends with anything but exit 0
+    is ok=False, and the first line says which ('gitleaks could not run...' or 'gitleaks flags ...'). The binary
+    lives in $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once turned the scan
+    off).
+    Two runs, both by the rules at the base: `gitleaks dir` over the worktree, and `gitleaks git` over the branch's
+    own commits (<base>..HEAD) with --ignore-gitleaks-allow, so every line a branch commit adds is read, including
+    one with an allow comment and one a later commit removes. The base's own allow comments are honoured by the tree
+    run and are outside the commit run's range.
     Rules: read at the base, never from the branch under check (as secret_check.mjs reads its rules): the base's
     .gitleaks.toml and .gitleaksignore are copied to a temp folder and named on the command line, so a copy of
     either in the worktree is not read. gitleaks always reads a .gitleaksignore at the top of the folder it scans, so
-    the scan refuses when that file is not byte for byte the base's (or is there when the base has none). Without
-    .gitleaks.toml at the base: gitleaks' default rules and a line
+    the scan refuses when that file is not byte for byte the base's (or is there when the base has none). A
+    .gitleaks.toml at the base whose [extend] names another rules file is refused (gitleaks_extends): that file
+    would be read from the worktree. Without .gitleaks.toml at the base: gitleaks' default rules and a line
     starting 'WARN: ' that says the repository's own rules were not found. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML
     are not passed on. Twin: gitleaks_ok in scripts/publish/driver.py."""
     import hashlib
@@ -1274,13 +1316,18 @@ def gitleaks_scan(wt, base=None):
     if hashlib.sha256(open(g, 'rb').read()).hexdigest() != want:
         return False, ['gitleaks could not run: binary hash does not match gitleaks.sha256; refusing to trust it']
     base = base or BASE_REF
-    if not REF_RE.fullmatch(base) or '..' in base or resolve(wt, base) is None:
+    sha = resolve(wt, base) if REF_RE.fullmatch(base) and '..' not in base else None
+    if sha is None:
         return False, [f"gitleaks could not run: the base {base} does not name a commit in the worktree, so the "
                        "repository's own gitleaks rules cannot be read at the base; refusing"]
     try:
         rules, ignore = (file_at(wt, base, f) for f in GITLEAKS_FILES)
     except GateError as e:
         return False, [f'gitleaks could not run: {e}; refusing']
+    extends = None if rules is None else gitleaks_extends(rules)
+    if extends:
+        return False, [f"gitleaks could not run: the .gitleaks.toml at the base {base} extends another rules file "
+                       f"([extend] {extends}); the scans take every rule from the base's own file; refusing"]
     if worktree_ignore(wt) != ignore:     # gitleaks reads the scanned folder's own copy whatever it is told
         return False, [f"gitleaks could not run: the worktree's .gitleaksignore is not the one at the base {base}; the tree "
                        "scan takes its ignore list from the base only; refusing"]
@@ -1293,20 +1340,29 @@ def gitleaks_scan(wt, base=None):
         if ignore is not None:
             with open(os.path.join(ign, '.gitleaksignore'), 'wb') as f:
                 f.write(ignore)
-        args = [g, 'dir', '.', '--redact', '--no-banner', '--exit-code', '1', '--config', cfg, '--gitleaks-ignore-path', ign]
+        common = ['--redact', '--no-banner', '--exit-code', '1', '--config', cfg, '--gitleaks-ignore-path', ign]
         try:
-            r = sp.run(args, cwd=wt, capture_output=True, text=True, env=env)
+            tree = sp.run([g, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
+            commits = sp.run([g, 'git', f'--log-opts={sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+                             cwd=wt, capture_output=True, text=True, env=env)
         except OSError as e:
             return False, [f'gitleaks could not run: {e}']
     own = rules is not None
     notes = [] if own else [f"WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml on the base {base}): "
                             "gitleaks ran with its default rules"]
-    if r.returncode == 0:
-        return True, notes + ['gitleaks ok: no finding in the worktree (' + ('.gitleaks.toml at the base' if own else 'default rules') + ')']
-    tail = (r.stdout + r.stderr).strip()[-1200:]
-    if r.returncode == 1:
-        return False, ['gitleaks flags this tree (values redacted):\n' + tail] + notes
-    return False, [f'gitleaks could not run (exit {r.returncode}):\n' + tail] + notes
+    bad = []
+    if tree.returncode == 1:
+        bad.append('gitleaks flags this tree (values redacted):\n' + _gitleaks_tail(tree))
+    elif tree.returncode:
+        bad.append(f'gitleaks could not run (exit {tree.returncode}):\n' + _gitleaks_tail(tree))
+    if commits.returncode == 1:
+        bad.append("gitleaks flags the branch's commits (allow comments not honoured; values redacted):\n" + _gitleaks_tail(commits))
+    elif commits.returncode:
+        bad.append(f"gitleaks could not run on the branch's commits (exit {commits.returncode}):\n" + _gitleaks_tail(commits))
+    if bad:
+        return False, bad + notes
+    return True, notes + ["gitleaks ok: no finding in the worktree or in the branch's commits (" +
+                          ('.gitleaks.toml at the base' if own else 'default rules') + ')']
 
 
 def gitleaks_if_present(wt):
