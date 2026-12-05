@@ -271,10 +271,13 @@ prints one line that starts `<role> <id> started detached`, and writes the pid f
 `id`, `run`, `started`, `log` and `state: running`. When the role ends, the same file says `state: ended`, with
 `exit` and `ended`. A start under a pid file that names a process still running is refused.
 A detached start's pid file also names `pgid`: the process group run-role leads, which holds run-role and the
-role's own children and nothing else. To stop that role, check `kill -0 <pid>` and then run `kill -TERM -<pgid>`
-with that number, while the file says `state: running`. A pid file with no `pgid` (a start in the foreground) is
-stopped by its `pid` alone: that run-role shares your own group. Never stop a role any other way (see "What you
-may not do").
+role's own children and nothing else. To stop that role, first check all of these, in this order: the file says
+`state: running`, its `pgid` is the same number as its `pid`, that number is above 1, and `kill -0 <pid>`
+succeeds. Then run `kill -TERM -<pgid>` with that number. When any check fails, stop nothing by group and tell
+the owner: a `pgid` of 0 or 1 would turn that command into a stop of your own group or of every process you own,
+which the rule forbids. A pid file with no `pgid` (a start in the foreground) is stopped by its `pid` alone, with
+`kill -TERM <pid>`, and only when that `pid` is above 1 and `kill -0 <pid>` succeeds: that run-role shares your
+own group. Never stop a role any other way (see "What you may not do").
 Why: in dry run R20261202-1 the runtime's shell refused inline JSON in `$(...)`, and the Coordinator wrote its
 own starter scripts for every role start.
 

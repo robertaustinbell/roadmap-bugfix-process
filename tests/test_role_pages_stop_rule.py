@@ -100,6 +100,59 @@ class EveryRolePageHasTheRule(unittest.TestCase):
         self.assertEqual(bullet(text), f'{ANCHOR} a\n  b `pkill`')
 
 
+STOP_START = "A detached start's pid file also names `pgid`"
+STOP_END = 'Never stop a role any other way'
+# The checks the Coordinator makes before a stop, in this order, then the stop itself.
+STOP_STEPS = ('To stop that role, first check all of these, in this order:',
+              'the file says `state: running`',
+              'its `pgid` is the same number as its `pid`',
+              'that number is above 1',
+              '`kill -0 <pid>` succeeds',
+              'Then run `kill -TERM -<pgid>` with that number.')
+STOP_ELSE = ('When any check fails, stop nothing by group',
+             'a `pgid` of 0 or 1 would turn that command into a stop of your own group or of every process you own',
+             'which the rule forbids',
+             'tell the owner')
+STOP_BY_PID = ('is stopped by its `pid` alone', '`kill -TERM <pid>`', 'only when that `pid` is above 1',
+               '`kill -0 <pid>` succeeds')
+
+
+def stop_paragraph(text):
+    """The Coordinator's paragraph on stopping a detached role ('' when absent)."""
+    i = text.find(STOP_START)
+    if i < 0:
+        return ''
+    j = text.find(STOP_END, i)
+    return ' '.join(text[i:j if j > 0 else len(text)].split())
+
+
+class CoordinatorStopsARoleByItsOwnGroup(unittest.TestCase):
+    """A wrong pid file (pgid 0 or 1, or a pgid that is not its pid) must never become a stop by group."""
+    def setUp(self):
+        self.p = stop_paragraph(read('coordinator.md'))
+
+    def test_the_paragraph_is_there(self):
+        self.assertTrue(self.p)
+
+    def test_every_check_comes_before_the_stop_in_order(self):
+        at = [self.p.find(step) for step in STOP_STEPS]
+        self.assertNotIn(-1, at, [s for s, i in zip(STOP_STEPS, at) if i < 0])
+        self.assertEqual(at, sorted(at))
+
+    def test_a_failed_check_stops_nothing_by_group(self):
+        for words in STOP_ELSE:
+            self.assertIn(words, self.p)
+
+    def test_a_pid_file_with_no_group_is_stopped_by_a_checked_pid(self):
+        for words in STOP_BY_PID:
+            self.assertIn(words, self.p.split('A pid file with no `pgid`', 1)[-1])
+        self.assertIn('A pid file with no `pgid`', self.p)
+
+    def test_the_paragraph_reader_ends_at_the_closing_sentence(self):
+        text = f'x\n{STOP_START}: a\nb. {STOP_END} c'
+        self.assertEqual(stop_paragraph(text), f'{STOP_START}: a b.')
+
+
 class PidFileNamesTheRolesOwnGroup(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='stop-rule-'))
@@ -135,6 +188,7 @@ class PidFileNamesTheRolesOwnGroup(unittest.TestCase):
         pid = first['pid']
         self.addCleanup(self.stop_group, pid)
         self.assertEqual(first.get('pgid'), pid, 'the pid file written at the start names the group')
+        self.assertGreater(first['pgid'], 1, 'the group the Coordinator stops is above 1')
         for _ in range(100):
             if os.path.exists(ready):
                 break
