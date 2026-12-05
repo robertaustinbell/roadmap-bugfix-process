@@ -299,6 +299,22 @@ class PassDoneNeedsTheOpenRound(Base):
         self.assertIn('open round is R1, not R2', r.stderr)
         self.assertEqual(self.raw(), before)
 
+    def test_an_empty_open_round_is_no_open_round_as_round_opened_reads_it(self):
+        # round-opened (may_open) reads a round_in_progress that is empty as no round open; pass-done reads it the
+        # same way, so an empty value written into session.json is not a round pass-done can record or close.
+        self.manual()
+        path = os.path.join(self.tmp.name, 'session.json')
+        st = self.state()
+        st['round_in_progress'] = ''
+        with open(path, 'w') as f:
+            json.dump(st, f)
+        self.assertEqual(self.run_('may-open-round').returncode, 0, 'round-opened reads it as no round open')
+        for rnd in ('', 'R1'):
+            with self.subTest(round=rnd):
+                self.assert_refused_and_unchanged(rnd)
+        st = self.state()
+        self.assertEqual((st['status'], st['rounds']), ('active', []))
+
     def test_control_the_open_round_is_recorded_even_after_stop(self):
         self.automated()
         self.run_('round-opened', 'R1')

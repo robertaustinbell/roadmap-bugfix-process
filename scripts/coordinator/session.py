@@ -402,7 +402,7 @@ def main(argv):
         elif a.cmd == 'pass-done':
             if not s:
                 sys.exit('session.py: no session')
-            if s.get('round_in_progress') is None:
+            if not s.get('round_in_progress'):   # empty is no round open, as may_open reads it for round-opened
                 sys.exit('session.py: refused: no round is open (round-opened records one); pass-done records '
                          'nothing and ends nothing')
             if s['round_in_progress'] != a.round:
