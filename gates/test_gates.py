@@ -2,7 +2,7 @@
 """Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
 Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
+import json, os, re, shutil, subprocess as sp, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gates as G  # noqa: E402
 
@@ -820,6 +820,62 @@ class TriageRed(unittest.TestCase):
             k, line, calls, ob = self.run_triage(d, [True] * 3, jobs=('checks', 'test'), logs={300: Triage.GL_LOG, 301: ''})
             self.assertEqual((k, calls), ('real', []))
             self.assertIn('leaks found', open(os.path.join(d, 'CI-RED.md')).read())
+
+
+class CiFilesNameOnlyKitScripts(unittest.TestCase):
+    """2026-12-05 (self-run R20261204-3 D-8): the CI files the publisher's --ci writes into a fix folder are what the
+    Coordinator and a repair fixer read next. They name no script the kit does not hold; an untriaged red says it is
+    triaged by hand from the job logs (agents/coordinator-publish.md, step 7). Synthetic detail only."""
+    KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    DETAIL = {'failed': [{'name': 'unit (1)', 'conclusion': 'failure', 'url': 'https://example.com/run/1'}],
+              'ci_attempt': 1}
+
+    @classmethod
+    def kit_files(cls):
+        out = set()
+        for d, dirs, files in os.walk(cls.KIT):
+            dirs[:] = [x for x in dirs if x != '.git']
+            out |= {os.path.relpath(os.path.join(d, f), cls.KIT) for f in files}
+        return out
+
+    def missing_scripts(self, text, files):
+        names = re.findall(r'[\w./-]+\.(?:py|mjs|js|sh)\b', text)
+        return [n for n in names if not any(f == n or f.endswith('/' + n) for f in files)]
+
+    def written(self):
+        """Every CI file text the kit writes: CI-RED.md of each kind, CI-BLOCKED.md and CI-INCOMPLETE.md through
+        write_ci_result, and CI-FLAKY.md."""
+        texts = {f'CI-RED.md {k}': G.ci_red_md(SHA, self.DETAIL, [], kind=k, triage={'why': ['synthetic'], 'tests': []}
+                                               if k != 'untriaged' else None)
+                 for k in ('untriaged', 'real', 'flaky-suspect')}
+        with tempfile.TemporaryDirectory() as d:
+            led = os.path.join(d, 'ci.jsonl')
+            G.write_ci_result(d, SHA, 'red', self.DETAIL, led, excerpt=lambda i: '')
+            G.write_ci_result(d, SHA, 'blocked', {'why': 'synthetic'}, led)
+            G.write_ci_result(d, SHA, 'incomplete', {'missing_jobs': ['unit (2)']}, led)
+            for name in ('CI-RED.md', 'CI-BLOCKED.md', 'CI-INCOMPLETE.md'):
+                with open(os.path.join(d, name)) as f:
+                    texts[name] = f.read()
+        plan = {'tests': [('unit (1)', 'app/a.test.ts', 'one')], 'files': ['app/a.test.ts'], 'excerpts': {}}
+        texts['CI-FLAKY.md'] = G.ci_flaky_md(SHA, 7, 1, plan, {'app/a.test.ts': [True] * 3}, 'PR worktree', 'line')
+        return texts
+
+    def test_no_ci_file_names_a_script_the_kit_does_not_hold(self):
+        files = self.kit_files()
+        for name, text in self.written().items():
+            with self.subTest(name=name):
+                self.assertEqual(self.missing_scripts(text, files), [], text)
+
+    def test_an_untriaged_red_is_triaged_by_hand_from_the_job_logs(self):
+        nxt = [l for l in self.written()['CI-RED.md'].splitlines() if l.startswith('Next:')]
+        self.assertEqual(len(nxt), 1, nxt)
+        self.assertTrue(nxt[0].startswith('Next: triage by hand.'), nxt[0])
+        self.assertIn('read the log of each failed job', nxt[0])
+
+    def test_control_the_check_finds_a_script_that_is_not_there(self):
+        files = self.kit_files()
+        self.assertEqual(self.missing_scripts('Next: run no_such_watcher_here.py now.', files), ['no_such_watcher_here.py'])
+        self.assertEqual(self.missing_scripts('Next: run new_pr.py, then gates/gates.py.', files), [])
 
 
 class PostedText(unittest.TestCase):

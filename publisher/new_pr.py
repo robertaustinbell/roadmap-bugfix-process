@@ -11,7 +11,7 @@ Usage: new_pr.py <folder> --gates-20261104 [--github-dir DIR]
                                                       PUSHED. CI has not run yet: nothing is reported.
        new_pr.py <folder> --gates-20261104 --ci [--wait S]   poll the PR head's check runs (default 30 min): green ->
                                                       CI-GREEN + 'PR #N ready, head <sha>' in outbox.txt; red -> CI-RED.md
-                                                      (KIND: untriaged; roadmap_ci_watch.py triages it); blocked ->
+                                                      (KIND: untriaged; triaged by hand from the job logs); blocked ->
                                                       CI-BLOCKED.md; required jobs missing 30 min after the push ->
                                                       CI-INCOMPLETE.md; still pending -> exit 75. (2026-11-04b)
 Without --gates-20261104 it refuses: the caller is a driver started before 2026-11-04 (restart it).
