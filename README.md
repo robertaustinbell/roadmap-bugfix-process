@@ -333,11 +333,11 @@ cd gates
 python3 -m unittest test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts test_surfaces test_new_pr test_other_repo test_timeshift test_run_mutants
 python3 run_mutants.py                   # delete each blocking check: its seeded test must fail
 cd ../ledger
-python3 -m unittest test_ledger
+python3 -m unittest discover -p 'test_*.py'   # every ledger test file
 ```
 
-CI runs `check_kit.py`, the `tests` folder and `mutation_check.py` on every push
-([.github/workflows/check.yml](.github/workflows/check.yml)). The gate and ledger tests are not in CI.
+CI runs `check_kit.py`, the `tests` folder, the `ledger` tests and `mutation_check.py` on every push
+([.github/workflows/check.yml](.github/workflows/check.yml)). The gate tests are not in CI.
 
 <details>
 <summary><b>How long they take, and how to run them</b></summary>

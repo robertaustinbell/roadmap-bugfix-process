@@ -17,6 +17,9 @@ jobs:
           python-version: '3.12'
       - name: Tests
         run: python3 -m unittest discover -s tests -v
+      - name: Ledger tests
+        working-directory: ledger
+        run: python3 -m unittest discover -p 'test_*.py' -v
       - name: Gate removals are caught
         run: python3 scripts/mutation_check.py
       - name: Kit integrity
