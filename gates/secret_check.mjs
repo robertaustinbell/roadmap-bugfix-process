@@ -6,7 +6,7 @@
 //   GENERIC..secretShapes <- the same block of git show <base>:tools/merge-batch.mjs (that file runs main() on import,
 //                        so the block is cut out into a temp module that imports PATTERNS; a layout change fails
 //                        closed, exit 3).
-// Diff: git diff -U0 <base>...<head> (lines the branch adds since its merge base), as merge-batch's pre-flight.
+// Diff: git diff -U0 --text <base>...<head> (every line the branch adds since its merge base, binary or not).
 // Exit 0 clean; 5 hit (prints file:line rule, never the value, like merge-batch); 2 usage; 3 rules not loadable or
 // canary failed; 4 git failed.
 import { execFileSync } from 'node:child_process';
@@ -80,7 +80,10 @@ if (secretShapes(fake("const t = 'test-token-good';")).length) {
   process.exit(3);
 }
 
-const hits = secretShapes(git('diff', '-U0', '--no-color', '--no-ext-diff', `${baseSha}...${head}`));
+// Every added line is shown as text, whatever the file's content, attributes or the repository's diff settings say
+// (as gates.kit_shape_hits): --text and --no-textconv; no context lines between hunks; the b/ prefix on the path read.
+const hits = secretShapes(git('diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text', '--no-textconv',
+  '--dst-prefix=b/', `${baseSha}...${head}`));
 console.log(`rules from ${baseSha.slice(0, 12)} (tools/secret-rules.mjs + tools/merge-batch.mjs secretShapes)`);
 if (hits.length) {
   console.log(`secret-shaped text on added lines (fix the fixture; use plain strings like 'test-token-good'):\n${hits.join('\n')}`);

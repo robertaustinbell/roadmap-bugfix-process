@@ -435,6 +435,56 @@ class SecretHelper(unittest.TestCase):
             G.secret_check(self.w, 'f' * 40, base=self.base)
         self.assertIn('could not run', str(e.exception))
 
+    TOKEN = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'     # assembled at run time
+
+    def blocked(self, h):
+        with self.assertRaises(G.GateError) as e:
+            G.secret_check(self.w, h, base=self.base)
+        return str(e.exception)
+
+    def set_config(self, config):
+        """Set these repository settings, and only these: the ones a previous subtest set are removed first."""
+        for section in ('diff', 'diff.hide'):
+            sp.run(['git', 'config', '--remove-section', section], cwd=self.w, capture_output=True)
+        sp.run(['git', 'config', '--unset', 'core.bigFileThreshold'], cwd=self.w, capture_output=True)
+        if os.path.exists(f'{self.w}/.git/info/attributes'):
+            os.remove(f'{self.w}/.git/info/attributes')
+        for k, v in config:
+            git(self.w, 'config', k, v)
+
+    def test_every_added_line_is_read_as_text(self):
+        """A file git would show as binary (by its attributes in the branch or in the repository, a textconv driver,
+        its size or a NUL byte) is read line by line all the same, and an external diff program the repository names
+        is not used (self-run R20261204-3 D-30)."""
+        cases = (({'.gitattributes': '*.ts binary\n'}, (), 1), ({'.gitattributes': '* -diff\n'}, (), 1),
+                 ({'.git/info/attributes': '*.ts binary\n'}, (), 1), ({}, (('core.bigFileThreshold', '1'),), 1),
+                 ({'.gitattributes': '* diff=hide\n'}, (('diff.hide.textconv', 'true'),), 1),
+                 ({}, (('diff.external', 'true'),), 1), ({'.gitattributes': '* diff=hide\n'}, (('diff.hide.command', 'true'),), 1),
+                 ({}, (), 1), ({'fixture.test.ts': b'\x00\x01\n'}, (), 2))
+        for files, config, line in cases:
+            with self.subTest(files=files, config=config):
+                git(self.w, 'checkout', '-q', '-B', 'fix', self.base)
+                self.set_config(config)
+                for f, body in files.items():
+                    open(f'{self.w}/{f}', 'wb').write(body if isinstance(body, bytes) else body.encode())
+                h = self.commit(f"const t = '{self.TOKEN}';")
+                self.assertIn(f'fixture.test.ts:{line} github_token', self.blocked(h))
+
+    def test_line_and_path_are_told_whatever_the_diff_settings(self):
+        """Context lines between hunks and the repository's path prefixes do not move the line or the path a hit
+        names."""
+        open(f'{self.w}/fixture.test.ts', 'w').write('one\ntwo\nthree\nfour\nfive\n')
+        git(self.w, 'add', '.'); git(self.w, 'commit', '-q', '-m', 'base2'); b = git(self.w, 'rev-parse', 'HEAD')
+        open(f'{self.w}/fixture.test.ts', 'w').write(f"one\nTWO\nthree\nfour\nconst t = '{self.TOKEN}';\n")
+        git(self.w, 'add', '.'); git(self.w, 'commit', '-q', '-m', 'c'); h = git(self.w, 'rev-parse', 'HEAD')
+        for config in ((('diff.interHunkContext', '5'),), (('diff.srcPrefix', 'p/'), ('diff.dstPrefix', 'q/')),
+                       (('diff.noprefix', 'true'),), ()):
+            with self.subTest(config=config):
+                self.set_config(config)
+                with self.assertRaises(G.GateError) as e:
+                    G.secret_check(self.w, h, base=b)
+                self.assertRegex(str(e.exception), r'(?m)^fixture\.test\.ts:5 github_token$')
+
 
 # ---------- 2026-11-04b: shard completeness, CI-INCOMPLETE, log parsing, triage, masking ----------
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
