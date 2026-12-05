@@ -2,7 +2,7 @@
 """Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
 Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, subprocess as sp, sys, tempfile, unittest
+import json, os, subprocess as sp, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gates as G  # noqa: E402
 
@@ -171,7 +171,8 @@ class Files(unittest.TestCase):
                      '  10. B3 BLOCKING: no status given', '+ [B1] BLOCKING open: x', '> - [B1] BLOCKING open: x',
                      '- [ ] [B1] BLOCKING open: x', '[B1] BLOCKING open: x', '### [B1] BLOCKING open: x',
                      '| B1 | BLOCKING | open |', '- **[B1] BLOCKING open**: x', '- [B1] **BLOCKING** open: x',
-                     '1. [b1] blocking open: x'):
+                     '1. [b1] blocking open: x', '- __[B1]__ BLOCKING open: x', '*_[B1]_* BLOCKING open: x',
+                     '####### [B1] BLOCKING open: x', '- ***[B1] BLOCKING open***: x'):
             with self.subTest(line=line):
                 ok, why = G.adversary_verdict(clear(line), SHA)
                 self.assertFalse(ok, why)
@@ -185,6 +186,20 @@ class Files(unittest.TestCase):
                      '1. [R1] RESIDUAL: cross-tab write window', 'The note says B1 BLOCKING open was answered.'):
             with self.subTest(line=line):
                 self.assertEqual(G.adversary_verdict(clear(line), SHA), (True, 'adversary CLEAR on head'))
+
+    def test_the_markdown_that_leads_a_finding_line_is_read_on_that_line_only(self):
+        """A list, quote or table mark leads a finding on its own line only, and a run of # or * is read one way only,
+        so a report of lines holding only such marks is read in linear time (review repair of self-run R20261204-2 D-3:
+        8 KB of such lines took over a second, and one line of 24 # took four)."""
+        for body in ('*\n' * 4096, '-\n' * 4096, '> \n' * 2730, '* - \n' * 2048, '#' * 40, '*' * 8192, '_' * 8192,
+                     '# ' * 4096, '1. ' * 2730):
+            with self.subTest(body=body[:4]):
+                start = time.monotonic()
+                ok, why = G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n{body}', SHA)
+                self.assertLess(time.monotonic() - start, 0.5)
+                self.assertTrue(ok, why)
+        ok, why = G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n' + '-\n' * 4096 + '- [B1] BLOCKING open: x\n', SHA)
+        self.assertFalse(ok, why)
 
     def test_latest_files_by_number(self):
         with tempfile.TemporaryDirectory() as d:
