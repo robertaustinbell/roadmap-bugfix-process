@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,7 +39,13 @@ class HashCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         folder = os.path.join(d, 'tools', 'gitleaks')
         os.makedirs(folder)
-        os.makedirs(os.path.join(d, 'wt'))
+        wt = os.path.join(d, 'wt')
+        os.makedirs(wt)
+        # The gate reads gitleaks' rules at a base commit (self-run R20261204-2 D-41), so the folder it scans is a
+        # repository with one commit, and the base is that commit.
+        for args in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q',
+                                      '--allow-empty', '-m', 'base']):
+            subprocess.run(['git', *args], cwd=wt, check=True, capture_output=True)
         binary = os.path.join(folder, 'gitleaks')
         with open(binary, 'w') as f:
             f.write('#!/bin/sh\nexit 0\n')
@@ -52,7 +59,7 @@ class HashCase(unittest.TestCase):
         G.ROOT = d
         self.addCleanup(setattr, G, 'ROOT', old)
         problem = L.scanner_folder_problem(d)
-        return problem == '', G.gitleaks_scan(os.path.join(d, 'wt'))[0], problem
+        return problem == '', G.gitleaks_scan(wt, 'HEAD')[0], problem
 
     def test_preflight_and_the_gate_agree_on_an_upper_case_hash(self):
         preflight_ok, gate_ok, _ = self.verdicts(upper=True)
