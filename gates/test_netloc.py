@@ -280,5 +280,37 @@ class SizeReason(unittest.TestCase):
         self.assertTrue(self._size_lines(T.prepost(self._repo(260), body, claims='x\n'))[0].startswith('FAIL: 261'))
 
 
+
+class UserDiffSettings(unittest.TestCase):
+    """Self-run R20261204-3 D-9: the net prod-LOC count is the same whatever the user's git config says about context
+    between hunks (diff.interHunkContext) or a text conversion of the file (a diff driver's textconv). The
+    repository's own config stands in for the user's."""
+    BASE = ''.join('\n' if i == 10 else f'const v{i} = {i};\n' for i in range(1, 41))
+
+    def counts(self, *config, attributes=None):
+        new = self.BASE.replace('const v8 = 8;', 'const v8 = 80;').replace('const v12 = 12;', 'const v12 = 120;')
+        old = {'app/a.ts': self.BASE, **({'.gitattributes': attributes} if attributes else {})}
+        t = repo(old, {**old, 'app/a.ts': new})
+        for c in config:
+            T.git(t, 'config', *c)
+        r = NL.count_revs(t, 'HEAD~1', 'HEAD')
+        return r['add'], r['dele']
+
+    def test_two_near_edits_both_count_under_inter_hunk_context(self):
+        self.assertEqual(self.counts(('diff.interHunkContext', '5')), (2, 2))
+
+    def test_a_textconv_driver_does_not_change_the_count(self):
+        self.assertEqual(self.counts(('diff.twice.textconv', 'sed p'), attributes='*.ts diff=twice\n'), (2, 2))
+
+    def test_control_two_near_edits_both_count_with_no_diff_setting(self):
+        self.assertEqual(self.counts(), (2, 2))
+
+    def test_a_code_file_git_would_call_binary_is_counted(self):
+        """A NUL byte in a code file makes git print "Binary files differ" unless asked for text: its lines count."""
+        old = {'app/a.ts': self.BASE.replace('const v1 = 1;', 'const v1 = "\0";')}
+        new = old['app/a.ts'].replace('const v8 = 8;', 'const v8 = 80;').replace('const v12 = 12;', 'const v12 = 120;')
+        r = NL.count_revs(repo(old, {'app/a.ts': new}), 'HEAD~1', 'HEAD')
+        self.assertEqual((r['add'], r['dele']), (2, 2))
+
 if __name__ == '__main__':
     unittest.main()

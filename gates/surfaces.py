@@ -405,13 +405,14 @@ def collect(folder=None, worktree=None, base=None, head=None, title_file=None, b
         rows.append(("commit subject", sha, subj))
     # The prefixes are given, not left to diff.noPrefix or diff.mnemonicPrefix; no external diff or textconv rewrites a
     # line, and --text reads a file git would call binary (added_lines reads the a/ b/ headers and every hunk line).
+    # --inter-hunk-context=0: no context lines between two nearby edits, whatever diff.interHunkContext says.
     def at_head(path):
         try:
             return git(wt, "show", f"{head}:{path}")
         except subprocess.CalledProcessError:
             return None
-    rows += diff_rows(git(wt, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--src-prefix=a/",
-                          "--dst-prefix=b/", f"{base}..{head}", "--"), at_head)
+    rows += diff_rows(git(wt, "diff", "-U0", "--inter-hunk-context=0", "--no-color", "--no-ext-diff", "--no-textconv",
+                          "--text", "--src-prefix=a/", "--dst-prefix=b/", f"{base}..{head}", "--"), at_head)
     if body and os.path.exists(body):
         rows += body_rows(read(body), os.path.basename(body))
     ignored = [p for p in git(wt, "ls-files", "--others", "--ignored", "--exclude-standard").splitlines()

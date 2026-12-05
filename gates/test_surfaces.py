@@ -555,5 +555,42 @@ class PythonCodeComments(unittest.TestCase):
         self.assertEqual(self.rows('app/fix.ts', '// The guard never lets an empty list through.\nexport const x = 1;\n'),
                          [('code comment', 'app/fix.ts:1', 'The guard never lets an empty list through.')])
 
+
+class UserDiffSettings(unittest.TestCase):
+    """Self-run R20261204-3 D-9: two edits a few lines apart, with a blank line between, are each listed whatever the
+    user's git config says about context between hunks (diff.interHunkContext) or blank context lines
+    (diff.suppressBlankEmpty). The repository's own config stands in for the user's."""
+    FIRST, SECOND = 'No reading is ever lost.', 'Every row is kept.'
+    BASE = ''.join('\n' if i == 10 else f'const v{i} = {i};\n' for i in range(1, 21))
+
+    def rows(self, *config):
+        tmp = tempfile.TemporaryDirectory(prefix='surfaces-ihc-')     # the system temp folder is an allowed root
+        self.addCleanup(tmp.cleanup)
+        d = os.path.realpath(tmp.name)
+        git(d, 'init', '-q')
+        for c in config:
+            git(d, 'config', *c)
+        write(f'{d}/app/a.ts', self.BASE)
+        git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'base')
+        lines = self.BASE.split('\n')
+        lines[7], lines[11] = f'// {self.FIRST}', f'// {self.SECOND}'   # lines 8 and 12; line 10 stays blank
+        write(f'{d}/app/a.ts', '\n'.join(lines))
+        git(d, 'commit', '-q', '-am', 'fix')
+        try:
+            rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+        except ValueError as e:
+            self.fail(f'surfaces.py read no list from a diff git wrote: {e}')
+        self.assertIn(('code comment', 'app/a.ts:8', self.FIRST), rows, rows)
+        self.assertIn(('code comment', 'app/a.ts:12', self.SECOND), rows, rows)
+
+    def test_two_near_edits_are_listed_under_inter_hunk_context_and_suppress_blank_empty(self):
+        self.rows(('diff.interHunkContext', '5'), ('diff.suppressBlankEmpty', 'true'))
+
+    def test_two_near_edits_are_listed_under_inter_hunk_context_alone(self):
+        self.rows(('diff.interHunkContext', '5'))
+
+    def test_control_two_near_edits_are_listed_with_no_diff_setting(self):
+        self.rows()
+
 if __name__ == '__main__':
     unittest.main()

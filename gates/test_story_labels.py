@@ -269,6 +269,32 @@ class ReplayReads(unittest.TestCase):
         g('update-ref', 'refs/remotes/upstream/main', 'HEAD')
         self.assertIn('commits replayed: 1 ', self.replay(repo))
 
+    MAIN = '## US-01 One\n- AC1 (a): one.\n\n\n## US-02 Two\n- AC1 (b): other.\n'
+
+    def replayed_under(self, *config):
+        """Self-run R20261204-3 D-9: a merged commit that edits line 2 of the story and adds US-02 AC1, which its
+        parent already has, four lines further on; the clone's own config stands in for the user's."""
+        repo, g = self.clone([('README.md', 'r\n', 'start'), ('docs/user-stories.md', self.MAIN, 'US-01 first'),
+                              ('docs/user-stories.md', self.MAIN.replace('one.', 'one, now two.') + '- AC1 (c): again.\n',
+                               'US-02 again')])
+        g('update-ref', 'refs/remotes/upstream/main', 'HEAD')
+        for c in config:
+            g('config', *c)
+        return self.replay(repo)
+
+    def test_the_new_check_refuses_an_id_the_parent_has_under_each_diff_setting(self):
+        ext = os.path.join(tempfile.mkdtemp(prefix='replay-ext-'), 'extdiff')
+        self.addCleanup(shutil.rmtree, os.path.dirname(ext), True)
+        with open(ext, 'w') as f:
+            f.write('#!/bin/sh\nexit 0\n')
+        os.chmod(ext, 0o755)
+        for config in (('diff.interHunkContext', '5'), ('color.ui', 'always'), ('diff.external', ext)):
+            with self.subTest(config[0]):
+                self.assertIn('NEW FAIL', self.replayed_under(config))
+
+    def test_control_the_new_check_refuses_an_id_the_parent_has_with_no_diff_setting(self):
+        self.assertIn('NEW FAIL', self.replayed_under())
+
 
 if __name__ == '__main__':
     unittest.main()
