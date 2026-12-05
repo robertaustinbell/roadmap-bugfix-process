@@ -203,13 +203,17 @@ class Forms(unittest.TestCase):
         text = '[y](y.md#h) [h](h(1).md) [i](i.md\n"t") [j](j.md "a\nb")'
         self.assertEqual([t for _, t in CK.link_targets(text)], ['y.md#h', 'h(1).md', 'i.md', 'j.md'],
                          'a path may hold one level of balanced parentheses; a title may follow on the next line')
+        # GitHub reads a backslash-escaped character in a path as part of it: the link is x(1.md
+        self.assertEqual([t for _, t in CK.link_targets(r'[e](x\(1.md) [f](a\)b.md) [g](c\\d.md)')],
+                         ['x(1.md', 'a)b.md', 'c\\d.md'], 'an escaped character is part of the path')
 
     def test_each_reading_takes_linear_time(self):
         n = 200000
         for text in ('`' * n, '`x' * n, '``x`' * (n // 2), '\\' * n + '`', ' ' * n + 'x', '\n' * n,
                      ('- a\n' + ' ' * 6 + 'b\n\n') * (n // 20), '\t' * n + 'x', '\n \n' * n, '[' * n, '[a' * n,
                      '](' * n, '[](a "' * n, '[](a "' + 'x' * n, '![' * n, '[a [b](c) ' * (n // 10),
-                     '[](' * (n // 10), '[a][b](' * (n // 10), '[]([](' * (n // 10), '[](x' + '(x)' * (n // 10)):
+                     '[](' * (n // 10), '[a][b](' * (n // 10), '[]([](' * (n // 10), '[](x' + '(x)' * (n // 10),
+                     '[](\\' * (n // 10), '[](\\(' * (n // 10)):
             with self.subTest(text=text[:12]):
                 start = time.monotonic()
                 CK.active(text)

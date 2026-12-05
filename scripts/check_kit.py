@@ -189,9 +189,11 @@ def drop_code_spans(text):
 
 
 # An inline link or image, [text](path) or ![text](path "title"). The text holds no bracket, so a link whose text holds
-# one is read from its last [, with the same path. The path holds no parenthesis but a balanced pair with none inside,
-# as in a(1).md, so a scan from one [ stops at the next ( or ): each character is read a bounded number of times.
-INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)')
+# one is read from its last [, with the same path. The path holds no unescaped parenthesis but a balanced pair with
+# none inside, as in a(1).md, and a backslash takes the next character into it, as GitHub reads x\(1.md. A scan from one
+# [ stops at the next unescaped ( or ): each character is read a bounded number of times.
+INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(((?:[^()\s\\]|\\.|\((?:[^()\s\\]|\\.)*\))+)(?:\s+"[^"]*")?\)')
+LINK_ESCAPE_RE = re.compile(r'\\([!-/:-@\[-`{-~])')   # CommonMark: a backslash escapes ASCII punctuation only
 
 # A reference definition, `[label]: path` (the path may sit on the next line, or in <>), and a reference use:
 # `[text][label]`, `[label][]` or `[label]`. Brackets are not allowed in a label, so each scan stops at the next one.
@@ -207,7 +209,7 @@ def link_targets(text, used_only=False):
     """(offset, target) of every link in text: inline links and images, and reference definitions. With used_only,
     only the definitions a reference on the page uses (GitHub renders no link for an unused one). Self-run
     R20261204-3 D-2: reference-style links were not read at all."""
-    out = [(m.start(), m.group(1)) for m in INLINE_LINK_RE.finditer(text)]
+    out = [(m.start(), LINK_ESCAPE_RE.sub(r'\1', m.group(1))) for m in INLINE_LINK_RE.finditer(text)]
     defs = ref_definitions(text)
     if used_only:
         used = set()
