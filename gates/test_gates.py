@@ -201,6 +201,20 @@ class Files(unittest.TestCase):
         ok, why = G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n' + '-\n' * 4096 + '- [B1] BLOCKING open: x\n', SHA)
         self.assertFalse(ok, why)
 
+    def test_a_run_of_emphasis_marks_after_the_b_number_or_blocking_is_read_in_linear_time(self):
+        """Each run of * _ and space between the B number, BLOCKING and its status is one character class read one
+        way only, so a 16 KB line of such marks is read well under a second (review repair of self-run R20261204-2
+        D-3: `- [B1] BLOCKING` then 16 KB of * took 10 s; `- [B1]` then 16 KB of * then x took 3 s)."""
+        n = 16384
+        for line in ('- [B1] BLOCKING' + '*' * n, '- [B1] BLOCKING' + '_' * n, '- [B1] BLOCKING ' + '*' * n + 'x',
+                     '- [B1] BLOCKING: ' + '* ' * (n // 2) + 'x', '- [B1]' + '*' * n, '- [B1]' + '_' * n,
+                     '- [B1]' + '*' * n + 'x', '- [B1]' + '_' * n + 'x', '- [B1]' + '* ' * (n // 2) + ':' + '*' * n,
+                     '[B1]' + '*_' * (n // 2) + 'BLOCKING' + '*_' * (n // 2)):
+            with self.subTest(line=line[:20], length=len(line)):
+                start = time.monotonic()
+                G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n{line}\n', SHA)
+                self.assertLess(time.monotonic() - start, 0.5)
+
     def test_latest_files_by_number(self):
         with tempfile.TemporaryDirectory() as d:
             open(f'{d}/adversary.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n')

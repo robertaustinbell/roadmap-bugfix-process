@@ -221,9 +221,13 @@ def review_verdict(text, head):
 # Each mark is read one way only, on its own line: a run of # is one heading mark, and a * before the B number is a list
 # or bold mark of _LEAD, so a line of many such marks is read in linear time (review repair of D-3: a line of 24 # took
 # 4 s and grew exponentially).
+# Between the B number and BLOCKING, and between BLOCKING and its status, each run of bold, italic and space marks is
+# one character class ([*_\s]) with at most one : | ( or - between two such runs, so no two quantifiers can share a
+# mark and a long run is read in linear time (review repair of D-3: BLOCKING then 16 KB of * took 10 s).
 _LEAD = r'(?:(?:>|[-*+]|\d+[.)]|#+(?!#)|\||\[[ xX]\])[^\S\n]*)*'
-OPEN_BLOCKING = re.compile(r'^[^\S\n]*' + _LEAD + r'(?:_[*_]*)?\[?B\d+\]?[*_]*\s*(?:[:|]\s*)?[*_]*BLOCKING\b'
-                           r'(?![*_]*\s*(?:[:(|-]\s*)?[*_]*(fixed|resolved|closed)\b)', re.I | re.M)
+_MARKS = r'[*_\s]*'
+OPEN_BLOCKING = re.compile(r'^[^\S\n]*' + _LEAD + r'(?:_[*_]*)?\[?B\d+\]?' + _MARKS + r'(?:[:|]' + _MARKS + r')?BLOCKING\b'
+                           r'(?!' + _MARKS + r'(?:[:(|-]' + _MARKS + r')?(fixed|resolved|closed)\b)', re.I | re.M)
 
 
 def adversary_verdict(text, head):
