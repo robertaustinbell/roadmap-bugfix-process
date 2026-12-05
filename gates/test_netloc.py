@@ -193,6 +193,19 @@ class Stated(unittest.TestCase):
         self.assertIsNone(NL.branch_number('Docs only, no code.'))
         self.assertEqual(NL.override('Net prod-LOC: +3 (netloc.py +2: the prompt line counts)'), 2)
 
+    def test_a_message_with_no_net_prod_phrase_gives_no_branch_number(self):
+        """Only a net prod-LOC phrase makes a number one; a number tied to 'the branch' alone is not one (self-run
+        R20261204-3 D-20)."""
+        for msg in ('Tests: +4 for the whole branch', 'Docs: 12 across the PR', 'Added 3 for the change'):
+            with self.subTest(msg=msg):
+                self.assertIsNone(NL.branch_number(msg))
+
+    def test_a_written_net_that_differs_from_the_two_counts_is_the_number_read(self):
+        """In '+3 / -1 = net +5' the person's written net is read, not the sum (self-run R20261204-3 D-20)."""
+        self.assertEqual(NL.stated_numbers('Net prod-LOC: +3 / -1 = net +5'), [5])
+        self.assertEqual(NL.stated_numbers('Net prod-LOC: +3/-1 lines = net \u22122'), [-2])
+        self.assertEqual(NL.stated_numbers('Net prod-LOC: +3 / -1'), [2])           # no written net: the sum
+
 
 class Check12(unittest.TestCase):
     def _repo(self, msg):

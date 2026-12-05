@@ -385,6 +385,20 @@ class Size(Base):
     def test_at_150_passes(self):
         self.clean(self._fix(150).run())
 
+    def test_151_without_reason_fails(self):
+        """The first line over the budget needs a 'Size:' line (self-run R20261204-3 D-20)."""
+        self.seeded(self._fix(151).run(), '151 added lines outside the story (budget 150): add a body line')
+
+    def test_regenerated_golden_lines_are_counted_outside_the_budget(self):
+        """*.golden.json lines are reported in a WARN and not counted against the budget (self-run R20261204-3 D-20)."""
+        rc, out = Fix(files={'app/plan.golden.json': ''.join(f'"g{i}": {i},\n' for i in range(200))}).run()
+        self.clean((rc, out))
+        self.assertIn('WARN: 200 added lines in regenerated *.golden.json', out)
+
+    def test_control_the_same_lines_in_a_plain_json_file_count_against_the_budget(self):
+        self.seeded(Fix(files={'app/plan.json': ''.join(f'"g{i}": {i},\n' for i in range(200))}).run(),
+                    '202 added lines outside the story (budget 150): add a body line')
+
 
 class Prose(Base):
     def test_em_dash_fails(self):
@@ -425,6 +439,20 @@ class Facts(Base):
             with self.subTest(text=text):
                 self.seeded(f.run(body=BODY.replace('x\n', text + '\n')), f'body states {what} by hand')
 
+    def test_a_hand_written_test_total_warns_and_does_not_fail(self):
+        """A test total written by hand in the body is a WARN (self-run R20261204-3 D-20)."""
+        f = Fix()
+        for text in ('It adds 2 test files, 9 tests.', 'It adds 1 file - 3 tests.', 'It adds 2 files (9 tests).'):
+            with self.subTest(text=text):
+                rc, out = f.run(body=BODY.replace('x\n', text + '\n'))
+                self.clean((rc, out))
+                self.assertIn('WARN: body states a test total by hand', out)
+
+    def test_control_a_test_total_inside_the_generated_block_does_not_warn(self):
+        rc, out = Fix().run(body=BODY.replace(PF.MARKER, f'{PF.START}\n2 test files, 9 tests\n{PF.END}'))
+        self.clean((rc, out))
+        self.assertNotIn('test total by hand', out)
+
     def test_hand_facts_inside_generated_block_pass(self):
         block = f'{PF.START}\n2 open PRs. One open PR also edits it. 3 commits behind.\n{PF.END}'
         self.clean(Fix().run(body=BODY.replace(PF.MARKER, block)))
@@ -455,6 +483,25 @@ class Claims(Base):
         self.seeded(Fix().run(body=BODY.replace('x\n', 'It handles every input form.\n')),
                     'universal claim(s) in the body/story and claims.md has no "## Universal claims"')
         self.seeded(Fix(story=STORY1.replace('two', 'two, always')).run(), 'universal claim(s)')
+
+    def test_a_sentence_about_an_invented_case_or_a_mutant_is_not_a_universal_claim(self):
+        """Sentences about an invented case, a made-up one, a mutant or a branch never opened as a PR describe a test
+        input, not the fix: they need no "## Universal claims" entry (self-run R20261204-3 D-20)."""
+        f = Fix()
+        for text in ('An invented input that drops every input form fails the test.',
+                     'A made-up input that drops every input form fails the test.',
+                     'A mutant that drops every input form fails the test.',
+                     'The probe branch was never opened as a PR.'):
+            with self.subTest(text=text):
+                rc, out = f.run(body=BODY.replace('x\n', text + '\n'))
+                self.clean((rc, out))
+                self.assertNotIn('universal claim', out)
+
+    def test_control_the_same_sentences_about_the_fix_are_universal_claims(self):
+        f = Fix()
+        for text in ('Dropping every input form fails the test.', 'The probe branch was never merged.'):
+            with self.subTest(text=text):
+                self.seeded(f.run(body=BODY.replace('x\n', text + '\n')), 'universal claim(s) in the body/story')
 
     def test_universal_claim_with_section_or_narrowed_passes(self):
         f = Fix()
