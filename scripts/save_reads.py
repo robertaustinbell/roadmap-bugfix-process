@@ -50,7 +50,10 @@ What it writes, and from which command:
         --search NAME=WORDS       one search, the words as one phrase, saved as searches/<NAME>.json.
         --phrases ID=FILE         the phrases a role asked for: FILE, inside the run folder, holds one phrase per
                                   line. Each is searched as written, one phrase, and saved as searches/<ID>-<n>.json,
-                                  n counting on from the files that id already has.
+                                  n counting on from the files that id already has. ID must name an item folder or
+                                  a candidate of the run. Nothing is sent for an ID the private rule below leaves
+                                  out (item or candidate), nor for one whose privacy cannot be read; it is a FAILED
+                                  line. A --search NAME that is such an id is left out the same way.
         --searches-for FOLDER     searches derived from what a stage wrote. FOLDER is inside the run folder and is
                                   $RUN/hunt (each hunt/*/candidates.json), $RUN/hunt-superseded (the candidates of a
                                   Hunter run that was cut short and started again: they still reach the Decider,
@@ -682,8 +685,56 @@ class Saver:
                   f'While his guard on released items runs, nothing of them is sent to a search until his word is logged '
                   f'for each and its id is given with --owner-read: {", ".join(held)}')
 
-    def phrases_file(self, item, path):
-        """The phrases a role asked for, one per line of a file inside the run folder, each searched as written."""
+    def private_reason(self, item, run_dir, unknown_ok=False):
+        """Why nothing may be searched under this id, or '' when it may. The rule searches_for applies, by id: an
+        item folder that holds SECURITY-ROUTE.md or RELEASED-AWAITING-OWNER.md, or sits in a folder named private;
+        a candidate (under hunt/ or hunt-superseded/) that is marked, has a private/<id>.md, sits in a folder named
+        private, cites a line inside a Boundary range, or is held for the owner. A map or a candidates.json that
+        cannot be read, and (unless unknown_ok) an id that names no item and no candidate, are reasons too: whether
+        the id is private cannot be read."""
+        items = os.path.join(run_dir, 'items')
+        if os.path.exists(os.path.join(items, 'private', item)):
+            return 'it is in a folder named private'
+        folder = os.path.join(items, item)
+        if os.path.exists(os.path.join(folder, PRIVATE_FILE)) or os.path.exists(os.path.join(folder, RELEASED_FILE)):
+            return 'its item is on the private route, or released and not yet read by the owner'
+        known = os.path.isdir(folder)
+        for top in (os.path.join(run_dir, 'hunt'), os.path.join(run_dir, 'hunt-superseded')):
+            for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+                sub = os.path.join(top, name)
+                cand = os.path.join(sub, 'candidates.json')
+                if not os.path.isfile(cand):
+                    continue
+                try:
+                    with open(cand, encoding='utf-8') as f:
+                        data = json.load(f)
+                except (OSError, ValueError):
+                    return f'the candidates of {name} cannot be read, so whether the id is private cannot be read'
+                rows = data.get('candidates') if isinstance(data, dict) else data
+                for c in rows if isinstance(rows, list) else []:
+                    if not isinstance(c, dict) or c.get('id') != item:
+                        continue
+                    known = True
+                    if name == 'private' or c.get('security_sensitive') or os.path.exists(os.path.join(sub, 'private', item + '.md')):
+                        return 'it is a candidate marked private'
+                    boundary = self.boundary_ranges(run_dir)
+                    if boundary is None:
+                        return 'map/areas.json is missing or cannot be read, so whether the candidate is private cannot be read'
+                    if cites_boundary(c, boundary):
+                        return 'it is a candidate that cites a line inside a Boundary range'
+                    if self.guard and cites_boundary(c, {p: WHOLE_FILE for p in boundary}) and item not in self.owner_read:
+                        return 'it is a candidate held for the owner'
+        if not known and not unknown_ok:
+            return 'it names no item folder and no candidate of this run, so whether it is private cannot be read'
+        return ''
+
+    def phrases_file(self, item, path, run_dir):
+        """The phrases a role asked for, one per line of a file inside the run folder, each searched as written,
+        unless private_reason gives a reason for the id: then none is read or sent."""
+        why = self.private_reason(item, run_dir)
+        if why:
+            self.fail(f'the phrases of {item}', 1, f'left out: {why}; nothing of them was sent')
+            return
         try:
             with open(path, encoding='utf-8') as f:
                 lines = [ln.strip().strip('"').strip() for ln in f if ln.strip() and not ln.lstrip().startswith('#')]
@@ -844,11 +895,15 @@ def main(argv, runner=run_cmd, environ=None):
     if want('issues'):
         s.save_issues()
     for name, words in searches:
+        why = s.private_reason(name, run_dir, unknown_ok=True)   # a --search name need not be an id
+        if why:
+            s.fail(f'the search {name}', 1, f'left out: {why}; nothing of it was sent')
+            continue
         s.save_search(name, [words])
     for folder in folders:
         s.searches_for(folder, run_dir)
     for item, path in phrase_files:
-        s.phrases_file(item, path)
+        s.phrases_file(item, path, run_dir)
     if searches or folders or phrase_files:
         s.index()               # so the index is written even when no search was due: zero candidates is a fact too
     s.write_index()
