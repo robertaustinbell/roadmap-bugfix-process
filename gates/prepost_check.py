@@ -592,9 +592,29 @@ def whole_file(rel, d):
         if l[:1] in ('+', ' '): btext.append(l[1:])
     return btext, added
 
+def clash_pairs(story_diff, head_story, title_us):
+    """(pairs, unknown) for check 2's open-PR and branch reads. pairs: (us, ac) for each AC id the story diff adds, its
+    story read from the heading above the added line in the head's story file, as new_labels reads it; the title's US
+    id, when it names one, is paired with each added AC id too. unknown: the added AC ids with no story either way.
+    Why (2026-12-04, self-run R20261204-2 D-21, owner's decision): the story id came from the title only, so a title
+    with an AC id and no US id ran neither clash check and said nothing."""
+    owner, pairs, n = story_of_lines(head_story), set(), 0
+    for l in story_diff.splitlines():
+        h = re.match(r'@@ -\d+(?:,\d+)? \+(\d+)', l)
+        if h:
+            n = int(h.group(1)); continue
+        if l.startswith('+') and not l.startswith('+++'):
+            for ac in re.findall(r'\bAC(\d+[a-z]?)\b', l[1:].split(':')[0]):
+                if owner.get(n): pairs.add((owner[n], ac))
+            n += 1
+    ids = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l[1:].split(':')[0] for l in story_diff.splitlines()
+                                                              if l.startswith('+') and not l.startswith('+++')))))
+    pairs |= {(title_us, ac) for ac in ids if title_us}
+    return sorted(pairs), [ac for ac in ids if not any(a == ac for _, a in pairs)]
+
 def pr_clash(number, d):
-    for ac in ac_ids_story:
-        if us and re.search(rf'^\+\s*[-*]?\s*\**AC{ac}\b', d, re.M) and re.search(rf'\bUS-{us}\b', d):  # label at line start only (2026-11-27: '+... US-16 AC2a' inside another AC is a reference, not a claim)
+    for us, ac in story_pairs:
+        if re.search(rf'^\+\s*[-*]?\s*\**AC{ac}\b', d, re.M) and re.search(rf'\bUS-{us}\b', d):  # label at line start only (2026-11-27: '+... US-16 AC2a' inside another AC is a reference, not a claim)
             res('FAIL', f'open PR #{number} also adds a line with AC{ac} in a US-{us} story diff')
 
 def branch_clash(name, btext, added):
@@ -604,13 +624,14 @@ def branch_clash(name, btext, added):
         prev = [u for j, u in heads if j <= i]
         return prev[-1] if prev else None
     for i, line in added:
-        for ac in ac_ids_story:
-            if us and re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(i) == us:
+        for us, ac in story_pairs:
+            if re.match(rf'^\s*[-*]?\s*\**AC{ac}\b', line) and story_at(i) == us:
                 res('FAIL', f"Brad's branch {name} adds US-{us} AC{ac} in the story; it will take the id first")
 
 
 us_in_title = re.findall(r'\bUS-(\d+)\b', title)
 us = us_in_title[0] if us_in_title else None
+story_pairs = []   # (us, ac) the clash checks of check 2 look for; set with check 2 (clash_pairs)
 _story_on = bool(STORY) and base is not None
 main_story = None
 if base is None:
@@ -655,6 +676,11 @@ if _story_on:
     _base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
     for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
         res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
+    story_pairs, _no_story = clash_pairs(story_diff, _head_story, us)
+    for _ac in _no_story:
+        res('WARN', f'the story diff adds AC{_ac} under no US heading and the title names no US id, so whether an open PR '
+                    "or the maintainer's recent branches take the same id could not be checked; name the US id in the title "
+                    'or add the line under its story heading')
     _LIMIT = 200   # what one read asks for, here and in the Coordinator's saved read
     _LIST = ['pr', 'list', '-R', REPO, '--state', 'open', '--limit', str(_LIMIT), '--json', 'number,files']
     if GH_DIR:

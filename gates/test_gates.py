@@ -2,7 +2,7 @@
 """Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
 Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, subprocess as sp, sys, tempfile, time, unittest
+import json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gates as G  # noqa: E402
 
@@ -205,9 +205,11 @@ class Files(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             open(f'{d}/adversary.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n')
             open(f'{d}/adversary2.md', 'w').write(f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n')
-            open(f'{d}/adversary-notes.md', 'w').write('ignored')
             self.assertEqual(G.latest_adversary_ok(d, SHA), (False, 'adversary: BLOCKING'))
-            open(f'{d}/adversary10.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n')
+            open(f'{d}/adversary-notes.md', 'w').write('not a report')   # 2026-12-04: a name outside the series is refused
+            self.assertIn('adversary-notes.md not in the series', G.latest_adversary_ok(d, SHA)[1])
+            os.remove(f'{d}/adversary-notes.md')
+            open(f'{d}/adversary3.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n')
             self.assertTrue(G.latest_adversary_ok(d, SHA)[0])
             self.assertFalse(G.latest_review_ok(d, SHA)[0])
             open(f'{d}/review.md', 'w').write(f'VERDICT: APPROVE\nHEAD: {SHA}\n')
@@ -221,6 +223,106 @@ class Files(unittest.TestCase):
         for t in ('The full suite runs before publication.', 'npm run test:all passed', 'full-suite: green'):
             with self.assertRaises(G.GateError):
                 G.no_suite_claim(t, 'c')
+
+
+class ReviewFirstLine(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-2 D-38, owner's decision): a review passes only when line 1 is exactly
+    `VERDICT: APPROVE` (agents/reviewer.md, "The exact output"). Any other first line is refused, so a refusal worded
+    with APPROVE inside it is never read as an approval."""
+    def verdict(self, first, head=SHA):
+        return G.review_verdict(f'{first}\nHEAD: {head}\n', SHA)
+
+    def test_a_first_line_that_holds_approve_but_is_not_the_approving_form_is_refused(self):
+        for first in ('VERDICT: NOT APPROVED', 'VERDICT: DISAPPROVE', 'VERDICT: DISAPPROVED', 'VERDICT: UNAPPROVED',
+                      'VERDICT: APPROVED', 'VERDICT: APPROVE?', 'VERDICT: APPROVE, with changes',
+                      'VERDICT: APPROVE (not yet)', 'VERDICT: REJECT, do not APPROVE', 'VERDICT: approve',
+                      'verdict: APPROVE', 'VERDICT:APPROVE', 'VERDICT:  APPROVE', 'VERDICT: APPROVE APPROVE',
+                      'APPROVE', 'NOT APPROVE', '# VERDICT: APPROVE', '**VERDICT: APPROVE**', '> VERDICT: APPROVE',
+                      '\ufeffVERDICT: APPROVE', '  VERDICT: APPROVE', 'VERDICT: \u0410PPROVE', 'VERDICT: CHANGES', 'VERDICT: HOLD', ''):
+            with self.subTest(first=first):
+                ok, why = self.verdict(first)
+                self.assertFalse(ok, why)
+                self.assertIn('latest review is not APPROVE', why)
+
+    def test_control_the_approving_form_on_the_head_passes(self):
+        self.assertEqual(self.verdict('VERDICT: APPROVE'), (True, 'review APPROVE on head'))
+        self.assertEqual(self.verdict('VERDICT: APPROVE  '), (True, 'review APPROVE on head'))   # trailing spaces only
+        self.assertEqual(self.verdict('VERDICT: APPROVE', SHA[:12]), (True, 'review APPROVE on head'))
+        self.assertFalse(self.verdict('VERDICT: APPROVE', OTHER)[0])                              # another head
+
+
+class ReportSeries(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-2 D-2, owner's decision): the review and adversary reports are the series
+    review.md, review2.md, review3.md, ... (and adversary.md, adversary2.md, ...) with no gap, and the highest number is
+    the newest. When two files could each be the newest (a dated, suffixed, copied or zero-padded name beside the
+    numbered ones, or a gap) the check refuses and names them; it never picks one."""
+    ADV_CLEAR = f'ADVERSARY: CLEAR\nHEAD: {SHA}\n'
+    ADV_BLOCK = f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n- [B1] BLOCKING open: the refusal does not fire\n'
+    REV_OK = f'VERDICT: APPROVE\nHEAD: {SHA}\n'
+    REV_NO = f'VERDICT: CHANGES\nHEAD: {SHA}\n'
+    OFF = ('{s}20261204.md', '{s}-2026-12-04.md', '{s}02.md', '{s}1.md', '{s}01.md', '{s}-2.md', '{s}2-old.md',
+           '{s}2 copy.md', '{s}-retry.md', '{s}X.md', '{s}.md.md')
+
+    def folder(self, files):
+        d = tempfile.mkdtemp(prefix='series-')
+        self.addCleanup(shutil.rmtree, d, True)
+        for name, text in files.items():
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        return d
+
+    def both(self):
+        return (('review', G.latest_review_ok, self.REV_OK, self.REV_NO),
+                ('adversary', G.latest_adversary_ok, self.ADV_CLEAR, self.ADV_BLOCK))
+
+    def test_a_dated_clear_adversary_report_does_not_outrank_the_newest_numbered_blocking_one(self):
+        d = self.folder({'adversary.md': self.ADV_BLOCK, 'adversary2.md': self.ADV_BLOCK, 'adversary20261204.md': self.ADV_CLEAR})
+        ok, why = G.latest_adversary_ok(d, SHA)
+        self.assertFalse(ok, why)
+        self.assertIn('adversary20261204.md not in the series adversary.md, adversary2.md', why)
+
+    def test_a_dated_approve_review_does_not_outrank_the_newest_numbered_changes_one(self):
+        d = self.folder({'review.md': self.REV_NO, 'review2.md': self.REV_NO, 'review20261204.md': self.REV_OK})
+        ok, why = G.latest_review_ok(d, SHA)
+        self.assertFalse(ok, why)
+        self.assertIn('review20261204.md not in the series review.md, review2.md', why)
+
+    def test_a_report_named_outside_the_series_is_refused_beside_the_series_and_alone(self):
+        for stem, read, good, bad in self.both():
+            for pattern in self.OFF:
+                name = pattern.format(s=stem)
+                for files in ({f'{stem}.md': bad, f'{stem}2.md': bad, name: good},   # beside a series that blocks
+                              {f'{stem}.md': good, f'{stem}2.md': good, name: good},  # beside a series that is clear
+                              {name: good}):                                          # alone
+                    with self.subTest(name=name, files=sorted(files)):
+                        ok, why = read(self.folder(files), SHA)
+                        self.assertFalse(ok, why)
+                        self.assertIn(f'{name} not in the series {stem}.md, {stem}2.md', why)
+
+    def test_a_gap_in_the_series_is_refused(self):
+        for stem, read, good, bad in self.both():
+            for files, named in (({f'{stem}.md': bad, f'{stem}3.md': good}, f'{stem}3.md'),
+                                 ({f'{stem}2.md': good}, f'{stem}2.md'),
+                                 ({f'{stem}.md': bad, f'{stem}2.md': bad, f'{stem}4.md': good}, f'{stem}4.md')):
+                with self.subTest(files=sorted(files)):
+                    ok, why = read(self.folder(files), SHA)
+                    self.assertFalse(ok, why)
+                    self.assertIn(f'{named} not in the series', why)
+
+    def test_control_the_highest_number_of_a_full_series_decides(self):
+        for stem, read, good, bad in self.both():
+            with self.subTest(stem=stem):
+                series = lambda n, t: {f'{stem}.md': t, **{f'{stem}{k}.md': t for k in range(2, n + 1)}}
+                self.assertTrue(read(self.folder({**series(1, bad), f'{stem}2.md': good}), SHA)[0])
+                self.assertFalse(read(self.folder({**series(1, good), f'{stem}2.md': bad}), SHA)[0])
+                self.assertTrue(read(self.folder({**series(9, bad), f'{stem}10.md': good}), SHA)[0])   # by number
+                self.assertFalse(read(self.folder({**series(9, good), f'{stem}10.md': bad}), SHA)[0])
+                self.assertTrue(read(self.folder({f'{stem}.md': good, f'{stem}.txt': bad, 'NOTES.md': 'x'}), SHA)[0])
+
+    def test_no_report_at_all_is_still_its_own_refusal(self):
+        self.assertEqual(G.latest_review_ok(self.folder({}), SHA), (False, 'no review*.md'))
+        self.assertFalse(G.latest_adversary_ok(self.folder({}), SHA)[0])
+        self.assertEqual(G.report_series(self.folder({}), 'review'), ([], ''))
 
 
 MD_BASE = """# User Stories

@@ -117,7 +117,7 @@ class Plain:
         TP.write(f'{self.folder}/STATE.json', json.dumps({'worktree': self.wt, 'branch': 'fix/x', 'head': head or self.head}))
 
     def checks(self, head=None, **first):
-        for name, line in (('review.md', 'APPROVE'), ('adversary.md', 'ADVERSARY: CLEAR'), ('brad-adversary.md', 'BRAD-ADVERSARY: CLEAR')):
+        for name, line in (('review.md', 'VERDICT: APPROVE'), ('adversary.md', 'ADVERSARY: CLEAR'), ('brad-adversary.md', 'BRAD-ADVERSARY: CLEAR')):
             TP.write(f'{self.folder}/{name}', f'{first.get(name, line)}\nHEAD: {head or self.head}\n')
 
     def leaks(self, exit_status, git_status=None):
