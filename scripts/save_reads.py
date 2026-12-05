@@ -94,6 +94,10 @@ What it writes, and from which command:
         is the Coordinator's part. --owner-read lifts the hold only:
         a candidate that is marked, or cites a line inside the range, stays out, and so does every such candidate
         under PRIVATE_BY_FILE=1. The held ids are printed in one line, and nothing of theirs is read into a phrase.
+        No search holds a word the kit's secret-shape rules flag (gates/gates.py kit_shape_rules, the rules
+        scripts/coach/export.py runs): such a word is left out of the phrases derived from a candidate or an item
+        (a line counts them), and a --search or --phrases phrase that holds one is a FAILED line, not sent and not
+        written to any file. When those rules cannot be loaded no search is sent.
   READ-AT.txt
         The time of the save, the base ref and its commit in the clone.
 
@@ -117,6 +121,7 @@ BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE, RELEASE_GUARD. Unset, the 
 import argparse
 import csv
 import fnmatch
+import importlib.util
 import io
 import json
 import os
@@ -128,6 +133,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+GATES_PY = os.path.join(os.path.dirname(HERE), 'gates', 'gates.py')    # holds the kit's secret-shape rules
+_SHAPE_RULES = {}
 PARTS = ('open-prs', 'pr-diffs', 'branches', 'issues')
 LIMIT = 1000
 RUN_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
@@ -206,9 +213,38 @@ def inside(path, root):
     return real
 
 
+def shape_rules():
+    """kit_shape_rules from gates/gates.py (the rules scripts/coach/export.py runs on what it lets out), loaded by
+    path once; None when it cannot be loaded, and then no search is sent (save_search)."""
+    if GATES_PY not in _SHAPE_RULES:
+        try:
+            spec = importlib.util.spec_from_file_location('kit_gates_for_save_reads', GATES_PY)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _SHAPE_RULES[GATES_PY] = mod.kit_shape_rules
+        except Exception:    # any failure: no rules, so nothing is sent
+            _SHAPE_RULES[GATES_PY] = None
+    return _SHAPE_RULES[GATES_PY]
+
+
+def unshaped(text, rules):
+    """text without the words the secret-shape rules flag; '' when the rules still flag what is left (a shape that
+    spans words). text itself when nothing is flagged."""
+    words = text.split()
+    kept = [w for w in words if not rules(w)]
+    rest = ' '.join(kept)
+    if rules(rest):
+        return ''
+    return rest if len(kept) != len(words) else text
+
+
 def phrases_of(title, text=''):
     """The searches derived from one candidate or item: a list of argv word lists. First one per symbol (at most
-    three), then the title's first six words that are not small words, as separate words."""
+    three), then the title's first six words that are not small words, as separate words. A word the kit's
+    secret-shape rules flag is left out first, so no phrase holds it or a part of it (self-run R20261204-3 D-29)."""
+    rules = shape_rules()
+    if rules is not None:
+        title, text = unshaped(title, rules), unshaped(text, rules)
     symbols = []
     for sym in TICK_RE.findall(title + ' ' + text) + IDENT_RE.findall(title + ' ' + text):
         if sym not in symbols and WORDS_RE.fullmatch(sym):
@@ -543,6 +579,12 @@ class Saver:
         """One search. `words` is the list of words handed to gh: one entry is one phrase, several must all match.
         Writes the list on success, the receipt always, and one INDEX row. True when the search worked."""
         rel = f'searches/{name}.json'
+        rules = shape_rules()
+        hit = None if rules is None else rules(' '.join(words))
+        if rules is None or hit:   # nothing is written either: the words stay out of every file
+            self.fail(rel, 1, f'secret-shaped text ({", ".join(hit)}), by the kit\'s shape rules: not sent' if hit else
+                      'the kit\'s secret-shape rules (gates/gates.py) cannot be loaded, so no search is sent')
+            return False
         rc, out, err = self.run(['gh', 'search', 'issues'] + list(words) + ['--repo', self.repo, '--include-prs',
                                  '--limit', str(SEARCH_LIMIT), '--json', 'number,title,state,url'])
         got = None
@@ -627,7 +669,7 @@ class Saver:
 
     def searches_for(self, folder, run_dir):
         """Derived searches for every candidate under a hunt folder, or every item under an items folder."""
-        boundary, searched, skipped, seen, unmapped = self.boundary_ranges(run_dir), 0, 0, 0, 0
+        boundary, searched, skipped, seen, unmapped, shaped = self.boundary_ranges(run_dir), 0, 0, 0, 0, 0
         # While the owner's guard on released items runs, a hunt candidate in a file with a Boundary part is held
         # back by the file rule's own test (the same read of the map, every Boundary file whole), until the owner's
         # logged word names it.
@@ -666,16 +708,22 @@ class Saver:
                     if m is None or '..' in cid:
                         self.fail(f'a candidate of {name}', 1, 'its id is not a plain name, so no file can be named for it')
                         continue
-                    searched += self.save_phrases(m.group(0), phrases_of(str(c.get('title') or ''), str(c.get('claim') or '')))
+                    title, claim = str(c.get('title') or ''), str(c.get('claim') or '')
+                    shaped += self.shaped(title + ' ' + claim)
+                    searched += self.save_phrases(m.group(0), phrases_of(title, claim))
             elif os.path.isfile(source):
                 seen += 1
                 with open(source, encoding='utf-8', errors='replace') as f:
                     lines = f.read().splitlines()
                 title = next((ln[2:].strip() for ln in lines if ln.startswith('# ')), '')
+                shaped += self.shaped(title)
                 searched += self.save_phrases(name, phrases_of(title))
         print(f'searches for {os.path.relpath(folder, run_dir)}: {seen} candidate(s) or item(s) read, {searched} search(es) made, '
               f'{skipped} left out as private (marked, citing a line inside a Boundary range, on the private route, or '
               f'released and not yet read by the owner); nothing of theirs was sent')
+        if shaped:
+            print(f'secret-shaped text: {shaped} candidate(s) or item(s) held words the kit\'s shape rules flag; those words '
+                  'were left out of their searches')
         if unmapped:
             self.fail(f'searches for {os.path.relpath(folder, run_dir)}', 1,
                       f'map/areas.json is missing or cannot be read, so which lines are Boundary is unknown: {unmapped} '
@@ -728,6 +776,12 @@ class Saver:
             return 'it names no item folder and no candidate of this run, so whether it is private cannot be read'
         return ''
 
+    @staticmethod
+    def shaped(text):
+        """1 when the kit's secret-shape rules flag something in text, else 0."""
+        rules = shape_rules()
+        return int(bool(rules and rules(text)))
+
     def phrases_file(self, item, path, run_dir):
         """The phrases a role asked for, one per line of a file inside the run folder, each searched as written,
         unless private_reason gives a reason for the id: then none is read or sent."""
@@ -745,7 +799,8 @@ class Saver:
         for ln in lines:
             m = WORDS_RE.fullmatch(ln)
             if m is None:
-                self.fail(f'a phrase of {item}', 1, f'{ln[:60]!r} is not one line of words, or starts like an option')
+                shown = '(not shown: secret-shaped)' if self.shaped(ln) else repr(ln[:60])
+                self.fail(f'a phrase of {item}', 1, f'{shown} is not one line of words, or starts like an option')
                 continue
             phrases.append([m.group(0)])
         n = self.save_phrases(item, phrases)
