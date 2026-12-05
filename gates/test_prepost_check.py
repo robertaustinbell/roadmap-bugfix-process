@@ -916,7 +916,7 @@ class LiveReadsThatFail(Base):
 
     def test_log_or_diff_that_fails_on_a_fetched_branch_is_a_fail(self):
         f = Fix(); f.brad_branch('claude/brad-b', self.OTHER)
-        for start, what in (('log -1 --format=%ct brad/', 'git log'), ('diff -U0 upstream/main...brad/', 'git diff'),
+        for start, what in (('log -1 --format=%ct brad/', 'git log'), ('diff -U0 --no-color --no-ext-diff --no-textconv --text --inter-hunk-context=0 upstream/main...brad/', 'git diff'),
                             ('show brad/claude/brad-b:', 'git show')):
             with self.subTest(what):
                 f.git_that_fails(start)
@@ -975,6 +975,79 @@ class AlwaysSummary(Base):
         rc, out = f.run(extra=('--title-file', f'{f.t}/no-title.txt'))
         self.stopped(f, (rc, out), 'stopped on an error it does not handle (FileNotFoundError')
         self.assertIn('Traceback', out)
+
+
+class UserDiffSettings(Base):
+    """Self-run R20261204-3 D-9: the checks that read a -U0 diff line by line (the story diff, a maintainer branch's
+    story diff, the whole diff for retyped lists and for AC ids named outside the story) read the same lines whatever
+    the user's git config says about colour, an external diff tool, context lines between two nearby edits, a textconv
+    driver or the binary attribute (review repair). The worktree's own config stands in for the user's; each setting is
+    checked with every reader."""
+    MAIN = '# Stories\n### US-01 · One\n- AC1: one\n\n\n### US-02 · Two\n- AC1: other\n'
+
+    def configured(self, f, setting):
+        if setting == 'diff.external':
+            write(f'{f.t}/extdiff', '#!/bin/sh\nexit 0\n')
+            os.chmod(f'{f.t}/extdiff', 0o755)
+            git(f.wt, 'config', 'diff.external', f'{f.t}/extdiff')
+        elif setting == 'diff.interHunkContext':
+            git(f.wt, 'config', setting, '5')
+        elif setting == 'color.ui':
+            git(f.wt, 'config', setting, 'always')
+        elif setting == 'textconv':
+            # A textconv driver on the story and code files: git would diff the driver's output (lower case) instead.
+            write(f'{f.t}/conv', '#!/bin/sh\ntr A-Z a-z < "$1"\n')
+            os.chmod(f'{f.t}/conv', 0o755)
+            write(f'{f.t}/attributes', '*.md diff=conv\n*.ts diff=conv\n')
+            git(f.wt, 'config', 'diff.conv.textconv', f'{f.t}/conv')
+            git(f.wt, 'config', 'core.attributesFile', f'{f.t}/attributes')
+        elif setting == 'binary':
+            # The binary attribute on the story and code files: git would print "Binary files differ" instead.
+            write(f'{f.t}/attributes', '*.md binary\n*.ts binary\n')
+            git(f.wt, 'config', 'core.attributesFile', f'{f.t}/attributes')
+        return f
+
+    SETTINGS = ('diff.interHunkContext', 'color.ui', 'diff.external', 'textconv', 'binary')
+
+    def story_fix(self, setting):
+        """The fix edits line 3 of the story and adds an AC1 under US-02 four lines further on; main has US-02 AC1."""
+        f = Fix(main_story=self.MAIN, files={'app/x.test.ts': "it('US-02 AC1 again', () => {});\n"},
+                story=self.MAIN.replace('- AC1: one\n', '- AC1: one, now two\n') + '- AC1: again\n')
+        return self.configured(f, setting).run(title='US-02 AC1: again')
+
+    def test_an_id_main_already_has_is_refused_under_each_setting(self):
+        for setting in self.SETTINGS:
+            with self.subTest(setting):
+                self.seeded(self.story_fix(setting), 'US-02 AC1 already exists on upstream/main')
+
+    def test_control_an_id_main_already_has_is_refused_with_no_setting(self):
+        self.seeded(self.story_fix(None), 'US-02 AC1 already exists on upstream/main')
+
+    def branch_fix(self, setting):
+        """Main holds app/names.ts with a three-string list. The fix adds US-01 AC2 to the story and, in app/x.ts, the
+        same list on a line that names AC7. Brad's branch edits line 3 of the story and adds US-01 AC2 three lines on."""
+        f = Fix(main_story=self.MAIN, story=self.MAIN.replace('- AC1: one\n', '- AC1: one\n- AC2: two\n'))
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        write(f'{f.wt}/app/names.ts', "export const N = ['alpha', 'beta', 'gamma'];\n")
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'names at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        write(f'{f.wt}/app/x.ts', "export const a = 2;\nexport const M = ['alpha', 'beta', 'gamma']; // AC7\n")
+        git(f.wt, 'commit', '-q', '-am', 'fix\n\nNet prod-LOC: +1')
+        f.brad_branch('claude/brad-a', self.MAIN.replace('- AC1: one\n', '- AC1: one, his\n')
+                      .replace('\n\n### US-02', '\n\n- AC2: brads\n### US-02'))
+        rc, out = self.configured(f, setting).run()
+        self.seeded((rc, out), "Brad's branch brad/claude/brad-a adds US-01 AC2 in the story")
+        self.assertIn("WARN: added list starting ['alpha', 'beta', 'gamma'] already exists on base", out)
+        self.assertIn('WARN: app/x.ts adds a line naming AC7', out)
+
+    def test_a_branch_clash_a_retyped_list_and_an_ac_named_outside_the_story_are_seen_under_each_setting(self):
+        for setting in self.SETTINGS:
+            with self.subTest(setting):
+                self.branch_fix(setting)
+
+    def test_control_the_same_with_no_setting(self):
+        self.branch_fix(None)
 
 
 if __name__ == '__main__':

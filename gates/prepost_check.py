@@ -76,6 +76,12 @@ import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-c
 import pr_facts as _PF  # noqa: E402
 import netloc as _NL  # noqa: E402
 
+# The -U0 diffs below are read line by line (a '+' line is added text; @@ starts a hunk whose added lines are numbered
+# from its start). The user's git config must not change that shape: no colour codes before the '+', no external diff
+# tool in place of git's own, the file's own text and not a textconv driver's output, a text diff even for a file the
+# attributes call binary, and no context lines between two nearby edits (diff.interHunkContext).
+DIFF_U0 = ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--inter-hunk-context=0']
+
 def sh(args, cwd=None, check=True):
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
     if check and p.returncode:
@@ -198,9 +204,9 @@ if base is None:
 added_ac, story_diff, diff = [], '', ''
 if base is not None:
     files = [f for f in sh(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=W).split() if f]
-    diff = sh(['git', 'diff', '-U0', f'{base}...HEAD'], cwd=W)
+    diff = sh(['git', *DIFF_U0, f'{base}...HEAD'], cwd=W)
     if STORY:   # the added AC lines in the story: house prose and universal claims read them too
-        story_diff = sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', STORY], cwd=W)
+        story_diff = sh(['git', *DIFF_U0, f'{base}...HEAD', '--', STORY], cwd=W)
         added_ac = [l[1:] for l in story_diff.splitlines() if l.startswith('+') and not l.startswith('+++') and re.search(r'\bAC\d+[a-z]?\b', l)]
         ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
         prose('story', '\n'.join(added_ac))
@@ -273,7 +279,9 @@ if base is not None:
         strs = [next(x for x in s if x) for s in strs]
         if len(strs) >= 3:
             pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
-            hit = sh(['git', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
+            # -I skips binary files; whether a file is binary comes from git's own look at it and the repository's
+            # attributes, not from the user's own attributes file (core.attributesFile).
+            hit = sh(['git', '-c', f'core.attributesFile={os.devnull}', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
             if hit:
                 res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
 
@@ -665,7 +673,7 @@ if _story_on:
             res('FAIL', f'no changed test file names AC{ac}')
     for f in files:
         if f == STORY: continue
-        for l in sh(['git', 'diff', '-U0', f'{base}...HEAD', '--', f], cwd=W).splitlines():
+        for l in sh(['git', *DIFF_U0, f'{base}...HEAD', '--', f], cwd=W).splitlines():
             if l.startswith('+') and not l.startswith('+++'):
                 for ac in re.findall(r'\b(?:US-\d+ )?AC(\d+[a-z]?)\b', l):
                     if ac_in_title and ac not in ac_in_title and ac not in ac_ids_story:
@@ -736,7 +744,7 @@ if _story_on:
                 name = 'brad/' + b[len('refs/heads/'):]
                 age = (git_read(['log', '-1', '--format=%ct', name], branch_unread, name) or '').strip()
                 if not age or int(age) < int(sh(['date', '+%s']).strip()) - 7 * 86400: continue
-                d = git_read(['diff', '-U0', f'{BASE}...{name}', '--', STORY], branch_unread, name)
+                d = git_read([*DIFF_U0, f'{BASE}...{name}', '--', STORY], branch_unread, name)
                 if not d or not d.strip(): continue
                 if not any(l.startswith('+') and not l.startswith('+++') for l in d.split('\n')): continue   # adds no line
                 btext = git_read(['show', f'{name}:{STORY}'], branch_unread, name)

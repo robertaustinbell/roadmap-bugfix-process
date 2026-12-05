@@ -331,6 +331,46 @@ class Inputs(Base):
             self.assertNotIn('-C', argv)
 
 
+class UserDiffSettings(Base):
+    """Self-run R20261204-3 D-9, review repair: a branch's saved story diff is git's own plain text diff of the story
+    file whatever the user's git config says about colour, an external diff tool, a textconv driver or the binary
+    attribute. The clone's own config stands in for the user's."""
+
+    def saved_diff(self, *config):
+        for c in config:
+            git(self.clone, 'config', *c)
+        rc, out = self.save('--only', 'branches')
+        self.assertEqual(rc, 0, out)
+        return self.read('branches/claude-fix-x.diff')
+
+    def test_control_the_saved_story_diff_with_no_setting(self):
+        diff = self.saved_diff()
+        self.assertIn('diff --git a/docs/user-stories.md b/docs/user-stories.md\n', diff)
+        self.assertIn('\n+- AC2 two\n', diff)
+
+    def test_the_saved_story_diff_is_the_same_under_each_setting(self):
+        plain = self.saved_diff()
+        tools = os.path.join(self.tmp, 'tools')
+        os.makedirs(tools)
+        for name, text in (('extdiff', '#!/bin/sh\necho external\n'), ('conv', '#!/bin/sh\ntr A-Z a-z < "$1"\n'),
+                           ('textconv.attributes', '*.md diff=conv\n'), ('binary.attributes', '*.md binary\n')):
+            with open(os.path.join(tools, name), 'w') as f:
+                f.write(text)
+        os.chmod(os.path.join(tools, 'extdiff'), 0o755)
+        os.chmod(os.path.join(tools, 'conv'), 0o755)
+        for name, config in (('color.ui', [('color.ui', 'always')]),
+                             ('diff.external', [('diff.external', os.path.join(tools, 'extdiff'))]),
+                             ('textconv', [('diff.conv.textconv', os.path.join(tools, 'conv')),
+                                           ('core.attributesFile', os.path.join(tools, 'textconv.attributes'))]),
+                             ('binary', [('core.attributesFile', os.path.join(tools, 'binary.attributes'))])):
+            with self.subTest(name):
+                try:
+                    self.assertEqual(self.saved_diff(*config), plain)
+                finally:
+                    for c in config:
+                        git(self.clone, 'config', '--unset', c[0])
+
+
 class TheGateReadsWhatWasSaved(Base):
     def test_prepost_check_shapes(self):
         """The same shape checks gates/prepost_check.py applies to open-prs.json and branches.json."""

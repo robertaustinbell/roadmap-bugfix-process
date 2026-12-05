@@ -78,7 +78,10 @@ def main():
             continue
         if len(git(repo, "rev-list", "--parents", "-n", "1", sha).split()) < 2:
             continue  # the first commit: no first parent to stand for main
-        diff = git(repo, "diff", "-U0", f"{sha}^1", sha, "--", STORY).splitlines()
+        # As prepost_check.DIFF_U0: no colour, no external diff tool, no textconv driver, a text diff even for a file
+        # the attributes call binary, no context lines between nearby edits.
+        diff = git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text",
+                   "--inter-hunk-context=0", f"{sha}^1", sha, "--", STORY).splitlines()
         added = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++") and re.search(r"\bAC\d+[a-z]?\b", l)]
         ids = sorted(labels(added))
         if not ids:

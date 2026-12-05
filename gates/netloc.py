@@ -46,8 +46,12 @@ def _rev(value):
     return m.group(0)   # the text the pattern matched
 
 
-GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/',
-            '-M', '-U0']
+# The user's git config does not change what is counted: --inter-hunk-context=0 keeps two nearby edits two hunks with
+# no context line between them (count_revs stops reading a hunk at the first line that is not '-', '+' or '\\'),
+# whatever diff.interHunkContext says, and --no-textconv counts the file's own lines, not a diff driver's conversion.
+# --text: a code file git would call binary (a NUL byte in it) is counted line by line, not skipped.
+GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text',
+            '--src-prefix=a/', '--dst-prefix=b/', '-M', '-U0', '--inter-hunk-context=0']
 
 
 C_ESCAPES = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
