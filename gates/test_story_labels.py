@@ -217,5 +217,58 @@ class Holds(unittest.TestCase):
         self.assertEqual(taken_labels(udiff(BASE, ''), '', BASE, BASE), [])  # story deleted / renamed away
 
 
+class ReplayReads(unittest.TestCase):
+    """replay_story_has.py stops when a git read fails (a ref the clone cannot read is not an empty history), and
+    still replays a story's first commit and a history whose first commit adds the story."""
+
+    def clone(self, steps):
+        d = tempfile.mkdtemp(prefix='replay-')
+        self.addCleanup(shutil.rmtree, d, True)
+        g = lambda *a: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *a], cwd=d,
+                                      check=True, capture_output=True)
+        g('init', '-q', '-b', 'main')
+        for path, text, subject in steps:
+            os.makedirs(os.path.dirname(os.path.join(d, path)) or d, exist_ok=True)
+            with open(os.path.join(d, path), 'w') as f:
+                f.write(text)
+            g('add', '-A')
+            g('commit', '-q', '-m', subject)
+        return d, g
+
+    def replay(self, repo):
+        import contextlib, io
+        from unittest import mock
+        import replay_story_has as R
+        out = io.StringIO()
+        with mock.patch.object(R, 'repo_dir', lambda arg: repo), mock.patch('sys.argv', ['x', repo]), \
+                contextlib.redirect_stdout(out):
+            R.main()
+        return out.getvalue()
+
+    STORY1 = '## US-01 One\n- AC1 (a): one.\n'
+    STORY2 = STORY1 + '- AC2 (b): two.\n'
+
+    def test_a_clone_without_upstream_main_stops_and_does_not_print_counts(self):
+        repo, _ = self.clone([('docs/user-stories.md', self.STORY1, 'US-01 first')])
+        import contextlib, io
+        out = io.StringIO()
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stdout(out):
+            self.replay(repo)
+        self.assertIn('git log failed', str(e.exception.code))
+        self.assertNotIn('commits replayed', out.getvalue())
+
+    def test_control_a_story_added_after_the_first_commit_is_replayed_from_an_empty_parent(self):
+        repo, g = self.clone([('README.md', 'r\n', 'start'), ('docs/user-stories.md', self.STORY1, 'US-01 first'),
+                              ('docs/user-stories.md', self.STORY2, 'US-01 second')])
+        g('update-ref', 'refs/remotes/upstream/main', 'HEAD')
+        self.assertIn('commits replayed: 2 ', self.replay(repo))
+
+    def test_control_a_story_added_in_the_first_commit_is_skipped_not_fatal(self):
+        repo, g = self.clone([('docs/user-stories.md', self.STORY1, 'US-01 first'),
+                              ('docs/user-stories.md', self.STORY2, 'US-01 second')])
+        g('update-ref', 'refs/remotes/upstream/main', 'HEAD')
+        self.assertIn('commits replayed: 1 ', self.replay(repo))
+
+
 if __name__ == '__main__':
     unittest.main()

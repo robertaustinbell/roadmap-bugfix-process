@@ -51,7 +51,13 @@ def repo_dir(arg):
 
 
 def git(repo, *args):
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout
+    """git in the clone. A call that fails stops the replay: a ref it cannot read is not an empty history, and a
+    count of refusals over nothing is not 0 refusals."""
+    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    if r.returncode != 0:
+        why = (r.stderr.strip().splitlines() or [""])[0]
+        sys.exit(f"replay_story_has: git {args[0]} failed (exit {r.returncode}): {why}")
+    return r.stdout
 
 
 def labels(lines):
@@ -70,6 +76,8 @@ def main():
         sha, subject = row.split("\t", 1)
         if not _SHA.fullmatch(sha):
             continue
+        if len(git(repo, "rev-list", "--parents", "-n", "1", sha).split()) < 2:
+            continue  # the first commit: no first parent to stand for main
         diff = git(repo, "diff", "-U0", f"{sha}^1", sha, "--", STORY).splitlines()
         added = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++") and re.search(r"\bAC\d+[a-z]?\b", l)]
         ids = sorted(labels(added))
@@ -80,7 +88,8 @@ def main():
             no_us += 1
             continue
         seen += 1
-        parent_story = git(repo, "show", f"{sha}^1:{STORY}")
+        had_story = git(repo, "ls-tree", "--name-only", f"{sha}^1", "--", STORY).strip()
+        parent_story = git(repo, "show", f"{sha}^1:{STORY}") if had_story else ""
         head_story = git(repo, "show", f"{sha}:{STORY}")
         old_hits = [ac for ac in ids if old_story_has(parent_story, us[0], ac)]
         new_hits = [f"US-{u} AC{a}" for u, a in taken("\n".join(diff), head_story, parent_story, parent_story)]

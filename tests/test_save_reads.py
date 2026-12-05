@@ -343,6 +343,92 @@ class TheGateReadsWhatWasSaved(Base):
             self.assertTrue(b['story_diff'] is None or os.path.exists(os.path.join(self.out, b['story_diff'])))
 
 
+class CitedPathForms(unittest.TestCase):
+    """A cited path names a Boundary file in every form it can be written in: as the map spells it, with `./`, `//` or
+    `a/../` folded, or as an absolute, home or Windows path that ends in the map's path (self-run R20261204-2 D-44).
+    A Boundary file named with no line the script can read counts as inside."""
+    B = {'gates/g.py': ((100, 120),)}
+    HOME = '/' + 'home' + '/someone/worktrees/hunt-x'      # assembled, so this file holds no home-folder path
+    MAC = '/' + 'Users' + '/someone/wt'
+
+    def cites(self, **cand):
+        return SR.cites_boundary(cand, self.B)
+
+    def test_a_trace_step_names_the_file_in_any_written_form(self):
+        for step in ('./gates/g.py:110 reads it', self.HOME + '/gates/g.py:110 reads it',
+                     'gates//g.py:110', 'src/../gates/g.py:110', '././gates/g.py:L110', '~/copy/gates/g.py:110',
+                     '`' + self.MAC + '/gates/g.py:105-130`', 'https://example.com/o/r/blob/abc/gates/g.py#L110',
+                     'C:\\copy\\gates\\g.py:110', '../wt/gates/g.py:110', 'see (gates/g.py:L95-L101)'):
+            with self.subTest(step=step):
+                self.assertTrue(self.cites(trace=[step]))
+                self.assertTrue(self.cites(trace=step))
+
+    def test_a_location_names_the_file_in_any_written_form(self):
+        for path in ('./gates/g.py', self.HOME + '/gates/g.py', 'gates/./g.py', 'x/../gates/g.py',
+                     'C:\\copy\\gates\\g.py'):
+            with self.subTest(path=path):
+                self.assertTrue(self.cites(locations=[{'path': path, 'line': 110}]))
+                self.assertTrue(self.cites(locations=[{'path': path}]), 'no line: cannot be shown outside')
+                self.assertFalse(self.cites(locations=[{'path': path, 'line': 10}]))
+
+    def test_a_location_path_written_with_its_line(self):
+        self.assertTrue(self.cites(locations=[{'path': './gates/g.py:110'}]))
+        self.assertTrue(self.cites(locations=[{'path': 'gates/g.py:10', 'line': 110}]))
+        self.assertTrue(self.cites(locations=[{'path': 'gates/g.py:10'}]), 'the location itself has no line')
+        self.assertFalse(self.cites(locations=[{'path': 'gates/g.py:10', 'line': 10}]))
+
+    def test_a_trace_step_that_names_the_file_with_no_line_counts_as_inside(self):
+        for step in ('the check in gates/g.py reads it', 'see ./gates/g.py.', '/abs/wt/gates/g.py'):
+            with self.subTest(step=step):
+                self.assertTrue(self.cites(trace=[step]))
+
+    def test_lines_outside_the_range_and_other_files_are_still_outside(self):
+        for step in ('gates/g.py:10 reads it', './gates/g.py:121', '/abs/wt/gates/g.py:99', 'gates/g.py#L5',
+                     'lib/gates/g.py:110', 'gates/g.pyc:110', 'gates/gg.py:110', '/abs/wt/gates/other.py:110',
+                     '/abs/wt/xgates/g.py:110', 'src/forms/day.ts:110'):
+            with self.subTest(step=step):
+                self.assertFalse(self.cites(trace=[step]))
+
+
+class CitedTailsAndLaterLines(unittest.TestCase):
+    """A placed path that is the tail of a Boundary path, segment by segment (a bare file name or a short relative
+    path), names that file; in a step that names a Boundary file, later lines written as L<n>, :<n> or in a comma list
+    are lines of that file (review repair of self-run R20261204-2 D-44)."""
+    B = {'gates/g.py': ((100, 120),), 'scripts/publish/driver.py': ((700, 760),)}
+
+    def cites(self, **cand):
+        return SR.cites_boundary(cand, self.B)
+
+    def test_a_bare_file_name_or_a_short_path_names_the_file(self):
+        for step in ('driver.py:736', 'publish/driver.py:736 reads it', '`driver.py:L736`', 'g.py:110',
+                     'see (g.py#L110)', './publish/driver.py:705-709'):
+            with self.subTest(step=step):
+                self.assertTrue(self.cites(trace=[step]))
+        for path in ('driver.py', 'publish/driver.py', './g.py'):
+            with self.subTest(path=path):
+                self.assertTrue(self.cites(locations=[{'path': path, 'line': 736 if 'driver' in path else 110}]))
+                self.assertTrue(self.cites(locations=[{'path': path}]), 'no line: cannot be shown outside')
+                self.assertFalse(self.cites(locations=[{'path': path, 'line': 10}]))
+
+    def test_later_lines_in_the_same_step_are_lines_of_the_named_file(self):
+        for step in ('driver.py:10 then L736', 'gates/g.py:90; :110', 'gates/g.py:10,110', 'gates/g.py:10, L110',
+                     'driver.py:10,736-740', 'gates/g.py:L90-L95, L101', 'publish/driver.py:12 calls it at L700',
+                     'gates/g.py:5 -> :7 -> #L119'):
+            with self.subTest(step=step):
+                self.assertTrue(self.cites(trace=[step]))
+        self.assertTrue(self.cites(locations=[{'path': 'gates/g.py:10,110', 'line': 10}]))
+        self.assertTrue(self.cites(locations=[{'path': 'driver.py:10; L736', 'line': 10}]))
+
+    def test_controls_other_files_and_lines_outside_stay_outside(self):
+        for step in ('lib/gates/g.py:110', 'lib/gates/g.py:10, L110', 'lib/gates/g.py:10; :110', 'river.py:736',
+                     'river.py:10 then L736', 'driver.pyc:736', 'other/driver.py:736', 'gates/g.py:10, L20; :30',
+                     'gates/g.py:10, then 110 tests ran', 'L110 in other.py:3', 'publish/driver.py:10,12'):
+            with self.subTest(step=step):
+                self.assertFalse(self.cites(trace=[step]))
+        self.assertFalse(self.cites(locations=[{'path': 'lib/gates/g.py', 'line': 110}]))
+        self.assertFalse(self.cites(locations=[{'path': 'gates/g.py:10,20', 'line': 10}]))
+
+
 class Searches(Base):
     """Issue searches saved before the Decider and before the Question writer, with receipts. All text is made up."""
     HIT = [{'number': 3, 'title': 't', 'state': 'closed', 'url': 'u'}]

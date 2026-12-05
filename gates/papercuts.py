@@ -67,7 +67,7 @@ def collect(root):
     def add(rel, n, line):
         g = parse(line)
         if g:
-            key = re.sub(r'\s+', ' ', g['tried'].lower()).strip()[:80]
+            key = re.sub(r'\s+', ' ', g['tried'].lower()).strip()   # the whole text: no cut, so no two merge
             groups[key].append((rel, n, g))
         else:
             bad.append(f'{rel}:{n}')

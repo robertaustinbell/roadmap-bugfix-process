@@ -85,8 +85,9 @@ What run-role enforces, and what it does not:
 - The role's environment holds only ROLE_KEEP, the loop's settings, KIT (this kit's folder) and the
   names in ROLE_PASS (for the agent CLI's own model login). No GitHub token, no SSH agent socket.
 - gh sees an empty config folder, so it is signed out. git runs a pre-push hook that refuses every
-  push, whatever the remote is called (core.hooksPath, set as command-line config, which beats the
-  repository's own setting). git reads a role-owned global config (GIT_CONFIG_GLOBAL: the user's
+  push to a network remote: any URL but a local path or a file:/// URL, whatever the remote is called
+  (core.hooksPath, set as command-line config, which beats the repository's own setting). A push to
+  a local bare repository, as the kit's own tests make, goes on. git reads a role-owned global config (GIT_CONFIG_GLOBAL: the user's
   name and address only) and no system config, so the user's own rewrites, headers and helpers do
   not apply. Credential helpers, askpass programs and plain http.extraHeader values are cleared.
   Below the hook: a push to an http(s) github.com URL and every use of an ssh github.com URL (an
@@ -263,17 +264,34 @@ def reconcile_problems():
 
 # ---------------------------------------------------------------- preflight
 
+# A workflow file, as gates/netloc.py WORKFLOW names one: a .yml or .yaml file directly in .github/workflows.
+WORKFLOW_FILE = re.compile(r'[^/]+\.ya?ml')
+# A version line of .nvmrc / .node-version as setup-node reads it: one word, optionally after `node ` or `nodejs `.
+NODE_VERSION_LINE = re.compile(r'(?:node(?:js)?\s+)?v?(\S+)')
+
+
 def node_major_wanted(workdir):
+    """(major, source) of the Node version CI uses, or (None, None). Only text CI reads counts: in .nvmrc and
+    .node-version the first line that is not blank or a comment (a # at its start or after a space), and only where it
+    is a version (digits first); in .github/workflows only .yml/.yaml files, with their YAML comments cut off."""
     for name in ('.nvmrc', '.node-version'):
         p = os.path.join(workdir, name)
-        if os.path.exists(p):
-            m = re.search(r'(\d+)', open(p).read())
+        if os.path.isfile(p):
+            with open(p, errors='replace') as f:
+                lines = [re.sub(r'(?:^|\s)#.*', '', ln).strip() for ln in f.read().splitlines()]
+            first = next((ln for ln in lines if ln), '')
+            m = NODE_VERSION_LINE.fullmatch(first)
+            m = m and re.match(r'(\d+)(?:\.|$)', m.group(1))
             if m:
                 return m.group(1), name
     wf = os.path.join(workdir, '.github', 'workflows')
     if os.path.isdir(wf):
         for f in sorted(os.listdir(wf)):
-            text = yaml_without_comments(open(os.path.join(wf, f), errors='replace').read())
+            path = os.path.join(wf, f)
+            if not WORKFLOW_FILE.fullmatch(f) or not os.path.isfile(path):
+                continue
+            with open(path, errors='replace') as fh:
+                text = yaml_without_comments(fh.read())
             m = re.search(r'node-version:\s*["\']?(\d+)', text)
             if m:
                 return m.group(1), f'.github/workflows/{f}'
@@ -282,22 +300,44 @@ def node_major_wanted(workdir):
 
 def yaml_without_comments(text):
     """The text with every YAML comment cut off: a # at the start of a line or after a space or tab, outside a quoted
-    string. CI does not read a comment, so a version named in one is not a version CI uses."""
+    string. CI does not read a comment, so a version named in one is not a version CI uses. A quote mark opens a quoted
+    string only where a value starts: at the start of the line, after a `- ` entry, after a `key: `, or after [ { , in
+    a flow collection. Elsewhere it is part of a plain value. Inside '...' a doubled '' is one quote; inside "..." a
+    backslash escapes the next character. Each line is read on its own."""
     lines = []
     for line in text.splitlines():
-        quote, i, cut = '', 0, len(line)
+        quote, i, cut, start, flow = '', 0, len(line), True, 0
         while i < len(line):
             c = line[i]
+            after = line[i + 1:i + 2]
             if quote:
                 if quote == '"' and c == '\\':
                     i += 1                                   # an escaped character inside "..."
+                elif quote == "'" and c == "'" and after == "'":
+                    i += 1                                   # '' inside '...' is one quote
                 elif c == quote:
                     quote = ''
-            elif c in '"\'' and (i == 0 or line[i - 1] in ' \t:[{,-'):
-                quote = c                                    # a quoted string starts only where a value can start
+            elif c in ' \t':
+                pass                                         # a space keeps whatever comes next where it was
             elif c == '#' and (i == 0 or line[i - 1] in ' \t'):
                 cut = i
                 break
+            elif c in '"\'' and start:
+                quote, start = c, False                      # a quoted string starts only where a value starts
+            elif c == '-' and start and after in ('', ' ', '\t'):
+                pass                                         # a sequence entry: its value starts next
+            elif c in '[{' and (start or flow):
+                flow += 1
+                start = True
+            elif c in ']}' and flow:
+                flow -= 1
+                start = False
+            elif c == ',' and flow:
+                start = True
+            elif c == ':' and (after in ('', ' ', '\t') or flow):
+                start = True                                 # a key ends: its value starts next
+            else:
+                start = False                                # inside a plain value
             i += 1
         lines.append(line[:cut])
     return '\n'.join(lines)
@@ -348,14 +388,18 @@ def openssl_needed(probs):
 
 def scanner_folder_problem(root):
     """'' when $ROOT/tools/gitleaks/ holds the binary and a gitleaks.sha256 that matches it, else what is wrong.
-    gates/gates.py (gitleaks_if_present) needs the same three things and refuses a publish without them."""
+    gates/gates.py (gitleaks_scan) needs the same three things and refuses a publish without them, so this passes
+    only what the gate accepts: a binary this user can run, and a recorded hash equal, as written, to the binary's
+    SHA-256 in lower-case hex (the gate compares the text as it stands; docs/first-run.md names that form)."""
     folder = os.path.join(root, 'tools', 'gitleaks')
     binary, shafile = os.path.join(folder, 'gitleaks'), os.path.join(folder, 'gitleaks.sha256')
     if not os.path.isfile(binary) or not os.path.isfile(shafile):
         return f'the publisher\'s secret scanner is not installed: {folder} needs the binary `gitleaks` and `gitleaks.sha256`'
+    if not os.access(binary, os.X_OK):
+        return f'the publisher\'s secret scanner {binary} is not executable; the publisher could not run it'
     try:
         with open(shafile, encoding='utf-8', errors='replace') as f:
-            want = (f.read().split() or [''])[0].lower()
+            want = (f.read().split() or [''])[0]
         h = hashlib.sha256()
         with open(binary, 'rb') as f:
             for chunk in iter(lambda: f.read(1 << 20), b''):
@@ -363,7 +407,9 @@ def scanner_folder_problem(root):
     except OSError as e:
         return f'the publisher\'s secret scanner in {folder} could not be read ({e})'
     if h.hexdigest() != want:
-        return f'the publisher\'s secret scanner in {folder} does not match gitleaks.sha256; the publisher would refuse it'
+        hint = ' (write it in lower-case hex)' if h.hexdigest() == want.lower() else ''
+        return (f'the publisher\'s secret scanner in {folder} does not match gitleaks.sha256{hint}; '
+                'the publisher would refuse it')
     return ''
 
 
@@ -499,18 +545,37 @@ PUSH_OFF = 'url.https://push-disabled-by-loop.invalid/'
 # Coach branches set the same text.
 NO_PUSH_SSH = ('f() { case "$*" in *receive-pack*) echo "push-disabled-by-loop.invalid: a loop role does not push '
                'over ssh" >&2; exit 1;; esac; exec ssh "$@"; }; f')
-# A role's pre-push hook: on every push, whatever the URL, git runs it after it has connected and read the
-# remote's refs (so credentials a server asks for are already sent) and before it sends any ref or pack. The two launchers'
-# Coach branches write the same text.
+# A role's pre-push hook: on every push git runs it with the remote's name and the URL it pushes to (after every
+# rewrite), after it has connected and read the remote's refs (so credentials a server asks for are already sent, and a
+# remote helper or receive-pack command the config names has already started) and before it sends any ref or pack. It
+# lets a push to a local path or a file:/// URL go on (git's rule: a URL with no colon, or an absolute path, is a local
+# path) and refuses every other URL: any scheme (https, http, ssh, git, file with a host), any host:path form and any
+# helper::address URL. It also refuses a push to any URL when the remote's config names a remote helper
+# (remote.<name>.vcs) or a receive-pack command (remote.<name>.receivepack), set in any config file or with git -c.
+# The kit's own tests push to local bare repositories, so a role that runs them needs that. The two launchers' Coach
+# branches write the same text.
 NO_PUSH_HOOK = ('#!/bin/sh\n'
-                'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2\n'
+                '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on, unless the remote names a '
+                'remote helper or a receive-pack command; every other push is refused.\n'
+                'if ! git config --get-all "remote.$1.vcs" >/dev/null 2>&1 &&\n'
+                '   ! git config --get-all "remote.$1.receivepack" >/dev/null 2>&1; then\n'
+                '  case "$2" in\n'
+                '    /*|file:///*) exit 0 ;;\n'
+                "    ''|*:*) ;;\n"
+                '    *) exit 0 ;;\n'
+                '  esac\n'
+                'fi\n'
+                'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path, with no remote helper '
+                'or receive-pack command (pre-push hook set by the loop)" >&2\n'
                 'exit 1\n')
 
 
 def role_git_config(hooks):
     """The git settings a role gets, as (key, value) pairs, in order. Credential helpers, askpass programs and plain
     http.extraHeader values are cleared (an empty value clears every one set elsewhere; a URL-scoped
-    http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push, a push over
+    http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push to a network
+    remote and every push through a remote helper or receive-pack command named in the remote's config (a plain
+    push to a local path or file:/// URL goes on), a push over
     http(s) to github.com is rewritten to an address that fails (a fetch from it still works), and every ssh form of
     github.com is rewritten to that address for fetch and push alike, which also covers an explicit push URL
     (remote.<name>.pushurl)."""
@@ -535,7 +600,7 @@ def write_replacing(path, text, mode=0o644):
 
 def role_git_files(ghdir):
     """(hooks folder, global config file) for a role, in .role-git beside `ghdir`, written fresh at each start. The
-    hooks folder holds only the pre-push hook. The config file holds the user's name and address from the git config
+    hooks folder holds only the pre-push hook (NO_PUSH_HOOK). The config file holds the user's name and address from the git config
     run-role itself sees, and nothing else: roles pass their commit identity on the command line, and this keeps a
     commit made without it from failing."""
     home = os.path.join(os.path.dirname(os.path.abspath(ghdir)), '.role-git')
@@ -892,7 +957,8 @@ def run_role(a):
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
                          'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); every git push '
-                         'refused by a pre-push hook (core.hooksPath); user and system git config not read; git '
+                         'to a network remote refused by a pre-push hook (core.hooksPath; a local path or file:/// URL '
+                         'goes on); user and system git config not read; git '
                          'credential helpers, askpass and plain http.extraHeader off; github.com push URLs rewritten '
                          'to fail; every push over ssh refused; no SSH agent socket',
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '

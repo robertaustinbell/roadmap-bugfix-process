@@ -7,6 +7,9 @@ listed by a piece of text that sits on exactly one FAIL line of the script (a li
 edit). The publisher (../publisher/new_pr.py) refuses with `raise GateError(...)`, and the raise on the listed line
 becomes the no-op; a refusal that gates.py raises reaches the publisher through one `R.attempt(...)` call, and then
 that call on the listed line becomes the no-op. pr_facts.py refuses with `raise RuntimeError(...)`.
+gates.py is mutated itself for the gitleaks refusals (2026-12-04): the listed `return False, [...]` or `bad.append(...)`
+line becomes an expression that refuses nothing, the copy sits in a temp folder with the other gate scripts, and
+the seeded tests start the publisher with GATES_DIR set to that folder (test_other_repo.py reads GATES_PY).
 Killed = the seeded test fails on the mutant.
 The real scripts are never edited: every mutant is a copy in its own temp folder, so a run that is interrupted
 leaves no mutated file in the kit. Each temp folder is removed when its run ends, also on Ctrl-C, on SIGTERM and on
@@ -20,7 +23,7 @@ HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
 P, S, N, O, F = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo', 'test_pr_facts'
 PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
 ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR',
-           'pr_facts.py': 'PR_FACTS'}
+           'pr_facts.py': 'PR_FACTS', 'gates.py': 'GATES_PY'}
 # The text that makes a line a refusal, per script, and the no-op that replaces it.
 RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 # 2026-12-02: a guard that keeps a script from starting gh or a fetch under NO_FETCH=1 is a condition, not a refusal
@@ -35,6 +38,7 @@ CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt('
                        ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')"),
                        ('if off:', 'if False:')),
          'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
+         'gates.py': (('return False, [', 'False, ['), ('bad.append(', '(lambda *_: None)(')),
          'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
          'presync_check.py': RES + (('if a.pr and G.NO_FETCH:', 'if False:'),)}
 CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, seeded tests)
@@ -44,8 +48,8 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('prepost_check.py', "'title says AC{ac} but the story diff adds", 'title AC not in story diff', [f'{P}.AcIds.test_title_ac_not_in_story_fails']),
     ('prepost_check.py', "'no changed test file names AC{ac}'", 'no changed test names the title AC', [f'{P}.AcIds.test_no_test_names_title_ac_fails']),
     ('prepost_check.py', "already exists on {BASE}; pick the next free id", 'AC already on base', [f'{P}.AcIds.test_ac_on_main_fails']),
-    ('prepost_check.py', "'open PR #{number} also adds a line", 'open PR adds the same AC', [f'{P}.AcIds.test_open_pr_claims_ac_fails', f'{P}.GithubDir.test_open_pr_clash_from_saved_reads_fails']),
-    ('prepost_check.py', "it will take the id first", "Brad's claude/* branch adds the same AC", [f'{P}.AcIds.test_brad_branch_claims_ac_fails', f'{P}.GithubDir.test_brad_branch_clash_from_saved_reads_fails']),
+    ('prepost_check.py', "'open PR #{number} also adds a line", 'open PR adds the same AC', [f'{P}.AcIds.test_open_pr_claims_ac_fails', f'{P}.GithubDir.test_open_pr_clash_from_saved_reads_fails', f'{P}.TitleWithoutStoryId.test_open_pr_clash_runs_with_no_us_id_in_the_title']),
+    ('prepost_check.py', "it will take the id first", "Brad's claude/* branch adds the same AC", [f'{P}.AcIds.test_brad_branch_claims_ac_fails', f'{P}.GithubDir.test_brad_branch_clash_from_saved_reads_fails', f'{P}.TitleWithoutStoryId.test_branch_clash_runs_with_no_us_id_in_the_title']),
     ('prepost_check.py', "'body says `{path}` is {m.group(3)}, but the diff", 'body: `path` ... untouched', [f'{P}.Untouched.test_path_then_untouched_fails']),
     ('prepost_check.py', "'body says `{extra}` is {m.group(3)}, but the diff", 'body: second `path` ... untouched', [f'{P}.Untouched.test_second_path_then_unchanged_fails']),
     ('prepost_check.py', "'body says `{path}` is {m.group(1)}, but the diff", 'body: untouched ... `path`', [f'{P}.Untouched.test_untouched_then_path_fails']),
@@ -92,8 +96,9 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('presync_check.py', "is not an ancestor of HEAD {head[:12]}", 'live PR head not an ancestor', [f'{S}.LivePr.test_live_head_not_ancestor_fails']),
     ('presync_check.py', "'HEAD conflicts with {BASE} {main[:12]} in:", 'merge conflict with the base', [f'{S}.MergeWithMain.test_conflict_with_moved_main_fails', f'{O}.Presync.test_each_general_check_trips_on_its_seeded_fault']),
     ('presync_check.py', "'new widget-src/src import of standalone/", 'new src import of standalone/', [f'{S}.ImportBoundary.test_new_src_import_of_standalone_fails']),
-    ('presync_check.py', "'scanner tests did not run: {err}'", 'scanner tests did not run', [f'{S}.ScannerTests.test_tests_did_not_run_fails']),
+    ('presync_check.py', "'scanner tests did not run: {err}'", 'scanner tests did not run, or ran no test (a report with no test that ran: 2026-12-04)', [f'{S}.ScannerTests.test_tests_did_not_run_fails', f'{S}.ScannerReportWithNoTestThatRan.test_a_report_whose_scanner_file_had_every_test_skipped_is_not_a_pass', f'{S}.ScannerReportWithNoTestThatRan.test_a_named_scanner_file_missing_from_the_report_is_not_a_pass']),
     ('presync_check.py', "fails at HEAD and passes on {BASE}: this change breaks", 'scanner test fails at HEAD, passes on the base', [f'{S}.ScannerTests.test_new_scanner_failure_fails']),
+    ('presync_check.py', "could not run on {BASE} {main[:12]}, so whether it", 'scanner test fails at HEAD and its base run could not run (review repair of self-run R20261204-2 D-1)', [f'{S}.ScannerReportWithNoTestThatRan.test_a_failure_at_head_whose_base_run_could_not_run_says_so']),
     ('presync_check.py', "so this is not a pass: {msg}')", 'a stop the script chooses prints a FAIL before the summary line (2026-12-01)', [f'{O}.Presync.test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line']),
     ('presync_check.py', "stopped on an error it does not handle", 'an unhandled error prints a FAIL before the summary line (2026-12-01)', [f'{O}.Presync.test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line']),
     ('presync_check.py', "'the base was not fetched: {plan[1]}'", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Presync.test_fetch_that_should_run_and_cannot_is_a_fail_after_the_general_checks']),
@@ -115,7 +120,10 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError(f'pr-title.txt must be one line", 'a title holding a line break or control character (2026-12-04)', [f'{N}.PostedText.test_title_of_two_lines_is_refused', f'{N}.TitleOneLine.test_a_line_break_or_control_character_is_refused']),
     ('new_pr.py', "raise GateError('READBACK MISMATCH')", 'the PR read back differs from what was sent', [f'{N}.Go.test_read_back_by_another_author_is_a_mismatch']),
     ('new_pr.py', "raise GateError('words check: '", "the publisher's own words check, before any fetch (2026-12-01)", [f'{O}.Publisher.test_words_check_trips_before_any_fetch']),
-    ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01)', [f'{O}.Publisher.test_secret_scan_is_never_skipped']),
+    ('new_pr.py', "raise GateError('\\n'.join(lines))", 'gitleaks flags the tree, or could not run (2026-12-01); since 2026-12-04 also rules at the base that cannot be read, a .gitleaksignore that is not the base\'s, rules at the base that extend another file, or a finding in the branch\'s commits', [f'{O}.Publisher.test_secret_scan_is_never_skipped', f'{O}.Publisher.test_a_gitleaksignore_that_is_not_the_bases_is_refused', f'{O}.Publisher.test_rules_at_the_base_that_are_not_a_plain_file_are_refused', f'{O}.Publisher.test_rules_at_the_base_that_extend_another_file_are_refused', f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read']),
+    ('gates.py', "extends another rules file", "gitleaks: rules at the base whose [extend] names another rules file (2026-12-04)", [f'{O}.Publisher.test_rules_at_the_base_that_extend_another_file_are_refused']),
+    ('gates.py', "gitleaks flags the branch's commits", "gitleaks: a finding in the branch's own commits, allow comments not honoured (2026-12-04)", [f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read', f'{O}.Publisher.test_a_secret_on_the_branch_is_found_with_an_allow_comment_or_removed_later', f'{O}.Publisher.test_a_line_only_a_merge_commit_adds_is_read']),
+    ('gates.py', "gitleaks could not run on the branch's commits", "gitleaks: the run over the branch's commits ends with a status but 0 or 1 (2026-12-04)", [f'{O}.Publisher.test_the_branch_commits_are_scanned_with_every_line_read']),
     ('new_pr.py', "raise GateError(f'the base was not fetched: {plan[1]}')", 'a base that names no remote while NO_FETCH is unset (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
     ('new_pr.py', "was not fetched, so it may be stale or missing", 'a fetch that should run and fails (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
     ('new_pr.py', "does not name a commit in the worktree, so these did not run", 'a base that does not resolve (2026-12-01)', [f'{O}.Publisher.test_fetch_failure_is_its_own_refusal_after_the_folder_gates']),
@@ -150,7 +158,9 @@ def find(script, line):
     with open(source(script)) as f:
         src = f.read().split('\n')
     at = [(i, call, noop) for i, l in enumerate(src) if line in l for call, noop in CALLS.get(script, RES) if call in l]
-    assert len(at) == 1, (script, line, [i + 1 for i, _, _ in at])
+    if len(at) != 1:   # not `assert`: python -O strips asserts, and this stop must hold however Python is started
+        raise RuntimeError(f'{script}: the text {line!r} is on {len(at)} refusal lines, not one '
+                           f'(lines {[i + 1 for i, _, _ in at]})')
     return (src,) + at[0]
 
 
@@ -165,6 +175,10 @@ def copy_of(script, line=None):
         # The scripts read the kit's loop.env when run as commands (scripts/loopenv.py); a copy here has no kit
         # around it, so loopenv.py goes beside it. The temp folder holds no loop.env, so no setting is read from a file.
         shutil.copy(os.path.join(HERE, '..', 'scripts', 'loopenv.py'), d)
+        if script == 'gates.py':   # the publisher runs the other gate scripts from the folder that holds gates.py
+            for name in sorted(os.listdir(HERE)):
+                if name.endswith(('.py', '.mjs')) and not name.startswith('test_') and name not in HELPERS:
+                    shutil.copy(os.path.join(HERE, name), d)
         if line is None:
             shutil.copy(source(script), d)
         else:
@@ -189,7 +203,8 @@ def control():
         tests = sorted({t for c in CHECKS if c[0] == script for t in c[3]})
         with copy_of(script) as (_, path):
             p = run_tests(script, path, tests)
-        assert p.returncode == 0, f'control run of {script} failed:\n{p.stderr[-2000:]}'
+        if p.returncode != 0:   # not `assert`: under python -O a failing control would let every mutant count as killed
+            sys.exit(f'control run of {script} failed, so no mutant was run:\n{p.stderr[-2000:]}')
         print(f'control: {len(tests)} seeded tests pass on an unmutated copy of {script}', flush=True)
 
 
@@ -200,7 +215,10 @@ def _terminated(signum, _frame):
 def main():
     signal.signal(signal.SIGTERM, _terminated)
     for c in CHECKS:
-        find(c[0], c[1])   # a listed text that is on no refusal line, or on two, stops the run before any test
+        try:               # a listed text that is on no refusal line, or on two, stops the run before any test
+            find(c[0], c[1])
+        except RuntimeError as e:
+            sys.exit(str(e))   # one line on stderr and exit status 1
     control()
     rows, survived = [], 0
     for script, line, what, tests in CHECKS:

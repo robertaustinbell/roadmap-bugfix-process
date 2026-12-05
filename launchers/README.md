@@ -70,8 +70,10 @@ python3 scripts/loop.py run-role <role> --run <run id> --prompt-file <file> [--i
 
 Never start `claude-code.sh` by hand. It turns permission prompts off, because a headless role has
 nobody to answer one. That is safe only inside the environment `run-role` builds: no GitHub token, no
-SSH agent, `gh` signed out, every `git push` refused. Started any other way the script
-refuses and exits 2.
+SSH agent, `gh` signed out, every `git push` to a network remote refused. Started any other way the
+script refuses and exits 2. The Coach's start by `scripts/coach/watch.py` is let through only with the
+one-time start record watch.py writes for it and names in `COACH_START`; the launcher checks the record
+and removes it. A start that sets `COACH_TRIGGER` without one is refused, exit 2.
 Why: prompts off plus your own sign-in is an agent that can push.
 
 What a role gets: the shell and file tools (Bash, Read, Edit, Write, Glob, Grep), no web tool, no
@@ -109,10 +111,12 @@ tests do. Name each test they break in the profile's field 5, under "Fails only 
 
 - **Git settings come in as command-line config.** The credential helpers are turned off, every push to
   GitHub is rewritten to fail, and `core.hooksPath` names a folder whose only hook, `pre-push`, refuses every
-  push, through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.
+  push to a network remote (any URL but a local path or a `file:///` URL) and every push through a remote
+  whose config names a remote helper (`remote.<name>.vcs`) or a receive-pack command (`remote.<name>.receivepack`), through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`.
   `git config --show-origin` shows them as "command line", and neither `GIT_CONFIG_GLOBAL` nor
   `GIT_CONFIG_NOSYSTEM` switches them off. A repository test that reads `credential.helper`, pushes to a
-  local remote of its own, or relies on the repository's own hooks can fail inside every role and pass in
+  network remote (a server it starts on 127.0.0.1 included), pushes through its own remote helper or
+  receive-pack command, or relies on the repository's own hooks can fail inside every role and pass in
   your shell. On the roadmap repository that is `tools/loop-push.test.ts` (41 of 63 tests in the third dry run).
 - **Your own global and system git config are not read.** `GIT_CONFIG_GLOBAL` names a file of the role's own
   that holds only your `user.name` and `user.email`, and `GIT_CONFIG_NOSYSTEM` is set. An alias, a default
@@ -251,8 +255,9 @@ A launcher for another agent (a Gemini command line, say) is one new file here, 
 else in the kit changes: `ROLE_MODELS` finds it by its name. It must:
 
 1. take `[model] <prompt>` as `claude-code.sh` does, the model optional and first, the prompt last;
-2. refuse to start unless the environment is the one `run-role` builds, or `COACH_TRIGGER` is set (then scrub
-   itself as the two launchers here do);
+2. refuse to start unless the environment is the one `run-role` builds, or `COACH_TRIGGER` is set and
+   `COACH_START` names a fresh start record from `watch.py` (check it and remove it as the two launchers here do,
+   `coach_start_taken`; refuse when it does not), and then scrub itself as they do;
 3. give the role no web tool, no sub-agent and none of this machine's own settings, and turn the agent's own
    attribution lines off where it has any;
 4. write the stream under `$ROOT/role-runs/` and print a summary with the model, the tools, turns or their

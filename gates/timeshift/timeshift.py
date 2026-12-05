@@ -27,7 +27,8 @@ the offset from now: at a shift of whole days SHIFT_DAYS holds it and SHIFT_MS i
 holds it, to the millisecond, and SHIFT_DAYS is 0) and each --clock-env NAME=FORMAT (formats: days, ms, seconds,
 faketime "+<seconds>s", epoch, iso; days is whole days, rounded down). The runner, or a shim it loads, must read one
 of those and move its clock; this script cannot do that for it. Exit status 0 of the command is a pass, anything else
-a failure of that file.
+a failure of that file, whatever the number: a file that fails at shift 0 is not counted at any shift, and the bisect
+looks for the first day the file fails at all (the report shows the status seen where the failure was found).
 The probe prints the current Unix time in seconds as the runner sees it. It is run at shift 0 and at +400 days: when
 the two do not differ by about 400 days the runner cannot be clock-shifted this way, and the script says so and
 exits 3. --cmd without --probe-cmd also exits 3: a run nobody showed to be shifted is not a clean run.
@@ -38,7 +39,8 @@ edge moment and the edges were reported clean).
 
 Each failure that appears at a shift and not at 0 is bisected to the first failing day.
 Exit status: 0 no dated failure; 1 a dated failure was found; 3 COULD-NOT-RUN (the runner did not start, wrote no
-report, or its clock cannot be shifted; a bad argument): never a pass and never a finding. Never prints secrets.
+report or a report in which no test ran (report_problem), or its clock cannot be shifted; a bad argument): never a
+pass and never a finding. Never prints secrets.
 Limits: without --cmd only vitest runs and only Node's Date is shifted. Tests whose clock comes from outside
 (openssl, file times, shell scripts) fail falsely; known.json lists those files of the first repository and the suite
 mode skips them (every mode, since 2026-12-02). With --cmd: a failure is a file's exit status, not a named test; --suite is not available (name the
@@ -158,16 +160,23 @@ def node_env(shift, shift_ms):
                 NODE_OPTIONS="--import " + os.path.join(HERE, "shift.mjs"))
 
 
+EDGE_WINDOW = dt.timedelta(days=366)
+EDGE_OFFSETS = (dt.timedelta(hours=-13), dt.timedelta(minutes=-30), dt.timedelta(minutes=30))   # from a month start
+
+
 def edge_instants(now):
-    """Risky wall-clock moments in the next year: either side of year and month ends, leap day."""
-    y, out = now.year, []
-    for year in (y, y + 1):
-        for month in range(1, 13):
-            start = dt.datetime(year, month, 1, tzinfo=dt.timezone.utc)
-            for at in (start - dt.timedelta(minutes=30), start + dt.timedelta(minutes=30), start - dt.timedelta(hours=13)):
-                if now < at <= now + dt.timedelta(days=366):
-                    out.append(at)
-    return sorted(set(out))
+    """Risky wall-clock moments in the next year: either side of year and month ends, leap day.
+    Each moment is a month start (UTC) plus one of EDGE_OFFSETS, kept when it lies in (now, now + EDGE_WINDOW]. The
+    month starts are walked from the one of now's month until a start's earliest moment is past the window, so a run
+    late in December still reaches the year end the window holds (self-run R20261204-2 D-12)."""
+    end, out = now + EDGE_WINDOW, []
+    year, month = now.year, now.month
+    while True:
+        start = dt.datetime(year, month, 1, tzinfo=dt.timezone.utc)
+        if start + min(EDGE_OFFSETS) > end:
+            return sorted(set(out))
+        out += [start + off for off in EDGE_OFFSETS if now < start + off <= end]
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
 
 
 def checked_test_files(wt, files):
@@ -179,6 +188,32 @@ def checked_test_files(wt, files):
         real = G.safe_path(os.path.join(wt, f), roots=[wt])
         out.append(os.path.relpath(real, wt))
     return out
+
+
+def report_problem(data, wt, files):
+    """Why a vitest JSON report shows no test that ran, else None; a clean report of nothing is not a clean run (the
+    rule of presync_check.vitest, self-run R20261204-2 D-1): no test result (testResults empty, missing or not a list of
+    results); no file failed and numTotalTests or numPassedTests is 0; a file given that the report does not list; or a
+    file listed with a status other than failed and no test that passed (vitest lists a file whose tests were all
+    skipped as passed)."""
+    results = data.get("testResults") if isinstance(data, dict) else None
+    if (not isinstance(results, list) or not results
+            or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in results)):
+        return "the report holds no test result (testResults empty, missing or not a list of results)"
+    failed, ran = set(), set()
+    for r in results:
+        rel, tests = os.path.relpath(os.path.join(wt, r["name"]), wt), r.get("assertionResults")
+        if r.get("status") == "failed":
+            failed.add(rel)
+        elif r.get("status") == "passed" and (not isinstance(tests, list) or any(
+                isinstance(t, dict) and t.get("status") == "passed" for t in tests)):
+            ran.add(rel)
+    if not failed and (data.get("numTotalTests", 1) == 0 or data.get("numPassedTests", 1) == 0):
+        return "the report counts no test that passed (numTotalTests or numPassedTests is 0)"
+    not_run = [f for f in files if os.path.normpath(f) not in failed | ran]
+    if not_run:
+        return f"no test ran in {', '.join(not_run)} (not in the report, or no test in it passed)"
+    return None
 
 
 def parse_report(data, wt):
@@ -215,15 +250,25 @@ def run(wt, files, shift, workers, shift_ms=None):
     finally:
         if os.path.exists(out):
             os.unlink(out)
+    why = report_problem(data, wt, files)
+    if why:
+        could_not_run(f"vitest at shift {shift}{f' ({shift_ms} ms)' if shift_ms else ''}: {why}")
     return parse_report(data, wt)
 
 
+def failure_id(key):
+    """What makes two failures the same one. Under --cmd a failure is its file's, whatever exit status the command
+    gave (a runner may exit with its count of failing tests, so the status changes from day to day); under vitest it
+    is the named test. Used at every comparison: shift 0, the bisect, the edge moments (self-run R20261204-2 D-11)."""
+    return key[0] if CMD is not None else key
+
+
 def bisect(wt, key, hi, workers):
-    """First shift in (0, hi] at which `key` fails, by binary search on its file alone."""
+    """First shift in (0, hi] at which `key` fails (failure_id), by binary search on its file alone."""
     lo = 0
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        if key in run(wt, [key[0]], mid, workers):
+        if failure_id(key) in {failure_id(k) for k in run(wt, [key[0]], mid, workers)}:
             hi = mid
         else:
             lo = mid
@@ -310,6 +355,7 @@ def main():
         return text, rows
 
     base = run(wt, files, 0, a.workers)
+    base_ids = {failure_id(k) for k in base}
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=wt, capture_output=True, text=True,
                           check=False).stdout.strip()
     mode = "suite" if a.suite else "gate"
@@ -320,15 +366,18 @@ def main():
         lines.insert(2, f"Runner: {CMD[0]} (--cmd, one run per file); probe clock moved {moved:.1f} days under +{PROBE_DAYS}"
                      + (f"; {edge_moved:.3f} days under SHIFT_MS={PROBE_EDGE_MS} (as at an edge moment)"
                         if edge_moved is not None else ""))
-    found, skipped = [], 0
+    found, skipped, bisected = [], 0, set()
     todo = [f"+{s}" for s in shifts] + (["the edge moments"] if a.edges else [])
     save(lines, found, skipped, f"not finished: shift 0 has run; still to run: {', '.join(todo)}")
     for i, s in enumerate(shifts):
-        new = {k: v for k, v in run(wt, files, s, a.workers).items() if k not in base}
+        new = {k: v for k, v in run(wt, files, s, a.workers).items() if failure_id(k) not in base_ids}
         for key, msg in sorted(new.items()):
             if key[0] in known:
                 skipped += 1
                 continue
+            if failure_id(key) in bisected:   # found at an earlier shift already: its first day is in the report
+                continue
+            bisected.add(failure_id(key))
             day = bisect(wt, key, s, a.workers)
             found.append((today + dt.timedelta(days=day), day, key, msg))
         lines.append(f"Shift +{s}: {len(new)} new failures")
@@ -340,15 +389,15 @@ def main():
         hits = {}
         for n, at in enumerate(moments, 1):
             new = run(wt, files, 0, a.workers, int((at - now).total_seconds() * 1000))
-            for key, msg in new.items():
-                if key not in base and key[0] not in known:
-                    hits.setdefault(key, (at, msg))
+            for key, msg in sorted(new.items()):
+                if failure_id(key) not in base_ids and key[0] not in known:
+                    hits.setdefault(failure_id(key), (key, at, msg))
             edge_found = found + [(h_at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg)
-                                  for key, (h_at, msg) in hits.items()]
+                                  for key, h_at, msg in hits.values()]
             save(lines + [f"Edge instants tried: {n} of {len(moments)}; tests failing at one: {len(hits)}"], edge_found,
                  skipped, f"not finished: {n} of {len(moments)} edge moments have run")
         lines.append(f"Edge instants tried: {len(moments)}; tests failing at one: {len(hits)}")
-        for key, (at, msg) in sorted(hits.items()):
+        for key, at, msg in sorted(hits.values(), key=lambda h: h[0]):
             found.append((at.strftime("%Y-%m-%d %H:%M UTC") + " (edge)", 0, key, msg))
     text, rows = save(lines, found, skipped, "complete")
     print(text, end="")

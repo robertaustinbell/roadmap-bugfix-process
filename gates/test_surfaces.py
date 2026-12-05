@@ -353,5 +353,207 @@ class Sources(unittest.TestCase):
         self.assertIn('surface lines', self.out(*ok))
 
 
+SENTENCE = 'No reading is ever lost.'
+
+
+def committed_rows(case, files, *config):
+    """(folder, diff_rows) for one commit that writes `files` ({path: text}) into a new repository in the system temp
+    folder, with git's own diff. The folder is removed when the test ends."""
+    tmp = tempfile.TemporaryDirectory(prefix='surfaces-diff-')
+    case.addCleanup(tmp.cleanup)
+    d = os.path.realpath(tmp.name)
+    git(d, 'init', '-q')
+    for c in config:
+        git(d, 'config', *c)
+    write(f'{d}/README.md', 'base\n')
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'base')
+    for path, text in files.items():
+        os.makedirs(os.path.dirname(f'{d}/{path}'), exist_ok=True)
+        with open(f'{d}/{path}', 'w', encoding='utf-8') as f:
+            f.write(text)
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'fix')
+    return d, S.diff_rows(git_diff(d))
+
+
+def git_diff(d, *args):
+    """git's own -U0 diff of the last commit, decoded without turning a '\\r' into a line break."""
+    return sp.run(['git', *(args or ('diff', '-U0', '--no-color', 'HEAD~1..HEAD', '--'))], cwd=d, check=True,
+                  capture_output=True).stdout.decode('utf-8', 'replace')
+
+
+class DiffPaths(unittest.TestCase):
+    """Every added line of every file is read: whatever the file is named, and whatever the line starts with
+    (self-run R20261204-2 D-5). The diff is git's own, as surfaces.py asks for it."""
+    def listed(self, files, where, *config):
+        _, rows = committed_rows(self, files, *config)
+        self.assertIn(('code comment', where, SENTENCE), rows, rows)
+
+    def test_a_comment_in_a_file_whose_name_has_a_space_is_listed(self):
+        self.listed({'app/my notes.ts': f'// {SENTENCE}\n'}, 'app/my notes.ts:1')
+
+    def test_a_comment_in_a_file_whose_name_is_not_ascii_is_listed(self):
+        self.listed({'app/café.ts': f'// {SENTENCE}\n'}, 'app/café.ts:1')
+        self.listed({'app/café.ts': f'// {SENTENCE}\n'}, 'app/café.ts:1', ('core.quotePath', 'false'))
+
+    def test_a_comment_in_a_file_whose_name_git_quotes_for_another_reason_is_listed(self):
+        for name in ('app/my café.ts', 'app/q"x.ts', 'app/back\\slash.ts', 'app/tab\tx.ts', 'app/日本.swift'):
+            with self.subTest(name=name):
+                self.listed({name: f'// {SENTENCE}\n'}, f'{name}:1')
+
+    def test_a_comment_after_an_added_line_that_starts_with_two_plus_signs_is_listed(self):
+        self.listed({'app/a.js': f'let i = 0;\n++ i;\n// {SENTENCE}\n'}, 'app/a.js:3')
+        self.listed({'app/a.js': f'let i = 0;\n++i;\n++ b/x;\n// {SENTENCE}\n'}, 'app/a.js:4')
+
+    def test_a_removed_line_that_starts_with_two_minus_signs_beside_an_added_one_with_two_plus_signs(self):
+        d, _ = committed_rows(self, {'app/a.js': 'let i = 0;\n-- i;\n'})
+        write(f'{d}/app/a.js', f'let i = 0;\n++ i;\n// {SENTENCE}\n')
+        git(d, 'commit', '-q', '-am', 'swap')
+        self.assertEqual(S.diff_rows(git_diff(d)), [('code comment', 'app/a.js:3', SENTENCE)])
+
+    def test_a_comment_after_a_line_holding_a_form_feed_or_a_unicode_line_break_is_listed_at_its_line(self):
+        for sep in ('\x0c', '\x0b', '\x1c', '\x85', '\u2028', '\u2029', '\r'):
+            with self.subTest(sep=repr(sep)):
+                self.listed({'app/s.ts': f'const s = "a{sep}b";\n// {SENTENCE}\n'}, 'app/s.ts:2')
+        d, _ = committed_rows(self, {'app/s.ts': f'const s = "a\rb";\r\n// {SENTENCE}\r\n'})   # CRLF, read by collect
+        rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+        self.assertIn(('code comment', 'app/s.ts:2', SENTENCE), rows)
+
+    def test_a_comment_in_the_file_after_a_deleted_or_a_binary_file_is_listed(self):
+        d, _ = committed_rows(self, {'app/old.ts': '// gone\n', 'app/img.bin': 'a\x00b'})
+        os.remove(f'{d}/app/old.ts')
+        with open(f'{d}/app/img.bin', 'wb') as f:
+            f.write(b'c\x00d')
+        write(f'{d}/app/z.ts', f'// {SENTENCE}\n')
+        git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'more')
+        self.assertEqual(S.diff_rows(git_diff(d)), [('code comment', 'app/z.ts:1', SENTENCE)])
+
+    def test_a_diff_git_does_not_write_is_refused_not_read(self):
+        head = 'diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n'
+        for bad in (head + '@@ garbled @@\n+// x\n',                     # a hunk header it cannot read
+                    head + '@@ -0,0 +1,2 @@\n+// x\n',                    # cut short
+                    head + '@@ -0,0 +1 @@\n+// x\nstray\n+// y\n',      # an added line outside a hunk
+                    head + '@@ -1 +1 @@\nstray\n',                        # a line the counts do not allow
+                    'diff --git x.ts x.ts\n--- x.ts\n+++ x.ts\n@@ -0,0 +1 @@\n+// x\n'):   # no b/ prefix
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                S.diff_rows(bad)
+
+    def test_collect_asks_for_the_prefixes_whatever_the_repository_sets(self):
+        for setting in (('diff.noprefix', 'true'), ('diff.mnemonicPrefix', 'true'), ('core.quotePath', 'true')):
+            with self.subTest(setting=setting):
+                d, _ = committed_rows(self, {'app/my café.ts': f'// {SENTENCE}\n'})
+                git(d, 'config', *setting)                     # after the plain diff above, before collect's own
+                rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+                self.assertIn(('code comment', 'app/my café.ts:1', SENTENCE), rows)
+
+    def test_control_a_comment_in_a_plain_file_name_is_listed(self):
+        self.listed({'app/b.js': f'let i = 0;\n// {SENTENCE}\n'}, 'app/b.js:2')
+
+
+class PythonCodeComments(unittest.TestCase):
+    """A '#' comment (alone or after code) and each docstring line a fix adds to a Python file that is not a test_*.py
+    file are listed; a comment after code in a '//' language too (self-run R20261204-2 D-4)."""
+    def rows(self, path, text):
+        return committed_rows(self, {path: text})[1]
+
+    def texts(self, path, text):
+        return [r[2] for r in self.rows(path, text)]
+
+    def test_a_hash_comment_added_to_a_python_file_is_listed(self):
+        self.assertEqual(self.rows('gates/fix.py', '# The guard never lets an empty list through.\nX = 1\n'),
+                         [('code comment', 'gates/fix.py:1', 'The guard never lets an empty list through.')])
+
+    def test_an_indented_hash_comment_in_a_python_function_is_listed(self):
+        self.assertIn('every refusal now fires on any input',
+                      self.texts('gates/fix.py', 'def f(xs):\n    # every refusal now fires on any input\n    return xs\n'))
+
+    def test_a_hash_comment_after_code_is_listed_and_a_hash_inside_a_string_is_not(self):
+        self.assertEqual(self.texts('a.py', 'x = 1  # never zero\ns = "a # b"\nt = \'c # d\'  # real one\n'
+                                            'u = """e # f"""\nv = f"{x} # g"\n'), ['never zero', 'real one'])
+
+    def test_a_one_line_docstring_added_to_a_python_function_is_listed(self):
+        self.assertEqual(self.rows('gates/fix.py', 'def f(xs):\n    """Always refuse an empty list."""\n    return xs\n'),
+                         [('code comment', 'gates/fix.py:2', 'Always refuse an empty list.')])
+
+    def test_every_line_of_a_docstring_that_spans_lines_is_listed_at_its_own_line(self):
+        text = 'def f():\n    """Refuse it.\n\n    Every row is kept.\n    No row is lost."""\n    return 1\n'
+        self.assertEqual(self.rows('m.py', text), [('code comment', 'm.py:2', 'Refuse it.'),
+                                                   ('code comment', 'm.py:4', 'Every row is kept.'),
+                                                   ('code comment', 'm.py:5', 'No row is lost.')])
+        text = '"""\nModule text, never empty.\n"""  # and a note\nimport os\n'
+        self.assertEqual(self.texts('m.py', text), ['Module text, never empty.', 'and a note'])
+
+    def test_each_quote_and_prefix_form_of_a_docstring_is_listed(self):
+        q3 = "'" * 3
+        for doc in ("'Single.'", '"Double."', f'{q3}Triple single.{q3}', 'r"""Raw."""', 'u"Unicode."',
+                    f'R{q3}Raw.{q3}', '"Ends with a semicolon.";'):
+            with self.subTest(doc=doc):
+                self.assertEqual(len(self.texts('m.py', f'class C:\n    {doc}\n')), 1)
+
+    def test_a_string_that_is_not_a_statement_by_itself_is_not_listed(self):
+        text = ('x = """data, every row"""\nfoo("a message, never shown")\ncall(\n    "an argument, always",\n)\n'
+                'y = """\n# not a comment\nmore data\n"""\nz = """a {}""".format(1)\nw = ("text"\n     "more")\n')
+        self.assertEqual(self.texts('m.py', text), [])
+
+    def test_a_docstring_on_the_line_of_its_def_async_def_or_class_header_is_listed(self):
+        q3 = "'" * 3
+        for text, want in (('def f(): """Never empty."""', {1: ['Never empty.']}),
+                           ('async def g(x): "Always set."', {1: ['Always set.']}),
+                           ('class C: "Always set."', {1: ['Always set.']}),
+                           (f'    class D(Base): r{q3}Raw, never empty.{q3}  # and a note',
+                            {1: ['Raw, never empty.', 'and a note']}),
+                           ('def f(x="a", y={1: 2}) -> "T": "Every row."', {1: ['Every row.']}),
+                           ('def f(): """Opens here.\n    Ends here."""', {1: ['Opens here.'], 2: ['Ends here.']}),
+                           ('def f(\n    x,\n) -> int: "Never empty."', {3: ['Never empty.']}),
+                           ('def f(x): \\\n    "Never empty."', {2: ['Never empty.']}),
+                           ('def f() -> lambda: 1: "Never empty."', {1: ['Never empty.']})):
+            with self.subTest(text=text):
+                self.assertEqual(S.python_notes(text.split('\n')), want)
+        self.assertEqual(self.rows('gates/fix.py', 'class C: "Always set."\n'),
+                         [('code comment', 'gates/fix.py:1', 'Always set.')])
+
+    def test_control_a_string_after_other_code_on_its_line_or_a_line_joined_to_it_is_not_a_docstring(self):
+        for line in ('if x: "never shown"', 'x = 1; "never shown"', 'def f(): return "never shown"',
+                     'def f(): x = "never shown"', 'class C: x = 1; "never shown"', 'f = lambda: "never shown"',
+                     'd = {"k": "never shown"}', 'define: "never shown"', 'classes: "never shown"',
+                     'def f(): "never shown".upper()', 'def f(x=lambda: "never shown"): pass',
+                     'x = (\n    1): "never shown"', 'def f(): pass\n"never shown" if x else 1',
+                     'def f(): x: "never shown"', 'def f(): g = lambda: "never shown"',
+                     'class C: x: "never shown"', 'def f():\n    g = lambda: "never shown"',
+                     'assert x, \\\n    "never shown"', 'x = 1 + \\\n    \\\n    "never shown"'):
+            with self.subTest(line=line):
+                self.assertEqual(S.python_notes(line.split('\n')), {})
+
+    def test_a_line_added_inside_an_older_docstring_or_string_is_read_from_the_whole_file(self):
+        d, _ = committed_rows(self, {'m.py': 'def f():\n    """Refuse it.\n\n    Old text.\n    """\n'
+                                             'S = """\nold data\n"""\n'})
+        write(f'{d}/m.py', 'def f():\n    """Refuse it.\n\n    Every row is kept.\n    """\nS = """\n# data, never a comment\n"""\n')
+        git(d, 'commit', '-q', '-am', 'edit')
+        rows, _ = S.collect(worktree=d, base=git(d, 'rev-parse', 'HEAD~1'), head='HEAD')
+        self.assertIn(('code comment', 'm.py:4', 'Every row is kept.'), rows)
+        self.assertNotIn('data, never a comment', [r[2] for r in rows])
+
+    def test_a_shebang_is_not_a_comment_and_a_note_beside_an_import_is(self):
+        self.assertEqual(self.texts('s.py', '#!/usr/bin/env python3\nimport os  # noqa: F401 (read by the caller)\n'),
+                         ['noqa: F401 (read by the caller)'])
+
+    def test_control_a_python_test_file_is_still_written_by_hand(self):
+        self.assertEqual(self.rows('gates/test_fix.py', '# every row\ndef test_x():\n    """Always."""\n'), [])
+
+    def test_a_comment_after_code_in_a_slash_language_is_listed_and_one_inside_a_string_is_not(self):
+        for path, line, want in (('app/a.ts', 'const n = 2; // never zero', ['never zero']),
+                                 ('app/a.ts', 'const n = 2; /* never zero */', ['never zero */']),
+                                 ('app/a.swift', 'let n = 2 // never zero', ['never zero']),
+                                 ('app/a.js', 'const u = "http://x"; // the real one', ['the real one']),
+                                 ('app/a.js', "const u = 'a // b', v = `c /* d`;", []),
+                                 ('app/a.js', 'const e = "say \\"//\\" twice";', [])):
+            with self.subTest(line=line):
+                self.assertEqual(self.texts(path, line + '\n'), want)
+        self.assertEqual(self.rows('app/a.test.ts', "it('keeps rows', () => {}); // every row\n"),
+                         [('test title', 'app/a.test.ts:1', 'keeps rows'), ('test comment', 'app/a.test.ts:1', 'every row')])
+
+    def test_control_a_slash_comment_added_to_a_typescript_file_is_listed(self):
+        self.assertEqual(self.rows('app/fix.ts', '// The guard never lets an empty list through.\nexport const x = 1;\n'),
+                         [('code comment', 'app/fix.ts:1', 'The guard never lets an empty list through.')])
+
 if __name__ == '__main__':
     unittest.main()

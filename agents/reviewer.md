@@ -298,13 +298,12 @@ VERDICT: APPROVE
 HEAD: <full sha>
 ```
 
-What the script (`review_verdict` in `$KIT/gates/gates.py`) reads. It checks less than
-this page asks (only that line 1 holds APPROVE and neither CHANGES nor HOLD, and that
-line 2 matches the head), so the exact shape is yours to get right:
+What the script (`review_verdict` in `$KIT/gates/gates.py`) reads: line 1 must be
+exactly `VERDICT: APPROVE` for an approval (since 2026-12-04 any other first line is
+refused, whatever words it holds), and line 2 must match the head:
 
-- **Line 1** is `VERDICT: APPROVE` or `VERDICT: CHANGES`, and nothing else. The script
-  refuses a first line that holds the word CHANGES or HOLD anywhere, so never write both
-  words, an arrow or a comment on it.
+- **Line 1** is `VERDICT: APPROVE` or `VERDICT: CHANGES`, and nothing else: no other
+  word, an arrow or a comment on it.
 - **Line 2** is `HEAD: <full sha reviewed>`: the word HEAD, a colon, and the full sha of
   the head you reviewed. It must be the head in `STATE.json`.
 - With the high-harm additions, `MODEL:` and `FIXER-MODEL:` go on lines 3 and 4.

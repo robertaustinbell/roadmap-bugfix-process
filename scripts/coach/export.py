@@ -12,7 +12,7 @@ The bundle holds the kit commit this script lives in (or `unknown`), the run fol
 proposals were written, the export date, and every `## <n>. <change>` block with its fields. The rest of
 the file (`## Results to record` and the preamble) is not exported.
 
-It refuses, exits 1 and writes nothing, rather than strip anything, when a block holds:
+It refuses, exits 1 and writes nothing, rather than strip anything, when a block or the header line holds:
   harm class        a class label (H0 to H4, `Harm: U`), a rater pair, or the words "harm class"
   security route    SECURITY-ROUTE, security-private, PRIVATE-by-item, private/LEADS, or a private route,
                     item or lead
@@ -21,11 +21,13 @@ It refuses, exits 1 and writes nothing, rather than strip anything, when a block
   secret            secret-shaped text, by the kit's shape rules (gates/gates.py KIT_SHAPES); checked over
                     the whole file, not only the blocks
   personal data     an e-mail address other than a GitHub noreply or example address
-A block that lacks a field, or has a Kind outside the Coach's list, is refused too. Each problem prints as
+A phrase counts also when a line break falls inside it: the rules read each block as one text. A block that
+lacks a field, or has a Kind outside the Coach's list, is refused too. Each problem prints as
 `<file>:<line>: <rule>`, never with the matched text, so the report itself cannot leak.
 
 Absolute paths are redacted: a path inside the run folder or the kit becomes relative to it; any other
-absolute path, and anything under the home folder, becomes `<path>`.
+path under a known top folder (/Users, /home, /tmp, /var, /opt and the rest of ABS_PATH's list), a ~/ path and
+a Windows drive path become `<path>`.
 
 Exit 0 = bundle written (or check passed), 1 = refused, 2 = no TRIALS-PROPOSED.md or bad arguments.
 Configuration: arguments only. Standard library only.
@@ -50,37 +52,55 @@ BLOCK = re.compile(r'^##\s+\d+\.\s+\S')
 SECTION = re.compile(r'^##\s')
 FIELD_LINE = re.compile(r'^([A-Za-z][A-Za-z /.-]*):([^\n]*)$')
 
-# rule -> patterns. Case-insensitive unless the pattern sets its own flags.
+# rule -> patterns. Case-insensitive unless the pattern sets its own flags. The patterns run over a whole block at
+# once, and the space between two words may be any run of white space, a line break included: a phrase the Coach's
+# hard wrap splits over two lines is the same phrase.
 _NB = r'(?<![A-Za-z0-9_])'     # not inside a word
 _NA = r'(?![A-Za-z0-9_])'
+_S = r'[\s_-]'                 # between two words: white space (line breaks too), `_` or `-`
 RULES = (
     ('harm class', (
-        re.compile(_NB + r'harm:[ \t]*(?:H[0-4]|U)' + _NA, re.I),     # the SOURCE.md line, rater.md
-        re.compile(_NB + r'harm[ \t_-]+class(?:es)?' + _NA, re.I),     # the words (prepost_check.py check 13)
+        re.compile(_NB + r'harm:\s*(?:H[0-4]|U)' + _NA, re.I),         # the SOURCE.md line, rater.md
+        re.compile(_NB + r'harm' + _S + r'+class(?:es)?' + _NA, re.I),  # the words (prepost_check.py check 13)
         re.compile(_NB + r'H[0-4]' + _NA),                             # a bare label: H2, "classed H3"
-        re.compile(_NB + r'raters[ \t]+(?:H[0-4]|U)[ \t]*/', re.I),
+        re.compile(_NB + r'raters\s+(?:H[0-4]|U)\s*/', re.I),
     )),
     ('security route', (
-        re.compile(r'security[ \t_-]*route', re.I),
-        re.compile(r'security[ \t_-]*private', re.I),
-        re.compile(r'private[ \t_-]*by[ \t_-]*item', re.I),
-        re.compile(r'private/leads', re.I),
-        re.compile(_NB + r'private[ \t_-]+(?:security[ \t_-]+)?(?:route|routes|routed|items?|leads?|findings?)' + _NA,
-                   re.I),
-        re.compile(_NB + r'released[ \t_-]+from[ \t_-]+private' + _NA, re.I),
+        re.compile(r'security' + _S + r'*route', re.I),
+        re.compile(r'security' + _S + r'*private', re.I),
+        re.compile(r'private' + _S + r'*by' + _S + r'*item', re.I),
+        re.compile(r'private/\s*leads', re.I),
+        re.compile(_NB + r'private' + _S + r'+(?:security' + _S + r'+)?(?:route|routes|routed|items?|leads?|findings?)'
+                   + _NA, re.I),
+        re.compile(_NB + r'released' + _S + r'+from' + _S + r'+private' + _NA, re.I),
     )),
     ('test-set answer', (
         re.compile(_NB + r'KEY\.md' + _NA),
-        re.compile(_NB + r'answer[ \t_-]*(?:key|keys|list|lists|lines?)' + _NA, re.I),
-        re.compile(_NB + r'(?:expected|sealed|held[ \t-]*out|planted|known)[ \t]+(?:\w+[ \t]+){0,4}answers?' + _NA,
+        re.compile(_NB + r'answer' + _S + r'*(?:key|keys|list|lists|lines?)' + _NA, re.I),
+        re.compile(_NB + r'(?:expected|sealed|held' + _S + r'*out|planted|known)\s+(?:\w+\s+){0,4}answers?' + _NA,
                    re.I),
         re.compile(_NB + r'K\d{1,3}' + _NA),
     )),
     ('personal data', (
-        re.compile(r'[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net|invalid)\b)(?!users\.noreply\.github\.com\b)'
+        # the exceptions hold only when the domain ends there: example.com.<country> is a real domain
+        re.compile(r'[A-Za-z0-9._%+-]+@(?!(?:example\.(?:com|org|net|invalid)|users\.noreply\.github\.com)'
+                   r'(?![\w-]|\.[A-Za-z0-9-]))'
                    r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'),
     )),
 )
+
+
+def rule_hits(start, lines):
+    """(line number, rule) for each rule a pattern finds in lines, read as one text; start is the first line's
+    number. A hit is reported at the line where it begins."""
+    text = '\n'.join(lines)
+    out = []
+    for rule, pats in RULES:
+        for p in pats:
+            for m in p.finditer(text):
+                out.append((start + text.count('\n', 0, m.start()), rule))
+    return out
+
 
 # The kit's shape rules, copied from gates/gates.py for when that file cannot be loaded. _shape_rules() uses the
 # kit's own function when it can.
@@ -142,10 +162,13 @@ def kit_commit():
 
 
 # An absolute path: a Unix path starting at a known top folder, ~/..., or a Windows drive path. The look-behind
-# keeps URLs (https://host/path) and relative paths (a/b) out.
+# keeps URLs (https://host/path) and relative paths (a/b) out. A path may follow a colon (`see:<path>`) or
+# `file://`: the `//` of any other scheme is never followed by a top folder at its first slash.
 _PATH_END = r'[^\s`\'"<>()\[\]{},;|]*'
 ABS_PATH = re.compile(
-    r'(?<![\w.~:/$-])/(?:Users|home|root|private|tmp|var|opt|Volumes|mnt|srv|etc|usr|nix|workspace|data)'
+    r'(?:(?<![\w.~/$-])|(?<=file://))'
+    r'/(?:Users|home|root|private|tmp|var|opt|Volumes|mnt|srv|etc|usr|nix|workspace|data|media|run|net|afs|scratch'
+    r'|cygdrive|Library)'
     r'(?=/|\b)' + _PATH_END
     + r'|(?<![\w/])~/' + _PATH_END
     + r'|(?<![\w])[A-Za-z]:\\' + r'[^\s`\'"<>()\[\]{},;|]*')
@@ -185,13 +208,14 @@ class Redactor:
 
 
 def parse(lines):
-    """(header match or None, [(start line number, [lines])]) for each `## <n>.` block. A block ends at the next
-    `## ` heading. Line numbers are 1-based."""
-    header = None
+    """(header match or None, its line number or None, [(start line number, [lines])]) for each `## <n>.` block.
+    A block ends at the next `## ` heading. Line numbers are 1-based."""
+    header = header_n = None
     blocks, cur = [], None
     for i, ln in enumerate(lines, 1):
         if header is None and i <= 3:
             header = HEADER.match(ln) or None
+            header_n = i if header else None
         if SECTION.match(ln):
             cur = None
             if BLOCK.match(ln):
@@ -200,22 +224,24 @@ def parse(lines):
             continue
         if cur is not None:
             cur[1].append(ln)
-    return header, blocks
+    return header, header_n, blocks
 
 
-def problems(path, lines, blocks):
+def problems(path, lines, blocks, header_n):
+    """Every (line number, rule) that refuses the export. The rules run over every line that reaches the bundle:
+    the header line (its time is copied) and each block."""
     out = []
     shapes = _shape_rules()
     for i, ln in enumerate(lines, 1):        # secrets: the whole file
         for rule in shapes(ln):
             out.append((i, f'secret-shaped text ({rule})'))
+    if header_n is not None:
+        out += rule_hits(header_n, [lines[header_n - 1]])
     for start, blk in blocks:
+        out += rule_hits(start, blk)
         seen = {}
         for k, ln in enumerate(blk):
             n = start + k
-            for rule, pats in RULES:
-                if any(p.search(ln) for p in pats):
-                    out.append((n, rule))
             m = FIELD_LINE.match(ln)
             if m and m.group(1) in FIELDS:
                 seen.setdefault(m.group(1), (n, m.group(2).strip()))
@@ -282,12 +308,12 @@ def main(argv):
     except (OSError, UnicodeDecodeError) as e:
         print(f'export.py: cannot read {src}: {type(e).__name__}', file=sys.stderr)
         return 2
-    header, blocks = parse(lines)
+    header, header_n, blocks = parse(lines)
     shown = os.path.join(a.run, 'coach', 'TRIALS-PROPOSED.md')
     if not blocks:
         print(f'export.py: {shown}: no proposal blocks (## <n>. <change>); nothing to export', file=sys.stderr)
         return 1
-    found = problems(src, lines, blocks)
+    found = problems(src, lines, blocks, header_n)
     if found:
         for n, rule in found:
             print(f'{shown}:{n}: {rule}', file=sys.stderr)

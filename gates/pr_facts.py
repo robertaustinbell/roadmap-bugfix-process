@@ -12,7 +12,7 @@ prepost_check.py FAILs when a body states these facts by hand outside the block.
 
 Usage (preview): pr_facts.py --worktree W --head SHA --folder F [--no-network]
 Under NO_FETCH=1 (a repository with no remote) it starts no gh process and fetches nothing: the block says the open
-PRs were not checked.
+PRs were not checked. With --no-network the open PRs are not read either, and the block says so.
 """
 import argparse, datetime, glob, json, os, re, subprocess as sp, sys
 
@@ -109,9 +109,11 @@ def latest_green(folder, wt, head):
 
 def build(wt, head, folder, prs=None, now=None, base=None, unread=None):
     """The generated block. base: the ref the fix is compared with (default: the BASE_REF setting). unread: a reason
-    the open PRs were not read (NO_FETCH=1); the block then says so and no gh call is made. Under NO_FETCH=1 that
-    reason is set here when the caller gave neither a reason nor a list, so no caller can start gh by leaving it out."""
-    if NO_FETCH and unread is None and prs is None:
+    the open PRs were not read (NO_FETCH=1, or the preview's --no-network); the block then says so and no gh call is
+    made. Under NO_FETCH=1 that reason is set here when the caller gave none, whether or not it gave a list: no list
+    was read from a remote, so the block never says "none" for it (2026-12-04, self-run R20261204-2 D-7: the preview
+    passed an empty list and the block said none)."""
+    if NO_FETCH and unread is None:
         unread = NO_FETCH_WHY
     base = _base(base)
     name = base.split('/', 1)[1] if '/' in base else base
@@ -188,4 +190,6 @@ if __name__ == '__main__':
         wt, head, folder = G.safe_path(a.worktree), G.checked(a.head, G.SHA_RE, 'sha'), G.safe_path(a.folder)
     except G.GateError as e:
         raise SystemExit(f'pr_facts: {e}')
-    print(build(wt, head, folder, prs=[] if a.no_network else None))
+    # --no-network reads no open PR, so the block says they were not checked, never "none" (NO_FETCH=1's reason first).
+    print(build(wt, head, folder, unread=NO_FETCH_WHY if NO_FETCH else
+                ('--no-network: the open PRs were not read' if a.no_network else None)))

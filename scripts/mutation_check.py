@@ -4,11 +4,14 @@
 A gate whose removal changes no test outcome is either untested or ceremony. Each mutation below is
 an exact text replacement in a temporary copy of scripts/publish/driver.py; the real file is never
 touched. A mutation whose text no longer exists in the driver is an error (the list has drifted).
+A removal counts as caught only when the tests pass on an unmutated copy in the same layout (the control): a copy
+that cannot even be imported would fail every test whatever was removed.
 
 Run from the repo root:  python3 scripts/mutation_check.py
 Exit 0 = every mutation was caught by at least one test.
 """
 import os
+import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -48,7 +51,20 @@ MUTATIONS = [
     ('only listed maintainers count', '        return login in maint\n', '        return True\n'),
     ('who closed it must count', '            if counts(who):\n', '            if True:\n'),
     ('placeholders in the body', '    if holes:\n', '    if False:\n'),
+    ('suite report holds a test result', "need(isinstance(res, list) and res and", "need(True or isinstance(res, list) and res and"),
+    ('suite report holds a test that passed', "    need(sj.get('numTotalTests', 1) != 0 and", "    need(True or sj.get('numTotalTests', 1) != 0 and"),
 ]
+
+
+def copy_folder(t):
+    """Lay out a folder `t` for copies of the driver as the kit holds it: scripts/publish/driver.py (the returned
+    path), scripts/loopenv.py beside scripts/ (the driver reads it at import and exits without it while LOOP_CONFIG
+    is set, which tests/test_driver.py sets), and templates/. The folder holds no loop.env, so no setting is read
+    from a file."""
+    os.makedirs(os.path.join(t, 'scripts', 'publish'))
+    shutil.copy(os.path.join(ROOT, 'scripts', 'loopenv.py'), os.path.join(t, 'scripts', 'loopenv.py'))
+    os.symlink(os.path.join(ROOT, 'templates'), os.path.join(t, 'templates'))
+    return os.path.join(t, 'scripts', 'publish', 'driver.py')
 
 
 def main():
@@ -62,15 +78,19 @@ def main():
         sys.exit('tests fail on the unmutated driver; fix that first\n' + base.stderr[-2000:])
     survived = []
     with tempfile.TemporaryDirectory() as t:
-        os.makedirs(os.path.join(t, 'scripts', 'publish'))
-        os.symlink(os.path.join(ROOT, 'templates'), os.path.join(t, 'templates'))
-        path = os.path.join(t, 'scripts', 'publish', 'driver.py')
-        for gate, old, new in MUTATIONS:
+        path = copy_folder(t)
+
+        def run(text):
             with open(path, 'w') as f:
-                f.write(src.replace(old, new))
-            r = sp.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_driver.py', '-q'], cwd=ROOT,
-                       env=dict(os.environ, DRIVER_PATH=path), capture_output=True, text=True)
-            caught = r.returncode != 0
+                f.write(text)
+            return sp.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_driver.py', '-q'],
+                          cwd=ROOT, env=dict(os.environ, DRIVER_PATH=path), capture_output=True, text=True)
+        control = run(src)
+        if control.returncode:
+            sys.exit('tests fail on an unmutated copy of the driver, so a failure would not mean a gate was removed; '
+                     'fix the copy\'s layout first\n' + (control.stderr + control.stdout)[-2000:])
+        for gate, old, new in MUTATIONS:
+            caught = run(src.replace(old, new)).returncode != 0
             print(f"{'caught  ' if caught else 'SURVIVED'} {gate}")
             if not caught:
                 survived.append(gate)

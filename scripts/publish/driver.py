@@ -339,25 +339,125 @@ def body_problems(body):
     return p
 
 
+def base_file(wt, rev, path):
+    """The bytes of the file path at rev, or None when rev has none. Refuses when it is there and is not a plain file."""
+    r = sp.run(['git', 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
+    need(r.returncode == 0, f'{path} could not be listed at {rev}')
+    if not r.stdout:
+        return None
+    mode, kind, oid = r.stdout.split(b'\t', 1)[0].decode().split()
+    need(kind == 'blob' and mode in ('100644', '100755'), f'{path} at {rev} is not a plain file')
+    r = sp.run(['git', 'cat-file', 'blob', oid], cwd=wt, capture_output=True)
+    need(r.returncode == 0, f'{path} could not be read at {rev}')
+    return r.stdout
+
+
+GITLEAKS_EXTEND_OK = ('usedefault', 'disabledrules')   # the [extend] keys that name no other rules file
+
+
+def _toml_key(k):
+    return '.'.join(p.strip().strip('"\'').strip().lower() for p in k.split('.'))
+
+
+def gitleaks_extends(rules):
+    """The [extend] key of the config text rules (bytes) that makes gitleaks read another rules file, None when
+    there is none: every [extend] key but useDefault and disabledRules, as a table, a dotted key or an inline table,
+    read without case; triple-quoted strings and comments hold no key. Twin of gitleaks_extends in gates/gates.py."""
+    text = re.sub(r"'''.*?'''|\"\"\".*?\"\"\"", "''", rules.decode('utf-8', 'replace'), flags=re.S)
+    table = ''
+    for line in (l.strip() for l in text.splitlines()):
+        head = re.match(r'\[\[\s*([^\[\]]+?)\s*\]\]|\[\s*([^\[\]]+?)\s*\]', line)
+        if head:
+            table = _toml_key(head.group(1) or head.group(2))
+            continue
+        m = re.match(r'([A-Za-z0-9_\-."\' ]+?)\s*=(.*)', line)
+        if not m:
+            continue
+        key = _toml_key(f'{table}.{m.group(1)}' if table else m.group(1))
+        if key == 'extend':                                           # an inline table: extend = { ... }
+            inner = [_toml_key(k) for k in re.findall(r'([A-Za-z0-9_\-"\']+)\s*=', m.group(2))]
+            bad = [k for k in inner if k not in GITLEAKS_EXTEND_OK]
+            if bad or not inner:
+                return bad[0] if bad else 'extend'
+        elif key.startswith('extend.') and key.split('.')[1] not in GITLEAKS_EXTEND_OK:
+            return key.split('.', 1)[1]
+    return None
+
+
 def gitleaks_ok(wt):
+    """Two gitleaks runs, both by the rules at <upstream>/main: `gitleaks dir` over the worktree, and `gitleaks git`
+    over the branch's own commits (<upstream>/main..HEAD) with --ignore-gitleaks-allow, so every line a branch commit
+    adds is read, including one with an allow comment and one a later commit removes, and with --diff-merges=remerge
+    in --log-opts, so a line that only a merge commit adds is read too. The rules are the base's
+    .gitleaks.toml (gitleaks' default rules when it has none) and .gitleaksignore, copied to a temp folder and named
+    on the command line, so the branch's own copies are not read; a .gitleaksignore at the top of the worktree that
+    is not the base's is refused, since gitleaks reads that copy whatever it is told, and so is a base .gitleaks.toml
+    whose [extend] names another rules file. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML are not passed on. Call after
+    merges_clean, which fetches the base. Twin: gitleaks_scan in gates/gates.py."""
+    import tempfile
     if not shutil.which(GITLEAKS) and not os.path.exists(GITLEAKS):
         sys.exit('gitleaks not found (set GITLEAKS_BIN); refusing rather than skipping the secret scan')
-    cfg = ['--config', '.gitleaks.toml'] if os.path.exists(os.path.join(wt, '.gitleaks.toml')) else []
-    r = sp.run([GITLEAKS, 'dir', '.', '--redact', '--no-banner', *cfg, '--exit-code', '1'],
-               cwd=wt, capture_output=True, text=True)
-    return r.returncode == 0
+    base = f'{UP_REMOTE}/main'
+    r = sp.run(['git', 'rev-parse', '--verify', '-q', '--end-of-options', base + '^{commit}'], cwd=wt,
+               capture_output=True, text=True)
+    sha = r.stdout.strip() if r.returncode == 0 else ''
+    need(bool(sha), f'{base} does not name a commit, so its gitleaks rules cannot be read')
+    rules, ignore = base_file(wt, base, '.gitleaks.toml'), base_file(wt, base, '.gitleaksignore')
+    extends = None if rules is None else gitleaks_extends(rules)
+    need(extends is None, f'.gitleaks.toml at {base} extends another rules file ([extend] {extends}); the scans take '
+         "every rule from the base's own file")
+    root = os.path.realpath(wt)
+    p = os.path.join(root, '.gitleaksignore')        # gitleaks reads the scanned folder's own copy whatever it is told
+    need(os.path.dirname(os.path.realpath(p)) == root or os.path.islink(p),
+         f'.gitleaksignore in {wt} resolves outside the worktree')
+    here = None if not os.path.lexists(p) else (open(p, 'rb').read() if os.path.isfile(p) and not os.path.islink(p)
+                                                 else b'\0not a plain file')
+    need(here == ignore, f".gitleaksignore in the worktree is not the one at {base}; the tree scan takes its ignore "
+         'list from the base only')
+    env = {k: v for k, v in os.environ.items() if k not in ('GITLEAKS_CONFIG', 'GITLEAKS_CONFIG_TOML')}
+    with tempfile.TemporaryDirectory(prefix='gitleaks-base-') as td:
+        cfg, ign = os.path.join(td, 'gitleaks.toml'), os.path.join(td, 'ignore')
+        os.mkdir(ign)
+        with open(cfg, 'wb') as f:
+            f.write(b'[extend]\nuseDefault = true\n' if rules is None else rules)
+        if ignore is not None:
+            with open(os.path.join(ign, '.gitleaksignore'), 'wb') as f:
+                f.write(ignore)
+        common = ['--redact', '--no-banner', '--config', cfg, '--gitleaks-ignore-path', ign, '--exit-code', '1']
+        tree = sp.run([GITLEAKS, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
+        commits = sp.run([GITLEAKS, 'git', f'--log-opts=--diff-merges=remerge {sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+                         cwd=wt, capture_output=True, text=True, env=env)
+    return tree.returncode == 0 and commits.returncode == 0
+
+
+def rel_to(name, wt):
+    """A test file name from a vitest report (absolute, or relative to wt) as a path relative to the worktree, compared
+    by real path: node reports the real path of a folder reached through a symlink (/tmp and /var on macOS), so a
+    worktree path given through one never matched (self-run R20261204-2 D-8)."""
+    real = os.path.realpath(wt)
+    return os.path.relpath(os.path.realpath(os.path.join(real, name)), real)
 
 
 def suite_ok_at_head(d, wt, head):
-    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head."""
+    """suite.json at head; failures only in KNOWN files, each with a passing solo rerun log at head. A report with no
+    test result in it (an empty or missing testResults list, a result that is not an object, numTotalTests 0) or with
+    no test that passed (numPassedTests 0, or every file's assertionResults holding none with status passed: vitest's
+    JSON reporter lists a file whose tests were all skipped as passed) is could_not_run and refused, as
+    publisher/new_pr.py suite_ok refuses it (self-run R20261204-2 D-1)."""
     need(open(f'{d}/suite-head.txt').read().strip() == head, 'suite not at head')
     sj = strict_load(f'{d}/suite.json')
-    need(isinstance(sj.get('testResults'), list) and sj['testResults'], 'suite.json has no test results')
+    res = sj.get('testResults') if isinstance(sj, dict) else None
+    need(isinstance(res, list) and res and all(isinstance(f, dict) for f in res), 'suite.json has no test results')
+    need(sj.get('numTotalTests', 1) != 0 and sj.get('numPassedTests', 1) != 0
+         and not (all(isinstance(f.get('assertionResults'), list) for f in res)
+                  and not any(isinstance(a, dict) and a.get('status') == 'passed'
+                              for f in res for a in f['assertionResults'])),
+         'suite.json holds no test that passed, so the suite could not run (could_not_run counts as fail)')
     bad = []
     for f in sj['testResults']:
         if f['status'] == 'passed':
             continue
-        rel = f['name'].split(wt.rstrip('/') + '/')[-1]
+        rel = rel_to(f['name'], wt)
         lg = f'{d}/rerun-{os.path.basename(rel)}.log'
         ok = (rel in KNOWN and os.path.exists(lg) and open(lg).readline().strip() == head
               and re.search(r'Tests\s+(\d+) passed \(\1\)', open(lg).read()))
@@ -492,7 +592,7 @@ def publish(folder, go):
     suite_ok_at_head(F, wt, head)
     merges_clean(wt, head)
     fix_commits_present(wt, head)
-    need(gitleaks_ok(wt), 'gitleaks (the CI secret scan) flags this tree')
+    need(gitleaks_ok(wt), "gitleaks (the CI secret scan) flags this tree or the branch's commits")
     title = open(f'{F}/pr-title.txt').read().strip()
     body = open(f'{F}/pr-body.md').read()
     need(0 < len(title) < 200, 'title missing or too long')
@@ -558,7 +658,7 @@ def repair(folder, go):
     need(ff or force, 'repair is not a fast-forward of the pushed head (set ALLOW_FORCE_WITH_LEASE=1 to allow)')
     merges_clean(wt, head)
     fix_commits_present(wt, head)
-    need(gitleaks_ok(wt), 'gitleaks (the CI secret scan) flags this tree')
+    need(gitleaks_ok(wt), "gitleaks (the CI secret scan) flags this tree or the branch's commits")
     comment = open(f'{d}/comment.md').read()
     body = open(f'{d}/body.md').read() if os.path.exists(f'{d}/body.md') else None
     title = open(f'{d}/title.txt').read().strip() if os.path.exists(f'{d}/title.txt') else None
@@ -720,7 +820,7 @@ def loop(R, NEWDIR):
 
     def failures(d, st):
         sj = json.load(open(f'{d}/suite.json'))
-        return [f['name'].split(st['worktree'].rstrip('/') + '/')[-1] for f in sj['testResults'] if f['status'] != 'passed']
+        return [rel_to(f['name'], st['worktree']) for f in sj['testResults'] if f['status'] != 'passed']
 
     def refuse(d, text, msg):
         with open(f'{d}/PUSH-REFUSED.md', 'w') as f:

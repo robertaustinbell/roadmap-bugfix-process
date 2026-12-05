@@ -33,7 +33,7 @@ STORY_FILE,
 SCANNER_TESTS, UPSTREAM_REPO, PUBLISH (off: this copy never publishes, so --go is refused after every gate has run; a
 value that is not on or off refuses --go too. The dry run is unchanged).
 """
-import datetime, glob, json, os, re, sys, unicodedata
+import datetime, json, os, re, sys, unicodedata
 if __name__ == '__main__':
     # Run as a command, read the kit's loop.env first, as the scripts in scripts/ do: a setting set in the
     # environment wins, an unset one comes from the file. Why: on 2026-12-02 the publisher, run by hand outside the
@@ -121,21 +121,16 @@ def suite_ok(F, wt, head):
         raise GateError(f'LOCAL-SUITE failures: {bad}')
 
 
-MAINTAINER_SERIES = re.compile(r'brad-adversary([2-9]|[1-9]\d+)?\.md')   # brad-adversary.md, then 2, 3, ...
-
-
 def maintainer_pass_ok(F, head):
     """(ok, why) for the maintainer's-reviewer pass: the newest brad-adversary*.md must read 'BRAD-ADVERSARY: CLEAR' on
     line 1 and 'HEAD: <the full head>' on line 2 (the repo's own adversary prompt, run on the fix merged onto main).
     The reports are the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ... (agents/maintainer-pass.md)
-    and the highest number is the newest. Any other brad-adversary*.md name (a date, a suffix, a copy, a 1 or a leading
-    zero) is refused, so which report is the newest is never a guess."""
-    names = sorted(os.path.basename(p) for p in glob.glob(f'{F}/brad-adversary*.md'))
-    off = [n for n in names if not MAINTAINER_SERIES.fullmatch(n)]
+    with no gap, and the highest number is the newest. Any other brad-adversary*.md name (a date, a suffix, a copy, a 1
+    or a leading zero), or a gap in the series, is refused, so which report is the newest is never a guess. The same
+    rule holds for review*.md and adversary*.md (gates.report_series reads all three)."""
+    ba, off = G.report_series(F, 'brad-adversary')
     if off:   # a name outside the series
-        return False, (f'{", ".join(off)} not in the series brad-adversary.md, brad-adversary2.md, brad-adversary3.md, ...; '
-                       'rename or remove it so the newest report is known')
-    ba = [f'{F}/{n}' for n in sorted(names, key=lambda n: int(MAINTAINER_SERIES.fullmatch(n).group(1) or 1))]
+        return False, off
     if not ba:
         return False, 'no brad-adversary*.md (the repo .claude/agents/adversary.md pass on the fix merged onto main)'
     lines = open(ba[-1]).read().splitlines() + ['', '']
@@ -258,9 +253,10 @@ def added_lines_scan(wt, head):
 
 
 def tree_scan(wt):
-    """gitleaks over the worktree. It needs no base, so it runs on every repository; it fails closed without its
-    binary; without a .gitleaks.toml in the worktree it runs with gitleaks' default rules and says so. Returns the
-    scan's lines."""
+    """gitleaks over the worktree, and over the branch's own commits with allow comments not honoured, both by the
+    rules at the base: the base's .gitleaks.toml and .gitleaksignore, never the branch's own copies. It fails closed
+    without its binary or a base it can read; without a .gitleaks.toml at the base it runs with gitleaks' default
+    rules and says so. Returns the scan's lines."""
     ok, lines = G.gitleaks_scan(wt)
     if not ok:
         raise GateError('\n'.join(lines))

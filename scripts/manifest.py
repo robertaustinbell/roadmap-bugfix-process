@@ -60,10 +60,14 @@ it took). Every time written is UTC, from the clock.
                                                   each hunt/*/run.json whose outcome starts `candidate` or `fine`.
                                                   A public lead with no such row is listed in `open` by its
                                                   file:line, a private one only as a count. More outcomes than
-                                                  leads is refused: the files disagree. A public lead with no such
-                                                  row whose file:line is on a line of sweep/LEADS.md that says
-                                                  `outside scope` is resolved too, and listed in `outside_scope`:
-                                                  it was outside the session's start scope and went to the Sweep
+                                                  leads is refused: the files disagree. So is a row that names a
+                                                  public lead's file:line without being its one outcome row (a
+                                                  second row, a row for a blocked lead, a reworded row): it is never
+                                                  counted for a private lead. A public
+                                                  lead with no such row whose file:line is on a line of
+                                                  sweep/LEADS.md that says `outside scope` is resolved too, and
+                                                  listed in `outside_scope`: it was outside the session's start
+                                                  scope and went to the Sweep
     manifest.py limit "<text>"                    add one line to `limits` (once)
     manifest.py next "<step>" ["<step>"...]       replace the `next` list
     manifest.py end --state S [--left TEXT]... [--coach-report NAME]
@@ -687,6 +691,12 @@ def count_leads(run):
             rows.remove(hit)
             used += 1
     blocked = sum(1 for line in public if (line.split(' | ') + [''])[1].strip() == 'blocked')
+    sites = [line.split(' | ')[0].lstrip('-* ').strip() for line in public]
+    spare = [r for r in rows if any(names_site(r, site) for site in sites)]
+    if spare:   # a private lead's row is its number only, so a row naming a public lead's file:line is never one
+        raise BadInput(f'{len(spare)} lead outcome(s) name a public lead\'s file:line without being its one outcome row '
+                       '(a second row, a row for a blocked lead, or a reworded one): the files disagree, so nothing '
+                       'was counted')
     if len(rows) > private:
         raise BadInput(f'{len(rows)} lead outcome(s) in the run.json files match no lead line, and there are {private} '
                        'private lead(s): the files disagree, so nothing was counted')

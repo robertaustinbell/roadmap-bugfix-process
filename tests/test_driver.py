@@ -321,6 +321,63 @@ class SuiteEnv(unittest.TestCase):
         self.assertTrue(os.path.isdir(env['TMPDIR']))
 
 
+class SuiteReportWithNoTestThatRan(unittest.TestCase):
+    """suite_ok_at_head refuses a suite.json that holds no test that ran, as publisher/new_pr.py suite_ok does
+    (could_not_run counts as fail; self-run R20261204-2 D-1)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+
+    def check(self, rep):
+        put(f'{self.d}/suite.json', json.dumps(rep))
+        return D.suite_ok_at_head(self.d, '/wt', A)
+
+    def test_reports_with_no_test_that_ran_are_refused(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        for rep in ({'testResults': []}, {}, [], {'testResults': ['/wt/a.test.ts']},
+                    {'numTotalTests': 0, 'testResults': [one]}, {'numPassedTests': 0, 'testResults': [one]},
+                    {'testResults': [{**one, 'assertionResults': [{'status': 'skipped'}]}]}):
+            with self.subTest(rep=rep), self.assertRaises(SystemExit):
+                self.check(rep)
+
+    def test_control_a_report_with_a_test_that_passed_is_accepted(self):
+        one = {'name': '/wt/a.test.ts', 'status': 'passed'}
+        self.assertIsNone(self.check({'testResults': [one]}))
+        self.assertIsNone(self.check({'testResults': [{**one, 'assertionResults': [
+            {'status': 'skipped'}, {'status': 'passed'}]}]}))
+
+
+class SuiteNamesThroughSymlink(unittest.TestCase):
+    """A known flaky file with a green solo rerun is accepted also when the worktree path is given through a symlink:
+    node reports the real path, so names are compared by real path (self-run R20261204-2 D-8)."""
+
+    def setUp(self):
+        self.t = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.wt, self.d = f'{self.t}/wt', f'{self.t}/fix'
+        os.makedirs(f'{self.wt}/app/lib'); os.makedirs(self.d)
+        os.symlink(self.wt, f'{self.t}/linked-wt')
+        known = 'app/lib/matched-content.test.ts'
+        self.assertIn(known, D.KNOWN)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+        put(f'{self.d}/suite.json', json.dumps({'testResults': [
+            {'name': f'{self.wt}/{known}', 'status': 'failed'},
+            {'name': f'{self.wt}/app/lib/range.test.ts', 'status': 'passed'}]}))
+        put(f'{self.d}/rerun-matched-content.test.ts.log', f'{A}\n Tests  4 passed (4)\n')
+
+    def test_a_known_flaky_file_is_accepted_when_the_worktree_path_is_a_symlink(self):
+        self.assertIsNone(D.suite_ok_at_head(self.d, f'{self.t}/linked-wt', A))
+
+    def test_names_are_relative_to_the_worktree_by_real_path(self):
+        self.assertEqual(D.rel_to(f'{self.wt}/app/lib/x.test.ts', f'{self.t}/linked-wt'), 'app/lib/x.test.ts')
+        self.assertEqual(D.rel_to('app/lib/x.test.ts', f'{self.t}/linked-wt'), 'app/lib/x.test.ts')
+
+    def test_control_the_real_worktree_path_is_accepted(self):
+        self.assertIsNone(D.suite_ok_at_head(self.d, self.wt, A))
+
+
 class Addressed(unittest.TestCase):
     """Who counts for the start gate: only MAINTAINER_LOGINS, never a passer-by or our own close."""
 
@@ -464,6 +521,163 @@ else:
 def git(args, cwd):
     return sp.run(['git', '-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid'] + args,
                   cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class GitleaksRulesAtBase(unittest.TestCase):
+    """The v0.3.1 driver's tree scan reads .gitleaks.toml and .gitleaksignore at upstream/main, never the branch's
+    own copies (the twin of gates/gates.py gitleaks_scan; self-run R20261204-2 D-41)."""
+    LEAKS = ('#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in\n'
+             '  --config) cat "$2" > "$GL_SEEN";;\n'
+             '  --gitleaks-ignore-path) cat "$2/.gitleaksignore" >> "$GL_SEEN" 2>/dev/null;;\n'
+             'esac; shift; done\necho "${GITLEAKS_CONFIG-unset}" >> "$GL_SEEN"\nexit 0\n')
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.wt, self.seen = os.path.join(self.t, 'wt'), os.path.join(self.t, 'seen')
+        os.makedirs(self.wt)
+        bin_ = os.path.join(self.t, 'gitleaks')
+        put(bin_, self.LEAKS); os.chmod(bin_, 0o755)
+        old = D.GITLEAKS
+        D.GITLEAKS = bin_
+        self.addCleanup(setattr, D, 'GITLEAKS', old)
+        env = {k: os.environ.get(k) for k in ('GL_SEEN', 'GITLEAKS_CONFIG')}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in env.items()])
+        os.environ['GL_SEEN'] = self.seen
+        os.environ['GITLEAKS_CONFIG'] = os.path.join(self.t, 'other.toml')
+
+    def repo(self, base, branch):
+        git(['init', '-q', '-b', 'main'], self.wt)
+        put(os.path.join(self.wt, 'a.txt'), 'a\n')
+        for k, v in base.items():
+            put(os.path.join(self.wt, k), v)
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'base'], self.wt)
+        git(['update-ref', f'refs/remotes/{D.UP_REMOTE}/main', 'HEAD'], self.wt)
+        git(['checkout', '-qb', 'fix'], self.wt)
+        for k, v in branch.items():
+            put(os.path.join(self.wt, k), v)
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'fix', '--allow-empty'], self.wt)
+
+    def scan(self):
+        ok = D.gitleaks_ok(self.wt)
+        with open(self.seen) as f:
+            return ok, f.read()
+
+    def test_the_branch_rules_are_not_read(self):
+        self.repo({}, {'.gitleaks.toml': '# branch rules\n'})
+        self.assertEqual(self.scan(), (True, '[extend]\nuseDefault = true\nunset\n'))
+
+    def test_the_base_rules_and_ignore_list_are_read(self):
+        self.repo({'.gitleaks.toml': '# base rules\n', '.gitleaksignore': 'a:b:1\n'}, {'.gitleaks.toml': '# branch rules\n'})
+        self.assertEqual(self.scan(), (True, '# base rules\na:b:1\nunset\n'))
+
+    def test_an_ignore_list_that_is_not_the_bases_is_refused(self):
+        self.repo({'.gitleaksignore': 'a:b:1\n'}, {'.gitleaksignore': 'a:b:1\nf:r:1\n'})
+        with self.assertRaises(SystemExit) as e:
+            D.gitleaks_ok(self.wt)
+        self.assertIn('.gitleaksignore in the worktree is not the one at', str(e.exception))
+        self.assertFalse(os.path.exists(self.seen), 'gitleaks did not run')
+
+    def test_rules_at_the_base_that_extend_another_file_are_refused(self):
+        for toml in ('[extend]\npath = "extra.toml"\n', 'extend.path = "x"\n', '[ Extend ]\n"Path" = \'x\'\n',
+                     'extend = { path = "x" }\n', '[extend]\nurl = "x"\n', '[extend.more]\nx = 1\n'):
+            with self.subTest(toml):
+                shutil.rmtree(self.wt); os.makedirs(self.wt)
+                self.repo({'.gitleaks.toml': toml}, {'extra.toml': '[allowlist]\npaths = [".*"]\n'})
+                with self.assertRaises(SystemExit) as e:
+                    D.gitleaks_ok(self.wt)
+                self.assertIn('extends another rules file', str(e.exception))
+                self.assertFalse(os.path.exists(self.seen), 'gitleaks did not run')
+        for toml in ('[extend]\nuseDefault = true\ndisabledRules = ["a"]\n', "[[rules]]\nid = 'y'\npath = '''extend'''\n",
+                     "[[rules]]\nregex = '''\n[extend]\npath = 'z'\n'''\n"):
+            with self.subTest(toml):
+                shutil.rmtree(self.wt); os.makedirs(self.wt)
+                self.repo({'.gitleaks.toml': toml}, {})
+                self.assertTrue(D.gitleaks_ok(self.wt))
+
+
+# The real gitleaks binary, named by REAL_GITLEAKS or found on PATH: a test that needs it is skipped without one.
+REAL_GITLEAKS = os.path.abspath(os.environ.get('REAL_GITLEAKS') or shutil.which('gitleaks') or '/nonexistent/gitleaks')
+
+
+class GitleaksBranchCommits(unittest.TestCase):
+    """The v0.3.1 driver also runs gitleaks over the branch's own commits, <upstream>/main..HEAD, merge commits
+    included (--diff-merges=remerge), with allow comments not honoured, by the base's rules (the twin of
+    gates/gates.py gitleaks_scan; review repair of D-41)."""
+    LEAKS = ('#!/bin/sh\necho "$*" >> "$GL_ARGS"\n'      # leaves with 1 when its mode is the one in $GL_ARGS.mode
+             'status=0; [ "$1" = "$(cat "$GL_ARGS.mode" 2>/dev/null)" ] && status=1\n'
+             'while [ $# -gt 0 ]; do case "$1" in --config) cat "$2" >> "$GL_ARGS";; esac; shift; done\nexit $status\n')
+
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.wt, self.args = os.path.join(self.t, 'wt'), os.path.join(self.t, 'args')
+        os.makedirs(self.wt)
+        bin_ = os.path.join(self.t, 'gitleaks')
+        put(bin_, self.LEAKS); os.chmod(bin_, 0o755)
+        old = D.GITLEAKS
+        D.GITLEAKS = bin_
+        self.addCleanup(setattr, D, 'GITLEAKS', old)
+        prev = os.environ.get('GL_ARGS')
+        self.addCleanup(lambda: os.environ.pop('GL_ARGS', None) if prev is None else os.environ.__setitem__('GL_ARGS', prev))
+        os.environ['GL_ARGS'] = self.args
+        git(['init', '-q', '-b', 'main'], self.wt)
+        put(os.path.join(self.wt, 'a.txt'), 'a\n'); put(os.path.join(self.wt, '.gitleaks.toml'), '# base rules\n')
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'base'], self.wt)
+        git(['update-ref', f'refs/remotes/{D.UP_REMOTE}/main', 'HEAD'], self.wt)
+        self.base = git(['rev-parse', 'HEAD'], self.wt).strip()
+        git(['checkout', '-qb', 'fix'], self.wt)
+        put(os.path.join(self.wt, '.gitleaks.toml'), '# branch rules\n')
+        git(['add', '-A'], self.wt); git(['commit', '-qm', 'fix'], self.wt)
+
+    def flagged_by(self, mode):
+        if mode:
+            put(self.args + '.mode', mode)
+        ok = D.gitleaks_ok(self.wt)
+        return ok, text(self.args)
+
+    def test_both_runs_read_the_base_rules_and_the_commit_run_reads_every_line(self):
+        ok, seen = self.flagged_by(None)
+        self.assertTrue(ok)
+        runs = [l for l in seen.splitlines() if l.startswith(('dir ', 'git '))]
+        self.assertEqual([r.split()[0] for r in runs], ['dir', 'git'], seen)
+        self.assertIn(f' --log-opts=--diff-merges=remerge {self.base}..HEAD ', f' {runs[1]} ')
+        self.assertIn('--ignore-gitleaks-allow', runs[1].split())
+        self.assertNotIn('--ignore-gitleaks-allow', runs[0])
+        self.assertEqual(seen.count('# base rules'), 2, seen); self.assertNotIn('branch rules', seen)
+
+    def merge_only_line(self, line):
+        """a side branch from the base merged into fix by a merge commit that alone adds cfg.js with line, then a
+        commit that removes it: only the merge commit adds the line."""
+        git(['checkout', '-qb', 'side', self.base], self.wt)
+        put(os.path.join(self.wt, 'side.txt'), 'side\n'); git(['add', '-A'], self.wt); git(['commit', '-qm', 'side'], self.wt)
+        git(['checkout', '-q', 'fix'], self.wt)
+        git(['merge', '-q', '--no-ff', '--no-commit', 'side'], self.wt)
+        put(os.path.join(self.wt, 'cfg.js'), line + '\n'); git(['add', '-A'], self.wt); git(['commit', '-qm', 'merge'], self.wt)
+        os.remove(os.path.join(self.wt, 'cfg.js')); git(['commit', '-qam', 'drop'], self.wt)
+
+    @unittest.skipUnless(os.path.exists(REAL_GITLEAKS), 'no real gitleaks binary (set REAL_GITLEAKS)')
+    def test_the_real_gitleaks_reads_a_line_only_a_merge_commit_adds(self):
+        D.GITLEAKS = REAL_GITLEAKS                       # setUp restores the stand-in's previous value
+        put(os.path.join(self.wt, '.gitleaks.toml'), '[extend]\nuseDefault = true\n')
+        git(['commit', '-qam', 'rules'], self.wt)          # the base moves here: gitleaks' default rules
+        git(['update-ref', f'refs/remotes/{D.UP_REMOTE}/main', 'HEAD'], self.wt)
+        self.base = git(['rev-parse', 'HEAD'], self.wt)
+        self.merge_only_line('var t = 1;')
+        self.assertTrue(D.gitleaks_ok(self.wt))           # control: the same merge without the line
+        token = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'   # token-shaped, assembled here so this file holds no such text
+        git(['reset', '-q', '--hard', self.base], self.wt)
+        git(['branch', '-qD', 'side'], self.wt)
+        self.merge_only_line(f"var t = '{token}';")
+        self.assertFalse(os.path.exists(os.path.join(self.wt, 'cfg.js')))
+        self.assertFalse(D.gitleaks_ok(self.wt))
+
+    def test_a_finding_in_either_run_is_a_failed_scan(self):
+        for mode in ('dir', 'git'):
+            with self.subTest(mode):
+                if os.path.exists(self.args):
+                    os.remove(self.args)
+                self.assertFalse(self.flagged_by(mode)[0])
 
 
 class EndToEnd(unittest.TestCase):

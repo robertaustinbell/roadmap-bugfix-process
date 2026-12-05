@@ -122,9 +122,36 @@ fi
 logdir="$ROOT/role-runs"
 mkdir -p "$logdir" || { say "cannot make $logdir"; exit 2; }
 
+# ---- a start that sets COACH_TRIGGER must carry watch.py's one-time start record
+# scripts/coach/watch.py (coach_start_record) writes one for each Coach it starts and names it in COACH_START.
+# The Coach branch below runs only for a fresh record: a regular file of this user's, readable by nobody else,
+# younger than ten minutes, in a folder named coach-start that only this user can write, holding its own
+# 32-letter hex name. It is removed here, so one record starts one Coach. Any other start that sets
+# COACH_TRIGGER is refused. Both launchers hold the same text.
+coach_start_taken() {
+  local rec="${COACH_START:-}" name dir
+  [[ "$rec" == /* ]] || return 1
+  name="${rec##*/}"
+  dir="${rec%/*}"
+  [[ "$name" =~ ^[0-9a-f]{32}$ ]] && [[ "${dir##*/}" == "coach-start" ]] || return 1
+  [[ -d "$dir" ]] && [[ ! -L "$dir" ]] && [[ -O "$dir" ]] || return 1
+  [[ -f "$rec" ]] && [[ ! -L "$rec" ]] && [[ -O "$rec" ]] || return 1
+  [[ -z "$(find "$dir" -prune \( -perm -020 -o -perm -002 \) 2>/dev/null)" ]] || return 1
+  [[ -z "$(find "$rec" -prune \( -perm -040 -o -perm -020 -o -perm -004 -o -perm -002 \) 2>/dev/null)" ]] || return 1
+  [[ -n "$(find "$rec" -prune -mmin -10 2>/dev/null)" ]] || return 1
+  [[ "$(cat "$rec" 2>/dev/null)" == "$name" ]] || return 1
+  rm -f "$rec" 2>/dev/null && [[ ! -e "$rec" ]]
+}
+if [[ -n "${COACH_TRIGGER:-}" ]] && ! coach_start_taken; then
+  say "refused: COACH_TRIGGER is set, but this start carries no start record from scripts/coach/watch.py."
+  say "Only watch.py starts the Coach through this script; permission prompts are off in it."
+  exit 2
+fi
+unset COACH_START
+
 # ---- the environment must already be scrubbed (the same two cases as launchers/claude-code.sh)
 if [[ -n "${COACH_TRIGGER:-}" ]]; then
-  # Started by watch.py as the Coach. watch.py does not scrub (docs/enforced.md says so), so do it
+  # Started by watch.py as the Coach (its start record was checked and removed above). watch.py does not scrub (docs/enforced.md says so), so do it
   # here, as claude-code.sh does: drop the GitHub and SSH variables, sign gh out through an empty
   # config folder, turn every credential helper off and make a push to GitHub fail.
   for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
@@ -135,18 +162,29 @@ if [[ -n "${COACH_TRIGGER:-}" ]]; then
   mkdir -p "$logdir/.no-gh"
   export GH_CONFIG_DIR="$logdir/.no-gh" GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1
   # As scripts/loop.py role_git_files() does for a role, in .role-git beside .no-gh: a pre-push hook that refuses
-  # every push (NO_PUSH_HOOK there), and a global git config of the Coach's own, empty, so the user's is not read.
+  # every push to a network remote and every push through a remote helper or receive-pack command named in the
+  # remote's config, and lets a plain push to a local path or a file:/// URL go on (NO_PUSH_HOOK there, the same
+  # text), and a global git config of the Coach's own, empty, so the user's is not read.
   rgit="$logdir/.role-git"
   mkdir -p "$rgit/hooks"
   printf '%s\n' '#!/bin/sh' \
-    'echo "push-disabled-by-loop.invalid: a loop role does not push (pre-push hook set by the loop)" >&2' 'exit 1' \
-    >"$rgit/hooks/.pre-push.$$"
+    '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on, unless the remote names a remote helper or a receive-pack command; every other push is refused.' \
+    'if ! git config --get-all "remote.$1.vcs" >/dev/null 2>&1 &&' \
+    '   ! git config --get-all "remote.$1.receivepack" >/dev/null 2>&1; then' \
+    '  case "$2" in' \
+    '    /*|file:///*) exit 0 ;;' \
+    "    ''|*:*) ;;" \
+    '    *) exit 0 ;;' \
+    '  esac' \
+    'fi' \
+    'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path, with no remote helper or receive-pack command (pre-push hook set by the loop)" >&2' \
+    'exit 1' >"$rgit/hooks/.pre-push.$$"
   chmod 755 "$rgit/hooks/.pre-push.$$"
   mv -f "$rgit/hooks/.pre-push.$$" "$rgit/hooks/pre-push"
   : >"$rgit/config"
   export GIT_CONFIG_GLOBAL="$rgit/config"
   # The same git settings as scripts/loop.py role_git_config(), in the same order, and the same ssh command
-  # (NO_PUSH_SSH there): credential helpers, askpass and plain extra headers off, every push refused by the hook,
+  # (NO_PUSH_SSH there): credential helpers, askpass and plain extra headers off, every push to a network remote refused by the hook,
   # GitHub push URLs rewritten, every push over ssh refused.
   off="url.https://push-disabled-by-loop.invalid/"
   i=0

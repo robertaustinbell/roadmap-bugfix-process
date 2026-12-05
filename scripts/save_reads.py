@@ -70,7 +70,9 @@ What it writes, and from which command:
         A candidate in a file that has a `Boundary` part elsewhere, with every cited line outside the range, is
         searched like any other (Austin approved 2026-12-02). When in doubt it is left out: a location in such a
         file with no line number, a `Boundary` shape whose `lines` is missing or is not `L<a>-L<b>` (the whole
-        file then counts), a line that is not a number. An item folder that holds RELEASED-AWAITING-OWNER.md is
+        file then counts), a line that is not a number, a trace step that names such a file with no line. A cited
+        path is read as the file it names after `./`, `//` and `a/../` are folded; an absolute, `~/`, `../` or
+        Windows path names every Boundary file it ends in. An item folder that holds RELEASED-AWAITING-OWNER.md is
         left out too: nothing of a released item leaves the machine before the owner has read it. Each is counted
         in one line and nothing of it is read into a phrase. The script does not judge what a defect is about:
         that part of the rule is the Hunter's mark and the Decider's check.
@@ -112,6 +114,7 @@ import fnmatch
 import io
 import json
 import os
+import posixpath
 import re
 import subprocess as sp
 import sys
@@ -141,7 +144,13 @@ RELEASED_FILE = 'RELEASED-AWAITING-OWNER.md'    # a released item the owner has 
 WHOLE_FILE = ((1, float('inf')),)               # a Boundary shape with no readable line range: every line is inside
 RANGE_RE = re.compile(r'L?(\d+)(?:\s*-\s*L?(\d+))?')
 RANGES_RE = re.compile(r'\s*' + RANGE_RE.pattern + r'(?:\s*,\s*' + RANGE_RE.pattern + r')*\s*')
-CITED_RE = re.compile(r'(?<![A-Za-z0-9._/-])([A-Za-z0-9._][A-Za-z0-9._/-]*):L?(\d+)(?:\s*-\s*L?(\d+))?')
+# A path in a trace step, with the line or lines it cites when it has them: gates/g.py:110, ./gates/g.py:L3-L9,
+# /abs/copy/gates/g.py#L110, C:\copy\gates\g.py:110, or a path with no line at all.
+CITED_RE = re.compile(r'(?<![A-Za-z0-9._/~\\-])([A-Za-z0-9._/~\\][A-Za-z0-9._/~\\-]*)'
+                      r'(?:(?::L?|#L)(\d+)(?:\s*-\s*L?(\d+))?)?')
+# The lines a step cites, each written as L<n>, :<n>, :L<n> or #L<n>, a range of them, or a comma list after one:
+# `:10,736`, `L90-L95, L101`, `; :50`. In a step that names a Boundary file, each counts as a line of that file.
+LINES_RE = re.compile(r'(?:(?<![A-Za-z0-9_])L|[:#]L?)\d+(?:\s*-\s*L?\d+)?(?:\s*,\s*L?\d+(?:\s*-\s*L?\d+)?)*')
 PR_FIELDS = 'number,state,mergedAt,headRefOid,statusCheckRollup,comments,reviews,files,body'
 LIST_FIELDS = 'number,title,headRefName,headRefOid,body,author,files'
 ISSUE_FIELDS = 'number,title,body,url,updatedAt,comments'
@@ -214,25 +223,80 @@ def line_ranges(text):
     return out if all(1 <= a <= b for a, b in out) else WHOLE_FILE
 
 
+def boundary_files(path, boundary):
+    """The files of boundary that a cited path names. A repo-relative path, after `./`, `//` and `a/../` are folded,
+    names each Boundary file it is the whole of or the tail of, segment by segment from the end: `driver.py` and
+    `publish/driver.py` name `scripts/publish/driver.py`, `lib/gates/g.py` does not name `gates/g.py`. A path the
+    script cannot place in the repository (an absolute path, one under `~`, one that climbs out with `..`, or a
+    Windows path) names every Boundary file it ends in."""
+    if not isinstance(path, str):
+        return []
+    p = path.strip().replace('\\', '/')
+    p = p.rstrip('.') or p                           # a sentence's full stop after a path
+    if not p:
+        return []
+    placed = not (p.startswith(('/', '~')) or re.match(r'[A-Za-z]:/', p))
+    p = posixpath.normpath(p)
+    if p == '..' or p.startswith('../'):
+        placed = False
+    out = []
+    for key in boundary:
+        k = posixpath.normpath(key.replace('\\', '/')).lstrip('/')
+        if p == k or (k.endswith('/' + p) if placed else p.endswith('/' + k)):
+            out.append(key)
+    return out
+
+
+def cited_in(text, boundary):
+    """(the Boundary files text names, whether one of them is named with no line after it, and (files, first, last)
+    for each line text cites after a Boundary file is named). A line written after a Boundary file is named, as
+    L<n>, :<n>, #L<n> or in a comma list, counts as a line of every Boundary file named before it in the text."""
+    named, bare = [], False
+    for m in CITED_RE.finditer(text):
+        keys = boundary_files(m.group(1), boundary)
+        if keys:
+            named.append((m.start(), keys))
+            bare = bare or not m.group(2)
+    cited = []
+    for m in LINES_RE.finditer(text):
+        keys = [k for at, ks in named if at < m.start() for k in ks]
+        for a, b in RANGE_RE.findall(m.group(0).lstrip(':#')) if keys else ():
+            cited.append((keys, *sorted((int(a), int(b or a)))))
+    return [k for _, ks in named for k in ks], bare, cited
+
+
 def cites_boundary(cand, boundary):
     """True when a line the candidate cites is inside a Boundary range of its file, or cannot be shown to be outside.
-    boundary is {path: ranges}. The cited lines are each location's `line` and each <path>:<line> of the trace."""
-    def hit(path, first, last):
-        return any(first <= b and a <= last for a, b in boundary.get(path, ()))
+    boundary is {path: ranges}. The cited lines are each location's `line` and the lines its path and each trace step
+    cite (cited_in). A path is matched by boundary_files, so `./a`, `x/../a`, an absolute path ending in `/a` and a
+    tail of `a` (`g.py` for `gates/g.py`) all name `a`; in a step that names a Boundary file, a later L<n>, :<n> or
+    comma-listed line is a line of that file. A trace step or a location path that names a Boundary file with no
+    line the script can read counts as inside."""
+    def hit(keys, first, last):
+        return any(first <= b and a <= last for key in keys for a, b in boundary.get(key, ()))
+    def bad_line(line):
+        return isinstance(line, bool) or not isinstance(line, int) or line < 1
     locations = cand.get('locations')
     for loc in locations if isinstance(locations, list) else []:
         path = loc.get('path') if isinstance(loc, dict) else None
-        if not isinstance(path, str) or path not in boundary:
+        if not isinstance(path, str):
             continue
         line = loc.get('line')
-        if isinstance(line, bool) or not isinstance(line, int) or line < 1 or hit(path, line, line):
-            return True                              # no line number, or one that is inside: private
+        keys = boundary_files(path, boundary)
+        if keys:
+            if bad_line(line) or hit(keys, line, line):
+                return True                          # no line number, or one that is inside: private
+            continue
+        keys, _, cited = cited_in(path, boundary)    # a path written with its lines, `gates/g.py:110,120`
+        if any(hit(*c) for c in cited) or (keys and (bad_line(line) or hit(keys, line, line))):
+            return True
     trace = cand.get('trace')
     for step in trace if isinstance(trace, list) else [trace]:
-        for path, a, b in CITED_RE.findall(step if isinstance(step, str) else ''):
-            first, last = sorted((int(a), int(b or a)))
-            if hit(path, first, last):
-                return True
+        _, bare, cited = cited_in(step if isinstance(step, str) else '', boundary)
+        if bare:
+            return True                              # a Boundary file named with no line: cannot be shown outside
+        if any(hit(*c) for c in cited):
+            return True
     return False
 
 

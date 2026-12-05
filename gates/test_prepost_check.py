@@ -813,6 +813,57 @@ class GithubDir(Base):
         self.clean((rc, out)); self.assertIn('limit 5 min', out)
 
 
+class TitleWithoutStoryId(Base):
+    """Check 2 (2026-12-04, self-run R20261204-2 D-21, owner's decision): the open-PR and maintainer-branch clash checks
+    read the story id from the heading above each added AC line, as the base part of check 2 does, so a title that
+    names an AC id and no US id still runs them. An added AC line under no US heading, with no US id in the title,
+    is a FAIL: its clash checks cannot run."""
+    PR_CLASH = 'open PR #5 also adds a line with AC2 in a US-01 story diff'
+    LOOSE = STORY0.replace('# Stories\n', '# Stories\n- AC2: before any story\n')
+
+    def saved_go(self, f, title, prs=STORY_PR, diffs=None, branches=(), bdiffs=None):
+        d = f.saved(prs=list(prs), diffs=diffs if diffs is not None else {5: story_diff(STORY0, THEIRS, 3)},
+                    branches=list(branches), bdiffs=bdiffs)
+        return f.run(title=title, extra=('--github-dir', d), gh=False, brad=False)
+
+    def test_open_pr_clash_runs_with_no_us_id_in_the_title(self):
+        for title in ('fix: AC2 two', 'AC2: two', 'fix two (AC2)'):
+            with self.subTest(title=title):
+                self.seeded(self.saved_go(Fix(), title), self.PR_CLASH)
+
+    def test_live_open_pr_clash_runs_with_no_us_id_in_the_title(self):
+        f = Fix()
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}],
+             {5: '@@ -3 +3,2 @@ ### US-01 · One\n+- AC2: theirs\n+  see US-01\n'})
+        self.seeded(f.run(title='fix: AC2 two'), self.PR_CLASH)
+
+    def test_branch_clash_runs_with_no_us_id_in_the_title(self):
+        f = Fix()
+        self.seeded(self.saved_go(f, 'fix: AC2 two', prs=[], branches=[branch()],
+                                  bdiffs={'branches/a.diff': story_diff(STORY0, THEIRS)}),
+                    "Brad's branch brad/claude/brad-a (saved at 222222222) adds US-01 AC2")
+        f = Fix(); f.brad_branch('claude/brad-a', THEIRS)    # live: his branch as git reads it
+        self.seeded(f.run(title='fix: AC2 two'), "Brad's branch brad/claude/brad-a adds US-01 AC2")
+
+    def test_the_heading_counts_when_the_title_names_another_story(self):
+        rc, out = self.saved_go(Fix(), 'US-02 AC2: two')
+        self.assertIn(f'FAIL: {self.PR_CLASH}', out)
+        self.assertEqual(rc, 1, out)
+
+    def test_an_ac_line_under_no_story_heading_with_no_us_id_in_the_title_warns(self):
+        # A WARN, not a FAIL, until it is attacked on about 200 commits of history (docs/process.md, section 8.5).
+        f = Fix(story=self.LOOSE)
+        rc, out = self.saved_go(f, 'fix: AC2 two', prs=[], diffs={})
+        self.assertIn('WARN: the story diff adds AC2 under no US heading and the title names no US id', out)
+        self.assertEqual(rc, 0, out)
+        self.clean(Fix(story=self.LOOSE).run(title='US-01 AC2: two'))   # the title's US id lets the checks run
+
+    def test_control_no_clash_in_another_story_and_the_title_without_us_id_passes(self):
+        other = STORY0 + '- AC2: under US-02\n'               # their AC2 is in US-02; this fix adds US-01 AC2
+        self.clean(self.saved_go(Fix(), 'fix: AC2 two', diffs={5: story_diff(STORY0, other, 3)}))
+        self.clean(self.saved_go(Fix(), 'fix: AC2 two', prs=[], diffs={}))
+
+
 class NoGithub(Base):
     """Without --github-dir a gh that cannot be used is a FAIL with the summary line, never a traceback and no summary."""
     def unread(self, f, rc_out, call='gh pr list'):

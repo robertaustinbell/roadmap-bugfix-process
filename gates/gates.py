@@ -182,10 +182,18 @@ def local_suite_on(folder):
 
 # ---------- review and adversary files ----------
 
-def _numbered(folder, stem):
-    """review.md, review2.md, ... sorted by number (no number = 1)."""
-    fs = [p for p in glob.glob(os.path.join(folder, f'{stem}*.md')) if re.fullmatch(rf'{stem}\d*\.md', os.path.basename(p))]
-    return sorted(fs, key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 1))
+def report_series(folder, stem):
+    """(paths oldest first, problem) for the reports stem.md, stem2.md, stem3.md, ... in folder. The last path is the
+    newest. Every stem*.md in the folder must belong to that series and the series must have no gap; otherwise the
+    paths are [] and problem names the files, so which report is the newest is never a guess (owner, 2026-12-04:
+    a dated, suffixed, copied or zero-padded name, or a gap, is refused). No stem*.md at all: ([], '')."""
+    names = sorted(os.path.basename(p) for p in glob.glob(os.path.join(glob.escape(folder), f'{stem}*.md')))
+    series = [f'{stem}.md'] + [f'{stem}{k}.md' for k in range(2, len(names) + 1)]
+    if sorted(series[:len(names)]) == names:
+        return [os.path.join(folder, n) for n in series[:len(names)]], ''
+    off = [n for n in names if n not in series[:len(names)]]
+    return [], (f'{", ".join(off)} not in the series {stem}.md, {stem}2.md, {stem}3.md, ... with no gap, so two '
+                f'reports could each be the newest; rename or remove it so the newest report is known')
 
 
 def _head_line(line, head):
@@ -194,24 +202,38 @@ def _head_line(line, head):
 
 
 def review_verdict(text, head):
-    """(ok, why) for a review file: line 1 has APPROVE, line 2 `HEAD: <sha>` matching head."""
+    """(ok, why) for a review file: line 1 is exactly `VERDICT: APPROVE` (trailing spaces aside), line 2 `HEAD: <sha>`
+    matching head. Any other first line is refused (owner, 2026-12-04, self-run R20261204-2 D-38)."""
     rl = text.splitlines()
     if len(rl) < 2:
         return False, 'review file has fewer than 2 lines'
-    if 'APPROVE' not in rl[0] or 'CHANGES' in rl[0] or 'HOLD' in rl[0]:
-        return False, f'latest review is not APPROVE: {rl[0][:80]!r}'
+    if rl[0].rstrip() != 'VERDICT: APPROVE':
+        return False, f'latest review is not APPROVE: line 1 must be exactly "VERDICT: APPROVE": {rl[0][:80]!r}'
     if not _head_line(rl[1], head):
         return False, f'latest review HEAD line does not match {head[:12]}: {rl[1][:80]!r}'
     return True, 'review APPROVE on head'
 
 
-OPEN_BLOCKING = re.compile(r'^[^\S\n]*[-*]\s*\[?B\d+\]?\s*(?::\s*)?BLOCKING\b(?!\s*(?:[:(-]\s*)?(fixed|resolved|closed)\b)', re.I | re.M)
+# A finding line: a B number then the word BLOCKING at the start of a line, after any Markdown that can lead a line
+# (a list marker -, *, + or 1. / 1), a quote >, a heading #, a table |, a task box [ ] / [x], bold or italic marks), or
+# none. It is open unless fixed, resolved or closed follows BLOCKING. 2026-12-04 (self-run R20261204-2 D-3): a
+# numbered list item was not read, so a CLEAR report listing an open blocking finding that way passed.
+# Each mark is read one way only, on its own line: a run of # is one heading mark, and a * before the B number is a list
+# or bold mark of _LEAD, so a line of many such marks is read in linear time (review repair of D-3: a line of 24 # took
+# 4 s and grew exponentially).
+# Between the B number and BLOCKING, and between BLOCKING and its status, each run of bold, italic and space marks is
+# one character class ([*_\s]) with at most one : | ( or - between two such runs, so no two quantifiers can share a
+# mark and a long run is read in linear time (review repair of D-3: BLOCKING then 16 KB of * took 10 s).
+_LEAD = r'(?:(?:>|[-*+]|\d+[.)]|#+(?!#)|\||\[[ xX]\])[^\S\n]*)*'
+_MARKS = r'[*_\s]*'
+OPEN_BLOCKING = re.compile(r'^[^\S\n]*' + _LEAD + r'(?:_[*_]*)?\[?B\d+\]?' + _MARKS + r'(?:[:|]' + _MARKS + r')?BLOCKING\b'
+                           r'(?!' + _MARKS + r'(?:[:(|-]' + _MARKS + r')?(fixed|resolved|closed)\b)', re.I | re.M)
 
 
 def adversary_verdict(text, head):
     """(ok, why). Contract: line 1 `ADVERSARY: CLEAR` or `ADVERSARY: BLOCKING`; line 2 `HEAD: <sha>`; then findings,
     each `- [B<n>] BLOCKING open|fixed: ...` or `- [R<n>] RESIDUAL: ...`. Pass only on CLEAR at this head with no
-    blocking finding still open."""
+    blocking finding still open, in whatever list or Markdown form it is written (OPEN_BLOCKING)."""
     rl = text.splitlines()
     if len(rl) < 2:
         return False, 'adversary file has fewer than 2 lines'
@@ -229,14 +251,18 @@ def adversary_verdict(text, head):
 
 
 def latest_review_ok(folder, head):
-    revs = _numbered(folder, 'review')
+    revs, off = report_series(folder, 'review')
+    if off:
+        return False, off
     if not revs:
         return False, 'no review*.md'
     return review_verdict(open(revs[-1]).read(), head)
 
 
 def latest_adversary_ok(folder, head):
-    adv = _numbered(folder, 'adversary')
+    adv, off = report_series(folder, 'adversary')
+    if off:
+        return False, off
     if not adv:
         return False, 'no adversary*.md (gate 6: fresh adversarial pass required)'
     return adversary_verdict(open(adv[-1]).read(), head)
@@ -777,18 +803,53 @@ _SECRET_RES = [
     re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)'),
 ]
-_SECRET_KV = re.compile(r'(?i)(\b(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)\b["\']?\s*(?:[:=]\s*)?["\']?)([^\s"\',;)]{8,})')
+# A key: a secret key word (token, password, api_key, ...), alone or as the last part of a name joined by _ or -
+# (GITHUB_TOKEN, DB_PASSWORD, x-api-key), not followed by a letter, digit, _ or -. Then the value: after : or = an auth
+# scheme word (Authorization: Basic ...) is part of the key; a quoted value runs to its closing quote or the end of the
+# line, spaces included; an unquoted value runs to a space, quote, comma, semicolon or ) and has no shortest length.
+# A key word standing where the value would be is not a value ("a bearer token is required").
+_KEY_WORD = r'(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)'
+_SECRET_KV = re.compile(
+    r'(?i)(?<![A-Za-z0-9_-])(?P<key>[_-]*(?:[A-Za-z0-9]+[_-]+)*(?P<word>' + _KEY_WORD + r')(?![A-Za-z0-9_-])["\']?\s*'
+    r'(?:(?P<sep>[:=])\s*(?:(?:bearer|basic|digest|token)[^\S\n]+)?)?)'
+    r'(?:(?<=[\s:=])(?P<q>["\'])(?P<qval>(?:\\.|(?!(?P=q))[^\\\n])+)(?:(?P<close>(?P=q))|(?=\n|\Z))'
+    r'|(?!' + _KEY_WORD + r'(?![A-Za-z0-9_-]))(?P<val>[^\s"\',;)]+))')
 _LONG = re.compile(r'(?<![A-Za-z0-9+/=_])[A-Za-z0-9+=_]{32,}(?![A-Za-z0-9+/=_])')
+# Words that stand in for a value in ordinary error or settings text ("token: required", "password: none").
+_PLACEHOLDER = re.compile(r'(?i)required|undefined|missing|optional|redacted|placeholder|unconfigured|configured|'
+                          r'incorrect|invalid|mismatch|malformed|unauthorized|forbidden|rejected|truncated|unchanged|'
+                          r'disabled|provided|supplied|unknown|unavailable|expected|none|null|nil|empty|unset|set|'
+                          r'true|false')
+
+
+def _kv_value(m):
+    """The value after a key (_SECRET_KV) is masked unless it is already masked or one placeholder word (_PLACEHOLDER).
+    When only spaces (or the key name's closing quote) stand between the key and an unquoted value, and the key word is
+    not bearer, one lower-case word, a commit sha (7 to 40 hex) or a value with no letter or digit also stays, as prose.
+    After : or =, a quoted value, a sha-shaped value is masked: an API key can be hex.
+    2026-12-04 (self-run R20261204-2 D-42 and its review repair)."""
+    key, quoted = m.group('key'), m.group('q') is not None
+    val = m.group('qval') if quoted else m.group('val')
+    if re.fullmatch(r'\*+', val) or _PLACEHOLDER.fullmatch(val):
+        keep = True
+    elif quoted or m.group('sep') or m.group('word').lower() == 'bearer':
+        keep = False
+    else:
+        keep = bool(re.fullmatch(r'[a-z]+|[0-9a-f]{7,40}|[^A-Za-z0-9]+', val))
+    if not quoted:
+        return key + (val if keep else '***')
+    return key + m.group('q') + (val if keep else '***') + (m.group('close') or '')
 
 
 def mask_secrets(text):
     """Mask token-shaped strings (GitHub/OpenAI/AWS/Slack tokens, JWTs, private keys, key=value secrets, long mixed-case
-    random strings). Plain hex (commit shas) and ordinary words stay."""
+    random strings). Plain hex (commit shas) and ordinary words stay; a value after a secret key (_SECRET_KV) is masked
+    unless it is one of the few forms _kv_value keeps."""
     if not text:
         return text or ''
     for rx in _SECRET_RES:
         text = rx.sub('***', text)
-    text = _SECRET_KV.sub(lambda m: m.group(1) + ('***' if not re.fullmatch(r'[0-9a-f]{7,40}|\*+|[a-z-]+', m.group(2)) else m.group(2)), text)
+    text = _SECRET_KV.sub(_kv_value, text)
 
     def long_one(m):
         s = m.group(0)
@@ -1218,13 +1279,97 @@ def append_outbox(path, pr, sha):
     return line
 
 
-def gitleaks_scan(wt):
-    """(ok, lines) for the local gitleaks run over the worktree, before any push. It fails CLOSED and is never skipped:
-    a missing binary, a missing or changed hash, or a run that ends with anything but exit 0 is ok=False, and the first
-    line says which ('gitleaks could not run: ...' or 'gitleaks flags this tree'). The binary lives in
-    $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once turned the scan off).
-    Rules: the repository's own .gitleaks.toml when the worktree has one, else gitleaks' default rules and a line
-    starting 'WARN: ' that says the repository's own rules were not found."""
+GITLEAKS_FILES = ('.gitleaks.toml', '.gitleaksignore')    # what gitleaks reads from the folder it scans
+GITLEAKS_DEFAULT = b'[extend]\nuseDefault = true\n'       # gitleaks' default rules, named as a config file
+GITLEAKS_ENV = ('GITLEAKS_CONFIG', 'GITLEAKS_CONFIG_TOML')  # settings that would choose the rules instead
+
+
+def file_at(wt, rev, path):
+    """The bytes of the file path at rev; None when rev has no such path; GateError when it is there and is not a
+    plain file, or cannot be read."""
+    r = sp.run(['git', 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
+    if r.returncode:
+        raise GateError(f'{path} could not be listed at {rev}')
+    if not r.stdout:
+        return None
+    mode, kind, oid = r.stdout.split(b'\t', 1)[0].decode().split()
+    if kind != 'blob' or mode not in ('100644', '100755'):
+        raise GateError(f'{path} at {rev} is not a plain file')
+    r = sp.run(['git', 'cat-file', 'blob', oid], cwd=wt, capture_output=True)
+    if r.returncode:
+        raise GateError(f'{path} could not be read at {rev}')
+    return r.stdout
+
+
+GITLEAKS_EXTEND_OK = ('usedefault', 'disabledrules')   # the [extend] keys that name no other rules file
+
+
+def _toml_key(k):
+    return '.'.join(p.strip().strip('"\'').strip().lower() for p in k.split('.'))
+
+
+def gitleaks_extends(rules):
+    """The [extend] key of the config text rules (bytes) that makes gitleaks read another rules file, None when
+    there is none. Every [extend] key but useDefault and disabledRules counts (path, url, a subtable, a key not
+    known here), written as a table, a dotted key or an inline table. Keys are read without case, as gitleaks reads
+    them; triple-quoted strings and comments hold no key."""
+    text = re.sub(r"'''.*?'''|\"\"\".*?\"\"\"", "''", rules.decode('utf-8', 'replace'), flags=re.S)
+    table = ''
+    for line in (l.strip() for l in text.splitlines()):
+        head = re.match(r'\[\[\s*([^\[\]]+?)\s*\]\]|\[\s*([^\[\]]+?)\s*\]', line)
+        if head:
+            table = _toml_key(head.group(1) or head.group(2))
+            continue
+        m = re.match(r'([A-Za-z0-9_\-."\' ]+?)\s*=(.*)', line)
+        if not m:
+            continue
+        key = _toml_key(f'{table}.{m.group(1)}' if table else m.group(1))
+        if key == 'extend':                                           # an inline table: extend = { ... }
+            inner = [_toml_key(k) for k in re.findall(r'([A-Za-z0-9_\-"\']+)\s*=', m.group(2))]
+            bad = [k for k in inner if k not in GITLEAKS_EXTEND_OK]
+            if bad or not inner:
+                return bad[0] if bad else 'extend'
+        elif key.startswith('extend.') and key.split('.')[1] not in GITLEAKS_EXTEND_OK:
+            return key.split('.', 1)[1]
+    return None
+
+
+def worktree_ignore(wt):
+    """The bytes of .gitleaksignore at the top of the worktree, None when there is none; b'' marks one that is not
+    a plain file, which never equals the base's."""
+    p = os.path.join(wt, '.gitleaksignore')
+    if not os.path.lexists(p):
+        return None
+    if os.path.islink(p) or not os.path.isfile(p):
+        return b'\0not a plain file'
+    with open(p, 'rb') as f:
+        return f.read()
+
+
+def _gitleaks_tail(r):
+    return (r.stdout + r.stderr).strip()[-1200:]
+
+
+def gitleaks_scan(wt, base=None):
+    """(ok, lines) for the local gitleaks runs, before any push. It fails CLOSED and is never skipped: a missing
+    binary, a missing or changed hash, a base whose rules cannot be read, or a run that ends with anything but exit 0
+    is ok=False, and the first line says which ('gitleaks could not run...' or 'gitleaks flags ...'). The binary
+    lives in $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once turned the scan
+    off).
+    Two runs, both by the rules at the base: `gitleaks dir` over the worktree, and `gitleaks git` over the branch's
+    own commits (<base>..HEAD) with --ignore-gitleaks-allow, so every line a branch commit adds is read, including
+    one with an allow comment and one a later commit removes. Merge commits are read too: git log -p shows no diff for
+    a merge, so --log-opts also passes --diff-merges=remerge, and a line that only a merge commit adds is read (a
+    plain range, or --cc, misses it; review repair of self-run R20261204-2 D-41). The base's own allow comments are
+    honoured by the tree run and are outside the commit run's range.
+    Rules: read at the base, never from the branch under check (as secret_check.mjs reads its rules): the base's
+    .gitleaks.toml and .gitleaksignore are copied to a temp folder and named on the command line, so a copy of
+    either in the worktree is not read. gitleaks always reads a .gitleaksignore at the top of the folder it scans, so
+    the scan refuses when that file is not byte for byte the base's (or is there when the base has none). A
+    .gitleaks.toml at the base whose [extend] names another rules file is refused (gitleaks_extends): that file
+    would be read from the worktree. Without .gitleaks.toml at the base: gitleaks' default rules and a line
+    starting 'WARN: ' that says the repository's own rules were not found. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML
+    are not passed on. Twin: gitleaks_ok in scripts/publish/driver.py."""
     import hashlib
     d = os.path.join(ROOT, 'tools/gitleaks')
     g = os.path.join(d, 'gitleaks')
@@ -1233,20 +1378,54 @@ def gitleaks_scan(wt):
     want = (open(os.path.join(d, 'gitleaks.sha256')).read().split() or [''])[0]
     if hashlib.sha256(open(g, 'rb').read()).hexdigest() != want:
         return False, ['gitleaks could not run: binary hash does not match gitleaks.sha256; refusing to trust it']
-    own = os.path.exists(os.path.join(wt, '.gitleaks.toml'))
-    args = [g, 'dir', '.', '--redact', '--no-banner', '--exit-code', '1'] + (['--config', '.gitleaks.toml'] if own else [])
+    base = base or BASE_REF
+    sha = resolve(wt, base) if REF_RE.fullmatch(base) and '..' not in base else None
+    if sha is None:
+        return False, [f"gitleaks could not run: the base {base} does not name a commit in the worktree, so the "
+                       "repository's own gitleaks rules cannot be read at the base; refusing"]
     try:
-        r = sp.run(args, cwd=wt, capture_output=True, text=True)
-    except OSError as e:
-        return False, [f'gitleaks could not run: {e}']
-    notes = [] if own else ["WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml in the worktree): "
+        rules, ignore = (file_at(wt, base, f) for f in GITLEAKS_FILES)
+    except GateError as e:
+        return False, [f'gitleaks could not run: {e}; refusing']
+    extends = None if rules is None else gitleaks_extends(rules)
+    if extends:
+        return False, [f"gitleaks could not run: the .gitleaks.toml at the base {base} extends another rules file "
+                       f"([extend] {extends}); the scans take every rule from the base's own file; refusing"]
+    if worktree_ignore(wt) != ignore:     # gitleaks reads the scanned folder's own copy whatever it is told
+        return False, [f"gitleaks could not run: the worktree's .gitleaksignore is not the one at the base {base}; the tree "
+                       "scan takes its ignore list from the base only; refusing"]
+    env = {k: v for k, v in os.environ.items() if k not in GITLEAKS_ENV}
+    with tempfile.TemporaryDirectory(prefix='gitleaks-base-') as td:
+        cfg, ign = os.path.join(td, 'gitleaks.toml'), os.path.join(td, 'ignore')
+        os.mkdir(ign)
+        with open(cfg, 'wb') as f:
+            f.write(GITLEAKS_DEFAULT if rules is None else rules)
+        if ignore is not None:
+            with open(os.path.join(ign, '.gitleaksignore'), 'wb') as f:
+                f.write(ignore)
+        common = ['--redact', '--no-banner', '--exit-code', '1', '--config', cfg, '--gitleaks-ignore-path', ign]
+        try:
+            tree = sp.run([g, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
+            commits = sp.run([g, 'git', f'--log-opts=--diff-merges=remerge {sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+                             cwd=wt, capture_output=True, text=True, env=env)
+        except OSError as e:
+            return False, [f'gitleaks could not run: {e}']
+    own = rules is not None
+    notes = [] if own else [f"WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml on the base {base}): "
                             "gitleaks ran with its default rules"]
-    if r.returncode == 0:
-        return True, notes + ['gitleaks ok: no finding in the worktree (' + ('.gitleaks.toml' if own else 'default rules') + ')']
-    tail = (r.stdout + r.stderr).strip()[-1200:]
-    if r.returncode == 1:
-        return False, ['gitleaks flags this tree (values redacted):\n' + tail] + notes
-    return False, [f'gitleaks could not run (exit {r.returncode}):\n' + tail] + notes
+    bad = []
+    if tree.returncode == 1:
+        bad.append('gitleaks flags this tree (values redacted):\n' + _gitleaks_tail(tree))
+    elif tree.returncode:
+        bad.append(f'gitleaks could not run (exit {tree.returncode}):\n' + _gitleaks_tail(tree))
+    if commits.returncode == 1:
+        bad.append("gitleaks flags the branch's commits (allow comments not honoured; values redacted):\n" + _gitleaks_tail(commits))
+    elif commits.returncode:
+        bad.append(f"gitleaks could not run on the branch's commits (exit {commits.returncode}):\n" + _gitleaks_tail(commits))
+    if bad:
+        return False, bad + notes
+    return True, notes + ["gitleaks ok: no finding in the worktree or in the branch's commits (" +
+                          ('.gitleaks.toml at the base' if own else 'default rules') + ')']
 
 
 def gitleaks_if_present(wt):

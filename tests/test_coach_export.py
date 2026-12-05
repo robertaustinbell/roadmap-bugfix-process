@@ -195,6 +195,142 @@ class Refusals(Base):
         self.assertNotIn(GH_TOKEN, r.stdout + r.stderr)
 
 
+class HeaderLine(Base):
+    """The header line's time is copied into the bundle, so the refusal rules read the header line too
+    (self-run R20261204-2 D-45)."""
+    TIME = '2099-01-01T10:00:00-0500'
+    CASES = (
+        ('harm class', ' with the harm' + ' class H' + '3'),
+        ('harm class', ' Harm: H' + '2'),
+        ('security route', ' see SECURITY-' + 'ROUTE.md'),
+        ('security route', ' for the private' + ' item'),
+        ('test-set answer', ' scored against KEY' + '.md'),
+        ('test-set answer', ' after K' + '4'),
+        ('personal data', ' by someone' + '@mail.invalid-host.org'),
+    )
+
+    def test_each_class_after_the_time_is_refused_at_the_header_line(self):
+        for lead in ('', '\n', 'Coach notes\n\n'):
+            for rule, extra in self.CASES:
+                with self.subTest(lead=lead, rule=rule, extra=extra[:12]):
+                    text = lead + CLEAN.replace(self.TIME, self.TIME + extra, 1)
+                    self.put(text)
+                    want = self.line_of(text, '# Proposed trials,')
+                    for args in ((), ('--check',)):
+                        r = self.run_('--run', self.run_dir, *args)
+                        self.assertEqual(r.returncode, 1, (rule, r.stdout, r.stderr))
+                        self.assertIn(f'TRIALS-PROPOSED.md:{want}: {rule}', r.stderr)
+                        self.assertEqual(self.written(), ['TRIALS-PROPOSED.md'])
+
+    def test_control_a_clean_header_keeps_its_time(self):
+        self.put(CLEAN.replace(self.TIME, self.TIME + ' (UTC-5)', 1))
+        r = self.run_('--run', self.run_dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            self.assertIn('Proposals written: ' + self.TIME + ' (UTC-5)', f.read())
+
+    def test_a_header_line_below_line_three_is_not_read_as_the_header(self):
+        text = '\n\n\n' + CLEAN.replace(self.TIME, self.TIME + ' Harm: H' + '2', 1)
+        self.put(text)
+        r = self.run_('--run', self.run_dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            out = f.read()
+        self.assertIn('Proposals written: not recorded', out)
+        self.assertNotIn('H' + '2', out.split('## 1.')[0])
+
+
+class WrappedPhrase(Base):
+    """A refused phrase is refused whether or not a line break falls inside it: the rules read each block as one
+    text, and report the line the phrase begins on (self-run R20261204-2 D-46)."""
+    FEEDS = "Feeds: the Fixer's READY decision"
+    CASES = (
+        ('harm class', 'this changes the harm\n  class of the item'),
+        ('harm class', 'this changes the harm-\nclass of the item'),
+        ('harm class', 'the line Harm:\n  H' + '2'),
+        ('security route', 'it went the security\n  route'),
+        ('security route', 'a private\n    item of the run'),
+        ('security route', 'one private\nsecurity\nfinding'),
+        ('security route', 'it was released\n from\n private'),
+        ('test-set answer', 'scored on the answer\n  key'),
+        ('test-set answer', 'the expected\n  answer of the case'),
+        ('test-set answer', 'the held-\nout case and\n  its answer'),
+    )
+
+    def test_a_phrase_wrapped_over_lines_is_refused_at_its_first_line(self):
+        for rule, value in self.CASES:
+            with self.subTest(rule=rule, value=value):
+                text = CLEAN.replace(self.FEEDS, 'Feeds: ' + value, 1)
+                self.put(text)
+                want = self.line_of(text, 'Feeds: ' + value.split('\n')[0])
+                for args in ((), ('--check',)):
+                    r = self.run_('--run', self.run_dir, *args)
+                    self.assertEqual(r.returncode, 1, (rule, r.stdout, r.stderr))
+                    self.assertIn(f'TRIALS-PROPOSED.md:{want}: {rule}', r.stderr)
+                    self.assertEqual(self.written(), ['TRIALS-PROPOSED.md'])
+
+    def test_control_words_that_only_touch_across_a_line_are_exported(self):
+        for value in ('the harm\n  classic case', 'a security\n  routine', 'the answer\n  keyboard'):
+            with self.subTest(value=value):
+                self.put(CLEAN.replace(self.FEEDS, 'Feeds: ' + value, 1))
+                r = self.run_('--run', self.run_dir, '--check')
+                self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class PathAndAddress(Base):
+    """An absolute path is redacted also right after a colon or `file://`, and the example and GitHub noreply
+    exceptions to the address rule hold only when the domain ends there (self-run R20261204-2 D-47)."""
+    FEEDS = "Feeds: the Fixer's READY decision"
+    OTHER = '/' + 'Users' + '/someone-else/notes/x.md'     # assembled, so this file holds no such path
+    LINUX = '/' + 'home' + '/someone-else/x.log'
+
+    def exported(self, value):
+        self.put(CLEAN.replace(self.FEEDS, 'Feeds: ' + value, 1))
+        r = self.run_('--run', self.run_dir)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            return f.read()
+
+    def feeds(self, value):
+        """The exported Feeds line of the first block."""
+        return next(ln for ln in self.exported(value).split('\n') if ln.startswith('Feeds: '))
+
+    def test_an_absolute_path_after_a_colon_or_file_scheme_is_redacted(self):
+        for value, leaked in (('see:' + self.OTHER, 'someone-else'), ('path:' + self.LINUX, 'someone-else'),
+                              ('file://' + self.OTHER, 'someone-else'), ('(see:' + self.OTHER + ')', 'someone-else'),
+                              ('a:b:' + self.LINUX, 'someone-else'), ('see:~/notes/a.md', '~/notes'),
+                              ('see:C:\\' + 'Users\\someone-else\\x.md', 'someone-else'),
+                              ('see ' + '/' + 'media' + '/someone-else/disk/x', 'someone-else'),
+                              ('see ' + '/' + 'run' + '/user/1000/someone-else', 'someone-else')):
+            with self.subTest(value=value):
+                line = self.feeds(value)
+                self.assertNotIn(leaked, line)
+                self.assertIn('<path>', line)
+
+    def test_control_a_url_keeps_its_path(self):
+        value = 'see https://github.com/o/r/tree/main/tmp/x and http://host.test/' + 'Users' + '/x'
+        self.assertEqual(self.feeds(value), 'Feeds: ' + value)
+
+    def test_an_address_at_a_longer_domain_than_an_excepted_one_is_refused(self):
+        at = '@'
+        for addr in ('someone' + at + 'example.com.au', 'someone' + at + 'example.org.uk', 'someone' + at + 'example.net-x.io',
+                     'someone' + at + 'users.noreply.github.com.example.io', 'someone' + at + 'example.invalid.co'):
+            with self.subTest(addr=addr):
+                text = CLEAN.replace(self.FEEDS, 'Feeds: write to ' + addr, 1)
+                self.put(text)
+                r = self.run_('--run', self.run_dir)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(f'TRIALS-PROPOSED.md:{self.line_of(text, "Feeds: write to")}: personal data', r.stderr)
+                self.assertNotIn(addr, r.stdout + r.stderr)
+
+    def test_control_excepted_addresses_are_exported(self):
+        at = '@'
+        for value in ('write to a' + at + 'example.com.', 'write to a' + at + 'example.org, then',
+                      '1+someone' + at + 'users.noreply.github.com (the noreply)', '<b' + at + 'example.net>'):
+            with self.subTest(value=value):
+                self.assertIn(value, self.exported(value))
+
+
 class Errors(Base):
     def test_a_missing_file_is_a_clear_error(self):
         r = self.run_('--run', self.run_dir)

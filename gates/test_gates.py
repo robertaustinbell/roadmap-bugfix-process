@@ -2,7 +2,7 @@
 """Offline checks of the 2026-11-04 publish gates. Run: python3 -I test_gates.py (no network, no GitHub writes).
 Sample JSON mirrors real API shapes (check-runs of #831's head on 2026-11-04: test, unit (1..6), checks, review)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import json, os, subprocess as sp, sys, tempfile, unittest
+import json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gates as G  # noqa: E402
 
@@ -163,13 +163,67 @@ class Files(unittest.TestCase):
         self.assertFalse(ok('VERDICT: APPROVE\nHEAD: ' + SHA))
         self.assertFalse(ok('ADVERSARY: CLEAR'))
 
+    def test_an_open_blocking_finding_under_clear_is_refused_in_every_line_form(self):
+        """agents/adversary.md: any line that starts with a B number and the word BLOCKING, not followed by fixed,
+        resolved or closed, is open (self-run R20261204-2 D-3: a numbered list item was not read)."""
+        clear = lambda line: f'ADVERSARY: CLEAR\nHEAD: {SHA}\n\n## Findings\n{line}\n'
+        for line in ('1. [B1] BLOCKING open: the refusal does not fire', '2) [B2] BLOCKING open: the count is wrong',
+                     '  10. B3 BLOCKING: no status given', '+ [B1] BLOCKING open: x', '> - [B1] BLOCKING open: x',
+                     '- [ ] [B1] BLOCKING open: x', '[B1] BLOCKING open: x', '### [B1] BLOCKING open: x',
+                     '| B1 | BLOCKING | open |', '- **[B1] BLOCKING open**: x', '- [B1] **BLOCKING** open: x',
+                     '1. [b1] blocking open: x', '- __[B1]__ BLOCKING open: x', '*_[B1]_* BLOCKING open: x',
+                     '####### [B1] BLOCKING open: x', '- ***[B1] BLOCKING open***: x'):
+            with self.subTest(line=line):
+                ok, why = G.adversary_verdict(clear(line), SHA)
+                self.assertFalse(ok, why)
+                self.assertIn('open blocking finding', why)
+
+    def test_control_a_closed_blocking_finding_under_clear_passes_in_every_line_form(self):
+        clear = lambda line: f'ADVERSARY: CLEAR\nHEAD: {SHA}\n\n## Findings\n{line}\n'
+        for line in ('1. [B1] BLOCKING fixed: the refusal fires', '2) [B2] BLOCKING (resolved) y',
+                     '+ [B1] BLOCKING - closed: x', '> - [B1] BLOCKING fixed: x', '| B1 | BLOCKING | fixed |',
+                     '- **[B1] BLOCKING fixed**: x', '- [B1] **BLOCKING** fixed: x', '- [B1] BLOCKING: **resolved**',
+                     '1. [R1] RESIDUAL: cross-tab write window', 'The note says B1 BLOCKING open was answered.'):
+            with self.subTest(line=line):
+                self.assertEqual(G.adversary_verdict(clear(line), SHA), (True, 'adversary CLEAR on head'))
+
+    def test_the_markdown_that_leads_a_finding_line_is_read_on_that_line_only(self):
+        """A list, quote or table mark leads a finding on its own line only, and a run of # or * is read one way only,
+        so a report of lines holding only such marks is read in linear time (review repair of self-run R20261204-2 D-3:
+        8 KB of such lines took over a second, and one line of 24 # took four)."""
+        for body in ('*\n' * 4096, '-\n' * 4096, '> \n' * 2730, '* - \n' * 2048, '#' * 40, '*' * 8192, '_' * 8192,
+                     '# ' * 4096, '1. ' * 2730):
+            with self.subTest(body=body[:4]):
+                start = time.monotonic()
+                ok, why = G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n{body}', SHA)
+                self.assertLess(time.monotonic() - start, 0.5)
+                self.assertTrue(ok, why)
+        ok, why = G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n' + '-\n' * 4096 + '- [B1] BLOCKING open: x\n', SHA)
+        self.assertFalse(ok, why)
+
+    def test_a_run_of_emphasis_marks_after_the_b_number_or_blocking_is_read_in_linear_time(self):
+        """Each run of * _ and space between the B number, BLOCKING and its status is one character class read one
+        way only, so a 16 KB line of such marks is read well under a second (review repair of self-run R20261204-2
+        D-3: `- [B1] BLOCKING` then 16 KB of * took 10 s; `- [B1]` then 16 KB of * then x took 3 s)."""
+        n = 16384
+        for line in ('- [B1] BLOCKING' + '*' * n, '- [B1] BLOCKING' + '_' * n, '- [B1] BLOCKING ' + '*' * n + 'x',
+                     '- [B1] BLOCKING: ' + '* ' * (n // 2) + 'x', '- [B1]' + '*' * n, '- [B1]' + '_' * n,
+                     '- [B1]' + '*' * n + 'x', '- [B1]' + '_' * n + 'x', '- [B1]' + '* ' * (n // 2) + ':' + '*' * n,
+                     '[B1]' + '*_' * (n // 2) + 'BLOCKING' + '*_' * (n // 2)):
+            with self.subTest(line=line[:20], length=len(line)):
+                start = time.monotonic()
+                G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n{line}\n', SHA)
+                self.assertLess(time.monotonic() - start, 0.5)
+
     def test_latest_files_by_number(self):
         with tempfile.TemporaryDirectory() as d:
             open(f'{d}/adversary.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {OTHER}\n')
             open(f'{d}/adversary2.md', 'w').write(f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n')
-            open(f'{d}/adversary-notes.md', 'w').write('ignored')
             self.assertEqual(G.latest_adversary_ok(d, SHA), (False, 'adversary: BLOCKING'))
-            open(f'{d}/adversary10.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n')
+            open(f'{d}/adversary-notes.md', 'w').write('not a report')   # 2026-12-04: a name outside the series is refused
+            self.assertIn('adversary-notes.md not in the series', G.latest_adversary_ok(d, SHA)[1])
+            os.remove(f'{d}/adversary-notes.md')
+            open(f'{d}/adversary3.md', 'w').write(f'ADVERSARY: CLEAR\nHEAD: {SHA}\n')
             self.assertTrue(G.latest_adversary_ok(d, SHA)[0])
             self.assertFalse(G.latest_review_ok(d, SHA)[0])
             open(f'{d}/review.md', 'w').write(f'VERDICT: APPROVE\nHEAD: {SHA}\n')
@@ -183,6 +237,106 @@ class Files(unittest.TestCase):
         for t in ('The full suite runs before publication.', 'npm run test:all passed', 'full-suite: green'):
             with self.assertRaises(G.GateError):
                 G.no_suite_claim(t, 'c')
+
+
+class ReviewFirstLine(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-2 D-38, owner's decision): a review passes only when line 1 is exactly
+    `VERDICT: APPROVE` (agents/reviewer.md, "The exact output"). Any other first line is refused, so a refusal worded
+    with APPROVE inside it is never read as an approval."""
+    def verdict(self, first, head=SHA):
+        return G.review_verdict(f'{first}\nHEAD: {head}\n', SHA)
+
+    def test_a_first_line_that_holds_approve_but_is_not_the_approving_form_is_refused(self):
+        for first in ('VERDICT: NOT APPROVED', 'VERDICT: DISAPPROVE', 'VERDICT: DISAPPROVED', 'VERDICT: UNAPPROVED',
+                      'VERDICT: APPROVED', 'VERDICT: APPROVE?', 'VERDICT: APPROVE, with changes',
+                      'VERDICT: APPROVE (not yet)', 'VERDICT: REJECT, do not APPROVE', 'VERDICT: approve',
+                      'verdict: APPROVE', 'VERDICT:APPROVE', 'VERDICT:  APPROVE', 'VERDICT: APPROVE APPROVE',
+                      'APPROVE', 'NOT APPROVE', '# VERDICT: APPROVE', '**VERDICT: APPROVE**', '> VERDICT: APPROVE',
+                      '\ufeffVERDICT: APPROVE', '  VERDICT: APPROVE', 'VERDICT: \u0410PPROVE', 'VERDICT: CHANGES', 'VERDICT: HOLD', ''):
+            with self.subTest(first=first):
+                ok, why = self.verdict(first)
+                self.assertFalse(ok, why)
+                self.assertIn('latest review is not APPROVE', why)
+
+    def test_control_the_approving_form_on_the_head_passes(self):
+        self.assertEqual(self.verdict('VERDICT: APPROVE'), (True, 'review APPROVE on head'))
+        self.assertEqual(self.verdict('VERDICT: APPROVE  '), (True, 'review APPROVE on head'))   # trailing spaces only
+        self.assertEqual(self.verdict('VERDICT: APPROVE', SHA[:12]), (True, 'review APPROVE on head'))
+        self.assertFalse(self.verdict('VERDICT: APPROVE', OTHER)[0])                              # another head
+
+
+class ReportSeries(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-2 D-2, owner's decision): the review and adversary reports are the series
+    review.md, review2.md, review3.md, ... (and adversary.md, adversary2.md, ...) with no gap, and the highest number is
+    the newest. When two files could each be the newest (a dated, suffixed, copied or zero-padded name beside the
+    numbered ones, or a gap) the check refuses and names them; it never picks one."""
+    ADV_CLEAR = f'ADVERSARY: CLEAR\nHEAD: {SHA}\n'
+    ADV_BLOCK = f'ADVERSARY: BLOCKING\nHEAD: {SHA}\n- [B1] BLOCKING open: the refusal does not fire\n'
+    REV_OK = f'VERDICT: APPROVE\nHEAD: {SHA}\n'
+    REV_NO = f'VERDICT: CHANGES\nHEAD: {SHA}\n'
+    OFF = ('{s}20261204.md', '{s}-2026-12-04.md', '{s}02.md', '{s}1.md', '{s}01.md', '{s}-2.md', '{s}2-old.md',
+           '{s}2 copy.md', '{s}-retry.md', '{s}X.md', '{s}.md.md')
+
+    def folder(self, files):
+        d = tempfile.mkdtemp(prefix='series-')
+        self.addCleanup(shutil.rmtree, d, True)
+        for name, text in files.items():
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        return d
+
+    def both(self):
+        return (('review', G.latest_review_ok, self.REV_OK, self.REV_NO),
+                ('adversary', G.latest_adversary_ok, self.ADV_CLEAR, self.ADV_BLOCK))
+
+    def test_a_dated_clear_adversary_report_does_not_outrank_the_newest_numbered_blocking_one(self):
+        d = self.folder({'adversary.md': self.ADV_BLOCK, 'adversary2.md': self.ADV_BLOCK, 'adversary20261204.md': self.ADV_CLEAR})
+        ok, why = G.latest_adversary_ok(d, SHA)
+        self.assertFalse(ok, why)
+        self.assertIn('adversary20261204.md not in the series adversary.md, adversary2.md', why)
+
+    def test_a_dated_approve_review_does_not_outrank_the_newest_numbered_changes_one(self):
+        d = self.folder({'review.md': self.REV_NO, 'review2.md': self.REV_NO, 'review20261204.md': self.REV_OK})
+        ok, why = G.latest_review_ok(d, SHA)
+        self.assertFalse(ok, why)
+        self.assertIn('review20261204.md not in the series review.md, review2.md', why)
+
+    def test_a_report_named_outside_the_series_is_refused_beside_the_series_and_alone(self):
+        for stem, read, good, bad in self.both():
+            for pattern in self.OFF:
+                name = pattern.format(s=stem)
+                for files in ({f'{stem}.md': bad, f'{stem}2.md': bad, name: good},   # beside a series that blocks
+                              {f'{stem}.md': good, f'{stem}2.md': good, name: good},  # beside a series that is clear
+                              {name: good}):                                          # alone
+                    with self.subTest(name=name, files=sorted(files)):
+                        ok, why = read(self.folder(files), SHA)
+                        self.assertFalse(ok, why)
+                        self.assertIn(f'{name} not in the series {stem}.md, {stem}2.md', why)
+
+    def test_a_gap_in_the_series_is_refused(self):
+        for stem, read, good, bad in self.both():
+            for files, named in (({f'{stem}.md': bad, f'{stem}3.md': good}, f'{stem}3.md'),
+                                 ({f'{stem}2.md': good}, f'{stem}2.md'),
+                                 ({f'{stem}.md': bad, f'{stem}2.md': bad, f'{stem}4.md': good}, f'{stem}4.md')):
+                with self.subTest(files=sorted(files)):
+                    ok, why = read(self.folder(files), SHA)
+                    self.assertFalse(ok, why)
+                    self.assertIn(f'{named} not in the series', why)
+
+    def test_control_the_highest_number_of_a_full_series_decides(self):
+        for stem, read, good, bad in self.both():
+            with self.subTest(stem=stem):
+                series = lambda n, t: {f'{stem}.md': t, **{f'{stem}{k}.md': t for k in range(2, n + 1)}}
+                self.assertTrue(read(self.folder({**series(1, bad), f'{stem}2.md': good}), SHA)[0])
+                self.assertFalse(read(self.folder({**series(1, good), f'{stem}2.md': bad}), SHA)[0])
+                self.assertTrue(read(self.folder({**series(9, bad), f'{stem}10.md': good}), SHA)[0])   # by number
+                self.assertFalse(read(self.folder({**series(9, good), f'{stem}10.md': bad}), SHA)[0])
+                self.assertTrue(read(self.folder({f'{stem}.md': good, f'{stem}.txt': bad, 'NOTES.md': 'x'}), SHA)[0])
+
+    def test_no_report_at_all_is_still_its_own_refusal(self):
+        self.assertEqual(G.latest_review_ok(self.folder({}), SHA), (False, 'no review*.md'))
+        self.assertFalse(G.latest_adversary_ok(self.folder({}), SHA)[0])
+        self.assertEqual(G.report_series(self.folder({}), 'review'), ([], ''))
 
 
 MD_BASE = """# User Stories
@@ -480,6 +634,76 @@ class LogParse(unittest.TestCase):
         self.assertNotIn('Qm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFiY2RlZg9Zz', s)
         self.assertIn(SHA, s); self.assertIn('widget-src/x/a.test.ts', s)
         self.assertEqual(G.mask_secrets('expected 1 to be 2 // Object.is equality'), 'expected 1 to be 2 // Object.is equality')
+
+
+    def test_a_value_after_a_secret_key_word_is_masked_unless_a_sha_a_mask_or_a_placeholder(self):
+        """A value after a secret key word is masked unless it is a commit sha, already masked, or, after : or =,
+        one placeholder word; with only a space after the key word one plain lower-case word stays as prose
+        (self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        words = '-'.join(('violet', 'harbor', 'ladder', 'pencil'))
+        under = '_'.join(('violet', 'harbor', 'ladder'))
+        for text, value in ((f'password={words}', words), (f'api_key: {words}', words), (f'token "{words}"', words),
+                            (f'secret {words}', words), (f'Bearer {words}', words), (f'Authorization: Bearer {words}', words),
+                            ('password=sunflowerfield', 'sunflowerfield'), ("client_secret='sunflowerfield'", 'sunflowerfield'),
+                            ('Bearer sunflowerfield', 'sunflowerfield'), (f'access_key={under}', under),
+                            ('password=Zq7Wm3Kx9', 'Zq7Wm3Kx9'), ('api_key=abc1234', 'abc1234'), ('token=Zq7Wm3K', 'Zq7Wm3K')):
+            with self.subTest(text=text):
+                out = G.mask_secrets(text)
+                self.assertNotIn(value, out)
+                self.assertIn('***', out)
+
+    def test_control_shas_masks_placeholders_and_prose_after_a_key_word_stay(self):
+        for text in ('password: required', 'token: undefined', 'api_key=missing', 'secret: redacted',
+                     'Authorization: required', f'token {SHA}', 'password=********', 'token mismatch in the header',
+                     'the secret scanning step', 'password protected archive', 'expected 1 to be 2'):
+            with self.subTest(text=text):
+                self.assertEqual(G.mask_secrets(text), text)
+
+    def assert_masked(self, rows):
+        for text, value in rows:
+            with self.subTest(text=text):
+                out = G.mask_secrets(text)
+                self.assertNotIn(value, out)
+                self.assertIn('***', out)
+
+    def test_a_key_word_that_ends_a_name_joined_by_underscore_or_hyphen_is_a_key(self):
+        """GITHUB_TOKEN, DB_PASSWORD, x-api-key: the key word is the last part of a name joined by _ or -
+        (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        val = ''.join(('Lm4', 'Rt8', 'Vx2', 'Np6'))
+        self.assert_masked([(f'GITHUB_TOKEN={val}', val), (f'DB_PASSWORD={val}', val), (f'NPM_AUTH_TOKEN: {val}', val),
+                            (f'export MY_APP_SECRET="{val}"', val), (f'x-api-key: {val}', val), (f'--password={val}', val),
+                            (f'db.admin_password = {val}', val), (f'"SERVICE_CLIENT_SECRET": "{val}"', val)])
+
+    def test_a_quoted_value_is_masked_whole_up_to_its_closing_quote(self):
+        """A quoted value is masked whole, spaces and the other quote included, up to its closing quote or the end of
+        the line (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        phrase = ' '.join(('correct', 'horse', 'battery', 'staple'))
+        self.assert_masked([(f'password="{phrase}"', 'horse battery'), (f"token: '{phrase}'", 'horse battery'),
+                            (f'{{"password": "{phrase}"}}', 'horse battery'), (f'secret = "{phrase}', 'horse battery'),
+                            (f'password="it\'s {phrase}"', 'horse battery'), (f'password="a\\" {phrase}"', 'horse battery'),
+                            (f'DB_PASSWORD="{phrase}" next', 'horse battery')])
+        self.assertEqual(G.mask_secrets(f'password="{phrase}" next'), 'password="***" next')
+
+    def test_a_short_value_is_masked_after_a_colon_as_after_an_equals_sign(self):
+        """There is no shortest value: after : or = a value of any length is masked unless it is a placeholder word
+        (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        short = 'hun' + 'ter2'
+        self.assert_masked([(f'password: {short}', short), (f'password={short}', short), (f'token: {short}', short),
+                            ('secret = x9', 'x9'), ('api_key: ab', ': ab'), (f'password {short}', short),
+                            (f'Authorization: Basic {short}', short), (f'Authorization: token {short}', short),
+                            (f'GITHUB_TOKEN: {short}', short), (f'api_key={SHA}', SHA), (f'token: "{SHA[:32]}"', SHA[:32])])
+
+    def test_control_ordinary_text_around_a_key_word_stays(self):
+        """Ordinary text is not masked: a key word inside a longer name or joined to a following word, a placeholder,
+        an empty or boolean setting, a lower-case word after only a space, and punctuation after a key name."""
+        for text in ('password-protected archive', 'token-based auth', 'password_hash column', 'max_tokens=1024',
+                     'TOKEN_COUNT=12', 'GITHUB_TOKEN: required', 'DB_PASSWORD=********', f'GITHUB_TOKEN {SHA}',
+                     'password: none', 'token: null', 'secret: false', 'api_key=empty', 'a bearer token is required',
+                     'the "token" field is missing', 'token "missing"', 'password="required"', 'secrets.GITHUB_TOKEN }}',
+                     'token is invalid', 'Authorization: Bearer required', 'the secret token is set'):
+            with self.subTest(text=text):
+                self.assertEqual(G.mask_secrets(text), text)
+
 
 
 def failed(*names, conclusion='failure'):

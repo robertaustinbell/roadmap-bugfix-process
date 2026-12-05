@@ -133,6 +133,41 @@ class BlockOpenedAfterCode(unittest.TestCase):
                 self.assertEqual(self.lines(f'{line}\nb();\n'), {1, 2})
 
 
+class HeaderNamesAndLineBreaks(unittest.TestCase):
+    """A file's path is read back from any header git writes, and lines split at '\\n' only, as git numbers them
+    (self-run R20261204-2 D-5: the same header reader as surfaces.py)."""
+    CODE = 'const a = 1;\nconst b = 2;\n'
+
+    def counted(self, new):
+        return NL.count_revs(repo({'README.md': 'x\n'}, dict(new, **{'README.md': 'x\n'})), 'HEAD~1', 'HEAD')
+
+    def test_a_code_file_whose_name_git_quotes_is_counted_under_its_own_name(self):
+        for name in ('app/q"x.ts', 'app/back\\slash.ts', 'app/tab\tx.ts', 'app/my café.ts', 'app/my notes.ts'):
+            with self.subTest(name=name):
+                r = self.counted({name: self.CODE})
+                self.assertEqual(r['files'], {name: (2, 0)})
+                self.assertEqual(r['data_files'], [])
+
+    def test_lines_after_a_form_feed_or_a_unicode_line_break_inside_a_line_are_counted(self):
+        for sep in ('\x0c', '\x0b', '\x1c', '\x85', '\u2028', '\u2029', '\r'):
+            with self.subTest(sep=repr(sep)):
+                r = self.counted({'app/s.ts': f'const s = "a{sep}b";\nconst c = 3;\nconst d = 4;\n'})
+                self.assertEqual(r['files'], {'app/s.ts': (3, 0)})
+
+    def test_header_path_reads_each_form_and_refuses_one_it_cannot(self):
+        self.assertEqual(NL.header_path('+++ b/app/x.ts'), 'app/x.ts')
+        self.assertEqual(NL.header_path('--- a/app/my notes.ts\t'), 'app/my notes.ts')
+        self.assertEqual(NL.header_path('+++ "b/app/my caf\\303\\251.ts"\t'), 'app/my café.ts')
+        self.assertEqual(NL.header_path('+++ "b/q\\"x\\\\y\\tz"'), 'q"x\\y\tz')
+        self.assertIsNone(NL.header_path('+++ /dev/null'))
+        for bad in ('+++ app/x.ts', '--- b/app/x.ts', '+++ "b/open', '+++ "b/x\\q"', '+++ "b/x\\"'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                NL.header_path(bad)
+
+    def test_control_a_plain_name_and_plain_lines_count_as_before(self):
+        self.assertEqual(self.counted({'app/plain.ts': self.CODE})['files'], {'app/plain.ts': (2, 0)})
+
+
 class Stated(unittest.TestCase):
     def test_numbers(self):
         t = ('Net prod-LOC: +7 (4 comment lines).\nnet production LOC -4\nnet prod-LOC \u22123\n'
