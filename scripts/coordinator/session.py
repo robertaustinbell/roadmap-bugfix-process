@@ -41,6 +41,8 @@ a plain name (letters, digits, . _ -, at most 64) is refused, since it names the
 while the Coordinator that started the session or opened a run is still registered: until it ends its watch, or
 ACTIVITY_TTL_MIN minutes after its last begin or renewal.
   session.py pass-done ROUND    the Coordinator records a closed round; a manual session ends.
+                                Refused unless ROUND is the round open now: with no round open it
+                                records nothing and ends nothing.
   session.py prs N              the Coordinator records how many loop PRs still await the
                                 maintainer or a repair. A stopped or finished session keeps a
                                 Coordinator running for those only (outcomes and repairs, no rounds).
@@ -400,7 +402,10 @@ def main(argv):
         elif a.cmd == 'pass-done':
             if not s:
                 sys.exit('session.py: no session')
-            if s.get('round_in_progress') not in (None, a.round):
+            if s.get('round_in_progress') is None:
+                sys.exit('session.py: refused: no round is open (round-opened records one); pass-done records '
+                         'nothing and ends nothing')
+            if s['round_in_progress'] != a.round:
                 sys.exit(f"session.py: open round is {s['round_in_progress']}, not {a.round}")
             if a.round not in s['rounds']:
                 s['rounds'].append(a.round)
