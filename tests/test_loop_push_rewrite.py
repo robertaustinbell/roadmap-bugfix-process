@@ -2,7 +2,8 @@
 repository go on, and the rewrites and the ssh refusal stay.
 
 scripts/loop.py, "What run-role enforces": a pre-push hook (core.hooksPath, set as command-line config) refuses every
-push to a URL that is not a local path or a file:/// URL, whatever the remote is called; git reads a role-owned global
+push to a URL that is not a local path or a file:/// URL, and every push through a remote whose config names a remote
+helper (remote.<name>.vcs) or a receive-pack command (remote.<name>.receivepack), whatever the remote is called; git reads a role-owned global
 config and no system config; credential helpers, askpass programs and plain http.extraHeader values are cleared;
 GitHub push URLs are rewritten to an address that fails, and every push over ssh is refused. The two launchers' Coach
 branches set the same.
@@ -95,6 +96,77 @@ def backend_handler(root):
         def log_message(self, *a):
             pass
     return Backend
+
+
+# A stand-in remote helper (git-remote-<name>): speaks enough of git's helper protocol for a push to reach the
+# pre-push hook, and records every command it is given; it sends nothing anywhere.
+HELPER = """#!/bin/sh
+dsts=
+while IFS= read -r line; do
+  echo "$line" >> {log}
+  case "$line" in
+    capabilities) printf 'push\\n\\n' ;;
+    list|'list for-push') printf '\\n' ;;
+    push\\ *) dsts="$dsts ${{line#*:}}" ;;
+    '') [ -z "$dsts" ] && exit 0; for d in $dsts; do printf 'ok %s\\n' "$d"; done; printf '\\n'; dsts= ;;
+  esac
+done
+"""
+# A stand-in receive-pack command: records that it ran, then runs git's own.
+RECEIVE_PACK = """#!/bin/sh
+echo "$*" >> {log}
+exec git receive-pack "$@"
+"""
+
+
+def other_program_pushes(tc, env):
+    """Push, in `env`, to a local bare repository through a remote whose config names another program to run: a
+    remote helper (remote.<name>.vcs) or a receive-pack command (remote.<name>.receivepack), each set in the
+    repository's config and on git's command line (git -c). The hook must refuse each push: nothing reaches the bare repository and the helper is never asked to push."""
+    t = os.path.realpath(tempfile.mkdtemp())
+    tc.addCleanup(shutil.rmtree, t, True)
+    b = os.path.join(t, 'bin')
+    os.makedirs(b)
+    log = os.path.join(t, 'calls')
+    for name, text in (('git-remote-loopprobe', HELPER), ('recv-standin', RECEIVE_PACK)):
+        with open(os.path.join(b, name), 'w') as f:
+            f.write(text.format(log=log))
+        os.chmod(os.path.join(b, name), 0o755)
+    recv = os.path.join(b, 'recv-standin')
+    e = dict(env, PATH=b + os.pathsep + env.get('PATH', '/usr/bin:/bin'), HOME=t)
+
+    def git(*args, cwd):
+        return sp.run(['git', *args], env=e, cwd=cwd, capture_output=True, text=True, timeout=60)
+    repo = os.path.join(t, 'r')
+    git('init', '-q', repo, cwd=t)
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'x',
+        cwd=repo)
+    rows = (('remote.<name>.vcs in the repository config', ('vcs', 'loopprobe'), False),
+            ('remote.<name>.vcs given with git -c', ('vcs', 'loopprobe'), True),
+            ('remote.<name>.receivepack in the repository config', ('receivepack', recv), False),
+            ('remote.<name>.receivepack given with git -c', ('receivepack', recv), True))
+    for n, (what, (key, value), on_command_line) in enumerate(rows):
+        with tc.subTest(row=what):
+            bare = os.path.join(t, f'b{n}.git')
+            git('init', '-q', '--bare', bare, cwd=t)
+            name = f'x{n}'
+            git('remote', 'add', name, bare, cwd=repo)
+            cfg = ['-c', f'remote.{name}.{key}={value}'] if on_command_line else []
+            if not on_command_line:
+                git('config', f'remote.{name}.{key}', value, cwd=repo)
+            if os.path.exists(log):
+                os.remove(log)
+            r = git(*cfg, 'push', name, 'HEAD:refs/heads/never-pushed', cwd=repo)
+            calls = ''
+            if os.path.exists(log):
+                with open(log) as f:
+                    calls = f.read()
+            tc.assertTrue(calls, f'{what}: git did not run the stand-in, so the row tests nothing')
+            tc.assertNotEqual(r.returncode, 0, f'{what}: the push went through')
+            tc.assertIn(HOOK_SAYS, r.stderr, what)
+            tc.assertIn(OFF, r.stderr, what)
+            tc.assertNotIn('push ', calls, f'{what}: the helper was asked to push')
+            tc.assertEqual(git('for-each-ref', cwd=bare).stdout.strip(), '', f'{what}: the bare repository received a ref')
 
 
 class PushUrlInARole(unittest.TestCase):
@@ -289,6 +361,10 @@ class PushUrlInARole(unittest.TestCase):
         self.git('remote', 'add', 'x', url + '/o/r.git', check=True)
         self.push_is_refused_by_the_hook('x', bare)
 
+    def test_a_push_through_a_remote_helper_or_a_receive_pack_command_is_refused_by_the_hook(self):
+        # the URL looks local, but the remote's config names another program to run the push
+        other_program_pushes(self, self.e)
+
     # the hook's rule on the URL git hands it, form by form (forms a push in a test cannot reach without a network)
     def hook_says(self, url):
         hooks = dict((self.e[f'GIT_CONFIG_KEY_{i}'], self.e[f'GIT_CONFIG_VALUE_{i}'])
@@ -436,12 +512,14 @@ class CoachBranchOfEachLauncher(unittest.TestCase):
         self.assertIn('core.hooksPath', [k for k, _ in want[0]])
         self.assertTrue(want[1], 'role_env sets no GIT_CONFIG_GLOBAL')
         want_hook = self.hook_text(e)
+        other_program_pushes(self, e)
         for launcher, binary in (('claude-code.sh', 'claude'), ('codex.sh', 'codex')):
             with self.subTest(launcher=launcher):
                 got = self.coach_env(launcher, binary)
                 self.assertEqual(self.git_settings(got), want)
                 self.assertEqual(self.hook_text(got), want_hook)
                 self.assertTrue(os.path.isfile(got['GIT_CONFIG_GLOBAL']))
+                other_program_pushes(self, got)
 
 
 if __name__ == '__main__':

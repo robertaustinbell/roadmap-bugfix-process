@@ -140,14 +140,22 @@ if [[ -n "${COACH_TRIGGER:-}" ]]; then
   mkdir -p "$logdir/.no-gh"
   export GH_CONFIG_DIR="$logdir/.no-gh" GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1
   # As scripts/loop.py role_git_files() does for a role, in .role-git beside .no-gh: a pre-push hook that refuses
-  # every push to a network remote and lets a push to a local path or a file:/// URL go on (NO_PUSH_HOOK there, the
-  # same text), and a global git config of the Coach's own, empty, so the user's is not read.
+  # every push to a network remote and every push through a remote helper or receive-pack command named in the
+  # remote's config, and lets a plain push to a local path or a file:/// URL go on (NO_PUSH_HOOK there, the same
+  # text), and a global git config of the Coach's own, empty, so the user's is not read.
   rgit="$logdir/.role-git"
   mkdir -p "$rgit/hooks"
   printf '%s\n' '#!/bin/sh' \
-    '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on; every other URL is refused.' \
-    'case "$2" in' '  /*|file:///*) exit 0 ;;' "  ''|*:*) ;;" '  *) exit 0 ;;' 'esac' \
-    'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path (pre-push hook set by the loop)" >&2' \
+    '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on, unless the remote names a remote helper or a receive-pack command; every other push is refused.' \
+    'if ! git config --get-all "remote.$1.vcs" >/dev/null 2>&1 &&' \
+    '   ! git config --get-all "remote.$1.receivepack" >/dev/null 2>&1; then' \
+    '  case "$2" in' \
+    '    /*|file:///*) exit 0 ;;' \
+    "    ''|*:*) ;;" \
+    '    *) exit 0 ;;' \
+    '  esac' \
+    'fi' \
+    'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path, with no remote helper or receive-pack command (pre-push hook set by the loop)" >&2' \
     'exit 1' >"$rgit/hooks/.pre-push.$$"
   chmod 755 "$rgit/hooks/.pre-push.$$"
   mv -f "$rgit/hooks/.pre-push.$$" "$rgit/hooks/pre-push"

@@ -546,19 +546,27 @@ PUSH_OFF = 'url.https://push-disabled-by-loop.invalid/'
 NO_PUSH_SSH = ('f() { case "$*" in *receive-pack*) echo "push-disabled-by-loop.invalid: a loop role does not push '
                'over ssh" >&2; exit 1;; esac; exec ssh "$@"; }; f')
 # A role's pre-push hook: on every push git runs it with the remote's name and the URL it pushes to (after every
-# rewrite), after it has connected and read the remote's refs (so credentials a server asks for are already sent) and
-# before it sends any ref or pack. It lets a push to a local path or a file:/// URL go on (git's rule: a URL with no
-# colon, or an absolute path, is a local path) and refuses every other URL: any scheme (https, http, ssh, git, file
-# with a host), any host:path form and any remote helper (helper::address). The kit's own tests push to local bare
-# repositories, so a role that runs them needs that. The two launchers' Coach branches write the same text.
+# rewrite), after it has connected and read the remote's refs (so credentials a server asks for are already sent, and a
+# remote helper or receive-pack command the config names has already started) and before it sends any ref or pack. It
+# lets a push to a local path or a file:/// URL go on (git's rule: a URL with no colon, or an absolute path, is a local
+# path) and refuses every other URL: any scheme (https, http, ssh, git, file with a host), any host:path form and any
+# helper::address URL. It also refuses a push to any URL when the remote's config names a remote helper
+# (remote.<name>.vcs) or a receive-pack command (remote.<name>.receivepack), set in any config file or with git -c.
+# The kit's own tests push to local bare repositories, so a role that runs them needs that. The two launchers' Coach
+# branches write the same text.
 NO_PUSH_HOOK = ('#!/bin/sh\n'
-                '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on; every other URL is refused.\n'
-                'case "$2" in\n'
-                '  /*|file:///*) exit 0 ;;\n'
-                "  ''|*:*) ;;\n"
-                '  *) exit 0 ;;\n'
-                'esac\n'
-                'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path (pre-push hook set by the loop)" >&2\n'
+                '# loop.py NO_PUSH_HOOK: a push to a local path or a file:/// URL goes on, unless the remote names a '
+                'remote helper or a receive-pack command; every other push is refused.\n'
+                'if ! git config --get-all "remote.$1.vcs" >/dev/null 2>&1 &&\n'
+                '   ! git config --get-all "remote.$1.receivepack" >/dev/null 2>&1; then\n'
+                '  case "$2" in\n'
+                '    /*|file:///*) exit 0 ;;\n'
+                "    ''|*:*) ;;\n"
+                '    *) exit 0 ;;\n'
+                '  esac\n'
+                'fi\n'
+                'echo "push-disabled-by-loop.invalid: a loop role pushes only to a local path, with no remote helper '
+                'or receive-pack command (pre-push hook set by the loop)" >&2\n'
                 'exit 1\n')
 
 
@@ -566,7 +574,8 @@ def role_git_config(hooks):
     """The git settings a role gets, as (key, value) pairs, in order. Credential helpers, askpass programs and plain
     http.extraHeader values are cleared (an empty value clears every one set elsewhere; a URL-scoped
     http.<url>.extraHeader is not), core.hooksPath is `hooks`, whose pre-push hook refuses every push to a network
-    remote (a local path or file:/// URL goes on), a push over
+    remote and every push through a remote helper or receive-pack command named in the remote's config (a plain
+    push to a local path or file:/// URL goes on), a push over
     http(s) to github.com is rewritten to an address that fails (a fetch from it still works), and every ssh form of
     github.com is rewritten to that address for fetch and push alike, which also covers an explicit push URL
     (remote.<name>.pushurl)."""
