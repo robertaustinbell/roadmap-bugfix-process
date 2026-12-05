@@ -98,6 +98,21 @@ class InterruptedUpdate(T.Copy):
         with open(os.path.join(self.copy, 'SKILL.md')) as f:
             self.assertEqual(f.read(), 's1\n', 'nothing was touched')
 
+    def test_a_tool_folder_missing_in_a_folder_that_cannot_be_listed_is_an_error_not_skipped(self):
+        # What is left beside the missing folder is unknown, so it is never read as "nothing there" (leftovers()).
+        os.rename(self.copy, os.path.join(self.tmp, 'elsewhere'))
+        parent = os.path.dirname(self.copy)
+        os.chmod(parent, stat.S_IWUSR | stat.S_IXUSR)
+        self.addCleanup(os.chmod, parent, stat.S_IRWXU)
+        rc, out = self.tools('update')
+        self.assertNotIn('Traceback', out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('ERROR: fmsm: ', out)
+        self.assertIn('PermissionError', out)
+        self.assertNotIn('fmsm: skipped', out)
+        self.assertEqual(self.last()['fmsm']['action'], 'error', 'LAST.json is written and says error')
+        self.assertEqual(sorted(self.last()), ['fmsm', 'open-code-review', 'tech-debt-audit', 'trail-of-bits'])
+
     def test_control_an_update_with_no_leftover_folder_updates_and_records(self):
         new = self.advance(self.up, {'fuck-my-shit-mountain/SKILL.md': 's2\n'})
         rc, out = self.tools('update')
