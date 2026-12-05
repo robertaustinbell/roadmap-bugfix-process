@@ -850,10 +850,12 @@ class TitleWithoutStoryId(Base):
         self.assertIn(f'FAIL: {self.PR_CLASH}', out)
         self.assertEqual(rc, 1, out)
 
-    def test_an_ac_line_under_no_story_heading_with_no_us_id_in_the_title_fails(self):
+    def test_an_ac_line_under_no_story_heading_with_no_us_id_in_the_title_warns(self):
+        # A WARN, not a FAIL, until it is attacked on about 200 commits of history (docs/process.md, section 8.5).
         f = Fix(story=self.LOOSE)
-        self.seeded(self.saved_go(f, 'fix: AC2 two', prs=[], diffs={}),
-                    'the story diff adds AC2 under no US heading and the title names no US id')
+        rc, out = self.saved_go(f, 'fix: AC2 two', prs=[], diffs={})
+        self.assertIn('WARN: the story diff adds AC2 under no US heading and the title names no US id', out)
+        self.assertEqual(rc, 0, out)
         self.clean(Fix(story=self.LOOSE).run(title='US-01 AC2: two'))   # the title's US id lets the checks run
 
     def test_control_no_clash_in_another_story_and_the_title_without_us_id_passes(self):

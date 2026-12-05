@@ -678,7 +678,7 @@ if _story_on:
         res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
     story_pairs, _no_story = clash_pairs(story_diff, _head_story, us)
     for _ac in _no_story:
-        res('FAIL', f'the story diff adds AC{_ac} under no US heading and the title names no US id, so whether an open PR '
+        res('WARN', f'the story diff adds AC{_ac} under no US heading and the title names no US id, so whether an open PR '
                     "or the maintainer's recent branches take the same id could not be checked; name the US id in the title "
                     'or add the line under its story heading')
     _LIMIT = 200   # what one read asks for, here and in the Coordinator's saved read
