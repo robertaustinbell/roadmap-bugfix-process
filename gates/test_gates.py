@@ -187,6 +187,32 @@ class Files(unittest.TestCase):
                 G.no_suite_claim(t, 'c')
 
 
+class ReviewFirstLine(unittest.TestCase):
+    """2026-12-04 (self-run R20261204-2 D-38, owner's decision): a review passes only when line 1 is exactly
+    `VERDICT: APPROVE` (agents/reviewer.md, "The exact output"). Any other first line is refused, so a refusal worded
+    with APPROVE inside it is never read as an approval."""
+    def verdict(self, first, head=SHA):
+        return G.review_verdict(f'{first}\nHEAD: {head}\n', SHA)
+
+    def test_a_first_line_that_holds_approve_but_is_not_the_approving_form_is_refused(self):
+        for first in ('VERDICT: NOT APPROVED', 'VERDICT: DISAPPROVE', 'VERDICT: DISAPPROVED', 'VERDICT: UNAPPROVED',
+                      'VERDICT: APPROVED', 'VERDICT: APPROVE?', 'VERDICT: APPROVE, with changes',
+                      'VERDICT: APPROVE (not yet)', 'VERDICT: REJECT, do not APPROVE', 'VERDICT: approve',
+                      'verdict: APPROVE', 'VERDICT:APPROVE', 'VERDICT:  APPROVE', 'VERDICT: APPROVE APPROVE',
+                      'APPROVE', 'NOT APPROVE', '# VERDICT: APPROVE', '**VERDICT: APPROVE**', '> VERDICT: APPROVE',
+                      '\ufeffVERDICT: APPROVE', '  VERDICT: APPROVE', 'VERDICT: \u0410PPROVE', 'VERDICT: CHANGES', 'VERDICT: HOLD', ''):
+            with self.subTest(first=first):
+                ok, why = self.verdict(first)
+                self.assertFalse(ok, why)
+                self.assertIn('latest review is not APPROVE', why)
+
+    def test_control_the_approving_form_on_the_head_passes(self):
+        self.assertEqual(self.verdict('VERDICT: APPROVE'), (True, 'review APPROVE on head'))
+        self.assertEqual(self.verdict('VERDICT: APPROVE  '), (True, 'review APPROVE on head'))   # trailing spaces only
+        self.assertEqual(self.verdict('VERDICT: APPROVE', SHA[:12]), (True, 'review APPROVE on head'))
+        self.assertFalse(self.verdict('VERDICT: APPROVE', OTHER)[0])                              # another head
+
+
 class ReportSeries(unittest.TestCase):
     """2026-12-04 (self-run R20261204-2 D-2, owner's decision): the review and adversary reports are the series
     review.md, review2.md, review3.md, ... (and adversary.md, adversary2.md, ...) with no gap, and the highest number is

@@ -99,7 +99,7 @@ class Folder(TP.Fix):
         TP.write(f'{F}/pr-title.txt', TP.TITLE); TP.write(f'{F}/pr-body.md', TP.BODY); TP.write(f'{F}/claims.md', 'x\n')
         self.checks()
 
-    def checks(self, review='APPROVE', adversary='ADVERSARY: CLEAR', maintainer='BRAD-ADVERSARY: CLEAR', head=None):
+    def checks(self, review='VERDICT: APPROVE', adversary='ADVERSARY: CLEAR', maintainer='BRAD-ADVERSARY: CLEAR', head=None):
         """(re)write the three check files; None leaves that file out."""
         for name, first in (('review.md', review), ('adversary.md', adversary), ('brad-adversary.md', maintainer)):
             p = f'{self.folder}/{name}'
@@ -262,7 +262,7 @@ class ThreeChecks(Base):
          'maintainer pass: brad-adversary.md is not "BRAD-ADVERSARY: CLEAR" on HEAD',
          'maintainer pass: brad-adversary.md is not "BRAD-ADVERSARY: CLEAR" on HEAD'),
     )
-    CLEAR = {'review': 'APPROVE', 'adversary': 'ADVERSARY: CLEAR', 'maintainer': 'BRAD-ADVERSARY: CLEAR'}
+    CLEAR = {'review': 'VERDICT: APPROVE', 'adversary': 'ADVERSARY: CLEAR', 'maintainer': 'BRAD-ADVERSARY: CLEAR'}
 
     def test_missing_check_file_is_refused(self):
         for which, missing, _, _, _ in self.CASES:
@@ -284,6 +284,16 @@ class ThreeChecks(Base):
                 TP.write(f'{f.folder}/{name}', f'{self.CLEAR[which]}\nHEAD: {f.other}\n')
                 self.refused(f.publish(), stale)
 
+    def test_a_review_whose_first_line_is_not_exactly_the_approving_form_is_refused(self):
+        # 2026-12-04 (self-run R20261204-2 D-38): only `VERDICT: APPROVE` approves
+        f = Folder()
+        for first in ('VERDICT: NOT APPROVED', 'VERDICT: DISAPPROVE', 'APPROVE'):
+            with self.subTest(first=first):
+                TP.write(f'{f.folder}/review.md', f'{first}\nHEAD: {f.head}\n')
+                self.refused(f.publish(), 'review check: latest review is not APPROVE')
+        TP.write(f'{f.folder}/review.md', f'VERDICT: APPROVE\nHEAD: {f.head}\n')
+        self.passed(f.publish())                                     # the quiet control: the same folder
+
     def test_a_review_or_adversary_report_named_outside_its_series_is_refused(self):
         # 2026-12-04 (self-run R20261204-2 D-2): two files that could each be the newest are refused, not picked
         for stem, name, said, blocks in (('review', 'review20261204.md', 'VERDICT: APPROVE', 'VERDICT: CHANGES'),
@@ -302,7 +312,7 @@ class ThreeChecks(Base):
         f = Folder()
         TP.write(f'{f.folder}/review2.md', f'CHANGES REQUESTED\nHEAD: {f.head}\n')    # a later round blocked
         self.refused(f.publish(), 'review check: latest review is not APPROVE')
-        TP.write(f'{f.folder}/review3.md', f'APPROVE\nHEAD: {f.head}\n')
+        TP.write(f'{f.folder}/review3.md', f'VERDICT: APPROVE\nHEAD: {f.head}\n')
         TP.write(f'{f.folder}/adversary2.md', f'ADVERSARY: CLEAR\nHEAD: {f.head}\n- [B1] BLOCKING open: x\n')
         self.refused(f.publish(), 'adversary check: adversary says CLEAR but lists an open blocking finding')
 

@@ -202,12 +202,13 @@ def _head_line(line, head):
 
 
 def review_verdict(text, head):
-    """(ok, why) for a review file: line 1 has APPROVE, line 2 `HEAD: <sha>` matching head."""
+    """(ok, why) for a review file: line 1 is exactly `VERDICT: APPROVE` (trailing spaces aside), line 2 `HEAD: <sha>`
+    matching head. Any other first line is refused (owner, 2026-12-04, self-run R20261204-2 D-38)."""
     rl = text.splitlines()
     if len(rl) < 2:
         return False, 'review file has fewer than 2 lines'
-    if 'APPROVE' not in rl[0] or 'CHANGES' in rl[0] or 'HOLD' in rl[0]:
-        return False, f'latest review is not APPROVE: {rl[0][:80]!r}'
+    if rl[0].rstrip() != 'VERDICT: APPROVE':
+        return False, f'latest review is not APPROVE: line 1 must be exactly "VERDICT: APPROVE": {rl[0][:80]!r}'
     if not _head_line(rl[1], head):
         return False, f'latest review HEAD line does not match {head[:12]}: {rl[1][:80]!r}'
     return True, 'review APPROVE on head'
