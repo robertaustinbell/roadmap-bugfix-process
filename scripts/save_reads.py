@@ -34,8 +34,8 @@ What it writes, and from which command:
   branches.json, branches.json.exit, branches/<name with / as ->.diff
         After `git fetch --prune <remote> refs/heads/<pattern>:refs/remotes/<remote>/<pattern>` in the clone: one
         entry per branch with name, sha, committed (Unix seconds), date (ISO 8601) and story_diff. story_diff is null
-        when `git diff -U100000 <base>...<branch> -- <story file>` prints nothing, or when STORY_FILE is none; else
-        the diff is saved and its path, relative to github/, is written. The pattern is `claude/*` unless --branches
+        when `git diff -U100000 --no-color --no-ext-diff --no-textconv --text <base>...<branch> -- <story file>`
+        prints nothing, or when STORY_FILE is none; else the diff is saved and its path, relative to github/, is written. The pattern is `claude/*` unless --branches
         gives another.
   issues.json
         `gh issue list -R <repo> --author <GH_FORK_OWNER> --state open --limit 1000 --json number,title,body,url,updatedAt,comments`.
@@ -486,7 +486,10 @@ class Saver:
                 continue
             diff = None
             if self.story != 'none':
-                rc, text, err = self.git('diff', '-U100000', f'{self.base}...{self.remote}/{name}', '--', self.story)
+                # git's own plain text diff of the story: no colour, no external diff tool, no textconv driver, and
+                # a text diff even when the attributes call the story binary.
+                rc, text, err = self.git('diff', '-U100000', '--no-color', '--no-ext-diff', '--no-textconv', '--text',
+                                         f'{self.base}...{self.remote}/{name}', '--', self.story)
                 if rc:
                     self.fail(f'the story diff of {name}', rc, err)
                     ok = False
