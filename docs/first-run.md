@@ -448,7 +448,7 @@ export NODE22_BIN="$ROOT/tools/node22/node_modules/node/bin/node"
 
 `loopenv.py export` prints an `export` line for each of these that has a value: `GH_FORK_OWNER`,
 `UPSTREAM_REPO`, `ROOT`, `SCRATCH`, `AGENT_NAME`, `PUBLISH_LEDGER_DIR`, `LEDGER_STATE`, `BASE_REF`, `NO_FETCH`,
-`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH`, `ALLOW_AI_TRAILER`, `AI_TRAILER_CHECK` and `RATER_MODELS`. A value already in the environment wins over the file.
+`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH`, `ALLOW_AI_TRAILER`, `AI_TRAILER_CHECK`, `RATER_MODELS` and `NODE_BIN_DIR`. A value already in the environment wins over the file.
 Why: the pages once said the repository settings were environment-only, while `loop.env` accepted them and
 `run-role` handed them to roles. In the second dry run the Coordinator set them in both places by hand.
 
