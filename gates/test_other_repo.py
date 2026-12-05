@@ -11,7 +11,7 @@ scripts/save_reads.py writes for a repository with no remote.
 Run: python3 -m unittest test_other_repo -v      (needs git; one presync test needs node)
 PREPOST_CHECK, PRESYNC_CHECK and NEW_PR point the tests at another copy of a script, as in the other test files."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import hashlib, json, os, subprocess as sp, sys, unittest
+import hashlib, json, os, shutil, subprocess as sp, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -37,6 +37,8 @@ Prepared by Agent Example, the owner's AI agent.
 # run_mutants.py names a mutated copy of gates.py in GATES_PY; the publisher then loads the gates from that folder.
 GATES_DIR = os.path.dirname(os.environ['GATES_PY']) if os.environ.get('GATES_PY') else HERE
 TOKEN = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'      # token-shaped, assembled here so this file holds no such text
+# The real gitleaks binary, named by REAL_GITLEAKS or found on PATH: a test that needs it is skipped without one.
+REAL_GITLEAKS = os.path.abspath(os.environ.get('REAL_GITLEAKS') or shutil.which('gitleaks') or '/nonexistent/gitleaks')
 FAILING_GH = '#!/bin/sh\necho "$*" >> "{log}"\necho "gh must not be called on this repository" >&2\nexit 9\n'
 
 
@@ -59,7 +61,9 @@ exit $status
 '''
 # The same stand-in in its scanning form (leaks_exit='scan'): one rule, the GitHub token shape. `dir` reads the files
 # of the folder and, as gitleaks does, skips a line holding gitleaks:allow; `git` reads the lines that the commits named
-# by --log-opts add, and skips such a line too unless it is given --ignore-gitleaks-allow. Values are never printed.
+# by --log-opts add (the options split on spaces, as gitleaks splits them, so --diff-merges=remerge reaches git log
+# and a merge commit's own lines are read), and skips such a line too unless it is given --ignore-gitleaks-allow.
+# Values are never printed.
 SCAN_LEAKS = '''#!/bin/sh
 echo "args: $*"
 mode=$1; shift; range=--all; honour=yes
@@ -73,7 +77,7 @@ shape='gh[p]_[A-Za-z0-9]{36}'
 if [ "$mode" = dir ]; then
   hits=$(grep -rE --exclude-dir=.git "$shape" . | grep -v 'gitleaks:allow')
 else
-  hits=$(git log -p "$range" | grep -E "^[+].*$shape")
+  hits=$(git log -p $range | grep -E "^[+].*$shape")
   [ $honour = yes ] && hits=$(printf '%s' "$hits" | grep -v 'gitleaks:allow')
 fi
 if [ -n "$hits" ]; then echo "leak found ($mode)"; exit 1; fi
@@ -106,6 +110,18 @@ class Plain:
         TP.write(f'{F}/pr-title.txt', TITLE); TP.write(f'{F}/pr-body.md', BODY); TP.write(f'{F}/claims.md', '## Claims\n- x\n')
         self.state(); self.checks()
 
+    def merge_only_line(self, line, msg='Keep Send off while a note is sending'):
+        """a side branch from the base merged into fix/x by a merge commit that alone adds assets/cfg.js with line,
+        then a commit that removes it: the tree and the branch's diff hold no such line; only the merge commit adds it."""
+        TP.git(self.wt, 'checkout', '-q', '-b', 'side', self.base)
+        self.commit({'side.txt': 'side\n'}, 'Side work')
+        TP.git(self.wt, 'checkout', '-q', 'fix/x')
+        TP.git(self.wt, 'merge', '-q', '--no-ff', '--no-commit', 'side')
+        self.commit({'assets/cfg.js': line + '\n'}, 'Merge side')
+        assert len(TP.git(self.wt, 'rev-parse', 'HEAD^@').split()) == 2
+        os.remove(f'{self.wt}/assets/cfg.js'); self.commit({}, msg)
+        self.state(); self.checks()
+
     def commit(self, files, msg):
         for p, c in files.items():
             TP.write(f'{self.wt}/{p}', c)
@@ -122,8 +138,13 @@ class Plain:
 
     def leaks(self, exit_status, git_status=None):
         """the stand-in gitleaks: it prints its arguments and leaves with exit_status (git_status for `gitleaks git`,
-        the same when None); 'scan' installs its scanning form; None removes the binary."""
+        the same when None); 'scan' installs its scanning form; a path links that real gitleaks binary in its place;
+        None removes the binary."""
         d = f'{self.t}/tools/gitleaks'
+        if isinstance(exit_status, str) and os.path.isabs(exit_status):
+            os.makedirs(d, exist_ok=True); os.symlink(exit_status, f'{d}/gitleaks')
+            TP.write(f'{d}/gitleaks.sha256', TP.sha256_of(exit_status) + '\n')
+            return
         if exit_status is None:
             if os.path.exists(f'{d}/gitleaks'):
                 os.remove(f'{d}/gitleaks')
@@ -552,7 +573,7 @@ class Publisher(Base):
         self.assertIn("\ngitleaks flags the branch's commits (allow comments not honoured; values redacted):", out)
         runs = lines(out, 'args: ')
         self.assertEqual([r.split()[1] for r in runs], ['dir', 'git'], out)
-        self.assertIn(f' --log-opts={f.base}..HEAD --ignore-gitleaks-allow ', runs[1] + ' ')
+        self.assertIn(f' --log-opts=--diff-merges=remerge {f.base}..HEAD --ignore-gitleaks-allow ', runs[1] + ' ')
         self.assertNotIn('--ignore-gitleaks-allow', runs[0])
         self.assertEqual(out.count('config<<# base rules>>'), 2, out); self.assertNotIn('branch rules', out)
         self.assertEqual(out.count('ignore<<a:b:1>>'), 2, out)
@@ -570,6 +591,31 @@ class Publisher(Base):
         # control: the base's own line with an allow comment is not the branch's, so neither run flags it
         rc, out = Plain(leaks_exit='scan', base_files={'assets/old.js': token_line + ' // gitleaks:allow\n'}).publish()
         self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+
+    def test_a_line_only_a_merge_commit_adds_is_read(self):
+        """The commit run reads merge commits too (--diff-merges=remerge in --log-opts): a line that only a merge
+        commit of the branch adds, removed by a later commit, is found (review repair of self-run R20261204-2 D-41)."""
+        f = Plain(leaks_exit='scan')
+        f.merge_only_line(f"var t = '{TOKEN}';")
+        out = self.refused(f.publish(), "gitleaks flags the branch's commits")
+        self.assertNotIn('gitleaks flags this tree', out); self.assertNotIn(TOKEN, out)
+        # control: the same merge without the line passes
+        f = Plain(leaks_exit='scan')
+        f.merge_only_line('var t = 1;')
+        rc, out = f.publish()
+        self.assertEqual(lines(out, 'REFUSED: gitleaks'), [], out)
+
+    @unittest.skipUnless(os.path.exists(REAL_GITLEAKS), 'no real gitleaks binary (set REAL_GITLEAKS)')
+    def test_the_real_gitleaks_reads_a_line_only_a_merge_commit_adds(self):
+        """The same merge-only line under the real gitleaks binary (8.30.1), run only where it is present."""
+        f = Plain(leaks_exit=REAL_GITLEAKS)
+        f.merge_only_line(f"var t = '{TOKEN}';")
+        out = self.refused(f.publish(), "gitleaks flags the branch's commits")
+        self.assertNotIn('gitleaks flags this tree', out); self.assertNotIn(TOKEN, out)
+        f = Plain(leaks_exit=REAL_GITLEAKS)
+        f.merge_only_line('var t = 1;')
+        rc, out = f.publish()
+        self.assertEqual(lines(out, 'REFUSED: gitleaks'), [], out)
 
     def test_rules_at_the_base_that_extend_another_file_are_refused(self):
         msg = 'gitleaks could not run: the .gitleaks.toml at the base '

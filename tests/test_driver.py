@@ -596,9 +596,14 @@ class GitleaksRulesAtBase(unittest.TestCase):
                 self.assertTrue(D.gitleaks_ok(self.wt))
 
 
+# The real gitleaks binary, named by REAL_GITLEAKS or found on PATH: a test that needs it is skipped without one.
+REAL_GITLEAKS = os.path.abspath(os.environ.get('REAL_GITLEAKS') or shutil.which('gitleaks') or '/nonexistent/gitleaks')
+
+
 class GitleaksBranchCommits(unittest.TestCase):
-    """The v0.3.1 driver also runs gitleaks over the branch's own commits, <upstream>/main..HEAD, with allow comments
-    not honoured, by the base's rules (the twin of gates/gates.py gitleaks_scan; review repair of D-41)."""
+    """The v0.3.1 driver also runs gitleaks over the branch's own commits, <upstream>/main..HEAD, merge commits
+    included (--diff-merges=remerge), with allow comments not honoured, by the base's rules (the twin of
+    gates/gates.py gitleaks_scan; review repair of D-41)."""
     LEAKS = ('#!/bin/sh\necho "$*" >> "$GL_ARGS"\n'      # leaves with 1 when its mode is the one in $GL_ARGS.mode
              'status=0; [ "$1" = "$(cat "$GL_ARGS.mode" 2>/dev/null)" ] && status=1\n'
              'while [ $# -gt 0 ]; do case "$1" in --config) cat "$2" >> "$GL_ARGS";; esac; shift; done\nexit $status\n')
@@ -636,10 +641,36 @@ class GitleaksBranchCommits(unittest.TestCase):
         self.assertTrue(ok)
         runs = [l for l in seen.splitlines() if l.startswith(('dir ', 'git '))]
         self.assertEqual([r.split()[0] for r in runs], ['dir', 'git'], seen)
-        self.assertIn(f'--log-opts={self.base}..HEAD', runs[1].split())
+        self.assertIn(f' --log-opts=--diff-merges=remerge {self.base}..HEAD ', f' {runs[1]} ')
         self.assertIn('--ignore-gitleaks-allow', runs[1].split())
         self.assertNotIn('--ignore-gitleaks-allow', runs[0])
         self.assertEqual(seen.count('# base rules'), 2, seen); self.assertNotIn('branch rules', seen)
+
+    def merge_only_line(self, line):
+        """a side branch from the base merged into fix by a merge commit that alone adds cfg.js with line, then a
+        commit that removes it: only the merge commit adds the line."""
+        git(['checkout', '-qb', 'side', self.base], self.wt)
+        put(os.path.join(self.wt, 'side.txt'), 'side\n'); git(['add', '-A'], self.wt); git(['commit', '-qm', 'side'], self.wt)
+        git(['checkout', '-q', 'fix'], self.wt)
+        git(['merge', '-q', '--no-ff', '--no-commit', 'side'], self.wt)
+        put(os.path.join(self.wt, 'cfg.js'), line + '\n'); git(['add', '-A'], self.wt); git(['commit', '-qm', 'merge'], self.wt)
+        os.remove(os.path.join(self.wt, 'cfg.js')); git(['commit', '-qam', 'drop'], self.wt)
+
+    @unittest.skipUnless(os.path.exists(REAL_GITLEAKS), 'no real gitleaks binary (set REAL_GITLEAKS)')
+    def test_the_real_gitleaks_reads_a_line_only_a_merge_commit_adds(self):
+        D.GITLEAKS = REAL_GITLEAKS                       # setUp restores the stand-in's previous value
+        put(os.path.join(self.wt, '.gitleaks.toml'), '[extend]\nuseDefault = true\n')
+        git(['commit', '-qam', 'rules'], self.wt)          # the base moves here: gitleaks' default rules
+        git(['update-ref', f'refs/remotes/{D.UP_REMOTE}/main', 'HEAD'], self.wt)
+        self.base = git(['rev-parse', 'HEAD'], self.wt)
+        self.merge_only_line('var t = 1;')
+        self.assertTrue(D.gitleaks_ok(self.wt))           # control: the same merge without the line
+        token = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'   # token-shaped, assembled here so this file holds no such text
+        git(['reset', '-q', '--hard', self.base], self.wt)
+        git(['branch', '-qD', 'side'], self.wt)
+        self.merge_only_line(f"var t = '{token}';")
+        self.assertFalse(os.path.exists(os.path.join(self.wt, 'cfg.js')))
+        self.assertFalse(D.gitleaks_ok(self.wt))
 
     def test_a_finding_in_either_run_is_a_failed_scan(self):
         for mode in ('dir', 'git'):

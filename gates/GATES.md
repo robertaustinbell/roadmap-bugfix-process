@@ -298,9 +298,11 @@ Two scanners run on every publish and neither is ever skipped.
   gitleaks' default rules, and `WARN: the repository's own gitleaks rules were not found (...)`. A `.gitleaks.toml`
   at the base whose `[extend]` names another rules file (any `[extend]` key but `useDefault` and `disabledRules`):
   refused (`gitleaks could not run: ...`), since the scans take every rule from the base's own file (2026-12-04).
-- The branch's own commits, by a second gitleaks run (2026-12-04): `gitleaks git --log-opts=<base>..HEAD
-  --ignore-gitleaks-allow`, with the same rules and ignore list from the base. Every line a commit of the branch
-  adds is read, whatever comment it carries, and so is a line a later commit removes. The base's own commits are
+- The branch's own commits, by a second gitleaks run (2026-12-04): `gitleaks git --log-opts='--diff-merges=remerge
+  <base>..HEAD' --ignore-gitleaks-allow`, with the same rules and ignore list from the base. Every line a commit of
+  the branch adds is read, whatever comment it carries, and so is a line a later commit removes. Merge commits are
+  read too: `git log -p` shows no diff for a merge, so `--diff-merges=remerge` is passed and a line that only a
+  merge commit adds is read (a plain range, or `--cc`, misses it). The base's own commits are
   outside the range. A finding: refused (`gitleaks flags the branch's commits ...`); any other status but 0:
   refused (`gitleaks could not run on the branch's commits ...`). The v0.3.1 driver (`scripts/publish/driver.py`,
   `gitleaks_ok`) runs both and reads the rules at `<upstream>/main` the same way.

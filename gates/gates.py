@@ -1358,8 +1358,10 @@ def gitleaks_scan(wt, base=None):
     off).
     Two runs, both by the rules at the base: `gitleaks dir` over the worktree, and `gitleaks git` over the branch's
     own commits (<base>..HEAD) with --ignore-gitleaks-allow, so every line a branch commit adds is read, including
-    one with an allow comment and one a later commit removes. The base's own allow comments are honoured by the tree
-    run and are outside the commit run's range.
+    one with an allow comment and one a later commit removes. Merge commits are read too: git log -p shows no diff for
+    a merge, so --log-opts also passes --diff-merges=remerge, and a line that only a merge commit adds is read (a
+    plain range, or --cc, misses it; review repair of self-run R20261204-2 D-41). The base's own allow comments are
+    honoured by the tree run and are outside the commit run's range.
     Rules: read at the base, never from the branch under check (as secret_check.mjs reads its rules): the base's
     .gitleaks.toml and .gitleaksignore are copied to a temp folder and named on the command line, so a copy of
     either in the worktree is not read. gitleaks always reads a .gitleaksignore at the top of the folder it scans, so
@@ -1404,7 +1406,7 @@ def gitleaks_scan(wt, base=None):
         common = ['--redact', '--no-banner', '--exit-code', '1', '--config', cfg, '--gitleaks-ignore-path', ign]
         try:
             tree = sp.run([g, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
-            commits = sp.run([g, 'git', f'--log-opts={sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+            commits = sp.run([g, 'git', f'--log-opts=--diff-merges=remerge {sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
                              cwd=wt, capture_output=True, text=True, env=env)
         except OSError as e:
             return False, [f'gitleaks could not run: {e}']

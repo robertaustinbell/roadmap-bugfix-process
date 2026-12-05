@@ -387,7 +387,8 @@ def gitleaks_extends(rules):
 def gitleaks_ok(wt):
     """Two gitleaks runs, both by the rules at <upstream>/main: `gitleaks dir` over the worktree, and `gitleaks git`
     over the branch's own commits (<upstream>/main..HEAD) with --ignore-gitleaks-allow, so every line a branch commit
-    adds is read, including one with an allow comment and one a later commit removes. The rules are the base's
+    adds is read, including one with an allow comment and one a later commit removes, and with --diff-merges=remerge
+    in --log-opts, so a line that only a merge commit adds is read too. The rules are the base's
     .gitleaks.toml (gitleaks' default rules when it has none) and .gitleaksignore, copied to a temp folder and named
     on the command line, so the branch's own copies are not read; a .gitleaksignore at the top of the worktree that
     is not the base's is refused, since gitleaks reads that copy whatever it is told, and so is a base .gitleaks.toml
@@ -421,7 +422,7 @@ def gitleaks_ok(wt):
                 f.write(ignore)
         common = ['--redact', '--no-banner', '--config', cfg, '--gitleaks-ignore-path', ign, '--exit-code', '1']
         tree = sp.run([GITLEAKS, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
-        commits = sp.run([GITLEAKS, 'git', f'--log-opts={sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
+        commits = sp.run([GITLEAKS, 'git', f'--log-opts=--diff-merges=remerge {sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
                          cwd=wt, capture_output=True, text=True, env=env)
     return tree.returncode == 0 and commits.returncode == 0
 
