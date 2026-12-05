@@ -570,7 +570,9 @@ def existing_pr(branch):
     """Read-only: a PR from our fork's branch that already exists on GitHub (open, closed or merged)."""
     out = run(['gh', 'pr', 'list', '--repo', UP, '--head', branch, '--state', 'all', '--json',
                'number,url,headRefOid,state,headRepositoryOwner'])
-    hits = [p for p in json.loads(out or '[]') if (p.get('headRepositoryOwner') or {}).get('login') == FORK_OWNER]
+    # gh prints [] when there is none: nothing at all is a read that failed, never "no PR" (self-run R20261204-3 D-3)
+    need(out, f'gh pr list printed nothing for {branch}, so whether a PR already exists is unknown')
+    hits = [p for p in json.loads(out) if (p.get('headRepositoryOwner') or {}).get('login') == FORK_OWNER]
     need(len(hits) <= 1, f'{len(hits)} PRs already exist for {branch}; reconcile by hand')
     return hits[0] if hits else None
 
