@@ -679,8 +679,11 @@ def record_dispatch(rd, entry):
         os.replace(p + '.tmp', p)
 
 
-def watch(verb, role, mid):
-    sh([sys.executable, '-I', os.path.join(HERE, 'coach', 'watch.py'), verb, role, '--id', mid])
+def watch(verb, role, mid, pid=None):
+    """Begin or end `role` `mid` in the Coach watch. A begin with `pid` counts while that process lives, so a role
+    whose run-role was killed stops counting at the watch's next read (self-run R20261204-3)."""
+    sh([sys.executable, '-I', os.path.join(HERE, 'coach', 'watch.py'), verb, role, '--id', mid]
+       + (['--pid', str(pid)] if pid else []))
 
 
 def renew_coordinator():
@@ -970,7 +973,7 @@ def run_role(a):
                          'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
                          'running as this user; a push that skips the hook (--no-verify, send-pack, a remote helper) gets past it, and ~/.netrc is still read by '
                          "git's http transport", 'writes': final_out or 'per its template'})
-    watch('begin', a.role, mid)
+    watch('begin', a.role, mid, pid=os.getpid())     # this process runs the role until it ends
     renew_coordinator()
     runs_before = other_run_folders(sd) if a.run else set()
     rc = None
