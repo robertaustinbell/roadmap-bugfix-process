@@ -310,9 +310,13 @@ def refresh():
 # ---------------------------------------------------------------- weekly report
 
 def report_lines(rows, seen):
-    """What changed in the open H3/H2 set. `seen` maps id -> {"stale": bool, "unknown": bool} from the last report.
-    Only a count of 0 is "no visible response". A count that could not be read is said once as unknown, and it keeps
-    what the last report knew."""
+    """What changed in the open H3/H2 set. `seen` maps id -> {"stale": bool, "unknown": bool, "harm": class} from the
+    last report. Only a count of 0 is "no visible response". A count that could not be read is said once as unknown,
+    and it keeps what the last report knew.
+    A class change of a listed open row is said once, from what to what. A row lowered below H2 while open gets one
+    "lowered" line and stays in `seen` as not listed (`"listed": false`), so if it is raised to H2 or H3 again it is
+    said to be raised, not new (2026-12-05, self-run R20261204-3 D-25). An entry written before 2026-12-05 has no
+    "harm" and no "listed": it was listed, at a class the report did not keep."""
     high = {str(r["id"]): r for r in rows if r["state"] == "open" and r["harm"] in ("H3", "H2")}
     lines = []
     for key, row in sorted(high.items(), key=lambda kv: (-RANK[kv[1]["harm"]], -kv[1].get("age_days", 0))):
@@ -323,23 +327,45 @@ def report_lines(rows, seen):
         label = f"{row['harm']} #{row['id']} ({row['kind']}, {row.get('age_days', 0)} d): {row['title'][:90]}"
         if key not in seen:
             lines.append("- new: " + label)
-        elif unknown and not before.get("unknown"):
-            lines.append(f"- {STALE_DAYS} days or older, response count unknown (timeline not read): " + label)
-        elif stale and not before.get("stale"):
-            lines.append(f"- {STALE_DAYS} days with no visible response: " + label)
-        high[key] = {"stale": stale, "unknown": unknown}
+        else:
+            was = before.get("harm")
+            if was is not None and was != row["harm"]:
+                lines.append(f"- {class_change(was, row['harm'])}: " + label)
+            if unknown and not before.get("unknown"):
+                lines.append(f"- {STALE_DAYS} days or older, response count unknown (timeline not read): " + label)
+            elif stale and not before.get("stale"):
+                lines.append(f"- {STALE_DAYS} days with no visible response: " + label)
+        high[key] = {"stale": stale, "unknown": unknown, "harm": row["harm"]}
     closed = {str(r["id"]): r for r in rows if r["state"] != "open"}
-    for key in seen:
-        if key not in high and key in closed:
+    still_open = {str(r["id"]): r for r in rows if r["state"] == "open"}
+    for key, before in seen.items():
+        if key in high:
+            continue
+        if key in closed:
             row = closed[key]
             lines.append(f"- {'merged' if row.get('merged') else 'closed'}: {row['harm']} #{row['id']}: {row['title'][:90]}")
+        elif key in still_open:   # open, now below H2
+            row = still_open[key]
+            if before.get("listed", True) is not False:
+                lines.append(f"- {class_change(before.get('harm'), row['harm'])}, so it leaves this list: "
+                             f"#{row['id']} ({row['kind']}, {row.get('age_days', 0)} d): {row['title'][:90]}")
+            high[key] = {"listed": False, "harm": row["harm"]}
     return lines, high
+
+
+def class_change(was, now_):
+    """'lowered from H3 to H1', 'raised from H1 to H2'; 'lowered from H3 or H2 to H1' when the old class was not kept."""
+    word = "lowered" if RANK[now_] < RANK.get(was, RANK["H2"]) else "raised"
+    return f"{word} from {was or 'H3 or H2'} to {now_}"
 
 
 def report():
     rows = read_jsonl(os.path.join(STATE, "PROBLEMS.jsonl"))
     seen_path = os.path.join(STATE, "reported.json")
-    seen = json.load(open(seen_path)) if os.path.exists(seen_path) else {}
+    seen = {}
+    if os.path.exists(seen_path):
+        with open(seen_path) as f:
+            seen = json.load(f)
     lines, high = report_lines(rows, seen)
     if lines:
         counts = {c: sum(1 for r in rows if r["state"] == "open" and r["harm"] == c) for c in ("H3", "H2")}
