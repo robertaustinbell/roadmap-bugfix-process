@@ -452,7 +452,8 @@ def ci_step(F, argv):
     wait = int(argv[argv.index('--wait') + 1]) if '--wait' in argv else G.CI_TIMEOUT_S
     verdict, detail = G.wait_ci(head, timeout_s=wait)
     verdict = G.write_ci_result(F, head, verdict, detail, CI_LEDGER, pushed_at=os.path.getmtime(f'{F}/PUSHED'))
-    print(f"CI {verdict} for PR #{rec['number']} at {head[:12]}: {json.dumps(detail)[:400]}")
+    # every text in the CI detail is masked before the line is cut (self-run R20261204-3 D-32)
+    print(f"CI {verdict} for PR #{rec['number']} at {head[:12]}: {json.dumps(G.masked_value(detail))[:400]}")
     if verdict == 'pending':
         return 75
     if verdict != 'green':

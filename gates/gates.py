@@ -859,6 +859,18 @@ def mask_secrets(text):
     return _LONG.sub(long_one, text)
 
 
+def masked_value(v):
+    """v with every string in it masked (mask_secrets), through dicts and lists: a CI detail is masked field by field
+    before it is turned into JSON and cut, so each value is masked whole and as written (self-run R20261204-3 D-32)."""
+    if isinstance(v, str):
+        return mask_secrets(v)
+    if isinstance(v, dict):
+        return {k: masked_value(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [masked_value(x) for x in v]
+    return v
+
+
 def clean_log(text):
     return [TS.sub('', ANSI.sub('', l)) for l in (text or '').splitlines()]
 

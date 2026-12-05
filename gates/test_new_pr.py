@@ -534,6 +534,56 @@ class SixMore(Base):
         self.passed(f.publish())
 
 
+class CiStepOutput(unittest.TestCase):
+    """ci_step prints the CI detail it recorded: every text in it is masked before the line is cut at 400 characters
+    (self-run R20261204-3 D-32). Nothing is fetched: the PR lookup and the CI poll are stand-ins. Synthetic values."""
+    HEAD = 'a' * 40
+    TOK = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'     # assembled at run time
+    PW = 'Hunter2' + 'Plain'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.NP = publisher()
+
+    def ci_step(self, detail, verdict='red'):
+        import contextlib, io
+        from unittest import mock
+        F = tempfile.mkdtemp(prefix='np-ci-', dir=TP.SCRATCH)
+        TP.write(f'{F}/STATE.json', json.dumps({'branch': 'fix/x', 'head': self.HEAD}))
+        TP.write(f'{F}/PUSHED', self.HEAD + '\n')
+        out = io.StringIO()
+        with mock.patch.object(self.NP, 'ledger_rec', lambda b: {'number': 7}), \
+                mock.patch.object(self.NP, 'CI_LEDGER', f'{F}/ci.jsonl'), \
+                mock.patch.object(self.NP.G, 'gh_json', lambda *a, **k: {'headRefOid': self.HEAD, 'state': 'OPEN'}), \
+                mock.patch.object(self.NP.G, 'wait_ci', lambda h, timeout_s=None: (verdict, detail)), \
+                contextlib.redirect_stdout(out):
+            self.NP.ci_step(F, ['--ci', '--wait', '1'])
+        return out.getvalue()
+
+    def red(self, **kw):
+        return {'ci_attempt': 1, 'failed': [dict({'name': 'ext check', 'conclusion': 'failure', 'id': None, 'url': '',
+                                                  'output': 'deploy failed'}, **kw)]}
+
+    def test_a_red_check_text_is_masked_in_what_ci_step_prints(self):
+        for field in ('output', 'url', 'name'):
+            with self.subTest(field=field):
+                printed = self.ci_step(self.red(**{field: f'x {self.TOK}'}))
+                self.assertNotIn(self.TOK[:8], printed); self.assertIn('***', printed)
+        with self.subTest('a key and its value on a line of the output'):
+            printed = self.ci_step(self.red(output=f'deploy failed\npassword: {self.PW}'))
+            self.assertNotIn(self.PW, printed); self.assertIn('***', printed)
+        with self.subTest('a token at the 400-character cut'):
+            d = self.red(output=self.TOK)
+            i = json.dumps(d).index(self.TOK)
+            d = self.red(output=('x ' * 200)[:391 - i] + ' ' + self.TOK)   # the cut falls 8 characters into the token
+            printed = self.ci_step(d)
+            self.assertNotIn(self.TOK[:8], printed)
+
+    def test_control_plain_detail_is_printed_as_it_was(self):
+        d = self.red(output='deploy failed: lint error', url='https://github.com/x/runs/300')
+        self.assertIn(json.dumps(d)[:400], self.ci_step(d))
+
+
 class LocalSuiteReport(unittest.TestCase):
     """2026-12-04 (self-run R20261204-1 D-12): suite_ok on every shape of a report that holds no test result, or no test
     that passed (a name filter that matched no test: vitest's JSON reporter still lists the file as passed and counts its
