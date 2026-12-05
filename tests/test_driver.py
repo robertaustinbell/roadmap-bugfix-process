@@ -378,6 +378,54 @@ class SuiteNamesThroughSymlink(unittest.TestCase):
         self.assertIsNone(D.suite_ok_at_head(self.d, self.wt, A))
 
 
+class SuiteRerunRule(unittest.TestCase):
+    """A failed file passes only when it is in KNOWN, its rerun log's first line is the head, and the log says every
+    test passed (`Tests N passed (N)`); one row per clause. The same rule as publisher/new_pr.py suite_ok, whose rows
+    are gates/test_new_pr.SuiteRerun (self-run R20261204-3 D-23)."""
+    KNOWN_FILE = 'app/lib/matched-content.test.ts'
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.assertIn(self.KNOWN_FILE, D.KNOWN)
+        put(f'{self.d}/suite-head.txt', A + '\n')
+
+    def check(self, failed_rel, log):
+        put(f'{self.d}/suite.json', json.dumps({'testResults': [
+            {'name': '/wt/app/a.test.ts', 'status': 'passed'}, {'name': f'/wt/{failed_rel}', 'status': 'failed'}]}))
+        lg = f'{self.d}/rerun-{os.path.basename(failed_rel)}.log'
+        if os.path.exists(lg):
+            os.remove(lg)
+        if log is not None:
+            put(lg, log)
+        return D.suite_ok_at_head(self.d, '/wt', A)
+
+    def refused(self, failed_rel, log):
+        with self.assertRaises(SystemExit) as cm:
+            self.check(failed_rel, log)
+        self.assertIn('suite failures', str(cm.exception.code))
+
+    def test_a_failed_file_that_is_not_known_flaky_is_refused_even_with_a_green_rerun(self):
+        self.refused('app/lib/other.test.ts', f'{A}\n Tests  4 passed (4)\n')
+
+    def test_a_known_file_with_no_rerun_log_is_refused(self):
+        self.refused(self.KNOWN_FILE, None)
+
+    def test_a_rerun_log_from_another_commit_does_not_count(self):
+        for first in ('b' * 40, A[:12], '', f'{A} and more'):
+            with self.subTest(first=first):
+                self.refused(self.KNOWN_FILE, f'{first}\n Tests  4 passed (4)\n')
+
+    def test_a_rerun_log_where_not_every_test_passed_does_not_count(self):
+        for line in (' Tests  3 passed (4)', ' Tests  4 passed (44)', ' Tests  3 passed | 1 failed (4)',
+                     ' Tests  4 passed', ''):
+            with self.subTest(line=line):
+                self.refused(self.KNOWN_FILE, f'{A}\n{line}\n')
+
+    def test_control_a_known_flaky_file_rerun_green_at_the_head_passes(self):
+        self.assertIsNone(self.check(self.KNOWN_FILE, f'{A}\n Tests  4 passed (4)\n'))
+
+
 class Addressed(unittest.TestCase):
     """Who counts for the start gate: only MAINTAINER_LOGINS, never a passer-by or our own close."""
 
@@ -722,10 +770,10 @@ class EndToEnd(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.t, ignore_errors=True)
 
-    def write_folder(self, body=GOOD_BODY, head=None):
+    def write_folder(self, body=GOOD_BODY, head=None, title='Weekly chart drops the last day\n'):
         F, head = self.F, head or self.head
         put(f'{F}/STATE.json', json.dumps({'worktree': self.wt, 'branch': 'fix/range-end', 'head': head}))
-        put(f'{F}/pr-title.txt', 'Weekly chart drops the last day\n')
+        put(f'{F}/pr-title.txt', title)
         put(f'{F}/pr-body.md', body)
         put(f'{F}/suite-head.txt', head + '\n')
         put(f'{F}/suite.json', json.dumps({'testResults': [{'name': f'{self.wt}/range.test.ts', 'status': 'passed'}]}))
@@ -773,6 +821,18 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(len([c for c in self.writes() if c[:2] == ['pr', 'create']]), 1)
         self.assertEqual(self.ledger()[-1]['status'], 'observed_succeeded')
         self.assertTrue(self.ledger()[-1].get('adopted'))
+
+    def test_a_title_that_is_empty_or_200_characters_or_more_is_refused(self):
+        # self-run R20261204-3 D-23, the driver's twin of gates/test_new_pr.TitleOneLine: a title of 1 to 199 characters
+        for title in ('', '\n', 'x' * 200, 'x' * 201):
+            with self.subTest(n=len(title)):
+                self.write_folder(title=title)
+                r = self.publish()
+                self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn('title missing or too long', r.stdout + r.stderr)
+        self.write_folder(title='x' * 199 + '\n')
+        r = self.publish()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_already_published_is_refused(self):
         self.assertEqual(self.publish('--go').returncode, 0)

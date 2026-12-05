@@ -53,6 +53,12 @@ MUTATIONS = [
     ('placeholders in the body', '    if holes:\n', '    if False:\n'),
     ('suite report holds a test result', "need(isinstance(res, list) and res and", "need(True or isinstance(res, list) and res and"),
     ('suite report holds a test that passed', "    need(sj.get('numTotalTests', 1) != 0 and", "    need(True or sj.get('numTotalTests', 1) != 0 and"),
+    # self-run R20261204-3 D-23: the three clauses of "a known one rerun green", each removed or loosened alone
+    ('a failed file passes only when it is known flaky', 'ok = (rel in KNOWN and ', 'ok = ('),
+    ('the rerun log is at the head', 'os.path.exists(lg) and open(lg).readline().strip() == head\n', 'os.path.exists(lg)\n'),
+    ('the rerun log says every test passed', r"r'Tests\s+(\d+) passed \(\1\)'", r"r'Tests\s+(\d+) passed'"),
+    ('a title of 1 to 199 characters', 'need(0 < len(title) < 200,', 'need(0 < len(title) <= 200,'),
+    ('a title that is not empty', 'need(0 < len(title) < 200,', 'need(len(title) < 200,'),
 ]
 
 

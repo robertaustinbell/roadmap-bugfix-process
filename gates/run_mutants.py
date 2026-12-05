@@ -36,7 +36,11 @@ RES = (("res('FAIL'", "(lambda *_: None)('FAIL'"),)
 CALLS = {'new_pr.py': (('raise GateError(', '(lambda *_: None)('), ('R.attempt(', '(lambda *_: None)('),
                        ('if G.NO_FETCH', 'if False'),
                        ("'RELEASED-AWAITING-OWNER.md')", "'RELEASED-AWAITING-OWNER.off')"),
-                       ('if off:', 'if False:')),
+                       ('if off:', 'if False:'),
+                       # 2026-12-05 (self-run R20261204-3 D-23): four conditions of the title rule and of --ci, each
+                       # loosened: a title of exactly 200 characters, a red head, a pending head, a recorded result.
+                       ('len(title) >= 200', 'len(title) > 200'), ("if verdict != 'green':", 'if False:'),
+                       ('return 75', 'return 1'), ("return 0 if G.ci_state(F, head) == 'green' else 1", 'return 0')),
          'pr_facts.py': (('raise RuntimeError(', '(lambda *_: None)('),),
          'gates.py': (('return False, [', 'False, ['), ('bad.append(', '(lambda *_: None)(')),
          'prepost_check.py': RES + (('elif G.NO_FETCH:', 'elif False:'),),
@@ -144,6 +148,12 @@ CHECKS = [   # (script, a piece of text on exactly one FAIL line of it, what, se
     ('new_pr.py', "raise GateError('--github-dir needs a folder')", '--github-dir with no folder after it (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
     ('new_pr.py', "is not a folder')", '--github-dir naming a folder that is not there (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh']),
     ('new_pr.py', "# NO_FETCH=1: origin is not read", 'NO_FETCH=1: no read of origin for the branch (2026-12-02)', [f'{O}.NoGhUnderNoFetch.test_publisher_dry_run_passes_on_a_ready_fix_and_starts_no_gh', f'{O}.Publisher.test_clean_folder_runs_every_gate_in_a_dry_run']),
+    ('new_pr.py', "raise GateError('not published by the 2026-11-04 publisher", '--ci on a branch with no ledger line, or no PUSHED at the head (2026-12-05)', [f'{N}.CiStep.test_a_folder_not_pushed_at_this_head_is_refused', f'{N}.CiStep.test_a_branch_with_no_ledger_line_is_refused']),
+    ('new_pr.py', 'raise GateError(f"PR head', '--ci on a pull request whose head is not the published one (2026-12-05)', [f'{N}.CiStep.test_a_pull_request_whose_head_moved_is_refused']),
+    ('new_pr.py', 'len(title) >= 200', 'a title of 200 characters or more, loosened to more than 200 (2026-12-05)', [f'{N}.TitleOneLine.test_a_title_of_200_characters_or_more_is_refused']),
+    ('new_pr.py', "if verdict != 'green':", '--ci on a head that is not green writes no ready line and exits 1 (2026-12-05)', [f'{N}.CiStep.test_a_head_that_is_not_green_exits_1_and_writes_no_ready_line']),
+    ('new_pr.py', 'return 75', '--ci on a still pending head exits 75 (2026-12-05)', [f'{N}.CiStep.test_a_still_pending_head_exits_75']),
+    ('new_pr.py', "return 0 if G.ci_state(F, head) == 'green' else 1", '--ci on a head whose result is already recorded exits 0 only when green (2026-12-05)', [f'{N}.CiStep.test_a_ci_result_already_recorded_exits_0_only_when_green']),
     ('pr_facts.py', "raise RuntimeError('the open PRs were not read", 'NO_FETCH=1: open_prs() starts no gh process (2026-12-02)', [f'{F}.NoFetch.test_open_prs_starts_no_gh_under_no_fetch']),
     ('pr_facts.py', "open PRs, the number one read asks for", 'a list of exactly 200 open PRs read for the generated block (2026-12-01)', [f'{F}.OpenPrs.test_full_list_is_reported_and_never_read_as_the_whole_list']),
 ]

@@ -88,6 +88,48 @@ class SelfTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertEqual(self.last(out), 'publisher-selftest: FAIL: new_pr: 0 REFUSED, 0 WARN, 0 N/A; dry run (nothing pushed); gh calls: 1')
 
+    # 2026-12-05 (self-run R20261204-3 D-23): each clause of the PASS rule (the docstring: "Exit 0 only when the
+    # publisher exited 0, its summary line says `0 REFUSED` and `dry run`, and gh was called 0 times", and no PUSHED
+    # file), broken alone by a stand-in publisher that starts no gh.
+    CLEAN = 'new_pr: 0 REFUSED, 0 WARN, 0 N/A; dry run (nothing pushed)'
+
+    def stub(self, summary=CLEAN, rc=0, extra=''):
+        path = os.path.join(self.t, 'stub_new_pr.py')
+        with open(path, 'w') as f:
+            f.write(f'import os, sys\n{extra}\nprint({summary!r})\nsys.exit({rc})\n')
+        return self.run_it(NEW_PR=path)
+
+    def failed(self, rc_out, summary):
+        rc, out = rc_out
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.last(out), f'publisher-selftest: FAIL: {summary}; gh calls: 0')
+
+    def test_a_publisher_that_exits_1_after_a_clean_summary_is_a_fail(self):
+        self.failed(self.stub(rc=1), self.CLEAN)
+
+    def test_a_summary_that_does_not_say_dry_run_is_a_fail(self):
+        for mode in ('--go', '--ci'):
+            with self.subTest(mode=mode):
+                s = f'new_pr: 0 REFUSED, 0 WARN, 0 N/A; {mode}'
+                self.failed(self.stub(summary=s), s)
+
+    def test_a_summary_with_a_refusal_is_a_fail_even_when_the_publisher_exits_0(self):
+        for n in (1, 10, 20):
+            with self.subTest(n=n):
+                s = f'new_pr: {n} REFUSED, 0 WARN, 0 N/A; dry run (nothing pushed)'
+                self.failed(self.stub(summary=s), s)
+
+    def test_no_summary_line_is_a_fail(self):
+        self.failed(self.stub(summary='new_pr: something else'), 'no summary line')
+
+    def test_a_pushed_file_in_the_folder_is_a_fail(self):
+        self.failed(self.stub(extra="open(os.path.join(sys.argv[1], 'PUSHED'), 'w').write('x')"), self.CLEAN)
+
+    def test_control_a_clean_stand_in_publisher_is_a_pass(self):
+        rc, out = self.stub()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.last(out), f'publisher-selftest: PASS: {self.CLEAN}; gh calls: 0')
+
 
 if __name__ == '__main__':
     unittest.main()
