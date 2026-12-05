@@ -1054,9 +1054,9 @@ def ci_red_md(sha, detail, excerpts, kind='untriaged', attempt=None, triage=None
     for f in detail['failed']:
         out.append(f"- {f['name']}: {f['conclusion']} {f.get('url') or ''}".rstrip())
     if triage:
-        out += ['', '## Triage'] + [f'- {w}' for w in triage.get('why', [])]
+        out += ['', '## Triage'] + [mask_secrets(f'- {w}') for w in triage.get('why', [])]
         for job, fl, t in triage.get('tests', []):
-            out.append(f"- failing test: {job}: {fl}{' > ' + t if t else ''}")
+            out.append(mask_secrets(f"- failing test: {job}: {fl}{' > ' + t if t else ''}"))
         if kind == 'flaky-suspect':
             out.append('- flaky-suspect is treated as real: repair, but say in comment.md that the failure was not stable locally.')
     for name, ex in excerpts:
@@ -1077,9 +1077,9 @@ def ci_red_md(sha, detail, excerpts, kind='untriaged', attempt=None, triage=None
 def ci_flaky_md(sha, pr, attempt, plan, reruns, wt_note, outbox_line):
     out = [f'CI FLAKY at {sha}', f'HEAD: {sha}', f'ATTEMPT: {attempt}', f'PR: #{pr}', '',
            'Failing in CI (job: file > test):']
-    out += [f"- {job}: {fl}{' > ' + t if t else ''}" for job, fl, t in plan['tests']]
+    out += [mask_secrets(f"- {job}: {fl}{' > ' + t if t else ''}") for job, fl, t in plan['tests']]
     out += ['', f'Local re-runs at {sha} ({wt_note}; TZ=UTC, Node 22, --maxWorkers=1, one file at a time):']
-    out += [f"- {fl}: " + ', '.join('pass' if x else 'fail' for x in reruns.get(fl, [])) for fl in plan['files']]
+    out += [mask_secrets(f"- {fl}: ") + ', '.join('pass' if x else 'fail' for x in reruns.get(fl, [])) for fl in plan['files']]
     for job, ex in plan['excerpts'].items():
         out += ['', f'## {job} (CI log excerpt)', '```', ex.strip() or '(no log text)', '```']
     out += ['', 'Verdict: flaky. Every failing file passed all 3 local runs at this exact head. Not a repair.',
@@ -1155,10 +1155,18 @@ def ci_incomplete_md(sha, detail, waited_s=None):
     return '\n'.join(out) + '\n'
 
 
+def masked_failed(detail):
+    """A copy of a red detail whose failed checks have every text field (name, url, output) masked: CI-RED.md and
+    ci-red-detail.json are both written from it (self-run R20261204-3 D-32)."""
+    return dict(detail, failed=[{k: mask_secrets(v) if isinstance(v, str) else v for k, v in f.items()}
+                                for f in detail['failed']])
+
+
 def write_ci_result(folder, sha, verdict, detail, ledger, outbox_line_for=None, excerpt=log_excerpt, pushed_at=None, now=time.time):
     """Write CI-GREEN / CI-RED.md (KIND: untriaged) / CI-BLOCKED.md / CI-INCOMPLETE.md / CI-PENDING for sha; append the
     ledger. pending past CI_TIMEOUT_S since the push (or since a later CI run started) becomes incomplete. A red that
-    is already triaged at this sha for the same CI attempt is kept. Returns the verdict written."""
+    is already triaged at this sha for the same CI attempt is kept. A red's CI text is masked before it is written
+    (masked_failed). Returns the verdict written."""
     import datetime
     at = datetime.datetime.now().isoformat(timespec='seconds')
     if verdict == 'pending' and pushed_at is not None:
@@ -1175,6 +1183,7 @@ def write_ci_result(folder, sha, verdict, detail, ledger, outbox_line_for=None, 
         kept = ((st == 'red' and red_kind(folder, sha) != 'untriaged' and recorded_attempt(folder, 'CI-RED.md') >= att) or
                 (st == 'flaky' and recorded_attempt(folder, 'CI-FLAKY.md') >= att))
         if not kept:
+            detail = masked_failed(detail)
             ex = [(f['name'], excerpt(f['id'])) for f in detail['failed'] if f.get('id')][:4]
             open(os.path.join(folder, 'CI-RED.md'), 'w').write(ci_red_md(sha, detail, ex))
             json.dump(dict(head=sha, detail=detail), open(os.path.join(folder, 'ci-red-detail.json'), 'w'))
