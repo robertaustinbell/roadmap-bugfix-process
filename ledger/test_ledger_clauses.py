@@ -391,7 +391,8 @@ class Held(StateFolder):
 
 class Weekly(unittest.TestCase):
     """weekly_report.py: prints only what report prints; empty stdout sends nothing; a refresh that fails is reported
-    only once the ledger is more than 8 days old; a status that cannot be read counts as old."""
+    only once the ledger is more than 8 days old; a status that cannot be read, or that ends in the future, counts as
+    old."""
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix='weekly-state-')
         self.addCleanup(shutil.rmtree, self.state, True)
@@ -421,8 +422,9 @@ class Weekly(unittest.TestCase):
         return buf.getvalue()
 
     def test_a_failed_refresh_of_a_recent_ledger_sends_nothing(self):
-        """Mutants W1 (8 days read as 0) and W2b (any failed refresh reported)."""
-        for days in (2, 7.9):
+        """Mutants W1 (8 days read as 0) and W2b (any failed refresh reported); a refresh that ended a minute ago is
+        not counted as one that ends in the future."""
+        for days in (1 / 1440, 2, 7.9):
             with self.subTest(days=days):
                 self.assertEqual(self.main(1, ended_days_ago=days), '')
 
@@ -468,6 +470,13 @@ class Weekly(unittest.TestCase):
         """The limit is 8 days, not more. Mutants: the limit read as 8.5 or 9 days."""
         self.assertIn('has failed for more than 8 days', self.main(1, ended_days_ago=8 + 1 / 24))
         self.assertEqual(self.ran, ['refresh'])
+
+    def test_a_failed_refresh_with_an_end_time_in_the_future_is_reported(self):
+        """A refresh cannot end after now; an `ended` time ahead of the clock does not say when it ended, so it counts
+        as old. Each form: an hour, a day and a year ahead."""
+        for days in (-1 / 24, -1, -365):
+            with self.subTest(days_ago=days):
+                self.assertIn('has failed for more than 8 days', self.main(1, ended_days_ago=days))
 
 
 if __name__ == '__main__':

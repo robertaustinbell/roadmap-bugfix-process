@@ -35,7 +35,8 @@ def run(command, timeout):
 
 def stale():
     """True when the last refresh ended more than 8 days ago, and when status.json does not say when it ended: missing,
-    not JSON, not an object, or its `ended` not a time that names its zone (one with no zone cannot be compared)."""
+    not JSON, not an object, its `ended` not a time that names its zone (one with no zone cannot be compared), or a
+    time after now (a refresh cannot end in the future)."""
     try:
         with open(os.path.join(STATE, "status.json")) as f:
             ended = dt.datetime.fromisoformat(json.load(f)["ended"])
@@ -43,7 +44,8 @@ def stale():
         return True
     if ended.tzinfo is None:
         return True
-    return dt.datetime.now(dt.timezone.utc) - ended > dt.timedelta(days=8)
+    age = dt.datetime.now(dt.timezone.utc) - ended
+    return age < dt.timedelta(0) or age > dt.timedelta(days=8)
 
 
 def main():
