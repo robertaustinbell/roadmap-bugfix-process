@@ -3,7 +3,7 @@
 Local temp git repos only, no network. Run: python3 -I test_pr_facts.py
 PR_FACTS=/path/to/copy.py points the tests at another copy of pr_facts.py (used by the mutation run)."""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import importlib.util, json, os, subprocess as sp, sys, tempfile, time, unittest
+import contextlib, importlib.util, io, json, os, subprocess as sp, sys, tempfile, time, unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -107,8 +107,10 @@ GREEN_RUN = ' Test Files  3 passed (3)\n      Tests  41 passed (41)\n'
 
 
 class OneRunPerGreenLog(unittest.TestCase):
-    """A green log that holds more than one test-run summary gives no counts: latest_green refuses, naming the log,
-    and the publisher turns that into a generated-facts refusal (self-run R20261204-3 D-22)."""
+    """A green log that holds more than one test-run summary gives no counts: latest_green returns no counts and a
+    reason naming the log, build() writes the block with no counts line and prints the reason to stderr, and nothing
+    is refused (self-run R20261204-3 D-22; review repair: about 1 in 5 green logs holds two runs, and the owner's rule
+    is that the body gives no counts from one, not that publishing stops)."""
 
     def log(self, text, name='green.log', age=0):
         r = Repo()
@@ -119,42 +121,44 @@ class OneRunPerGreenLog(unittest.TestCase):
         os.utime(p, (t, t))
         return r
 
-    def refused(self, r, name='green.log'):
-        with self.assertRaises(RuntimeError) as cm:
-            PF.latest_green(r.folder, r.wt, r.head)
-        self.assertIn(f'{name} holds ', str(cm.exception))
-        self.assertIn('test-run summaries', str(cm.exception))
-        return str(cm.exception)
+    def no_counts(self, r, n, name='green.log'):
+        self.assertEqual(PF.latest_green(r.folder, r.wt, r.head),
+                         (None, f'{name} holds {n} test-run summaries; no counts given'))
 
-    def test_a_log_with_two_runs_is_refused_and_the_error_names_the_log(self):
-        msg = self.refused(self.log(FAILED_RUN + GREEN_RUN))
-        self.assertIn('green.log holds 2 test-run summaries', msg)
+    def test_a_log_with_two_runs_gives_no_counts_and_the_reason_names_the_log(self):
+        self.no_counts(self.log(FAILED_RUN + GREEN_RUN), 2)
 
-    def test_every_order_and_count_of_runs_is_refused(self):
-        for text in (GREEN_RUN + FAILED_RUN, GREEN_RUN + GREEN_RUN, FAILED_RUN + GREEN_RUN + GREEN_RUN,
-                     '\x1b[32m' + GREEN_RUN + '\x1b[0m\n' + '\x1b[31m' + FAILED_RUN + '\x1b[0m',
-                     (FAILED_RUN + GREEN_RUN).replace('\n', '\r\n')):
+    def test_every_order_and_count_of_runs_gives_no_counts(self):
+        for text, n in ((GREEN_RUN + FAILED_RUN, 2), (GREEN_RUN + GREEN_RUN, 2),
+                        (FAILED_RUN + GREEN_RUN + GREEN_RUN, 3),
+                        ('\x1b[32m' + GREEN_RUN + '\x1b[0m\n' + '\x1b[31m' + FAILED_RUN + '\x1b[0m', 2),
+                        ((FAILED_RUN + GREEN_RUN).replace('\n', '\r\n'), 2), (GREEN_RUN * 3, 3)):
             with self.subTest(text=text):
-                self.refused(self.log(text))
-        self.assertIn('3 test-run summaries', self.refused(self.log(GREEN_RUN * 3)))
+                self.no_counts(self.log(text), n)
 
-    def test_a_second_summary_line_of_either_kind_is_refused(self):
+    def test_a_second_summary_line_of_either_kind_gives_no_counts(self):
         files, tests = GREEN_RUN.splitlines(keepends=True)
         for text in (files + files + tests, files + tests + tests, files + files):
             with self.subTest(text=text):
-                self.refused(self.log(text))
+                self.no_counts(self.log(text), 2)
 
     def test_the_name_is_that_of_the_newest_log(self):
-        r = self.log(GREEN_RUN, name='green1.log', age=0)
+        r = self.log(GREEN_RUN, name='green1.log', age=5)
         with open(f'{r.folder}/green2.log', 'w') as f:
             f.write(GREEN_RUN + GREEN_RUN)
-        self.refused(r, name='green2.log')
+        self.no_counts(r, 2, name='green2.log')
 
-    def test_build_refuses_rather_than_writing_a_block(self):
+    def test_build_writes_the_block_with_no_counts_line_and_the_reason_on_stderr(self):
         r = self.log(FAILED_RUN + GREEN_RUN)
-        with self.assertRaises(RuntimeError) as cm:
-            PF.build(r.wt, r.head, r.folder, prs=[], now='T')
-        self.assertIn('green.log holds 2 test-run summaries', str(cm.exception))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            block = PF.build(r.wt, r.head, r.folder, prs=[], now='T')
+        self.assertTrue(block.startswith(PF.START) and block.endswith(PF.END), block)
+        self.assertNotIn('Targeted tests', block)
+        self.assertNotIn('passed', block)
+        self.assertNotIn('summaries', block)
+        self.assertIn('pr_facts: targeted test counts left out of the body '
+                      '(green.log holds 2 test-run summaries; no counts given)', err.getvalue())
 
     def test_control_one_run_gives_its_counts(self):
         for text in (GREEN_RUN, FAILED_RUN, 'vitest v3\n\n' + GREEN_RUN + '   Duration  1.2s\n'):
