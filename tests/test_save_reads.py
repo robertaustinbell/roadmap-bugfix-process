@@ -807,6 +807,7 @@ class Searches(Base):
         self.assertEqual(self.gh.calls, [])
 
     def test_a_phrase_that_starts_like_an_option_is_not_sent(self):
+        self.put('items/D-1/SOURCE.md', '# made up\n')   # --phrases takes the id of an item or a candidate of the run
         f = self.put('prompts/p.txt', '--repo evil/x\ngood words\n')
         rc, out = self.save('--only', 'searches', '--phrases', 'D-1=' + f)
         self.assertEqual(rc, 1)
