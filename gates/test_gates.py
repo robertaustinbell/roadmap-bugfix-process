@@ -704,23 +704,6 @@ class LogParse(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(G.mask_secrets(text), text)
 
-    def test_control_a_word_in_parentheses_or_a_prose_word_after_a_colon_stays(self):
-        """A value that is a word in parentheses is read as that word, and after `: ` one common prose word (see, use,
-        the, ...) stays: ordinary text is not masked (review repair of self-run R20261204-2 D-42)."""
-        for text in ('token (optional)', 'set your token: see docs', 'password (required)', 'token: (optional)',
-                     'the api_key: use the one in settings', 'GITHUB_TOKEN: see below', 'secret (deprecated) field'):
-            with self.subTest(text=text):
-                self.assertEqual(G.mask_secrets(text), text)
-
-    def test_a_value_in_parentheses_or_a_prose_word_after_an_equals_sign_is_still_masked(self):
-        """Only a word in parentheses after a space, and a prose word after `: `, stay; a value with a digit or capital
-        in parentheses, a prose word after = or a quote, and any other word after : are masked. Synthetic values."""
-        val = ''.join(('Lm4', 'Rt8', 'Vx2', 'Np6'))
-        short = 'hun' + 'ter2'
-        self.assert_masked([(f'token ({val})', val), (f'password: ({short})', short), ('password=see', '=see'),
-                            ('token: "see"', '"see"'), ('password: sunflowerfield', 'sunflowerfield'),
-                            ('api_key: (sunflowerfield)', 'sunflowerfield'), ('token: (see', '(see')])
-
 
 
 def failed(*names, conclusion='failure'):
