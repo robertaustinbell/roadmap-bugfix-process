@@ -891,9 +891,16 @@ def parse_vitest_failures(text):
     return [(f, t) for f, t in res if t or f not in named]
 
 
+def masked_log_lines(text):
+    """The cleaned log, masked whole and then split into lines: an excerpt cut from these lines never holds a part of
+    a secret whose start or end it leaves out (self-run R20261204-3 D-31)."""
+    return mask_secrets('\n'.join(clean_log(text))).split('\n')
+
+
 def failing_step_excerpt(text, lines=40):
-    """The failing step's log: from its `##[group]Run ...` line to the first `##[error]` (+2), masked."""
-    ls = clean_log(text)
+    """The failing step's log: from its `##[group]Run ...` line to the first `##[error]` (+2), cut from the masked
+    log (masked_log_lines)."""
+    ls = masked_log_lines(text)
     err = next((i for i, l in enumerate(ls) if l.startswith('##[error]')), None)
     if err is None:
         pick = ls[-lines:]
@@ -902,12 +909,12 @@ def failing_step_excerpt(text, lines=40):
         pick = ls[start: err + 3]
         if len(pick) > lines:
             pick = pick[:8] + ['...'] + pick[-(lines - 9):]
-    return mask_secrets('\n'.join(pick))[-4000:]
+    return '\n'.join(pick)[-4000:]
 
 
 def test_excerpt(text, lines=60):
-    """vitest's own failure report (Failed Suites/Tests through the Test Files summary), masked."""
-    ls = clean_log(text)
+    """vitest's own failure report (Failed Suites/Tests through the Test Files summary), cut from the masked log."""
+    ls = masked_log_lines(text)
     st = next((i for i, l in enumerate(ls) if re.search(r'Failed (Tests|Suites) \d+', l)), None)
     if st is None:
         return failing_step_excerpt(text, lines)
@@ -915,7 +922,7 @@ def test_excerpt(text, lines=60):
     pick = ls[st: en + 1]
     if len(pick) > lines:
         pick = pick[:lines - 3] + ['...'] + pick[-2:]
-    return mask_secrets('\n'.join(pick))[-4000:]
+    return '\n'.join(pick)[-4000:]
 
 
 def log_excerpt(job_id, lines=30, text=None):
@@ -1056,7 +1063,7 @@ def ci_red_md(sha, detail, excerpts, kind='untriaged', attempt=None, triage=None
         out += ['', f'## {name} (log excerpt)', '```', mask_secrets(ex).strip() or '(no log text)', '```']
     for f in detail['failed']:
         if f.get('output'):
-            out += ['', f"## {f['name']} (check output)", mask_secrets(f['output'][:1500])]
+            out += ['', f"## {f['name']} (check output)", mask_secrets(f['output'])[:1500]]
     if kind == 'untriaged':
         # 2026-12-05 (self-run R20261204-3 D-8): no script of this kit triages a red head (agents/coordinator-publish.md,
         # step 7), so the line sends the reader to the logs instead of naming a watcher the kit does not hold.
@@ -1085,6 +1092,7 @@ def ci_flaky_md(sha, pr, attempt, plan, reruns, wt_note, outbox_line):
 def flaky_outbox_line(pr, sha, attempt, plan):
     job, fl, t = plan['tests'][0]
     more = f' (+{len(plan["tests"]) - 1} more)' if len(plan['tests']) > 1 else ''
+    t = mask_secrets(t)       # masked before it is cut, as every text copied out of a CI log
     name = (t[:100] + '...') if len(t) > 100 else t
     return mask_secrets(f'PR #{pr} CI flaky at head {sha} (attempt {attempt}): {job} {fl}{" > " + name if name else ""}{more} '
                         f'failed in CI and passed {FLAKY_RUNS}/{FLAKY_RUNS} local runs at that head; please re-run CI')

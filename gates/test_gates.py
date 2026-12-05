@@ -759,6 +759,68 @@ class LogParse(unittest.TestCase):
                             (f'Authorization: Basic {short}', short), (f'Authorization: token {short}', short),
                             (f'GITHUB_TOKEN: {short}', short), (f'api_key={SHA}', SHA), (f'token: "{SHA[:32]}"', SHA[:32])])
 
+    @staticmethod
+    def key_body(n, width=64):
+        """n synthetic base64-like lines, the same on every run (no real key)."""
+        import random
+        rnd, a = random.Random(20261205), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+        return [''.join(rnd.choice(a) for _ in range(width)) for _ in range(n)]
+
+    def test_a_step_excerpt_is_masked_before_it_is_cut(self):
+        """The whole log is masked before the excerpt picks its lines: a secret whose first line is dropped from the
+        excerpt is masked in the lines that are kept (self-run R20261204-3 D-31). Synthetic values."""
+        body = self.key_body(30)
+        b, e = '-----BEGIN RSA ' + 'PRIVATE KEY-----', '-----END RSA ' + 'PRIVATE KEY-----'
+        head = ['##[group]Run npm test'] + [f'step line {i}' for i in range(10)]
+        err = ['##[error]Process completed with exit code 1.']
+        val = ''.join(('Lm4', 'Rt8', 'Vx2', 'Np6'))
+        for name, log, gone in (('key with its end', head + [b] + body + [e] + err, body),
+                                ('key without its end', head + [b] + body + err, body),
+                                ('value on the line after its key', head + [f'filler {i}' for i in range(40)] +
+                                 ['DEPLOY_TOKEN:', f'  {val}'] + [f'after {i}' for i in range(29)] + err, [val])):
+            with self.subTest(name):
+                ex = G.failing_step_excerpt('\n'.join(log), 40)
+                self.assertEqual([x for x in gone if x in ex], [])
+                self.assertIn('***', ex)
+                self.assertLessEqual(ex.count('\n') + 1, 40)
+        ex = G.failing_step_excerpt('\n'.join(head + [b] + body[:2] + [e] + ['plain'] * 40 + err), 40)
+        self.assertIn('##[group]Run npm test', ex); self.assertIn('##[error]Process completed', ex)
+
+    def test_a_test_report_excerpt_is_masked_before_it_is_cut(self):
+        body = self.key_body(30)
+        log = (['⎯⎯ Failed Tests 1 ⎯⎯', ' FAIL  widget-src/x/a.test.ts > a case'] + [f'at line {i}' for i in range(60)] +
+               ['-----BEGIN ' + 'PRIVATE KEY-----'] + body + ['      Tests  1 failed (1)'])
+        ex = G.test_excerpt('\n'.join(log), 60)
+        self.assertEqual([x for x in body if x in ex], [])
+        self.assertIn('Failed Tests 1', ex)
+
+    def test_a_check_output_and_a_test_name_are_masked_before_they_are_cut(self):
+        """CI-RED.md keeps 1500 characters of a check's output and the outbox line 100 of a test name: each is masked
+        first, so no part of a secret is left at the cut."""
+        tok = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'
+        rnd = 'Qm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFiY2RlZg9Zz'
+        for value in (tok, rnd):
+            with self.subTest(value=value[:4]):
+                det = {'failed': [{'name': 'ext', 'conclusion': 'failure', 'id': None, 'url': '',
+                                   'output': 'x ' * 745 + value}], 'ci_attempt': 1}
+                md = G.ci_red_md(SHA, det, [])
+                self.assertNotIn(value[:8], md)
+                plan = {'tests': [('unit (1)', 'a.test.ts', 'y' * 90 + ' ' + value)]}
+                line = G.flaky_outbox_line(1, SHA, 1, plan)
+                self.assertNotIn(value[:8], line)
+                self.assertIn('***', line)
+
+    def test_masking_a_long_log_takes_linear_time(self):
+        """The whole log is masked now, not only the excerpt: long runs of the characters the rules repeat stay fast."""
+        unit = 200_000
+        for chunk in ('a_', 'A1', '-', 'token ', 'x' * 31 + ' ', 'password=', '"', '=' * 5, 'Ab1+'):
+            with self.subTest(chunk=chunk[:9]):
+                text = '##[group]Run x\n' + chunk * (unit // len(chunk)) + '\n##[error]e'
+                t = time.monotonic()
+                G.failing_step_excerpt(text)
+                G.test_excerpt('Failed Tests 1\n' + text + '\n Tests 1 failed')
+                self.assertLess(time.monotonic() - t, 2.0)
+
     def test_control_ordinary_text_around_a_key_word_stays(self):
         """Ordinary text is not masked: a key word inside a longer name or joined to a following word, a placeholder,
         an empty or boolean setting, a lower-case word after only a space, and punctuation after a key name."""
