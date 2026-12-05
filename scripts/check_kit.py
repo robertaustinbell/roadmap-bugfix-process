@@ -24,6 +24,7 @@ Checks every file git knows about (tracked, plus untracked files that are not ig
 What it does not prove: that the rules are followed, that the docs are correct, or that
 nothing private is phrased in a way these patterns miss. A human still reviews each public change.
 """
+import bisect
 import os
 import re
 import subprocess as sp
@@ -102,23 +103,99 @@ def git_files(root):
     return sorted({f for f in out.stdout.split('\0') if f and os.path.lexists(os.path.join(root, f))})
 
 
-def active(md):
-    """Markdown with HTML comments and fenced code blocks blanked, line numbers kept."""
+FENCE_RE = re.compile(r'( *)(`{3,}|~{3,})')
+LIST_ITEM_RE = re.compile(r'( *)([-+*]|[0-9]{1,9}[.)])( +|$)')
+HEADING_RE = re.compile(r' {0,3}#{1,6}(?: |$)')
+
+
+def active(md, indented=True):
+    """Markdown with HTML comments and fenced code blocks blanked, line numbers kept.
+
+    With indented (the default) indented code blocks are blanked too, as GitHub (CommonMark) renders them: a line
+    indented 4 or more spaces past the content of the open list item (0 outside a list) that follows a blank line, a
+    heading or another such line. A paragraph's own lines are text whatever their indent, and so is a list item's
+    second paragraph indented to its content. A fence and its closing fence may sit up to 3 spaces past that content.
+    Tabs count to the next multiple of 4. Self-run R20261204-3 D-1: a rule or a template link kept only in an
+    indented code block read as live. indented=False is the reading of the checks that must fail closed on such text
+    (the links check 3 and check 6 test, the "one home" count of check 4)."""
     md = re.sub(r'<!--.*?(?:-->|\Z)', lambda m: '\n' * m.group(0).count('\n'), md, flags=re.S)
-    out, fence = [], None
-    for ln in md.split('\n'):
-        m = re.match(r' {0,3}(`{3,}|~{3,})', ln)
+    out, fence, fence_at = [], None, 0
+    items, opens = [], True   # content indents of the open list items; a code block may open (or goes on) here
+    for raw in md.split('\n'):
+        ln = raw.expandtabs(4) if indented else raw
+        lead = len(ln) - len(ln.lstrip(' '))
         if fence:
-            if m and m.group(1)[0] == fence[0] and ln.strip() == m.group(1) and len(m.group(1)) >= len(fence):
-                fence = None
+            m = FENCE_RE.match(ln)
+            if m and m.group(2)[0] == fence[0] and ln.strip() == m.group(2) and len(m.group(2)) >= len(fence) \
+                    and len(m.group(1)) <= fence_at:
+                fence, opens = None, True
             out.append('')
             continue
-        if m:
-            fence = m.group(1)
+        if not ln.strip():
+            out.append('')
+            opens = True
+            continue
+        if indented and (opens or HEADING_RE.match(ln) or FENCE_RE.match(ln)):
+            while items and lead < items[-1]:      # a block left of an open item's content closes that item
+                items.pop()
+        base = items[-1] if items else 0
+        if indented and opens and lead >= base + 4:   # opens stays true through the code block's own lines
             out.append('')
             continue
-        out.append(ln)
+        m = FENCE_RE.match(ln)
+        if m and len(m.group(1)) <= base + 3:
+            fence, fence_at = m.group(2), base + 3   # its closing fence: up to 3 spaces past the same content
+            out.append('')
+            continue
+        m = LIST_ITEM_RE.match(ln) if indented else None
+        if m and lead < base + 4:
+            gap = len(m.group(3))
+            items.append(lead + len(m.group(2)) + (gap if 1 <= gap <= 4 else 1))
+        out.append(raw)
+        opens = bool(HEADING_RE.match(ln))
     return '\n'.join(out)
+
+
+def drop_code_spans(text):
+    """text with each code span replaced by the line breaks it held, as GitHub (CommonMark) reads spans: a run of n
+    backticks opens a span that the next run of exactly n backticks closes, across line breaks but not past a blank
+    line; a run with no such closer is text. A backslash before an opening run makes its first backtick text (inside
+    a span a backslash is text). Linear in the length of text, whatever the backticks. Self-run R20261204-3 D-1: a
+    link in a span opened by two backticks, or wrapped over a line break, read as a link."""
+    out = []
+    for part in re.split(r'(\n[ \t]*\n)', text):
+        runs = [(m.start(), m.end()) for m in re.finditer(r'`+', part)]
+        by_len = {}
+        for i, (a, b) in enumerate(runs):
+            by_len.setdefault(b - a, []).append(i)
+        keep, at, i = [], 0, 0
+        while i < len(runs):
+            a, b = runs[i]
+            k = a
+            while k > 0 and part[k - 1] == '\\':
+                k -= 1
+            if (a - k) % 2:                        # an escaped first backtick: the run opens one shorter
+                a += 1
+            later = by_len.get(b - a, [])
+            j = later[bisect.bisect_right(later, i)] if bisect.bisect_right(later, i) < len(later) else None
+            if j is None:
+                i += 1
+                continue
+            keep += [part[at:a], '\n' * part.count('\n', a, runs[j][1])]
+            at, i = runs[j][1], j + 1
+        keep.append(part[at:])
+        out.append(''.join(keep))
+    return ''.join(out)
+
+
+# An inline link or image, [text](path) or ![text](path "title"). The text holds no bracket, so a link whose text holds
+# one is read from its last [, with the same path, and each scan stops at the next bracket: linear time.
+INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+
+
+def link_targets(text):
+    """(offset, target) of every inline link and image in text."""
+    return [(m.start(), m.group(1)) for m in INLINE_LINK_RE.finditer(text)]
 
 
 def _plain(text):
@@ -212,24 +289,28 @@ def check(root):
     heads = {f: anchors(t) for f, t in mds.items()}
     linked = set()  # paths some other page links to (check 5)
     for f, t in mds.items():
-        a = active(t)
-        a = re.sub(r'`[^`\n]*`', '', a)
-        for m in re.finditer(r'(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|!\[[^\]\n]*\]\(([^)\s]+)\)', a):
-            target = m.group(1) or m.group(2)
+        # Check 3 reads every link outside comments, fences and one-line single-backtick spans, so text that may be
+        # code is still checked (fails closed). Check 5 counts only links GitHub renders: no code block or span.
+        a = re.sub(r'`[^`\n]*`', '', active(t, indented=False))
+        for at, target in link_targets(a):
             if re.match(r'[a-z]+:', target) or target.startswith('mailto:'):
                 continue
-            line = a.count('\n', 0, m.start()) + 1
+            line = a.count('\n', 0, at) + 1
             path, _, frag = target.partition('#')
             dest = os.path.normpath(os.path.join(os.path.dirname(f), path)) if path else f
             if dest.startswith('..'):
                 problems.append(f'{f}:{line}: link leaves the repo')
                 continue
-            if dest != f:
-                linked.add(dest)
             if not os.path.exists(os.path.join(root, dest)):
                 problems.append(f'{f}:{line}: broken link to {dest}')
             elif frag and dest.endswith('.md') and dest in heads and frag not in heads[dest]:
                 problems.append(f'{f}:{line}: no heading #{frag} in {dest}')
+        live = drop_code_spans(active(t))
+        for _, target in link_targets(live):
+            path = target.partition('#')[0]
+            dest = os.path.normpath(os.path.join(os.path.dirname(f), path)) if path else f
+            if not re.match(r'[a-z]+:', target) and dest != f:
+                linked.add(dest)
 
     for f, heading, phrase in RULES:
         if f not in mds:
@@ -239,7 +320,7 @@ def check(root):
         if len(secs) != 1:
             problems.append(f'{f}: needs exactly one "{heading}" heading (found {len(secs)})')
             continue
-        n_all = active(mds[f]).count(phrase)
+        n_all = active(mds[f], indented=False).count(phrase)   # a copy in any block still counts against one home
         if phrase not in secs[0]:
             problems.append(f'{f}: rule "{phrase}" is not under "{heading}" (outside comments and code)')
         elif n_all != 1:
@@ -326,7 +407,7 @@ def check_skills(root, files):
             problems.append(f'{f}: metadata must map keys to plain strings')
         elif not re.fullmatch(r'[0-9a-f]{40}|v\d+\.\d+\.\d+', str(meta.get('kit_ref', ''))):
             problems.append(f'{f}: metadata.kit_ref must name the approved kit as a full commit SHA or a vX.Y.Z tag')
-        body = active(text)
+        body = active(text, indented=False)
         for m in re.finditer(r'\]\(([^)#\s]+)', body):
             dest = m.group(1)
             if '://' in dest:
