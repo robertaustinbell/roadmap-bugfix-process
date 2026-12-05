@@ -330,6 +330,14 @@ class ScannerReportWithNoTestThatRan(Base):
         self.assertTrue(fails(out), out)
         self.assertNotIn('KNOWN:', out)
 
+    def test_a_failure_at_head_whose_base_run_could_not_run_says_so(self):
+        """When the base run is could_not_run, the FAIL says the base run could not run, never that the file passes on
+        the base (review repair of self-run R20261204-2 D-1)."""
+        rc, out = self.gate('failed-else-skipped', branch={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.seeded((rc, out), 'tests/scan.test.ts fails at HEAD, and the same file could not run on upstream/main')
+        self.assertIn('no test ran in tests/scan.test.ts', out)
+        self.assertNotIn('passes on upstream/main', out)
+
     def test_control_a_report_with_one_test_that_passed_is_a_pass(self):
         for shape in ('passed', 'passed-beside-skipped'):
             with self.subTest(shape=shape):

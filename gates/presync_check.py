@@ -273,11 +273,15 @@ else:
         sh(['git', 'worktree', 'add', '-q', '--detach', tmp, main])
         try:
             os.symlink(f'{W}/node_modules', f'{tmp}/node_modules')
-            base_failed, _ = vitest(tmp, failed)
+            base_failed, base_err = vitest(tmp, failed)
         finally:
             sh(['git', 'worktree', 'remove', '--force', tmp], check=False)
         for f in failed:
-            if base_failed and f in base_failed:
+            # A base run that is could_not_run says nothing about the base: the FAIL says so (review repair of D-1).
+            if base_failed is None:
+                res('FAIL', f'{f} fails at HEAD, and the same file could not run on {BASE} {main[:12]}, so whether it '
+                            f'fails there too is not known: {base_err}')
+            elif f in base_failed:
                 res('KNOWN', f'{f} fails at HEAD and on {BASE} {main[:12]} too (not this change)')
             else:
                 res('FAIL', f'{f} fails at HEAD and passes on {BASE}: this change breaks a repo-wide scanner')
