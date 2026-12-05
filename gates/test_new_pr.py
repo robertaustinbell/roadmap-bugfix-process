@@ -789,6 +789,28 @@ class Go(Base):
         f = Folder(); self.view(f, 'fork-owner-x', title='another title')
         self.refused(f.publish('--go', GH_FORK_OWNER='fork-owner-x'), 'READBACK MISMATCH')
 
+    def test_read_back_that_differs_in_any_other_field_is_a_mismatch(self):
+        # 2026-12-05 (self-run R20261204-3 D-36): the pull request is recorded as published and verified only when
+        # every field read back is what was sent: not a draft, the base branch, the head, the body, and open.
+        f = Folder()
+        for field, value in (('isDraft', True), ('baseRefName', 'develop'), ('headRefOid', f.other),
+                             ('body', 'another body\n'), ('state', 'CLOSED'), ('state', 'MERGED')):
+            with self.subTest(field=field, value=value):
+                self.view(f, 'fork-owner-x', **{field: value})
+                try:
+                    self.refused(f.publish('--go', GH_FORK_OWNER='fork-owner-x'), 'READBACK MISMATCH')
+                    self.assertFalse(os.path.exists(f'{f.folder}/PUSHED'))
+                    recs = [json.loads(l) for l in read(f'{f.t}/ledger/published.jsonl').splitlines() if l.strip()]
+                    self.assertEqual([r['verified'] for r in recs], [False])
+                finally:                                         # the next field starts from an unpublished folder
+                    for p in (f'{f.t}/ledger/published.jsonl', f'{f.folder}/PUSHED'):
+                        if os.path.exists(p):
+                            os.remove(p)
+        self.view(f, 'fork-owner-x')                             # control: the same folder, the view unchanged
+        self.passed(f.publish('--go', GH_FORK_OWNER='fork-owner-x'))
+        self.assertTrue(json.loads(read(f'{f.t}/ledger/published.jsonl'))['verified'])
+        self.assertEqual(read(f'{f.folder}/PUSHED').strip(), f.head)
+
     def test_publish_off_refuses_go_after_every_gate_and_pushes_nothing(self):
         f = Folder(); self.view(f, G.DEFAULT_FORK_OWNER)
         self.passed(f.publish(PUBLISH='off'))                        # the dry run is unchanged

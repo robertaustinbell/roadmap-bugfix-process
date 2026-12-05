@@ -59,6 +59,14 @@ MUTATIONS = [
     ('the rerun log says every test passed', r"r'Tests\s+(\d+) passed \(\1\)'", r"r'Tests\s+(\d+) passed'"),
     ('a title of 1 to 199 characters', 'need(0 < len(title) < 200,', 'need(0 < len(title) <= 200,'),
     ('a title that is not empty', 'need(0 < len(title) < 200,', 'need(len(title) < 200,'),
+    # self-run R20261204-3 D-36: each field of the read-back after gh pr create, its comparison removed alone
+    ('read-back: author', "ok = (v['author']['login'] == FORK_OWNER and ", 'ok = ('),
+    ('read-back: base branch', "and v['baseRefName'] == 'main' and", 'and'),
+    ('read-back: head', "and v['headRefOid'] == head\n          and not v['isDraft']", "\n          and not v['isDraft']"),
+    ('read-back: not a draft', "and not v['isDraft'] and", 'and'),
+    ('read-back: title', "and v['title'] == title and v['body']", "and v['body']"),
+    ('read-back: body', "and v['body'].strip() == body.strip() and v['state'] == 'OPEN')", "and v['state'] == 'OPEN')"),
+    ('read-back: open', " and v['state'] == 'OPEN')", ')'),
 ]
 
 
