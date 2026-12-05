@@ -446,13 +446,17 @@ class SecretHelper(unittest.TestCase):
         """Set these repository settings, and only these: the ones a previous subtest set are removed first."""
         for section in ('diff', 'diff.hide'):
             sp.run(['git', 'config', '--remove-section', section], cwd=self.w, capture_output=True)
+        sp.run(['git', 'config', '--unset', 'core.bigFileThreshold'], cwd=self.w, capture_output=True)
+        if os.path.exists(f'{self.w}/.git/info/attributes'):
+            os.remove(f'{self.w}/.git/info/attributes')
         for k, v in config:
             git(self.w, 'config', k, v)
 
     def test_every_added_line_is_read_as_text(self):
-        """A file git would show as binary (by its attributes, a textconv driver or a NUL byte) is read line by line
-        all the same (self-run R20261204-3 D-30)."""
+        """A file git would show as binary (by its attributes in the branch or in the repository, a textconv driver,
+        its size or a NUL byte) is read line by line all the same (self-run R20261204-3 D-30)."""
         cases = (({'.gitattributes': '*.ts binary\n'}, (), 1), ({'.gitattributes': '* -diff\n'}, (), 1),
+                 ({'.git/info/attributes': '*.ts binary\n'}, (), 1), ({}, (('core.bigFileThreshold', '1'),), 1),
                  ({'.gitattributes': '* diff=hide\n'}, (('diff.hide.textconv', 'true'),), 1),
                  ({}, (), 1), ({'fixture.test.ts': b'\x00\x01\n'}, (), 2))
         for files, config, line in cases:
