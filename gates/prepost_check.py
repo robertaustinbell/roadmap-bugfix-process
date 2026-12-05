@@ -78,8 +78,9 @@ import netloc as _NL  # noqa: E402
 
 # The -U0 diffs below are read line by line (a '+' line is added text; @@ starts a hunk whose added lines are numbered
 # from its start). The user's git config must not change that shape: no colour codes before the '+', no external diff
-# tool in place of git's own, and no context lines between two nearby edits (diff.interHunkContext).
-DIFF_U0 = ['diff', '-U0', '--no-color', '--no-ext-diff', '--inter-hunk-context=0']
+# tool in place of git's own, the file's own text and not a textconv driver's output, a text diff even for a file the
+# attributes call binary, and no context lines between two nearby edits (diff.interHunkContext).
+DIFF_U0 = ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--inter-hunk-context=0']
 
 def sh(args, cwd=None, check=True):
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
@@ -278,7 +279,9 @@ if base is not None:
         strs = [next(x for x in s if x) for s in strs]
         if len(strs) >= 3:
             pat = '.{0,12}'.join(re.escape(s) for s in strs[:3])
-            hit = sh(['git', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
+            # -I skips binary files; whether a file is binary comes from git's own look at it and the repository's
+            # attributes, not from the user's own attributes file (core.attributesFile).
+            hit = sh(['git', '-c', f'core.attributesFile={os.devnull}', 'grep', '-n', '-P', '-I', '-e', pat, base, '--', ':!*.test.*', ':!docs/', ':!extensions/*/assets/*', ':!**/*.min.js'], cwd=W, check=False).strip()
             if hit:
                 res('WARN', f'added list starting {strs[:3]} already exists on base ({hit.splitlines()[0][:120]}); import it instead of retyping')
 

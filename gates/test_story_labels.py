@@ -273,7 +273,8 @@ class ReplayReads(unittest.TestCase):
 
     def replayed_under(self, *config):
         """Self-run R20261204-3 D-9: a merged commit that edits line 2 of the story and adds US-02 AC1, which its
-        parent already has, four lines further on; the clone's own config stands in for the user's."""
+        parent already has, four lines further on; the clone's own config stands in for the user's. Review repair: a
+        textconv driver or the binary attribute on the story is one of those settings."""
         repo, g = self.clone([('README.md', 'r\n', 'start'), ('docs/user-stories.md', self.MAIN, 'US-01 first'),
                               ('docs/user-stories.md', self.MAIN.replace('one.', 'one, now two.') + '- AC1 (c): again.\n',
                                'US-02 again')])
@@ -288,9 +289,21 @@ class ReplayReads(unittest.TestCase):
         with open(ext, 'w') as f:
             f.write('#!/bin/sh\nexit 0\n')
         os.chmod(ext, 0o755)
-        for config in (('diff.interHunkContext', '5'), ('color.ui', 'always'), ('diff.external', ext)):
-            with self.subTest(config[0]):
-                self.assertIn('NEW FAIL', self.replayed_under(config))
+        conv = os.path.join(os.path.dirname(ext), 'conv')
+        with open(conv, 'w') as f:
+            f.write('#!/bin/sh\ntr A-Z a-z < "$1"\n')
+        os.chmod(conv, 0o755)
+        attrs = {}
+        for name, line in (('textconv', '*.md diff=conv\n'), ('binary', '*.md binary\n')):
+            attrs[name] = os.path.join(os.path.dirname(ext), name + '.attributes')
+            with open(attrs[name], 'w') as f:
+                f.write(line)
+        for name, config in (('diff.interHunkContext', [('diff.interHunkContext', '5')]),
+                             ('color.ui', [('color.ui', 'always')]), ('diff.external', [('diff.external', ext)]),
+                             ('textconv', [('diff.conv.textconv', conv), ('core.attributesFile', attrs['textconv'])]),
+                             ('binary', [('core.attributesFile', attrs['binary'])])):
+            with self.subTest(name):
+                self.assertIn('NEW FAIL', self.replayed_under(*config))
 
     def test_control_the_new_check_refuses_an_id_the_parent_has_with_no_diff_setting(self):
         self.assertIn('NEW FAIL', self.replayed_under())

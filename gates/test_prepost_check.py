@@ -916,7 +916,7 @@ class LiveReadsThatFail(Base):
 
     def test_log_or_diff_that_fails_on_a_fetched_branch_is_a_fail(self):
         f = Fix(); f.brad_branch('claude/brad-b', self.OTHER)
-        for start, what in (('log -1 --format=%ct brad/', 'git log'), ('diff -U0 --no-color --no-ext-diff --inter-hunk-context=0 upstream/main...brad/', 'git diff'),
+        for start, what in (('log -1 --format=%ct brad/', 'git log'), ('diff -U0 --no-color --no-ext-diff --no-textconv --text --inter-hunk-context=0 upstream/main...brad/', 'git diff'),
                             ('show brad/claude/brad-b:', 'git show')):
             with self.subTest(what):
                 f.git_that_fails(start)
@@ -980,8 +980,9 @@ class AlwaysSummary(Base):
 class UserDiffSettings(Base):
     """Self-run R20261204-3 D-9: the checks that read a -U0 diff line by line (the story diff, a maintainer branch's
     story diff, the whole diff for retyped lists and for AC ids named outside the story) read the same lines whatever
-    the user's git config says about colour, an external diff tool, or context lines between two nearby edits. The
-    worktree's own config stands in for the user's; each setting is checked with every reader."""
+    the user's git config says about colour, an external diff tool, context lines between two nearby edits, a textconv
+    driver or the binary attribute (review repair). The worktree's own config stands in for the user's; each setting is
+    checked with every reader."""
     MAIN = '# Stories\n### US-01 · One\n- AC1: one\n\n\n### US-02 · Two\n- AC1: other\n'
 
     def configured(self, f, setting):
@@ -993,9 +994,20 @@ class UserDiffSettings(Base):
             git(f.wt, 'config', setting, '5')
         elif setting == 'color.ui':
             git(f.wt, 'config', setting, 'always')
+        elif setting == 'textconv':
+            # A textconv driver on the story and code files: git would diff the driver's output (lower case) instead.
+            write(f'{f.t}/conv', '#!/bin/sh\ntr A-Z a-z < "$1"\n')
+            os.chmod(f'{f.t}/conv', 0o755)
+            write(f'{f.t}/attributes', '*.md diff=conv\n*.ts diff=conv\n')
+            git(f.wt, 'config', 'diff.conv.textconv', f'{f.t}/conv')
+            git(f.wt, 'config', 'core.attributesFile', f'{f.t}/attributes')
+        elif setting == 'binary':
+            # The binary attribute on the story and code files: git would print "Binary files differ" instead.
+            write(f'{f.t}/attributes', '*.md binary\n*.ts binary\n')
+            git(f.wt, 'config', 'core.attributesFile', f'{f.t}/attributes')
         return f
 
-    SETTINGS = ('diff.interHunkContext', 'color.ui', 'diff.external')
+    SETTINGS = ('diff.interHunkContext', 'color.ui', 'diff.external', 'textconv', 'binary')
 
     def story_fix(self, setting):
         """The fix edits line 3 of the story and adds an AC1 under US-02 four lines further on; main has US-02 AC1."""
