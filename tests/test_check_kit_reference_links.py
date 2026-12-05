@@ -129,7 +129,8 @@ class Readings(unittest.TestCase):
         n = 200000
         for text in ('[' * n, ']' * n, '[a' * n, '[a]' * n, '[a]:' + ' ' * n + '<', ('[a]:' + ' ' * 50 + '\n') * (n // 50),
                      '   [' + 'a' * n, '[a][' * n, '[]' * n, '\n' * n, '](' * n, '[](a "' * n, '[](a "' + 'x' * n,
-                     '![' * n, '[a [b](c) ' * (n // 10)):
+                     '![' * n, '[a [b](c) ' * (n // 10), '[](' * (n // 10), '[a][b](' * (n // 10), '[]([](' * (n // 10),
+                     '[](x' + '(x)' * (n // 10)):
             with self.subTest(text=text[:12]):
                 start = time.monotonic()
                 CK.link_targets(text, used_only=True)

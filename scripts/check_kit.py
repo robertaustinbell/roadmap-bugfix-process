@@ -189,8 +189,9 @@ def drop_code_spans(text):
 
 
 # An inline link or image, [text](path) or ![text](path "title"). The text holds no bracket, so a link whose text holds
-# one is read from its last [, with the same path, and each scan stops at the next bracket: linear time.
-INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+# one is read from its last [, with the same path. The path holds no parenthesis but a balanced pair with none inside,
+# as in a(1).md, so a scan from one [ stops at the next ( or ): each character is read a bounded number of times.
+INLINE_LINK_RE = re.compile(r'\[[^\[\]\n]*\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)')
 
 # A reference definition, `[label]: path` (the path may sit on the next line, or in <>), and a reference use:
 # `[text][label]`, `[label][]` or `[label]`. Brackets are not allowed in a label, so each scan stops at the next one.
