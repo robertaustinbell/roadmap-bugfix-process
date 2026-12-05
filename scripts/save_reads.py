@@ -68,7 +68,8 @@ What it writes, and from which command:
         anything in a folder named `private`. A candidate's cited lines are the `line` of each of its `locations`
         and each `<path>:<line>` or `<path>:<a>-<b>` in its `trace` that names a file with a `Boundary` part.
         A candidate in a file that has a `Boundary` part elsewhere, with every cited line outside the range, is
-        searched like any other (Austin approved 2026-12-02). When in doubt it is left out: a location in such a
+        searched like any other (Austin approved 2026-12-02). When the map cannot be read (missing, cut short, not
+        the shape mapper.md gives), no candidate is searched: they are counted in a FAILED line. When in doubt it is left out: a location in such a
         file with no line number, a `Boundary` shape whose `lines` is missing or is not `L<a>-L<b>` (the whole
         file then counts), a line that is not a number, a trace step that names such a file with no line. A cited
         path is read as the file it names after `./`, `//` and `a/../` are folded; an absolute, `~/`, `../` or
@@ -591,30 +592,43 @@ class Saver:
             n += 1
         return n
 
-    def boundary_ranges(self, run_dir, whole=False):
+    def boundary_ranges(self, run_dir):
         """{path: line ranges} for every file map/areas.json gives a `Boundary` shape. A shape whose `lines` is
-        missing or is not `L<a>-L<b>` (several, with commas, are read too) makes the whole file Boundary. No map, or
-        one that does not parse, gives none. With whole, or under PRIVATE_BY_FILE=1, every such file is Boundary as
-        a whole: the file rule."""
+        missing or is not `L<a>-L<b>` (several, with commas, are read too) makes the whole file Boundary. None when
+        the Boundary ranges cannot be known: no map, one that does not parse, no `areas` list, or a part of it that
+        is not the shape mapper.md gives (an area, a file or a shape that is not an object, a `files` or `shapes`
+        that is not a list, a file with no path). Unknown is never read as "no Boundary" (self-run R20261204-3
+        D-27). Under PRIVATE_BY_FILE=1 every such file is Boundary as a whole: the file rule."""
         try:
             with open(inside(os.path.join(run_dir, 'map', 'areas.json'), run_dir), encoding='utf-8') as f:
                 areas = json.load(f).get('areas')
         except (OSError, ValueError, AttributeError, BadInput):
-            return {}
+            return None
+        if not isinstance(areas, list):
+            return None
         out = {}
-        for area in areas if isinstance(areas, list) else []:
-            for f in (area.get('files') if isinstance(area, dict) else None) or []:
-                for sh in (f.get('shapes') if isinstance(f, dict) else None) or []:
-                    if isinstance(sh, dict) and sh.get('shape') == 'Boundary' and isinstance(f.get('path'), str):
+        for area in areas:
+            files = area.get('files') if isinstance(area, dict) else None
+            if not isinstance(area, dict) or not isinstance(files if files is not None else [], list):
+                return None
+            for f in files or []:
+                shapes = f.get('shapes') if isinstance(f, dict) else None
+                if not isinstance(f, dict) or not isinstance(f.get('path'), str) or not isinstance(shapes if shapes is not None else [], list):
+                    return None
+                for sh in shapes or []:
+                    if not isinstance(sh, dict):
+                        return None
+                    if sh.get('shape') == 'Boundary':
                         out[f['path']] = out.get(f['path'], ()) + line_ranges(sh.get('lines'))
-        return {path: WHOLE_FILE for path in out} if self.by_file or whole else out
+        return {path: WHOLE_FILE for path in out} if self.by_file else out
 
     def searches_for(self, folder, run_dir):
         """Derived searches for every candidate under a hunt folder, or every item under an items folder."""
-        boundary, searched, skipped, seen = self.boundary_ranges(run_dir), 0, 0, 0
+        boundary, searched, skipped, seen, unmapped = self.boundary_ranges(run_dir), 0, 0, 0, 0
         # While the owner's guard on released items runs, a hunt candidate in a file with a Boundary part is held
-        # back by the file rule's own test, until the owner's logged word names it.
-        by_file, held = self.boundary_ranges(run_dir, whole=True) if self.guard else {}, []
+        # back by the file rule's own test (the same read of the map, every Boundary file whole), until the owner's
+        # logged word names it.
+        by_file, held = {path: WHOLE_FILE for path in boundary or {}} if self.guard else {}, []
         for name in sorted(os.listdir(folder)):
             sub = os.path.join(folder, name)
             if name == 'private' or not os.path.isdir(sub) or not NAME_RE.fullmatch(name):
@@ -635,6 +649,9 @@ class Saver:
                     if not isinstance(c, dict):
                         continue
                     seen += 1
+                    if boundary is None:           # which lines are Boundary is unknown: nothing of it is sent
+                        unmapped += 1
+                        continue
                     if c.get('security_sensitive') or cites_boundary(c, boundary):
                         skipped += 1
                         continue
@@ -656,6 +673,10 @@ class Saver:
         print(f'searches for {os.path.relpath(folder, run_dir)}: {seen} candidate(s) or item(s) read, {searched} search(es) made, '
               f'{skipped} left out as private (marked, citing a line inside a Boundary range, on the private route, or '
               f'released and not yet read by the owner); nothing of theirs was sent')
+        if unmapped:
+            self.fail(f'searches for {os.path.relpath(folder, run_dir)}', 1,
+                      f'map/areas.json is missing or cannot be read, so which lines are Boundary is unknown: {unmapped} '
+                      'candidate(s) were left out and nothing of theirs was sent')
         if held:
             print(f'held for the owner: {len(held)} candidate(s) cite a file with a Boundary part, all lines outside its range. '
                   f'While his guard on released items runs, nothing of them is sent to a search until his word is logged '

@@ -477,6 +477,9 @@ class Searches(Base):
         super().setUp()
         self.run_dir = os.path.join(self.sd, 'runs', 'R1')
         self.gh.answers['search issues'] = self.HIT
+        # A map that names no Boundary part: the run's Mapper wrote it. With no map nothing of a candidate is searched
+        # (tests/test_save_reads_unread_map.py, self-run R20261204-3 D-27).
+        self.put('map/areas.json', {'areas': []})
 
     def put(self, rel, data):
         p = os.path.join(self.run_dir, rel)
