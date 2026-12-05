@@ -454,10 +454,12 @@ class SecretHelper(unittest.TestCase):
 
     def test_every_added_line_is_read_as_text(self):
         """A file git would show as binary (by its attributes in the branch or in the repository, a textconv driver,
-        its size or a NUL byte) is read line by line all the same (self-run R20261204-3 D-30)."""
+        its size or a NUL byte) is read line by line all the same, and an external diff program the repository names
+        is not used (self-run R20261204-3 D-30)."""
         cases = (({'.gitattributes': '*.ts binary\n'}, (), 1), ({'.gitattributes': '* -diff\n'}, (), 1),
                  ({'.git/info/attributes': '*.ts binary\n'}, (), 1), ({}, (('core.bigFileThreshold', '1'),), 1),
                  ({'.gitattributes': '* diff=hide\n'}, (('diff.hide.textconv', 'true'),), 1),
+                 ({}, (('diff.external', 'true'),), 1), ({'.gitattributes': '* diff=hide\n'}, (('diff.hide.command', 'true'),), 1),
                  ({}, (), 1), ({'fixture.test.ts': b'\x00\x01\n'}, (), 2))
         for files, config, line in cases:
             with self.subTest(files=files, config=config):
