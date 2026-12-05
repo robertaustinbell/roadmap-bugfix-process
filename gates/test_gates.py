@@ -528,6 +528,51 @@ class LogParse(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(G.mask_secrets(text), text)
 
+    def assert_masked(self, rows):
+        for text, value in rows:
+            with self.subTest(text=text):
+                out = G.mask_secrets(text)
+                self.assertNotIn(value, out)
+                self.assertIn('***', out)
+
+    def test_a_key_word_that_ends_a_name_joined_by_underscore_or_hyphen_is_a_key(self):
+        """GITHUB_TOKEN, DB_PASSWORD, x-api-key: the key word is the last part of a name joined by _ or -
+        (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        val = ''.join(('Lm4', 'Rt8', 'Vx2', 'Np6'))
+        self.assert_masked([(f'GITHUB_TOKEN={val}', val), (f'DB_PASSWORD={val}', val), (f'NPM_AUTH_TOKEN: {val}', val),
+                            (f'export MY_APP_SECRET="{val}"', val), (f'x-api-key: {val}', val), (f'--password={val}', val),
+                            (f'db.admin_password = {val}', val), (f'"SERVICE_CLIENT_SECRET": "{val}"', val)])
+
+    def test_a_quoted_value_is_masked_whole_up_to_its_closing_quote(self):
+        """A quoted value is masked whole, spaces and the other quote included, up to its closing quote or the end of
+        the line (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        phrase = ' '.join(('correct', 'horse', 'battery', 'staple'))
+        self.assert_masked([(f'password="{phrase}"', 'horse battery'), (f"token: '{phrase}'", 'horse battery'),
+                            (f'{{"password": "{phrase}"}}', 'horse battery'), (f'secret = "{phrase}', 'horse battery'),
+                            (f'password="it\'s {phrase}"', 'horse battery'), (f'password="a\\" {phrase}"', 'horse battery'),
+                            (f'DB_PASSWORD="{phrase}" next', 'horse battery')])
+        self.assertEqual(G.mask_secrets(f'password="{phrase}" next'), 'password="***" next')
+
+    def test_a_short_value_is_masked_after_a_colon_as_after_an_equals_sign(self):
+        """There is no shortest value: after : or = a value of any length is masked unless it is a placeholder word
+        (review repair of self-run R20261204-2 D-42). Synthetic values, assembled here."""
+        short = 'hun' + 'ter2'
+        self.assert_masked([(f'password: {short}', short), (f'password={short}', short), (f'token: {short}', short),
+                            ('secret = x9', 'x9'), ('api_key: ab', ': ab'), (f'password {short}', short),
+                            (f'Authorization: Basic {short}', short), (f'Authorization: token {short}', short),
+                            (f'GITHUB_TOKEN: {short}', short), (f'api_key={SHA}', SHA), (f'token: "{SHA[:32]}"', SHA[:32])])
+
+    def test_control_ordinary_text_around_a_key_word_stays(self):
+        """Ordinary text is not masked: a key word inside a longer name or joined to a following word, a placeholder,
+        an empty or boolean setting, a lower-case word after only a space, and punctuation after a key name."""
+        for text in ('password-protected archive', 'token-based auth', 'password_hash column', 'max_tokens=1024',
+                     'TOKEN_COUNT=12', 'GITHUB_TOKEN: required', 'DB_PASSWORD=********', f'GITHUB_TOKEN {SHA}',
+                     'password: none', 'token: null', 'secret: false', 'api_key=empty', 'a bearer token is required',
+                     'the "token" field is missing', 'token "missing"', 'password="required"', 'secrets.GITHUB_TOKEN }}',
+                     'token is invalid', 'Authorization: Bearer required', 'the secret token is set'):
+            with self.subTest(text=text):
+                self.assertEqual(G.mask_secrets(text), text)
+
 
 
 def failed(*names, conclusion='failure'):

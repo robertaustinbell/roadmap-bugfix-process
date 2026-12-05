@@ -783,36 +783,48 @@ _SECRET_RES = [
     re.compile(r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)'),
 ]
-_SECRET_KV = re.compile(r'(?i)(\b(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)\b["\']?\s*(?:[:=]\s*)?["\']?)([^\s"\',;)]{8,})')
+# A key: a secret key word (token, password, api_key, ...), alone or as the last part of a name joined by _ or -
+# (GITHUB_TOKEN, DB_PASSWORD, x-api-key), not followed by a letter, digit, _ or -. Then the value: after : or = an auth
+# scheme word (Authorization: Basic ...) is part of the key; a quoted value runs to its closing quote or the end of the
+# line, spaces included; an unquoted value runs to a space, quote, comma, semicolon or ) and has no shortest length.
+# A key word standing where the value would be is not a value ("a bearer token is required").
+_KEY_WORD = r'(?:bearer|token|secret|password|passwd|api[_-]?key|access[_-]?key|authorization|client[_-]?secret)'
+_SECRET_KV = re.compile(
+    r'(?i)(?<![A-Za-z0-9_-])(?P<key>[_-]*(?:[A-Za-z0-9]+[_-]+)*(?P<word>' + _KEY_WORD + r')(?![A-Za-z0-9_-])["\']?\s*'
+    r'(?:(?P<sep>[:=])\s*(?:(?:bearer|basic|digest|token)[^\S\n]+)?)?)'
+    r'(?:(?<=[\s:=])(?P<q>["\'])(?P<qval>(?:\\.|(?!(?P=q))[^\\\n])+)(?:(?P<close>(?P=q))|(?=\n|\Z))'
+    r'|(?!' + _KEY_WORD + r'(?![A-Za-z0-9_-]))(?P<val>[^\s"\',;)]+))')
 _LONG = re.compile(r'(?<![A-Za-z0-9+/=_])[A-Za-z0-9+=_]{32,}(?![A-Za-z0-9+/=_])')
-# Words that stand in for a value in ordinary error text ("token: required"); after : or = only these stay.
+# Words that stand in for a value in ordinary error or settings text ("token: required", "password: none").
 _PLACEHOLDER = re.compile(r'(?i)required|undefined|missing|optional|redacted|placeholder|unconfigured|configured|'
                           r'incorrect|invalid|mismatch|malformed|unauthorized|forbidden|rejected|truncated|unchanged|'
-                          r'disabled|provided|supplied|unknown|unavailable|expected')
+                          r'disabled|provided|supplied|unknown|unavailable|expected|none|null|nil|empty|unset|set|'
+                          r'true|false')
 
 
 def _kv_value(m):
-    """The value after a secret key word, masked unless it is a commit sha, already masked, or, after : or = (or a
-    quote, or the word bearer), one placeholder word (_PLACEHOLDER); with only a space after the key word, one
-    lower-case word with no other character also stays, as prose. 2026-12-04 (self-run R20261204-2 D-42)."""
-    key, val = m.group(1), m.group(2)
-    sep = re.match(r'[:=]+', val)   # a short value: the pattern took the : or = into it; only a placeholder stays
-    if sep:
-        key, val = key + sep.group(0), val[sep.end():]
-        return key + (val if _PLACEHOLDER.fullmatch(val) else '***')
-    if re.fullmatch(r'[0-9a-f]{7,40}|\*+', val):
+    """The value after a key (_SECRET_KV) is masked unless it is already masked or one placeholder word (_PLACEHOLDER).
+    When only spaces (or the key name's closing quote) stand between the key and an unquoted value, and the key word is
+    not bearer, one lower-case word, a commit sha (7 to 40 hex) or a value with no letter or digit also stays, as prose.
+    After : or =, a quoted value, a sha-shaped value is masked: an API key can be hex.
+    2026-12-04 (self-run R20261204-2 D-42 and its review repair)."""
+    key, quoted = m.group('key'), m.group('q') is not None
+    val = m.group('qval') if quoted else m.group('val')
+    if re.fullmatch(r'\*+', val) or _PLACEHOLDER.fullmatch(val):
         keep = True
-    elif re.search(r'[:="\']', key) or re.match(r'(?i)bearer\b', key):
-        keep = bool(_PLACEHOLDER.fullmatch(val))
+    elif quoted or m.group('sep') or m.group('word').lower() == 'bearer':
+        keep = False
     else:
-        keep = bool(re.fullmatch(r'[a-z]+', val))
-    return key + (val if keep else '***')
+        keep = bool(re.fullmatch(r'[a-z]+|[0-9a-f]{7,40}|[^A-Za-z0-9]+', val))
+    if not quoted:
+        return key + (val if keep else '***')
+    return key + m.group('q') + (val if keep else '***') + (m.group('close') or '')
 
 
 def mask_secrets(text):
     """Mask token-shaped strings (GitHub/OpenAI/AWS/Slack tokens, JWTs, private keys, key=value secrets, long mixed-case
-    random strings). Plain hex (commit shas) and ordinary words stay; a value after a secret key word is masked unless
-    it is one of the few forms _kv_value keeps."""
+    random strings). Plain hex (commit shas) and ordinary words stay; a value after a secret key (_SECRET_KV) is masked
+    unless it is one of the few forms _kv_value keeps."""
     if not text:
         return text or ''
     for rx in _SECRET_RES:
