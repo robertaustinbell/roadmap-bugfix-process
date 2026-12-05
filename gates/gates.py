@@ -820,6 +820,9 @@ _PLACEHOLDER = re.compile(r'(?i)required|undefined|missing|optional|redacted|pla
                           r'incorrect|invalid|mismatch|malformed|unauthorized|forbidden|rejected|truncated|unchanged|'
                           r'disabled|provided|supplied|unknown|unavailable|expected|none|null|nil|empty|unset|set|'
                           r'true|false')
+# Common prose words that can follow `key: ` in ordinary text ("set your token: see docs"); kept only after `: `.
+_PROSE = frozenset('see use read check refer follow add enter paste set get the a an your this that its is are was be '
+                   'to for in on at of from by with as and or if when not no yes here there below above'.split())
 
 
 def _kv_value(m):
@@ -827,15 +830,23 @@ def _kv_value(m):
     When only spaces (or the key name's closing quote) stand between the key and an unquoted value, and the key word is
     not bearer, one lower-case word, a commit sha (7 to 40 hex) or a value with no letter or digit also stays, as prose.
     After : or =, a quoted value, a sha-shaped value is masked: an API key can be hex.
-    2026-12-04 (self-run R20261204-2 D-42 and its review repair)."""
+    An unquoted value that is a word in parentheses, `(optional)`, is read by these rules as the word inside; after
+    `: ` (a colon then a space) one common prose word (_PROSE: see, use, the, ...) also stays, so `set your token:
+    see docs` is not masked.
+    2026-12-04 (self-run R20261204-2 D-42 and its review repairs)."""
     key, quoted = m.group('key'), m.group('q') is not None
     val = m.group('qval') if quoted else m.group('val')
-    if re.fullmatch(r'\*+', val) or _PLACEHOLDER.fullmatch(val):
+    word = val
+    if not quoted and val.startswith('(') and len(val) > 1 and m.string[m.end():m.end() + 1] == ')':
+        word = val[1:]
+    if re.fullmatch(r'\*+', word) or _PLACEHOLDER.fullmatch(word):
+        keep = True
+    elif not quoted and m.group('sep') == ':' and key[-1:].isspace() and word in _PROSE:
         keep = True
     elif quoted or m.group('sep') or m.group('word').lower() == 'bearer':
         keep = False
     else:
-        keep = bool(re.fullmatch(r'[a-z]+|[0-9a-f]{7,40}|[^A-Za-z0-9]+', val))
+        keep = bool(re.fullmatch(r'[a-z]+|[0-9a-f]{7,40}|[^A-Za-z0-9]+', word))
     if not quoted:
         return key + (val if keep else '***')
     return key + m.group('q') + (val if keep else '***') + (m.group('close') or '')
