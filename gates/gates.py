@@ -1058,7 +1058,10 @@ def ci_red_md(sha, detail, excerpts, kind='untriaged', attempt=None, triage=None
         if f.get('output'):
             out += ['', f"## {f['name']} (check output)", mask_secrets(f['output'][:1500])]
     if kind == 'untriaged':
-        out += ['', 'Next: triage (roadmap_ci_watch.py re-runs the failing test files locally 3x at this head).']
+        # 2026-12-05 (self-run R20261204-3 D-8): no script of this kit triages a red head (agents/coordinator-publish.md,
+        # step 7), so the line sends the reader to the logs instead of naming a watcher the kit does not hold.
+        out += ['', 'Next: triage by hand. No script in this kit triages a red head: read the log of each failed job '
+                    'above and sort the red into flaky or real (agents/coordinator-publish.md, step 7).']
     else:
         out += ['', 'Next: this folder goes back to a repair fixer; push again only after repair + adversary + review.']
     return '\n'.join(out) + '\n'
