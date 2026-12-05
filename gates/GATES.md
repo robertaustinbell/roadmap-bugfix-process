@@ -165,7 +165,9 @@ What the flag adds to the output:
   <sha, 9 digits>) adds US-n ACm`.
 - Limit: the script trusts what the files and their receipts say. Since 2026-12-02 `scripts/save_reads.py`
   writes the files and both receipts, pages a file list past 100, and writes a receipt that is not `0` and no
-  new list when a read failed. A Coordinator can still write them by hand. A list that is not empty needs no
+  new list when a read failed. Since 2026-12-05 (self-run R20261204-3 D-3) a `gh` read that exits 0 and prints
+  nothing (or only white space), and a paged file list shorter than the part the first read showed, count as
+  failed reads too. A Coordinator can still write them by hand. A list that is not empty needs no
   receipt, so a hand-made partial list from a command that failed late is read as whole unless its receipt
   says so. The publisher, signed in, runs the same gate with live reads before anything is pushed.
 
