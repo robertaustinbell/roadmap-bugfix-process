@@ -22,6 +22,9 @@ How each kind is checked and brought up to date:
   the source (a line `Source: <url>`), the folder inside it (`Folder: <path>`) and the commit (40 hex digits):
   latest = upstream HEAD. Update: a fresh clone of upstream, a check that the copy is still the folder at its
   commit (a copy that differs is refused), a fresh copy of the folder at HEAD, and the PROVENANCE file rewritten.
+  The new copy is staged in <folder>.update-<12> and the old one moved to <folder>.old-<12> for the swap. Either
+  folder still there (an update stopped part way) is refused before anything is read, and a tool folder that is
+  missing beside one is an error that names it.
 - Neither: its version cannot be told, and it is not changed (a NOTE).
 For a skill folder the files that changed are listed.
 
@@ -286,11 +289,12 @@ def clone(t, r, folder, top, mode):
 
 def provenance(folder):
     """(path, text) of the PROVENANCE-*.md beside the folder: the only one there, or the one whose name holds the
-    folder's name. ('', '') when there is none or the choice is not clear."""
+    folder's name. ('', '') when there is none or the choice is not clear. A parent folder that cannot be listed
+    raises: what is beside the folder is unknown, never "none" (the tool is then an error, look_safely)."""
     parent, base = os.path.dirname(folder), os.path.basename(folder)
     try:
         names = sorted(n for n in os.listdir(parent) if n.startswith('PROVENANCE-') and n.endswith('.md'))
-    except OSError:
+    except FileNotFoundError:
         return '', ''
     pick = names if len(names) == 1 else [n for n in names if base in n]
     if len(pick) != 1:
@@ -379,11 +383,28 @@ def copy(t, r, folder, mode):
     if not real or not prov:
         r.action, r.note = 'refused', 'the folder is not under HOME, ROOT or SCRATCH; this script writes nowhere else'
         return
+    left = leftovers(real)
+    if left:   # self-run R20261204-3 D-12: a stopped update left them; the next one is not run over them
+        r.action, r.note = 'refused', (f'{", ".join(left)} beside it is left from an update that was stopped (an .old- '
+                                       'folder holds the copy from before it); nothing was touched')
+        return
     tmp = tempfile.mkdtemp(prefix=f'tools-{t.name}-')
     try:
         update_copy(r, real, prov, url, sub, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def leftovers(real):
+    """The folders an update of the copy at real stages beside it (<name>.update-<12>, <name>.old-<12>) that are
+    there now, by name. Each is left only by an update that was stopped part way. A parent folder that is not there
+    holds none; one that cannot be listed raises, and the tool is an error (look_safely), never "none left"."""
+    parent, base = os.path.split(real)
+    try:
+        names = os.listdir(parent)
+    except FileNotFoundError:
+        return []
+    return sorted(n for n in names if n.startswith((base + '.update-', base + '.old-')))
 
 
 def update_copy(r, real, prov, url, sub, tmp):
@@ -445,7 +466,12 @@ def look(t, mode, get):
         return r
     folder = val if t.form == 'dir' else os.path.dirname(val)
     if not os.path.isdir(folder):
-        r.action, r.note = 'skipped', f'{t.setting}={val} is not there'
+        left = leftovers(os.path.realpath(folder))
+        if left:      # a stop between the two renames of an update: the copy is not lost, and that is said
+            r.action, r.note = 'error', (f'{t.setting}={val} is not there, and {", ".join(left)} beside it is left from '
+                                         'an update that was stopped (an .old- folder holds the copy from before it)')
+        else:
+            r.action, r.note = 'skipped', f'{t.setting}={val} is not there'
         return r
     folder = os.path.realpath(folder)
     top = clone_top(folder)
@@ -506,9 +532,20 @@ def summary(results):
             + f', {len(skipped)} skipped')
 
 
+def look_safely(t, mode, get):
+    """look(), with anything it raises turned into an error for that tool, so every other tool is still looked at
+    and LAST.json is still written (self-run R20261204-3 D-12: one leftover folder ended the command)."""
+    try:
+        return look(t, mode, get)
+    except Exception as e:     # the tool's line says what failed; the exit is 1 under update
+        r = Result(t)
+        r.action, r.note = 'error', f'{type(e).__name__}: {str(e)[:300]}'
+        return r
+
+
 def go(mode, command_name, mode_word):
     get = os.environ.get
-    results = [look(t, mode, get) for t in TOOLS]
+    results = [look_safely(t, mode, get) for t in TOOLS]
     for r in results:
         print(line(r))
     record(command_name, mode_word, results)
