@@ -8,6 +8,7 @@ Regression test for self-run R20261204-2 D-9, with its neighbours: a copy layout
 check instead of counting every removal as caught.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_mutation_check_copy.py
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import contextlib
 import importlib.util
 import io

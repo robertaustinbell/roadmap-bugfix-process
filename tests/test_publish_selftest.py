@@ -1,6 +1,7 @@
 """publisher/selftest.py: the publisher's dry run on the kit's fixture, run at Start under PUBLISH=off or NO_FETCH=1
 (2026-12-02, dry run R20261202-1: no fix reached Ready, so the publisher's dry run was exercised on no folder).
 A stand-in gitleaks under a throwaway ROOT; everything else is the real publisher and the real gates. Needs git."""
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import hashlib
 import os
 import shutil

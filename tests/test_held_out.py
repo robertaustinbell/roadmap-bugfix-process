@@ -1,4 +1,5 @@
 """evidence/sendback-set/held_out.py: which prompts it reads, and the per-item and per-prompt report."""
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import importlib.util
 import os
 import shutil

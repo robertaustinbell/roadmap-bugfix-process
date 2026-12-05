@@ -4,6 +4,7 @@ Hunter's run.json alike. Only case and runs of spaces are folded. The rows run t
 pipeline root.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_papercuts_long_tried.py
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import json
 import os
 import shutil
