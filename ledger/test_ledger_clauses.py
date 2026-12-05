@@ -464,6 +464,11 @@ class Weekly(unittest.TestCase):
     def test_control_a_failed_refresh_of_a_ledger_9_days_old_is_reported(self):
         self.assertIn('has failed for more than 8 days', self.main(1, ended_days_ago=9))
 
+    def test_a_failed_refresh_of_a_ledger_8_days_and_an_hour_old_is_reported(self):
+        """The limit is 8 days, not more. Mutants: the limit read as 8.5 or 9 days."""
+        self.assertIn('has failed for more than 8 days', self.main(1, ended_days_ago=8 + 1 / 24))
+        self.assertEqual(self.ran, ['refresh'])
+
 
 if __name__ == '__main__':
     unittest.main()
