@@ -3,7 +3,8 @@
 the real file, and the temp folder is removed when a run is interrupted. Fast: no mutant is run here.
 Run: python3 -m unittest test_run_mutants -v"""
 import hermetic  # noqa: F401  (first: the commands these tests start read no loop.env; see hermetic.py)
-import hashlib, os, subprocess as sp, sys, unittest
+import contextlib, hashlib, io, json, os, shutil, subprocess as sp, sys, tempfile, time, unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -140,6 +141,197 @@ class StopsHoldUnderPythonO(unittest.TestCase):
                 out = outcome('find-one', *flags)
                 self.assertIn('found line', out)
                 self.assertIn('NOT STOPPED', out)
+
+
+SCRIPTS = list(RM.ENV_VAR)
+
+
+def gates_text(runs, total=None, last=None, per=None, rows=None):
+    """A GATES.md in the shape of the real one: one table row per script with its count, and a Run: paragraph whose
+    sentence wraps across lines. runs: {script: (killed, survived)}; the keywords overwrite one stated piece."""
+    k, s = sum(a for a, _ in runs.values()), sum(b for _, b in runs.values())
+    per = per if per is not None else ', '.join(f'{x} {sum(runs[x])}' for x in runs)
+    table = ['| Script | Role | Refuses | Tests | Seeded | Mutants |', '|---|---|---|---|---|---|']
+    for x, (a, b) in runs.items():
+        cell = rows.get(x, f'{a} killed, {b} survived (`run_mutants.py`)') if rows else f'{a} killed, {b} survived (`run_mutants.py`)'
+        name = f'../publisher/{x}' if x == 'new_pr.py' else x
+        table.append(f'| `{name}` | gate | 12 checks, 3 tests | `test_x.py` (40 tests) | yes | {cell} |')
+    run = (f'Run: `python3 -m unittest test_gates` and `python3\nrun_mutants.py` ({total if total is not None else k + s}'
+           f'\nmutants, about 15 minutes; its last\nline reads `{last or f"{k} killed, {s} survived"} (rows per\nscript: '
+           f'{per}; GATES.md gives the same counts)`) from this folder.')   # wrapped inside the phrases, as a reflow may
+    return '\n'.join(['# Gates', ''] + table + ['', run, 'Run them with `f(x)` unset and `g(y)` set.', ''])
+
+
+RUNS = {'prepost_check.py': (45, 0), 'presync_check.py': (18, 0), 'new_pr.py': (36, 0), 'pr_facts.py': (3, 0),
+        'gates.py': (3, 0)}
+
+
+class GatesMdCounts(unittest.TestCase):
+    """run_mutants.py says "GATES.md gives the same counts" only after reading GATES.md and finding them the same
+    (self-run R20261204-3 D-10)."""
+
+    def test_control_the_same_counts_give_no_difference(self):
+        self.assertEqual(RM.register_problems(gates_text(RUNS), RUNS), [])
+        prose = 'Earlier | `gates.py` | 9 killed, 0 survived, before the table was kept.\n'
+        self.assertEqual(RM.register_problems(prose + gates_text(RUNS), RUNS), [], 'only table rows are read')
+        with_survivor = dict(RUNS, **{'new_pr.py': (35, 1)})
+        self.assertEqual(RM.register_problems(gates_text(with_survivor), with_survivor), [])
+
+    def test_each_stated_count_that_differs_is_named(self):
+        old = dict(RUNS, **{'pr_facts.py': (2, 0)})
+        cases = (
+            (gates_text(RUNS, total=104), ['the Run: paragraph: 104 mutants there, 105 in this run']),
+            (gates_text(RUNS, last='104 killed, 0 survived'),
+             ['the Run: paragraph: `104 killed, 0 survived` there, `105 killed, 0 survived` in this run']),
+            (gates_text(RUNS, last='105 killed, 1 survived'),
+             ['the Run: paragraph: `105 killed, 1 survived` there, `105 killed, 0 survived` in this run']),
+            (gates_text(RUNS, per='prepost_check.py 45, presync_check.py 18, new_pr.py 36, pr_facts.py 2, gates.py 3'),
+             ['the Run: paragraph: pr_facts.py 2 there, 3 in this run']),
+            (gates_text(RUNS, rows={'pr_facts.py': '2 killed, 0 survived'}),
+             ['the pr_facts.py row: 2 killed, 0 survived there, 3 killed, 0 survived in this run']),
+            (gates_text(RUNS, rows={'new_pr.py': '36 killed, 1 survived'}),
+             ['the new_pr.py row: 36 killed, 1 survived there, 36 killed, 0 survived in this run']),
+            (gates_text(old), ['the Run: paragraph: 104 mutants there, 105 in this run',
+                               'the Run: paragraph: `104 killed, 0 survived` there, `105 killed, 0 survived` in this run',
+                               'the Run: paragraph: pr_facts.py 2 there, 3 in this run',
+                               'the pr_facts.py row: 2 killed, 0 survived there, 3 killed, 0 survived in this run']),
+        )
+        for text, want in cases:
+            with self.subTest(want=want[0]):
+                self.assertEqual(RM.register_problems(text, RUNS), want)
+
+    def test_a_script_missing_or_extra_in_the_rows_per_script_is_named(self):
+        per = 'prepost_check.py 45, presync_check.py 18, new_pr.py 36, gates.py 3'
+        self.assertEqual(RM.register_problems(gates_text(RUNS, per=per), RUNS),
+                         ['the Run: paragraph: pr_facts.py not listed there, 3 in this run'])
+        per = 'prepost_check.py 45, presync_check.py 18, new_pr.py 36, pr_facts.py 3, gates.py 3, other.py 1'
+        self.assertEqual(RM.register_problems(gates_text(RUNS, per=per), RUNS),
+                         ['the Run: paragraph: other.py 1 there, not listed in this run'])
+
+    def test_a_piece_that_cannot_be_read_or_is_stated_twice_is_named(self):
+        per = 'prepost_check.py 45, presync_check.py 18, new_pr.py 36, pr_facts.py three, gates.py 3'
+        self.assertIn("the Run: paragraph: cannot read 'pr_facts.py three' in its rows per script",
+                      RM.register_problems(gates_text(RUNS, per=per), RUNS))
+        per = 'prepost_check.py 45, presync_check.py 18, new_pr.py 36, pr_facts.py 3, gates.py 3, gates.py 3'
+        self.assertEqual(RM.register_problems(gates_text(RUNS, per=per), RUNS),
+                         ["the Run: paragraph: cannot read 'gates.py 3' in its rows per script"])
+        text = gates_text(RUNS)
+        run = text[text.index('Run:'):]
+        self.assertEqual(RM.register_problems(text + '\n' + run, RUNS),
+                         ['the Run: paragraph holds 2 "`python3 run_mutants.py` (N mutants" phrases, not one',
+                          'the Run: paragraph holds 2 quoted last lines, not one'])
+        self.assertEqual(RM.register_problems(text[:text.index('Run:')], RUNS),
+                         ['the Run: paragraph holds 0 "`python3 run_mutants.py` (N mutants" phrases, not one',
+                          'the Run: paragraph holds 0 quoted last lines, not one'])
+
+    def test_a_table_row_with_no_count_or_two_counts_is_named(self):
+        self.assertEqual(RM.register_problems(gates_text(RUNS, rows={'gates.py': 'not recorded'}), RUNS),
+                         ['the gates.py row of the table holds 0 "N killed, M survived" counts, not one'])
+        two = '3 killed, 0 survived; earlier 2 killed, 0 survived'
+        self.assertEqual(RM.register_problems(gates_text(RUNS, rows={'gates.py': two}), RUNS),
+                         ['the gates.py row of the table holds 2 "N killed, M survived" counts, not one'])
+        text = gates_text(RUNS).replace('| `gates.py` |', '| gates |')
+        self.assertEqual(RM.register_problems(text, RUNS),
+                         ['the gates.py row of the table holds 0 "N killed, M survived" counts, not one'])
+
+    def test_the_real_gates_md_states_every_count_that_is_compared(self):
+        """Its numbers may trail CHECKS until GATES.md is edited; every piece the comparison reads must be there."""
+        with open(RM.GATES_MD, encoding='utf-8') as f:
+            got = RM.register_problems(f.read(), {x: (0, 0) for x in SCRIPTS})
+        self.assertEqual([p for p in got if 'not one' in p or 'cannot read' in p or 'not listed' in p], [])
+        self.assertEqual(len(got), 2 + len(SCRIPTS) + len(SCRIPTS), got)   # each count read and found to differ from 0
+
+    def test_long_runs_of_the_repeated_characters_are_read_in_linear_time(self):
+        """In a fresh Python with a hard timeout, so a super-linear read fails in seconds instead of running for hours."""
+        chunks = ('1', '`', '(', ' ', '|', 'last line reads `1 killed, 0 survived (rows per script: ',
+                  '`python3 run_mutants.py` (1', '1 killed, ', 'a 1, ', '| `gates.py` | 1 killed, 0 survived ')
+        code = (
+            'import importlib.util, json, sys, time\n'
+            'spec = importlib.util.spec_from_file_location("rm_timed", sys.argv[1])\n'
+            'm = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n'
+            'base, runs, chunks = json.loads(sys.stdin.read())\n'
+            'worst = 0.0\n'
+            'for c in chunks:\n'
+            '    for n in (20000, 80000):\n'
+            '        text = base + c * n + "x\\n| `gates.py` | " + c * n + "x |"\n'
+            '        t = time.perf_counter(); m.register_problems(text, {k: tuple(v) for k, v in runs.items()})\n'
+            '        worst = max(worst, time.perf_counter() - t)\n'
+            'print(worst)\n')
+        try:
+            p = sp.run([sys.executable, '-I', '-c', code, os.path.join(HERE, 'run_mutants.py')], text=True,
+                       input=json.dumps([gates_text(RUNS), RUNS, chunks]), capture_output=True, timeout=60)
+        except sp.TimeoutExpired:
+            self.fail('reading GATES.md text with long runs of repeated characters took over 60 s')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertLess(float(p.stdout), 3.0)
+
+    def main_with(self, text, checks):
+        """main() with the given GATES.md text (None: no file), each listed check killed, no test or control run."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, 'GATES.md')
+        if text is not None:
+            with open(path, 'w', encoding='utf-8', errors='surrogateescape') as f:
+                f.write(text)   # a lone \udcff is written as the byte 0xff, which is not UTF-8
+        out = io.StringIO()
+        with mock.patch.object(RM, 'GATES_MD', path), mock.patch.object(RM, 'CHECKS', checks), \
+                mock.patch.object(RM, 'control', lambda: None), \
+                mock.patch.object(RM, 'run_tests', lambda *_: sp.CompletedProcess([], 1, '', '')), \
+                contextlib.redirect_stdout(out):
+            code = RM.main()
+        return code, out.getvalue().splitlines()
+
+    def test_main_prints_the_differences_and_exits_1(self):
+        checks = [c for c in RM.CHECKS if c[0] == 'pr_facts.py']
+        runs = {x: (sum(c[0] == x for c in checks), 0) for x in SCRIPTS}
+        stale = dict(runs, **{'pr_facts.py': (runs['pr_facts.py'][0] - 1, 0)})
+        code, lines = self.main_with(gates_text(stale), checks)
+        self.assertEqual(code, 1)
+        self.assertIn('GATES.md differs: the Run: paragraph: pr_facts.py '
+                      f'{stale["pr_facts.py"][0]} there, {runs["pr_facts.py"][0]} in this run', lines)
+        self.assertEqual(sum(x.startswith('GATES.md differs: ') for x in lines), 4)
+        self.assertTrue(lines[-1].endswith('GATES.md gives other counts: 4 listed above)'), lines[-1])
+        self.assertNotIn('same counts', '\n'.join(lines))
+
+    def test_main_with_no_gates_md_exits_1(self):
+        code, lines = self.main_with(None, [c for c in RM.CHECKS if c[0] == 'pr_facts.py'])
+        self.assertEqual(code, 1)
+        self.assertIn('GATES.md differs: it could not be read (FileNotFoundError)', lines)
+        self.assertNotIn('same counts', '\n'.join(lines))
+        checks = [c for c in RM.CHECKS if c[0] == 'pr_facts.py']
+        text = gates_text({x: (sum(c[0] == x for c in checks), 0) for x in SCRIPTS})
+        code, lines = self.main_with(text.replace('# Gates', '# Gates \udcff'), checks)
+        self.assertEqual(code, 1)
+        self.assertIn('GATES.md differs: it could not be read (UnicodeDecodeError)', lines)
+
+    def test_control_main_with_the_same_counts_says_so_and_exits_0(self):
+        checks = [c for c in RM.CHECKS if c[0] == 'pr_facts.py']
+        runs = {x: (sum(c[0] == x for c in checks), 0) for x in SCRIPTS}
+        code, lines = self.main_with(gates_text(runs), checks)
+        self.assertEqual(code, 0)
+        self.assertFalse([x for x in lines if x.startswith('GATES.md differs')])
+        self.assertEqual(lines[-1], f'{len(checks)} killed, 0 survived (rows per script: prepost_check.py 0, '
+                                    f'presync_check.py 0, new_pr.py 0, pr_facts.py {len(checks)}, gates.py 0; '
+                                    'GATES.md gives the same counts)')
+
+    def test_main_counts_a_survivor_against_its_script(self):
+        checks = [c for c in RM.CHECKS if c[0] == 'pr_facts.py']
+        n = len(checks)
+        runs = dict({x: (0, 0) for x in SCRIPTS}, **{'pr_facts.py': (n - 1, 1)})
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, 'GATES.md'), 'w') as f:
+            f.write(gates_text(runs))
+        seq = iter([0] + [1] * (n - 1))   # the first listed check survives
+        out = io.StringIO()
+        with mock.patch.object(RM, 'GATES_MD', os.path.join(d, 'GATES.md')), mock.patch.object(RM, 'CHECKS', checks), \
+                mock.patch.object(RM, 'control', lambda: None), \
+                mock.patch.object(RM, 'run_tests', lambda *_: sp.CompletedProcess([], next(seq), '', '')), \
+                contextlib.redirect_stdout(out):
+            code = RM.main()
+        self.assertEqual(code, 1)
+        self.assertNotIn('GATES.md differs', out.getvalue())
+        self.assertTrue(out.getvalue().rstrip().endswith('GATES.md gives the same counts)'))
 
 
 if __name__ == '__main__':
