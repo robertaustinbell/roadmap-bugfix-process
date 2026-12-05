@@ -393,6 +393,29 @@ log.
   left out of the trend with the count of items left out printed.
 - **Track which classes keep coming back** after a guard for them landed. That is the test of the guard.
 
+### Where the time went
+
+The owner asked on 2026-12-05 for each round to get faster without losing quality. Count the time, find the biggest
+losses, and propose ways to cut them. A faster loop that finds or fixes less is not faster.
+
+- **Count wall time by stage** from the manifest's `roles` (start, end, status per role), `RUN-LOG.md`, and, for the
+  work done outside the run (fixes, reviews, repairs, integration, pull requests, CI, merges), the operator's
+  `$STATE_DIR/operator-timeline.jsonl` (one JSON line per step: `round`, `step`, `start`, `end`, `note`). Count the
+  idle gaps too: time between one step ending and the next starting, and what the loop was waiting on.
+- **Name the three biggest losses**, in minutes, with the record that shows each. Waste counts first: work thrown
+  away (a role truncated, killed or restarted; a review that sent a fix back; a check run twice for the same
+  head), then waiting (idle gaps, serial steps that could run side by side), then slow steps.
+- **Propose at most three speed changes per run**, each a trial in `TRIALS-PROPOSED.md` with `Kind: speed`. Its bar
+  names the minutes it should save AND the quality counts that must not get worse over the same fixes: proved
+  defects per Hunter-hour, recall of planted bugs where measured, review sends-back per fix, fix regressions, and
+  merged-and-held. A speed change that removes or shortens a check, a review, a test, a role's look at the code or
+  the owner's say is a loosening: write it under `## For the owner`, never as a change to apply.
+- **Report the trend**: total wall time per round and per confirmed defect, beside the quality counts above, for
+  every round in `$STATE_DIR`.
+
+Why: rounds 1 to 3 of the kit's self-run spent most of their time outside the hunt (fix jobs, review and repair
+cycles, conflicts, a lost completion notice that left the loop idle for hours), and no page asked anyone to count it.
+
 ### Bugs a fix caused
 
 A fix that brings in a new bug is the most costly thing the Fixer can do: the maintainer merged it on the loop's word.
@@ -805,6 +828,8 @@ Then these sections, in this order. A section with nothing to report says "none"
 3. `## Predictions`: each line of `predictions.md` with its result.
 4. `## Why rounds blocked`: blocks by cause and by surface; runs against the minimum; blocks whose text was in
    the first commit; publish-gate refusals; CI failures after publishing.
+   Then `## Where the time went` ([Where the time went](#where-the-time-went)): time by stage, the three biggest
+   losses, the trend per round.
 5. `## The maintainer's asks`: one row per ask: raised and blocking, raised and rated optional (severity miss),
    or not raised (detection miss).
 6. `## Counts by method`: candidates, proved, proved by no other method, routes, send-backs, time to Published.
@@ -832,7 +857,7 @@ Every table names its script and output file in `counts/`. Every claim names a p
 proposal, ranked as in the report:
 
     ## <n>. <the change in one line>
-    Kind: gate script | prompt rule | tooling | method standing | removal | graduate
+    Kind: gate script | prompt rule | tooling | method standing | removal | graduate | speed
     Count behind it: <blocks, send-backs or misses it would have prevented, with the counts file>
     Run on the defect commit: <commit, command, what it caught and what it did not> | not run: <why>
     Bar: <what it must catch> | <at what added cost> | <over how many fixes>
