@@ -560,7 +560,9 @@ elif a[:2] == ["pr", "view"]:
         sys.exit("HTTP 502")
     key = a[2]
     pr = [p for p in st["prs"] if p["url"] == key or str(p["number"]) == key][0]
-    print(json.dumps(view(pr)))
+    v = view(pr)
+    v.update(json.loads(os.environ.get("FAKE_GH_VIEW_OVER") or "{}"))   # a read-back that differs in these fields
+    print(json.dumps(v))
 else:
     sys.exit("fake gh: unsupported " + " ".join(a))
 '''
@@ -821,6 +823,27 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(len([c for c in self.writes() if c[:2] == ['pr', 'create']]), 1)
         self.assertEqual(self.ledger()[-1]['status'], 'observed_succeeded')
         self.assertTrue(self.ledger()[-1].get('adopted'))
+
+    def test_read_back_that_differs_in_any_field_is_a_mismatch(self):
+        # self-run R20261204-3 D-36, the driver's twin of gates/test_new_pr.Go: the pull request is recorded as
+        # verified only when every field read back is what was sent.
+        for field, value in (('author', {'login': 'someone-else'}), ('baseRefName', 'develop'), ('headRefOid', 'b' * 40),
+                             ('isDraft', True), ('title', 'another title'), ('body', 'another body\n'),
+                             ('state', 'CLOSED')):
+            with self.subTest(field=field):
+                try:
+                    r = self.publish('--go', env=dict(self.env, FAKE_GH_VIEW_OVER=json.dumps({field: value})))
+                    self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                    self.assertIn('READBACK MISMATCH', r.stdout + r.stderr)
+                    self.assertEqual([(x['status'], x.get('verified')) for x in self.ledger()],
+                                     [('attempted', None), ('observed_failed', False)])
+                finally:                    # the next field starts from an unpublished folder and no pull request
+                    for p in (os.path.join(self.fixes, 'published.jsonl'), self.state):
+                        if os.path.exists(p):
+                            os.remove(p)
+        r = self.publish('--go')            # control: the same folder, the view unchanged
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.ledger()[-1]['status'], 'observed_succeeded')
 
     def test_a_title_that_is_empty_or_200_characters_or_more_is_refused(self):
         # self-run R20261204-3 D-23, the driver's twin of gates/test_new_pr.TitleOneLine: a title of 1 to 199 characters
