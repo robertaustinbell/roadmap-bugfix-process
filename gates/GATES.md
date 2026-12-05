@@ -410,8 +410,9 @@ whole gate suite run once each way).
 
 `run_mutants.py` never edits a real script. Each mutant is a copy in its own temp folder (`mutant-*`, and
 `control-*` for the unmutated copies), removed when its run ends, also after Ctrl-C, SIGTERM or an error
-(`test_run_mutants.py`, 9 tests, which also checks that every listed text still sits on exactly one refusal line).
+(`test_run_mutants.py`, 10 tests, which also checks that every listed text still sits on exactly one refusal line).
 A failing control run, and a listed text on no refusal line or on two, stop the run also under `python -O`
-(since 2026-12-04, self-run R20261204-2 D-10: they were `assert` statements, which -O removes).
+(since 2026-12-04, self-run R20261204-2 D-10: they were `assert` statements, which -O removes). A listed text on no
+refusal line or on two ends the run with that one line on stderr and exit status 1, not a traceback.
 A run that is interrupted therefore leaves no mutated file in the kit; only a kill that cannot be caught leaves one
 temp folder behind, and nothing reads it again.

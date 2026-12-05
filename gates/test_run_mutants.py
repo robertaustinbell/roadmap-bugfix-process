@@ -74,6 +74,9 @@ m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 step = sys.argv[2]
 if step == 'control':
     m.run_tests = lambda script, path, tests: subprocess.CompletedProcess([], 1, '', 'a seeded test failed')
+if step == 'main-bad-row':   # the whole run, with one listed text that is on no refusal line; nothing caught here
+    m.CHECKS = [('prepost_check.py', 'a text that sits on no line of the script', 'none', ['test_x.T.test_y'])]
+    sys.exit(m.main())
 try:
     if step == 'control':
         m.control()
@@ -120,6 +123,16 @@ class StopsHoldUnderPythonO(unittest.TestCase):
                 out = outcome('find-two', *flags)
                 self.assertIn('STOPPED: RuntimeError', out)
                 self.assertNotIn('NOT STOPPED', out)
+
+    def test_a_listed_text_on_no_refusal_line_ends_the_whole_run_with_one_line_and_status_1(self):
+        for flags in self.FLAGS:
+            with self.subTest(flags=flags):
+                p = sp.run([sys.executable, *flags, '-I', '-c', STOPS, os.path.join(HERE, 'run_mutants.py'),
+                            'main-bad-row'], capture_output=True, text=True, timeout=120, cwd=HERE)
+                self.assertEqual(p.returncode, 1)
+                self.assertEqual(p.stdout, '')
+                self.assertEqual(p.stderr.splitlines(), ["prepost_check.py: the text 'a text that sits on no line of "
+                                                         "the script' is on 0 refusal lines, not one (lines [])"])
 
     def test_control_a_text_on_exactly_one_refusal_line_is_found(self):
         for flags in self.FLAGS:

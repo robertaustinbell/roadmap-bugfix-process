@@ -203,7 +203,10 @@ def _terminated(signum, _frame):
 def main():
     signal.signal(signal.SIGTERM, _terminated)
     for c in CHECKS:
-        find(c[0], c[1])   # a listed text that is on no refusal line, or on two, stops the run before any test
+        try:               # a listed text that is on no refusal line, or on two, stops the run before any test
+            find(c[0], c[1])
+        except RuntimeError as e:
+            sys.exit(str(e))   # one line on stderr and exit status 1
     control()
     rows, survived = [], 0
     for script, line, what, tests in CHECKS:
