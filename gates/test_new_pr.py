@@ -831,5 +831,47 @@ class Go(Base):
         self.assertNotIn('pr create', f.gh_calls())
 
 
+
+class BaseMovedByFetch(Base):
+    """2026-12-05 (self-run R20261204-3 D-37): when the fetch moves the base, the words check and both secret scans run
+    again against the fetched base, and the secret refusals made against the base as it stood before the fetch are
+    replaced by the ones the fetched base's rules make. In Folder the fetch always moves the base: upstream main gains
+    the repository's secret rules after the worktree was cloned, so before the fetch the base holds none."""
+    WARN_NO_RULES = "the repository's own secret rules were not found"
+    KIT_RULES = "SECRET-SHAPED text on added lines (the kit's shape rules"
+    REPO_RULES = 'SECRET-SHAPED test values on added lines (gate 8)'
+
+    def test_the_secret_scan_reads_the_fetched_base_rules(self):
+        f = Folder()
+        self.assertIsNone(TP.git(f.wt, 'ls-tree', 'upstream/main', '--', 'tools/secret-rules.mjs') or None)
+        out = self.passed(f.publish())
+        self.assertNotIn(self.WARN_NO_RULES, out)
+
+    def test_a_secret_scan_refusal_is_made_once_by_the_fetched_base_rules(self):
+        token = 'gh' + 'p_' + 'A1b2C3d4' * 4 + 'E5f6'      # assembled so this file is not itself token-shaped
+        f = Folder(files={'app/key.ts': f"export const k = '{token}';\n"})
+        rc, out = f.publish()
+        self.assertEqual(rc, 1, out)
+        refusals = [l for l in out.splitlines() if l.startswith('REFUSED: SECRET-SHAPED')]
+        self.assertEqual(len(refusals), 1, out)
+        self.assertTrue(refusals[0].startswith('REFUSED: ' + self.REPO_RULES), out)
+        self.assertNotIn(self.KIT_RULES, out)
+        self.assertNotIn(self.WARN_NO_RULES, out)
+
+    def test_the_words_check_reads_the_commits_once_the_fetch_makes_the_base_known(self):
+        f = Folder(msg=TP.MSG + '\n\n' + VERDICT + ' APPROVE\n')
+        TP.git(f.wt, 'update-ref', '-d', 'refs/remotes/upstream/main')   # the base is not known before the fetch
+        rc, out = f.publish()
+        self.assertEqual(rc, 1, out)
+        self.assertIn('REFUSED: words check: commit message', out)
+        self.assertIn('words check: the base upstream/main does not resolve', out)      # the WARN of the first run
+        self.assertEqual([l for l in out.splitlines() if l.startswith('REFUSED: secret check could not run')], [], out)
+
+    def test_control_the_words_check_refuses_a_commit_message_with_the_base_known(self):
+        f = Folder(msg=TP.MSG + '\n\n' + VERDICT + ' APPROVE\n')
+        rc, out = f.publish()
+        self.assertEqual(rc, 1, out)
+        self.assertIn('REFUSED: words check: commit message', out)
+
 if __name__ == '__main__':
     unittest.main()
