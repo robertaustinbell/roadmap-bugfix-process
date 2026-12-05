@@ -26,7 +26,8 @@ lacks a field, or has a Kind outside the Coach's list, is refused too. Each prob
 `<file>:<line>: <rule>`, never with the matched text, so the report itself cannot leak.
 
 Absolute paths are redacted: a path inside the run folder or the kit becomes relative to it; any other
-absolute path, and anything under the home folder, becomes `<path>`.
+path under a known top folder (/Users, /home, /tmp, /var, /opt and the rest of ABS_PATH's list), a ~/ path and
+a Windows drive path become `<path>`.
 
 Exit 0 = bundle written (or check passed), 1 = refused, 2 = no TRIALS-PROPOSED.md or bad arguments.
 Configuration: arguments only. Standard library only.
