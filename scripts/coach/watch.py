@@ -42,11 +42,17 @@ Configuration (env vars):
   ACTIVITY_TTL_MIN default 120. A `begin` older than this with no `end` stops counting.
   WATCH_FILES      paths separated by os.pathsep; relative paths are under STATE_DIR.
                    Default: scorecard.csv, outcomes.jsonl.
+
+The Coach command is started with COACH_TRIGGER (the status) and COACH_START (the path of a one-time
+start record under $STATE_DIR/activity/coach-start/). The kit's launchers run their Coach branch only
+for a start that names a fresh record of this kind, and remove it; any other start that sets
+COACH_TRIGGER is refused.
 """
 import fcntl
 import json
 import os
 import re
+import secrets
 import shlex
 import subprocess as sp
 import sys
@@ -262,6 +268,34 @@ def coach_running(c):
     return bool(m and alive(m.get('pid')))
 
 
+START_RECORD_TTL = 600   # seconds a Coach start record stays valid (the launchers hold the same limit: -mmin -10)
+
+
+def coach_start_record(c):
+    """Write a one-time start record for the Coach about to start and return its path, for COACH_START. The kit's
+    launchers run their Coach branch only for a start that names such a record: a fresh file of this user's in
+    <activity>/coach-start (a folder only this user can open), readable by nobody else, holding its own random name.
+    The launcher removes it, so one record starts one Coach. Records older than START_RECORD_TTL (a COACH_CMD that
+    is not a kit launcher never removes its record) are removed here."""
+    d = os.path.join(c['dir'], 'coach-start')
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.chmod(d, 0o700)
+    now = time.time()
+    for name in os.listdir(d):
+        p = os.path.join(d, name)
+        try:
+            if now - os.lstat(p).st_mtime > START_RECORD_TTL:
+                os.unlink(p)
+        except OSError:
+            pass
+    name = secrets.token_hex(16)
+    p = os.path.join(d, name)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(name)
+    return p
+
+
 def tick(c):
     os.makedirs(c['dir'], exist_ok=True)
     with open(os.path.join(c['dir'], '.tick.lock'), 'w') as lk:
@@ -278,7 +312,7 @@ def tick(c):
         if not argv:
             return f'would start coach ({why})'
         log = open(os.path.join(c['dir'], 'coach.out'), 'a')
-        env = dict(os.environ, COACH_TRIGGER=s['status'])
+        env = dict(os.environ, COACH_TRIGGER=s['status'], COACH_START=coach_start_record(c))
         pr = sp.Popen(argv, stdout=log, stderr=sp.STDOUT, env=env,
                       start_new_session=True)
         write_json(os.path.join(c['dir'], 'coach.pid.json'), {'pid': pr.pid, 't': time.time(),
