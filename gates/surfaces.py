@@ -39,6 +39,8 @@ HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 CODE_EXT = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".py")
 PY_TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")   # as netloc.TEST: its titles, comments and docstrings are written by hand
 PY_PREFIX = set("rRbBuUfFtT")                         # letters that may stand before a Python string's quote
+PY_HEADER = re.compile(r"\s*(?:async\s+def|def|class)\b")  # a line that opens a def, async def or class header
+PY_LAMBDA = re.compile(r"lambda\b")
 
 
 def comment_text(line):
@@ -94,6 +96,11 @@ def _py_close(line, i, q):
     return -1
 
 
+def _py_word(c):
+    """True when c is a character of a Python name."""
+    return c.isalnum() or c == "_"
+
+
 def _doc_ends(rest):
     """True when what follows a closed string leaves it a statement by itself: nothing, a comment or ';'."""
     rest = rest.strip()
@@ -103,8 +110,12 @@ def _doc_ends(rest):
 def python_notes(lines, first=1):
     """{line number: [text, ...]} of the '#' comments and docstring lines in Python source lines numbered from first
     (self-run R20261204-2 D-4). A '#' comment is read alone on its line or after code; a '#' inside a string is not
-    one. A docstring is a string that stands as a statement by itself (only its prefix letters before it on the line,
-    outside any bracket, and nothing but a comment or ';' after it); each of its lines is listed at its own number.
+    one. A docstring is a string that stands as a statement by itself, outside any bracket, with nothing but a comment
+    or ';' after it, and before it on the line only its prefix letters, or those right after the ':' that ends a def /
+    async def / class header (opened on this line or an earlier one), as in `def f(): 'Never empty.'`. That ':' is the
+    header's first one at bracket depth 0 that is not a lambda's; a string after a later ':' on the line
+    (`def f(): x: 'a'`) is not a docstring, nor is a string on a line that a backslash joins to code before it.
+    Each docstring line is listed at its own number.
     The scan starts outside any string: given lines from the middle of a file, it reads them from their first line,
     and a string still open at the end is listed, not dropped. A first line that starts '#!' is not a comment."""
     notes = {}
@@ -113,11 +124,17 @@ def python_notes(lines, first=1):
         if text.strip():
             notes.setdefault(n, []).append(text.strip())
 
-    quote, doc, depth = None, None, 0
+    quote, doc, depth, joined, carry = None, None, 0, False, False
+    header, lambdas, colon = False, 0, None        # a header still before its ':', its open lambdas, where ':' was
     for n, line in enumerate(lines, first):
         i = 0
         if n == 1 and line.startswith("#!"):
             continue
+        if not quote and not depth and not joined:  # a new statement starts on this line
+            header, lambdas, colon, opens = bool(PY_HEADER.match(line)), 0, None, True
+        else:                                      # the line goes on with a statement: only what the last
+            opens = joined and carry               # line carried (its start, or a header's ':') may begin it
+        joined = False
         if quote:                                  # inside a string opened on an earlier line
             end = _py_close(line, 0, quote)
             if end < 0:
@@ -137,8 +154,12 @@ def python_notes(lines, first=1):
                 break
             if c in "'\"":
                 q = c * 3 if line.startswith(c * 3, i) else c
-                lead = line[:i].strip()
-                stmt = depth == 0 and len(lead) <= 2 and set(lead) <= PY_PREFIX
+                k = i                              # back over the prefix letters, at most two
+                while k > 0 and i - k < 2 and line[k - 1] in PY_PREFIX:
+                    k -= 1
+                lead = line[:k].rstrip()
+                bare = not _py_word(line[k - 1:k])  # the prefix letters are not the end of a longer name
+                stmt = depth == 0 and bare and ((opens and not lead.strip()) or colon == (n, len(lead) - 1))
                 end = _py_close(line, i + len(q), q)
                 if end < 0:                        # open at the end of the line
                     if len(q) == 3 or line.endswith("\\"):
@@ -152,7 +173,18 @@ def python_notes(lines, first=1):
                 depth += 1
             elif c in ")]}":
                 depth = max(0, depth - 1)
+            elif header and not depth and c == ":":
+                if lambdas:
+                    lambdas -= 1
+                else:
+                    header, colon = False, (n, i)
+            elif header and not depth and PY_LAMBDA.match(line, i) and not _py_word(line[i - 1:i]):
+                lambdas += 1
             i += 1
+        else:
+            joined = not quote and line.endswith("\\")  # a backslash at the end joins the next line to this one
+            code = line[:-1].rstrip()
+            carry = joined and ((opens and not code.strip()) or colon == (n, len(code) - 1))
     for m, t in doc or []:
         add(m, t)
     return notes

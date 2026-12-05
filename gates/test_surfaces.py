@@ -494,6 +494,35 @@ class PythonCodeComments(unittest.TestCase):
                 'y = """\n# not a comment\nmore data\n"""\nz = """a {}""".format(1)\nw = ("text"\n     "more")\n')
         self.assertEqual(self.texts('m.py', text), [])
 
+    def test_a_docstring_on_the_line_of_its_def_async_def_or_class_header_is_listed(self):
+        q3 = "'" * 3
+        for text, want in (('def f(): """Never empty."""', {1: ['Never empty.']}),
+                           ('async def g(x): "Always set."', {1: ['Always set.']}),
+                           ('class C: "Always set."', {1: ['Always set.']}),
+                           (f'    class D(Base): r{q3}Raw, never empty.{q3}  # and a note',
+                            {1: ['Raw, never empty.', 'and a note']}),
+                           ('def f(x="a", y={1: 2}) -> "T": "Every row."', {1: ['Every row.']}),
+                           ('def f(): """Opens here.\n    Ends here."""', {1: ['Opens here.'], 2: ['Ends here.']}),
+                           ('def f(\n    x,\n) -> int: "Never empty."', {3: ['Never empty.']}),
+                           ('def f(x): \\\n    "Never empty."', {2: ['Never empty.']}),
+                           ('def f() -> lambda: 1: "Never empty."', {1: ['Never empty.']})):
+            with self.subTest(text=text):
+                self.assertEqual(S.python_notes(text.split('\n')), want)
+        self.assertEqual(self.rows('gates/fix.py', 'class C: "Always set."\n'),
+                         [('code comment', 'gates/fix.py:1', 'Always set.')])
+
+    def test_control_a_string_after_other_code_on_its_line_or_a_line_joined_to_it_is_not_a_docstring(self):
+        for line in ('if x: "never shown"', 'x = 1; "never shown"', 'def f(): return "never shown"',
+                     'def f(): x = "never shown"', 'class C: x = 1; "never shown"', 'f = lambda: "never shown"',
+                     'd = {"k": "never shown"}', 'define: "never shown"', 'classes: "never shown"',
+                     'def f(): "never shown".upper()', 'def f(x=lambda: "never shown"): pass',
+                     'x = (\n    1): "never shown"', 'def f(): pass\n"never shown" if x else 1',
+                     'def f(): x: "never shown"', 'def f(): g = lambda: "never shown"',
+                     'class C: x: "never shown"', 'def f():\n    g = lambda: "never shown"',
+                     'assert x, \\\n    "never shown"', 'x = 1 + \\\n    \\\n    "never shown"'):
+            with self.subTest(line=line):
+                self.assertEqual(S.python_notes(line.split('\n')), {})
+
     def test_a_line_added_inside_an_older_docstring_or_string_is_read_from_the_whole_file(self):
         d, _ = committed_rows(self, {'m.py': 'def f():\n    """Refuse it.\n\n    Old text.\n    """\n'
                                              'S = """\nold data\n"""\n'})
