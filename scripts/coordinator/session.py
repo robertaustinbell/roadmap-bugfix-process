@@ -263,6 +263,8 @@ def answers(sd):
                 try:
                     r = json.loads(ln)
                 except ValueError:
+                    r = None
+                if not isinstance(r, dict) or not isinstance(r.get('item'), str):   # every unusable line (D-8)
                     sys.exit(f'session.py: {p}:{n} is damaged; repair it by hand')
                 if r.get('used_in'):
                     out.setdefault(r['item'], {})['used_in'] = r['used_in']
