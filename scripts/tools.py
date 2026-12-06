@@ -22,9 +22,10 @@ How each kind is checked and brought up to date:
   the source (a line `Source: <url>`), the folder inside it (`Folder: <path>`) and the commit (40 hex digits):
   latest = upstream HEAD. Update: a fresh clone of upstream, a check that the copy is still the folder at its
   commit (a copy that differs is refused), a fresh copy of the folder at HEAD, and the PROVENANCE file rewritten.
-  The new copy is staged in <folder>.update-<12> and the old one moved to <folder>.old-<12> for the swap. Either
-  folder still there (an update stopped part way) is refused before anything is read, and a tool folder that is
-  missing beside one is an error that names it.
+  The new copy is staged in <folder>.update-<12> and the old one moved to <folder>.old-<12> for the swap; the
+  .old- folder is deleted only after the PROVENANCE file names the new commit. Either folder still there (an update
+  stopped part way) is refused before anything is read, and a tool folder that is missing beside one is an error
+  that names it.
 - Neither: its version cannot be told, and it is not changed (a NOTE).
 For a skill folder the files that changed are listed.
 
@@ -439,7 +440,6 @@ def update_copy(r, real, prov, url, sub, tmp):
             os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR)
     os.rename(real, aside)
     os.rename(stage, real)
-    shutil.rmtree(aside)          # it was checked above to be the folder at its commit, so nothing of the owner's is lost
     _, names, _ = run(['git', 'diff', '--name-only', r.before, new, '--', sub or '.'], cwd=tmp)
     r.changed = [n for n in names.splitlines() if n]
     with open(prov + '.tmp', 'w', encoding='utf-8') as f:
@@ -449,6 +449,10 @@ def update_copy(r, real, prov, url, sub, tmp):
                 'An unmodified copy of that folder at that commit. Do not edit it: `tools.py update` refuses a copy '
                 'that differs from its commit.\n')
     os.replace(prov + '.tmp', prov)
+    # Only now, with the PROVENANCE file naming the new commit, is the .old- folder deleted: until then it marks the
+    # update as stopped (self-run R20261205-4 D-5). It was checked above to be the folder at its commit, so nothing of
+    # the owner's is lost.
+    shutil.rmtree(aside)
     r.after, r.action = new, 'updated'
 
 
