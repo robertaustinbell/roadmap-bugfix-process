@@ -1097,5 +1097,37 @@ class UserDiffSettings(Base):
         self.branch_fix(None)
 
 
+class UserAttributesFileNumstat(Base):
+    """Self-run R20261205-4 D-1: the size budget and the removed-test-lines warning read `git diff --numstat`, and
+    count the same lines whatever the user's own attributes file (core.attributesFile) says: whether a file is binary
+    comes from git's own look at it and the repository's attributes. The worktree's own config stands in for the
+    user's. Rows from the item's sealed witness."""
+    SIZE = '261 added lines outside the story (budget 150; over 250 is split)'
+
+    def size_fix(self, setting):
+        return UserDiffSettings.configured(self, Size._fix(self, 261), setting).run(
+            body=BODY + '\nSize: 261 added lines, because x.\n')
+
+    def test_over_250_fails_under_a_user_attributes_file_that_marks_ts_binary(self):
+        self.seeded(self.size_fix('binary'), self.SIZE)
+
+    def test_control_over_250_fails_with_no_attributes_file(self):
+        self.seeded(self.size_fix(None), self.SIZE)
+
+    def removed_fix(self, setting):
+        h = BaseTestLinesRemoved()
+        f = h.fix_on_a_base_with_tests({'app/old.test.ts': h.OLD_TS.replace("it('two', () => {});\n", '')})
+        rc, out = UserDiffSettings.configured(self, f, setting).run()
+        return [l for l in h.warned(out) if 'app/old.test.ts: 1 line(s) removed' in l], out
+
+    def test_a_removed_line_in_a_base_test_warns_under_a_user_attributes_file_that_marks_ts_binary(self):
+        w, out = self.removed_fix('binary')
+        self.assertEqual(len(w), 1, out)
+
+    def test_control_a_removed_line_in_a_base_test_warns_with_no_attributes_file(self):
+        w, out = self.removed_fix(None)
+        self.assertEqual(len(w), 1, out)
+
+
 if __name__ == '__main__':
     unittest.main()

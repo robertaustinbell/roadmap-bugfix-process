@@ -41,7 +41,9 @@ def _base(base=None):
 
 
 def _git(wt, *a, check=True):
-    p = sp.run(['git', *a], cwd=wt, capture_output=True, text=True)
+    """One git call, started as netloc.GIT_READ: the user's git config does not change the names and counts read."""
+    import netloc as NL   # imported here, as in build(): run as a script, this folder is on sys.path only from __main__
+    p = sp.run([*NL.GIT_READ, *a], cwd=wt, capture_output=True, text=True)
     if check and p.returncode:
         raise RuntimeError(f'git {a}: {p.stderr.strip()[:300]}')
     return p

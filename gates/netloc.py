@@ -46,6 +46,12 @@ def _rev(value):
     return m.group(0)   # the text the pattern matched
 
 
+# The one start of every git read in gates/ and publisher/ whose output a gate parses (self-run R20261205-4 D-1). The
+# user's git config does not change what is read: names come back as written, not in git's quoted form
+# (core.quotePath=false), and whether a file is binary comes from git's own look at it and the repository's attributes,
+# not from the user's own attributes file (core.attributesFile).
+GIT_READ = ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}')
+
 # The user's git config does not change what is counted: --inter-hunk-context=0 keeps two nearby edits two hunks with
 # no context line between them (count_revs stops reading a hunk at the first line that is not '-', '+' or '\\'),
 # whatever diff.interHunkContext says, and --no-textconv counts the file's own lines, not a diff driver's conversion.

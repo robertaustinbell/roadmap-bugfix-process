@@ -102,6 +102,23 @@ class Facts(unittest.TestCase):
                 self.assertEqual(PF.latest_green(r.folder, r.wt, r.head), (None, 'green.log has no vitest summary'))
 
 
+
+class NumstatUnderUserSettings(unittest.TestCase):
+    """Self-run R20261205-4 D-1: the facts block's file list counts each file's lines whatever the user's own
+    attributes file (core.attributesFile) says; whether a file is binary comes from git's own look at it and the
+    repository's attributes. The clone's own config stands in for the user's."""
+    def rows(self, r):
+        return {p: (a, d) for p, a, d in PF.changed_files(r.wt, r.head, 'upstream/main')}
+
+    def test_the_facts_file_list_counts_lines_under_a_user_attributes_file_that_marks_ts_binary(self):
+        r = Repo()
+        write(f'{r.t}/attributes', '*.md binary\n*.ts binary\n')
+        git(r.wt, 'config', 'core.attributesFile', f'{r.t}/attributes')
+        self.assertEqual(self.rows(r)['app/x.ts'], ('1', '1'))
+
+    def test_control_the_facts_file_list_counts_lines_with_no_attributes_file(self):
+        self.assertEqual(self.rows(Repo())['app/x.ts'], ('1', '1'))
+
 FAILED_RUN = ' Test Files  1 failed | 2 passed (3)\n      Tests  1 failed | 40 passed (41)\n'
 GREEN_RUN = ' Test Files  3 passed (3)\n      Tests  41 passed (41)\n'
 
