@@ -152,9 +152,13 @@ class Fix:
 
     def git_that_fails(self, *starts):
         """a `git` first on PATH that fails (exit 128, a line on stderr) when its arguments start with one of starts,
-        and is the real git for every other call."""
+        after the settings netloc.GIT_READ puts before every read (self-run R20261205-4 D-46), and is the real git for
+        every other call."""
+        import netloc
         cases = ' | '.join('"' + s + '"*' for s in starts)
-        write(f'{self.t}/bin/git', f'#!/bin/sh\ncase "$*" in {cases}) echo "fatal: seeded failure" >&2; exit 128;; esac\n'
+        settings = ' '.join(netloc.GIT_READ[1:]) + ' '
+        write(f'{self.t}/bin/git', f'#!/bin/sh\nP=\'{settings}\'; a="$*"; a="${{a#"$P"}}"\n'
+                                   f'case "$a" in {cases}) echo "fatal: seeded failure" >&2; exit 128;; esac\n'
                                    f'exec "{shutil.which("git")}" "$@"\n')
         os.chmod(f'{self.t}/bin/git', 0o755)
 
