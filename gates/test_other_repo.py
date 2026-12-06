@@ -891,11 +891,35 @@ class Shared(unittest.TestCase):
     def test_an_sk_word_without_a_digit_or_an_upper_case_letter_is_not_a_key(self):
         """kit_shape_rules: 'sk_key' needs a digit, a lower-case and an upper-case letter in the match, so a long
         hyphenated word is not a key. The lines below lack a digit or an upper-case letter (the match always holds
-        the lower-case 'sk'); the control has all three."""
+        the lower-case 'sk'); the control has all three, assembled at run time so this file holds no such text."""
         for line in ('class="sk-LoaderSpinningCircleFadeLarge"', 'class="sk-loader-spinning-circle-2x-large"'):
             with self.subTest(line):
                 self.assertEqual(G.kit_shape_rules(line), [])
-        self.assertEqual(G.kit_shape_rules('class="sk-LoaderSpinningCircle2xLarge"'), ['sk_key'])
+        self.assertEqual(G.kit_shape_rules('class="sk-' + 'LoaderSpinningCircle' + '2xLarge"'), ['sk_key'])
+
+    def test_no_file_of_the_kit_trips_a_kit_shape_rule(self):
+        """2026-12-06 (self-run R20261205-4 D-34, review repair): no line of any file of the kit trips the kit's shape
+        rules, so the kit's own publisher never refuses a kit branch for a literal in a test. Every tracked file is read
+        (git ls-files; every file under the kit folder but .git and __pycache__ when git cannot list them), since the
+        branch's own diff against main is not there in CI. A shape a test needs is assembled at run time."""
+        root = os.path.dirname(HERE)
+        r = sp.run(['git', 'ls-files', '-z'], cwd=root, capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            names = [n for n in r.stdout.decode('utf-8', 'surrogateescape').split('\0') if n]
+        else:
+            names = []
+            for d, subs, files in os.walk(root):
+                subs[:] = [s for s in subs if s not in ('.git', '__pycache__')]
+                names += [os.path.relpath(os.path.join(d, f), root) for f in files]
+        self.assertGreater(len(names), 100)
+        hits = []
+        for name in names:
+            path = os.path.join(root, name)
+            if os.path.isfile(path):
+                with open(path, 'rb') as fh:
+                    for n, line in enumerate(fh.read().decode('utf-8', 'replace').split('\n'), 1):
+                        hits += [f'{name}:{n} {rule}' for rule in G.kit_shape_rules(line)]
+        self.assertEqual(hits, [])
 
 
 class KitShapeAddedLines(unittest.TestCase):
