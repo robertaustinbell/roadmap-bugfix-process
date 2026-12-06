@@ -407,6 +407,26 @@ class Presync(Base):
         self.assertEqual(rc, 0, out)
         self.assertFalse(os.path.exists(log))
 
+    def test_the_scanner_tests_run_with_extra_path_after_the_node_folder(self):
+        """2026-12-06 (self-run R20261205-4 D-7): EXTRA_PATH is "extra PATH entries for the suite" (loopenv.py), the
+        folder preflight checks OpenSSL in; the scanner tests run with it right after the Node folder
+        (gates.suite_path). A stand-in node in NODE_BIN_DIR records the PATH it was started with."""
+        import shutil
+        real = shutil.which('node')
+        if not real:
+            self.skipTest('needs node')
+        f = Plain(files={'checks/scan.test.ts': "it('ok', () => {});\n", 'node_modules/vitest/vitest.mjs': TS.FAKE_VITEST})
+        d, log, extra = f'{f.t}/node-bin', f'{f.t}/node-path.log', f'{f.t}/openssl3/bin'
+        TP.write(f'{d}/node', f'#!/bin/sh\necho "$PATH" >> "{log}"\nexec "{real}" "$@"\n'); os.chmod(f'{d}/node', 0o755)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d, EXTRA_PATH=extra)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertEqual(TN.read(log).splitlines()[0].split(':')[:2], [d, extra])
+        os.remove(log)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d, EXTRA_PATH=None)   # control: unset
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(extra, TN.read(log))
+        self.assertNotIn('::', TN.read(log).splitlines()[0])
+
     def test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line(self):
         f = Plain()
         rc, out = f._run([TS.SCRIPT, '--worktree', '/etc'], {})
