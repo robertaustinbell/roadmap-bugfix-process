@@ -308,7 +308,8 @@ if base is not None:
                         and not re.search(rf"""vi\.(?:do)?[mM]ock\(\s*['"][^'"]*/{_stem}(\.[cm]?[jt]sx?)?['"]""", _o)
                         for _u, _o in _tsrc.items() if _u != _t)
             if not _real:
-                res('WARN', f'{_t} mocks {_spec}, which this diff changes ({_hit}); add one assertion on the real module '
+                res('WARN', f'{_NL.quoted(_t)} mocks {_NL.quoted(_spec)}, which this diff changes ({_NL.quoted(_hit)}); '
+                            'add one assertion on the real module '
                             'or say in NOTES why the mock is enough (#1968)')
 
     # 15. lines removed from a test file that exists at base (Coach trial R20261204-1, 2; a WARN that never fails).
@@ -332,7 +333,7 @@ if base is not None:
                     'docs/quality-gates.md, Gate 0 by hand')
     for _row in _rm_rows:
         if _BASE_TEST.search(_row[2]) and _row[1] not in ('0', '-'):
-            res('WARN', f'{_row[2]}: {_row[1]} line(s) removed from a test file that exists at base. A change to a '
+            res('WARN', f'{_NL.quoted(_row[2])}: {_row[1]} line(s) removed from a test file that exists at base. A change to a '
                         'test that exists at base needs a person\'s approval, recorded in the PR body (docs/quality-'
                         'gates.md, Gate 0): restore the lines, or put the change to the owner under "Needs your '
                         'decision". This line is a warning only; it does not supply that approval')
@@ -347,7 +348,7 @@ if base is not None:
     _newest = _msgs[0] if _msgs else ''
     _net = _nl['net']
     _said = _NL.branch_number(_newest)   # the newest commit only: an older commit's number is stale by definition
-    _dataf = ', '.join(_nl['data_files'])
+    _dataf = ', '.join(_NL.quoted(d) for d in _nl['data_files'])
     res('INFO', f'netloc.py net prod-LOC {_NL.fmt(_nl)}' + (f'; data files not counted: {_dataf}' if _dataf else ''))
     if _nl['files'] and _said is None:
         res('WARN', f'the newest commit message states no net prod-LOC for the whole branch (CLAUDE.md: every change states it); '
@@ -676,7 +677,8 @@ if _story_on:
             if l.startswith('+') and not l.startswith('+++'):
                 for ac in re.findall(r'\b(?:US-\d+ )?AC(\d+[a-z]?)\b', l):
                     if ac_in_title and ac not in ac_in_title and ac not in ac_ids_story:
-                        res('WARN', f'{f} adds a line naming AC{ac}, not the title AC (check it is a reference, not a stale id): {l[1:80].strip()}')
+                        res('WARN', f'{_NL.quoted(f)} adds a line naming AC{ac}, not the title AC (check it is a reference, not a '
+                                    f'stale id): {l[1:80].strip()}')
 
     # 2. AC id free on main, open PRs, recent claude/* branches
     _head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''

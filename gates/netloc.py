@@ -106,6 +106,34 @@ def _unquote(q):
     return out.decode('utf-8', 'replace')
 
 
+_C_LETTERS = {v: k for k, v in C_ESCAPES.items() if k.isalpha()}   # 7 -> 'a' ... 13 -> 'r'
+
+
+def _breaks(c):
+    """A character a printed name never holds as it is: a control character (C0, DEL, C1) or a line or paragraph
+    separator, any of which can end the line the name is printed on."""
+    o = ord(c)
+    return o < 0x20 or 0x7f <= o <= 0x9f or o in (0x2028, 0x2029)
+
+
+def quoted(name):
+    """name as one printed line (self-run R20261205-4 D-2, review repair). A name that holds a control character or a
+    line or paragraph separator, or that starts with a quote mark, is written as git quotes a name: in double quotes,
+    \\a \\b \\t \\n \\v \\f \\r for those characters, octal for each UTF-8 byte of the others, and the quote mark and the
+    backslash escaped. Every other name is written as it is, as git writes it under core.quotePath=false."""
+    if not name.startswith('"') and not any(_breaks(c) for c in name):
+        return name
+    out = []
+    for c in name:
+        if c in '"\\':
+            out.append('\\' + c)
+        elif _breaks(c):
+            out += ['\\' + _C_LETTERS[b] if b in _C_LETTERS else f'\\{b:03o}' for b in c.encode('utf-8')]
+        else:
+            out.append(c)
+    return '"' + ''.join(out) + '"'
+
+
 def header_path(line):
     """The path a '--- a/...' or '+++ b/...' diff header line names, without the prefix; None for /dev/null. git ends a
     name that holds a space with a tab, and writes a name holding a quote mark, a backslash, a control character or
@@ -375,6 +403,6 @@ if __name__ == '__main__':
     r = count(wt, base, head)
     print(fmt(r))
     for p, (ad, dl) in sorted(r['files'].items()):
-        print(f'  {p}: +{ad} / -{dl}')
+        print(f'  {quoted(p)}: +{ad} / -{dl}')
     if r['data_files']:
-        print('  data files changed, not counted: ' + ', '.join(r['data_files']))
+        print('  data files changed, not counted: ' + ', '.join(quoted(d) for d in r['data_files']))

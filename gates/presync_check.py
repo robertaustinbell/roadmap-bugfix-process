@@ -208,8 +208,10 @@ if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returnco
 else:
     new_hits = sorted(boundary_hits(head) - boundary_hits(main))
     if new_hits:
+        # Each hit on this one line (self-run R20261205-4 D-2, review repair): a name or a line with a line break or
+        # another control character is written in git's quoted form.
         res('FAIL', 'new widget-src/src import of standalone/ (src must not import standalone): '
-                    + '; '.join(f'{p}:{t}' for p, t in new_hits[:5]))
+                    + '; '.join(f'{NL.quoted(p)}:{NL.quoted(t)}' for p, t in new_hits[:5]))
 
 
 def vitest(cwd, files):
