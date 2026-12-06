@@ -115,7 +115,14 @@ def kind(path):
 
 
 def _after_close(s):
+    """True when code follows the first */ on s. A further /* ... */ or {/* ... */}, or a /* left open, is not code."""
     rest = s.split('*/', 1)[1].strip().lstrip('}').strip()
+    while rest.startswith(('/*', '{/*')):
+        brace, inside = rest.startswith('{'), rest.split('/*', 1)[1]
+        if '*/' not in inside:
+            return False
+        rest = inside.split('*/', 1)[1].strip()
+        rest = rest[1:].strip() if brace and rest.startswith('}') else rest
     return bool(rest) and not rest.startswith('//')
 
 

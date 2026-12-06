@@ -133,6 +133,80 @@ class BlockOpenedAfterCode(unittest.TestCase):
                 self.assertEqual(self.lines(f'{line}\nb();\n'), {1, 2})
 
 
+class TwoBlockCommentsOnALine(unittest.TestCase):
+    """A line that holds only block comments after the first close is a comment line; netloc.py:11-13 "lines that are
+    only a comment (... a line inside or closing a /* ... */ block, {/* ... */} ...)" are not counted."""
+    def lines(self, text, path='x.ts'):
+        return NL.code_lines(text, path)
+
+    def test_a_line_of_two_block_comments_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */'), set())
+
+    def test_two_empty_block_comments_with_no_space_between_are_not_code(self):
+        self.assertEqual(self.lines('/**//**/'), set())
+
+    def test_a_line_closing_a_block_then_holding_another_block_comment_is_not_code(self):
+        self.assertEqual(self.lines('/* x\n */ /* y */'), set())
+
+    def test_a_line_of_three_block_comments_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */ /* c */\nd();\n'), {2})
+
+    def test_a_line_of_two_jsx_comments_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */}\n<p/>\n', 'x.tsx'), {2})
+
+    def test_a_line_of_three_jsx_comments_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */} {/* c */}', 'x.tsx'), set())
+
+    def test_a_jsx_comment_with_a_space_before_its_brace_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */ }', 'x.tsx'), set())
+
+    def test_a_jsx_comment_whose_text_starts_with_a_slash_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/*/ b */}', 'x.tsx'), set())
+
+    def test_a_block_comment_then_a_block_left_open_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b\n c */\nd();\n'), {3})
+
+    def test_end_to_end_the_count_leaves_a_line_of_two_block_comments_out(self):
+        r = NL.count_revs(repo({'app/a.ts': 'a();\n'}, {'app/a.ts': 'a();\n/* a */ /* b */\nb();\n'}), 'HEAD~1', 'HEAD')
+        self.assertEqual(r['files']['app/a.ts'], (1, 0))   # b(); only
+
+    def test_control_code_after_the_last_block_comment_counts(self):
+        self.assertEqual(self.lines('/* a */ /* b */ c();'), {1})
+
+    def test_control_code_between_two_block_comments_counts(self):
+        self.assertEqual(self.lines('/* a */ c(); /* b */'), {1})
+
+    def test_control_code_after_two_comments_on_a_closing_line_counts(self):
+        self.assertEqual(self.lines('/* x\n */ /* y */ c();'), {2})
+
+    def test_control_a_block_comment_then_code_is_code(self):
+        self.assertEqual(self.lines('/* a */ x();'), {1})
+
+    def test_control_one_block_comment_alone_is_not_code(self):
+        self.assertEqual(self.lines('/* a */'), set())
+
+    def test_control_a_block_comment_then_a_line_comment_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ // b'), set())
+
+    def test_control_a_slash_star_in_a_string_after_a_block_comment_is_code(self):
+        self.assertEqual(self.lines("/* a */ '/* b */'"), {1})
+
+    def test_control_a_closing_brace_after_two_block_comments_is_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */ }'), {1})
+
+    def test_control_a_closing_brace_after_a_block_comment_holding_a_brace_is_code(self):
+        self.assertEqual(self.lines('/* a */ /* b { */ }'), {1})
+
+    def test_control_a_second_closing_brace_after_two_jsx_comments_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */}}', 'x.tsx'), {1})
+
+    def test_control_code_after_a_jsx_comment_left_in_its_brace_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */ (', 'x.tsx'), {1})
+
+    def test_control_a_jsx_expression_after_a_jsx_comment_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {x}', 'x.tsx'), {1})
+
+
 class HeaderNamesAndLineBreaks(unittest.TestCase):
     """A file's path is read back from any header git writes, and lines split at '\\n' only, as git numbers them
     (self-run R20261204-2 D-5: the same header reader as surfaces.py)."""
