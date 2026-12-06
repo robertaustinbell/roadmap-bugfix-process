@@ -442,7 +442,7 @@ a role needs beyond its working folders, such as a package cache that the profil
 Not held by it: files outside `/Users` and `/Volumes` (the system temp folder among them), the login keychain,
 which Claude Code signs in from (a role could still ask it for a stored password), and every other write: a
 role can still write or overwrite a file anywhere you can, outside its working folders too. Keep `ROOT`,
-`SCRATCH` and `STATE_DIR` to the loop's own files: a role can read all of each. The Coach, started by `scripts/coach/watch.py`, is not started inside the sandbox yet.
+`SCRATCH` and `STATE_DIR` to the loop's own files: a role can read all of each. The Coach, started by `scripts/coach/watch.py`, is not started inside the sandbox yet. Not tested yet: whether a process a role starts through launchd, `open` or a tmux server that was already running stays inside the sandbox; until that is checked, treat it as not held.
 Why: in self-run R20261205-4 a checker read 1,200 files of a roadmap working copy elsewhere on the machine.
 
 ## 3. Settings

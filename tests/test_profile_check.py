@@ -117,6 +117,7 @@ class Fields(unittest.TestCase):
                            ('<!-- x -->\n```\n```\n-', empty),
                            ('TBD', filler), ('tbd.', filler), ('TODO', filler), ('- TODO', filler), ('TBD\nTODO', filler),
                            ('<!-- later -->\nTBD', filler), ('```\nTODO\n```', filler), ('FIXME', filler),
+                           ('TBA', filler), ('tbc', filler), ('XXX', filler),
                            ('N/A: TBD', bare), ('n/a (todo)', bare)):
             with self.subTest(body=body):
                 self.assertEqual(PC.problems(with_body(whole, 9, body), fields()), [want])
