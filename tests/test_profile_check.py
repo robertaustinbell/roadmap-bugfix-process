@@ -193,6 +193,46 @@ class Fields(unittest.TestCase):
             self.assertLess(time.perf_counter() - t, 1.0, repr(text[:40]))
 
 
+class CommandLine(unittest.TestCase):
+    """python3 scripts/profile_check.py <path> reads only a file named REPO-PROFILE.md, by its real path."""
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='profile-cli-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.script = os.path.join(os.path.dirname(PC.TEMPLATE_DOC), '..', 'scripts', 'profile_check.py')
+
+    def run_(self, path):
+        return sp.run([sys.executable, '-I', self.script, path], capture_output=True, text=True, timeout=60)
+
+    def test_a_whole_profile_named_repo_profile_is_ok(self):
+        path = os.path.join(self.tmp, 'REPO-PROFILE.md')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(RF.worked_example())
+        r = self.run_(path)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('profile ok:', r.stdout)
+
+    def test_a_file_of_another_name_or_a_folder_is_refused(self):
+        other = os.path.join(self.tmp, 'notes.md')
+        with open(other, 'w', encoding='utf-8') as f:
+            f.write(RF.worked_example())
+        folder = os.path.join(self.tmp, 'REPO-PROFILE.md')
+        os.mkdir(folder)
+        link = os.path.join(self.tmp, 'x', 'REPO-PROFILE.md')
+        os.mkdir(os.path.dirname(link))
+        os.symlink(other, link)   # named REPO-PROFILE.md, but its real file is notes.md
+        for path in (other, folder, link, os.path.join(self.tmp, 'gone', 'REPO-PROFILE.md')):
+            with self.subTest(path=path):
+                r = self.run_(path)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn('refused:', r.stderr)
+                self.assertNotIn('profile ok', r.stdout)
+
+    def test_a_heading_with_no_space_after_the_dot_is_not_a_field(self):
+        whole = RF.worked_example()
+        cut = whole.replace('## 7. Review contract', '## 7.Review contract')
+        self.assertTrue(any(p.startswith('field 7 ') for p in PC.problems(cut, fields())))
+
+
 class RunRoleChecksTheProfile(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='profile-'))

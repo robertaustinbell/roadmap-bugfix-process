@@ -22,14 +22,16 @@ import sys
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DOC = os.path.join(KIT, 'docs', 'repo-profile.md')
-# A field heading: two hashes, the field's number and its title. Every part is a bounded run of one character class,
-# so a line is read in linear time (tests/test_profile_check.py has a timing row).
-HEADING = re.compile(r'##[ \t]+(\d{1,3})\.[ \t]+([^\n]*)')
+# A field heading: two hashes, the field's number and its title. The title group starts at the one space or tab
+# after the dot, so no two parts can take the same characters and a line is read in linear time
+# (tests/test_profile_check.py has a timing row); callers strip the title.
+HEADING = re.compile(r'##[ \t]+(\d{1,3})\.([ \t][^\n]*)')
 FENCE = re.compile(r'[ \t]{0,3}(`{3,}|~{3,})(.*)')    # a fence line: its run of ` or ~, and what follows it
 LEVEL = re.compile(r'#{1,2}[ \t]')            # a heading of level 1 or 2 ends a field; ### and deeper do not
 NA = re.compile(r'N/A(?![A-Za-z0-9])', re.I)
 WORD = re.compile(r'[^\W_]')     # a letter or a digit: an N/A reason holds at least one
 WORDS = re.compile(r'[^\W_]+')
+PROFILE_NAME = 'REPO-PROFILE.md'
 MIN_FIELDS = 14                  # the template's fields when this check was written: fewer means the page was cut
 PLACEHOLDER_WORDS = frozenset(('tbd', 'tba', 'tbc', 'todo', 'fixme', 'xxx'))   # words that stand for text to come
 
@@ -161,7 +163,12 @@ def main(argv):
     if len(argv) != 1:
         print('usage: profile_check.py <path of REPO-PROFILE.md>', file=sys.stderr)
         return 2
-    found = check(argv[0])
+    # Only a file named REPO-PROFILE.md is read, by its real path: the command checks a run's profile, nothing else.
+    real = os.path.realpath(argv[0])
+    if os.path.basename(real) != PROFILE_NAME or not os.path.isfile(real):
+        print(f'refused: {argv[0]} is not a file named {PROFILE_NAME}', file=sys.stderr)
+        return 2
+    found = check(os.path.join(os.path.dirname(real), PROFILE_NAME))
     for p in found:
         print(f'MISSING: {p}')
     if found:
