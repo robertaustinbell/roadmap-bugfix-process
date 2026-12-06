@@ -238,6 +238,15 @@ class Files(unittest.TestCase):
             with self.assertRaises(G.GateError):
                 G.no_suite_claim(t, 'c')
 
+    def test_the_full_suite_refusal_quotes_the_first_120_characters_of_the_line(self):
+        """2026-12-06 (self-run R20261205-4 D-3, review repair): no_suite_claim quotes the first line that mentions the
+        full suite, stripped and cut to 120 characters."""
+        line = 'Ran the full suite. ' + 'x' * 99 + 'Y' + 'Z' * 30
+        with self.assertRaises(G.GateError) as e:
+            G.no_suite_claim(f'  {line}  \nnpm run test:all', 'c')
+        self.assertTrue(str(e.exception).endswith(repr(line[:120])), str(e.exception))
+        self.assertNotIn('Z', str(e.exception))
+
 
 class ReviewFirstLine(unittest.TestCase):
     """2026-12-04 (self-run R20261204-2 D-38, owner's decision): a review passes only when line 1 is exactly
