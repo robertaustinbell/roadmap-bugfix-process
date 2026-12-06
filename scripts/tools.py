@@ -17,7 +17,8 @@ How each kind is checked and brought up to date:
   and `brew upgrade <formula>`. A command not installed by Homebrew is reported and never changed.
 - A folder that is a git clone (or sits inside one): installed = HEAD; latest = the remote's head of the branch it
   tracks (`git ls-remote`). Update: `git fetch`, then a fast-forward only. A clone with local changes, or whose
-  history does not lead to the new head, is refused and left as it is.
+  history does not lead to the new head, is refused and left as it is. A folder inside a repository it is not the
+  top of, with a PROVENANCE file beside it, is a copy (below), and that repository is never fetched or moved.
 - A folder that is an unmodified copy of a folder of a repository, with a file `PROVENANCE-*.md` beside it that names
   the source (a line `Source: <url>`), the folder inside it (`Folder: <path>`) and the commit (40 hex digits):
   latest = upstream HEAD. Update: a fresh clone of upstream, a check that the copy is still the folder at its
@@ -499,7 +500,11 @@ def look(t, mode, get):
         return r
     folder = os.path.realpath(folder)
     top = clone_top(folder)
-    if top:
+    # A folder inside a repository it is not the top of, with a PROVENANCE file beside it, is a copy: the repository
+    # around it (a dotfiles or project repository) is not the tool's, and is never fetched or moved (self-run
+    # R20261205-4 D-16). A folder that is the top of its clone, or one inside a clone with no PROVENANCE file beside
+    # it, is a clone.
+    if top and (top == folder or not provenance(folder)[0]):
         clone(t, r, folder, top, mode)
     else:
         copy(t, r, folder, mode)
