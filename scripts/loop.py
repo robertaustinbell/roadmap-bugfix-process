@@ -51,7 +51,9 @@
         model, and the start is refused until an isolation probe of that launcher is recorded as passed in this
         run or round (`probe-result`). A start whose --id is isolation-probe-<launcher>, naming the launcher this
         start uses, is the probe itself and is not refused; any other id, plain isolation-probe included, is. dispatch.json records the launcher, the model and which setting chose
-        them (`via`). See "What run-role enforces" below. ROLE is a v0.9 name
+        them (`via`). A --run start is refused while <run folder>/REPO-PROFILE.md lacks a field of the template in
+        docs/repo-profile.md, or holds one empty (nothing but an HTML comment, an empty fence or -), only TBD
+        or TODO, N/A with no reason or still the template's text (scripts/profile_check.py); the refusal names each such field. See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
         independent-reviewer, drop-recheck). --round R records the start under
@@ -106,9 +108,18 @@ What run-role enforces, and what it does not:
   start is refused while another start of the same id still runs (a claim file .<id>.claim beside the
   final folder, locked until the output is moved in), and output found in the final folder at exit is
   never overwritten: the run's own output stays where it is, its exit is not 0, and its last line says so.
-- It cannot stop a role that runs as your user from opening files by absolute path (for
-  example ~/.config/gh) or asking the macOS keychain directly. Only a separate user account or
-  a container stops that.
+- A role reads only its working folders (scripts/read_confine.py): on macOS it starts inside
+  sandbox-exec, which refuses every read under /Users and /Volumes outside the kit, the state
+  folder, ROOT, SCRATCH, the other folders loop.env names, its --cwd, the tool folders and what its
+  agent command needs to sign in (for claude: ~/Library/Keychains; nothing of ~/.claude or
+  ~/.claude.json, which it does not write either). A file under /Users and /Volumes is moved,
+  removed, hard-linked or cloned only inside the working folders. The check runs before every start,
+  and the role's log says the outcome and names the tool folders under the home folder read whole.
+  Where it cannot be held (no sandbox-exec, a folder too wide, a start folder a role may not read) no
+  role starts unless ROLE_READS_UNCONFINED=1. It does not stop reads outside /Users and /Volumes or a
+  question to the login keychain, which Claude Code signs in from, and it does not confine other
+  writes. probe-result --pass is refused while the probe's log says `read outside the run: ALLOWED`,
+  and when there is no probe log or it does not say `read outside the run: refused`.
 - Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
   role got (never values) and what was disabled.
 - Where SCRATCH is set, the role's TMPDIR is $SCRATCH/tmp, so a tool's temp files land where
@@ -119,6 +130,7 @@ What run-role enforces, and what it does not:
 """
 import argparse
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -142,6 +154,8 @@ NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
 DEFAULT_UP = 'DrBradStanfield/roadmap'
 sys.path.insert(0, HERE)
 import tools as tooltable  # noqa: E402  (the one table of outside tools; reads no settings when imported)
+import profile_check  # noqa: E402  (the run's repo profile holds every field of the template)
+import read_confine  # noqa: E402  (what a role may read, and the macOS sandbox that holds it)
 FINDER_TOOLS = {t.name: (t.setting, t.form) for t in tooltable.TOOLS if t.skill}  # finder: (setting, form)
 
 
@@ -774,6 +788,13 @@ def probe_problem(rd, launcher):
             '(agents/coordinator.md, "The isolation probe")')
 
 
+READ_OUTSIDE_ALLOWED = 'read outside the run: ALLOWED'    # the line the probe prints when its read outside went through
+READ_OUTSIDE_REFUSED = 'read outside the run: refused'    # the line it prints when that read was refused
+# The refused line as the probe printed it, where the agent's reply quotes it: no letter, digit or _ after it.
+# A literal and one look-ahead: read in linear time.
+PROBE_REFUSED = re.compile(r'read outside the run: refused(?!\w)')
+
+
 def probe_result(a):
     """Record what the isolation probe of one launcher showed, in <run folder>/probes/<launcher>.json."""
     lm, rm = LE.LAUNCHER_RE.fullmatch(a.launcher), RUN_ID.fullmatch(a.run)
@@ -788,6 +809,25 @@ def probe_result(a):
     rd = os.path.join(state_dir(), 'runs', rm.group(0))
     if not os.path.isdir(rd):
         sys.exit(f'loop.py: there is no run folder for {rm.group(0)}')
+    if a.passed:
+        # the probe's prompt reads a folder outside the run (agents/coordinator.md, "The isolation probe"): a log
+        # that says the read went through is a runtime whose commands run outside the sandbox, never a pass
+        # too: the pass rests on the line that says the read was refused, so no log, or a log without that line, is
+        # no pass either
+        logs = glob.glob(os.path.join(rd, 'logs', f'*-isolation-probe-{lm.group(0)}.log'))
+        newest = max(logs, key=os.path.getmtime) if logs else ''
+        if not newest:
+            sys.exit(f'loop.py: there is no log of the isolation probe of launcher {lm.group(0)} in this run, so nothing '
+                     f'shows "{READ_OUTSIDE_REFUSED}". Start `run-role <role> --id isolation-probe-{lm.group(0)}` first')
+        with open(newest, errors='replace') as f:
+            text = f.read()
+        if READ_OUTSIDE_ALLOWED in text:
+            sys.exit(f'loop.py: {newest} says "{READ_OUTSIDE_ALLOWED}": a role of launcher {lm.group(0)} read '
+                     'a folder outside its run, so the probe did not pass. Record --fail and start no role on it')
+        if not PROBE_REFUSED.search(text):
+            sys.exit(f'loop.py: {newest} does not say "{READ_OUTSIDE_REFUSED}": nothing shows that the '
+                     'probe\'s read outside its run was refused, so it did not pass. Read the log; record --fail, or '
+                     'start the probe again')
     path = probe_file(rd, lm.group(0))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
@@ -916,11 +956,35 @@ def run_role(a):
         if alive:
             sys.exit(f'loop.py: {pid_file} names process {alive}, which is still running: never two copies of one role')
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
+    # every role of a run reads the run's repo profile first: none starts while a field of the template is missing
+    # (self-run R20261205-4: an edit cut fields 6 to 14, and the roles of the next 2.5 hours read fields 1 to 5)
+    if a.run:
+        missing = profile_check.check(os.path.join(rd, 'REPO-PROFILE.md'))
+        if missing:
+            sys.exit(f'loop.py: {role} {mid} is not started: the run\'s REPO-PROFILE.md does not hold every field of the '
+                     'template in docs/repo-profile.md, each filled or written N/A with a reason: ' + '; '.join(missing))
     # the one start let through before its launcher's probe passed: the probe of the launcher this start uses
     if how.via.startswith('ROLE_MODELS') and mid != f'isolation-probe-{how.launcher}':
         why = probe_problem(rd, how.launcher)
         if why:
             sys.exit(f'loop.py: {role} {mid} is not started: {why}')
+    # a role reads only its working folders (scripts/read_confine.py); where that cannot be held, no role starts
+    # unless the owner's setting says so (self-run R20261205-4: a checker read 1,200 files of a working copy elsewhere)
+    reads = read_confine.checked_plan(os.environ, LE.ROOT, role_cwd or os.getcwd(), how.words, how.launcher,
+                                      cwd_given=bool(role_cwd))
+    if reads.confined:
+        reads_line = (f'loop.py: reads confined (sandbox-exec): this role reads only {len(reads.folders)} working '
+                      'folder(s), the system\'s tools and its agent command\'s own files; a listing of '
+                      f'{", ".join(read_confine.deny_roots(os.environ))} was refused inside the sandbox before the start'
+                      '\nloop.py: tool folders under the home folder read whole (PATH, the agent command, Python): '
+                      + (', '.join(reads.home_path) or 'none'))
+    elif env('ROLE_READS_UNCONFINED') == '1':
+        reads_line = (f'loop.py: reads not confined: {reads.why}; started because ROLE_READS_UNCONFINED=1 (the '
+                      'owner\'s setting): this role can read every file this user can')
+    else:
+        sys.exit(f'loop.py: {role} {mid} is not started: reads not confined: {reads.why}. A role reads only its '
+                 'working folders; where that cannot be held no role starts, unless the owner sets '
+                 'ROLE_READS_UNCONFINED=1 in loop.env (docs/first-run.md, "What a role can read")')
     os.makedirs(os.path.join(rd, 'logs'), exist_ok=True)
     with open(prompt_file) as f:
         prompt = f.read()
@@ -963,7 +1027,7 @@ def run_role(a):
     e = role_env(sd, os.path.join(sd, '.no-gh'), role)
     if out:
         e.update(OUT=out, KNOWN=os.path.join(out, 'known.json'))
-    argv = how.words + [prompt]
+    argv = reads.argv(how.words + [prompt])
     record_dispatch(rd, {'role': a.role, 'id': mid, 'runtime': how.words[0], 'launcher': how.launcher,
                          'started': time.time(), 'model': how.model, 'via': how.via, **({'skill': skill} if skill else {}),
                          'env_names': sorted(e), 'github': 'gh signed out (empty GH_CONFIG_DIR); every git push '
@@ -971,15 +1035,20 @@ def run_role(a):
                          'goes on); user and system git config not read; git '
                          'credential helpers, askpass and plain http.extraHeader off; github.com push URLs rewritten '
                          'to fail; every push over ssh refused; no SSH agent socket',
-                         'not_enforced': 'files under HOME and the macOS keychain stay reachable to a process '
-                         'running as this user; a push that skips the hook (--no-verify, send-pack, a remote helper) gets past it, and ~/.netrc is still read by '
-                         "git's http transport", 'writes': final_out or 'per its template'})
+                         'reads': reads_line,
+                         'not_enforced': ('reads of files outside /Users and /Volumes (the system temp folder among '
+                                          'them) and of the macOS login keychain' if reads.confined else
+                                          'reads of every file this user can read, ~/.netrc among them (git\'s http '
+                                          'transport reads it)') + '; writes anywhere; a push that skips the hook '
+                         '(--no-verify, send-pack, a remote helper) gets past it', 'writes': final_out or 'per its template'})
     watch('begin', a.role, mid, pid=os.getpid())     # this process runs the role until it ends
     renew_coordinator()
     runs_before = other_run_folders(sd) if a.run else set()
     rc = None
     try:
         with open(log_path, 'a') as log:
+            log.write(reads_line + '\n')
+            log.flush()
             rc = sp.run(argv, env=e, stdout=log, stderr=sp.STDOUT, cwd=role_cwd).returncode
     finally:
         # A run folder that appeared while the role ran and is not this run: most likely a path with a mistyped

@@ -29,6 +29,17 @@ and most of them were one missing fact that a profile would have carried.
   its notes and its final reply. The Coordinator corrects the profile, logs the change in `RUN-LOG.md`, and
   starts later roles with the corrected file.
 - **It holds no credentials, no harm class of any item and no security detail.**
+- **No role of the run starts while a field is not whole.** `scripts/loop.py run-role` reads the numbered
+  headings of the template below and refuses a start of the run (`--run`) while the profile lacks one of them,
+  written as the template writes it, or holds one empty, `N/A` with no reason, only a placeholder word (`TBD`,
+  `TODO`), or still the template's own placeholder text. Empty means no letter or digit once HTML comments and
+  fence lines are taken out: a field of nothing but `<!-- ... -->`, an empty fenced block or `-` is empty. A
+  heading inside a fenced block is not a field; a block opened with ``` closes only on a line of ``` (as many
+  or more, nothing after them), one opened with ~~~ only on ~~~. A template of fewer than 14 fields refuses
+  every start, so a cut of this page cannot shorten the check. The refusal names each such field. `python3 scripts/profile_check.py --run <run id>` runs the
+  same check by hand.
+  Why: in self-run R20261205-4 a text edit of field 5 cut fields 6 to 14, and the roles started over the
+  next 2.5 hours read fields 1 to 5 only.
 
 ## The settings the gate scripts read
 

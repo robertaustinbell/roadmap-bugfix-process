@@ -137,6 +137,9 @@ Where the output goes:
 | The full stream, one JSON record per line, as it happens | `$ROOT/role-runs/<UTC time>-role-<pid>.jsonl` (`-coach-` for the Coach) |
 
 The Coordinator takes each role's model, turns and wall time for the usage table from the summary.
+A stream can hold several result records (the agent goes on after a background task ends): `claude-code.sh`
+sums turns and wall time over every one of them, and prints `not reported` for a count that one of them
+lacks, never a smaller sum. The reply and `ended as` are the last record's.
 
 **The first start of a run is the isolation probe**
 ([first-run.md, section 5](../docs/first-run.md#5-start-the-session-the-watch-and-the-probe)). Read its
@@ -344,11 +347,34 @@ The desktop app cannot be started headless by a script. So it cannot be `ROLE_CM
   every child when the command returns, start one role at a time and wait for it in the same command.
   If a role cannot finish inside one command, use Claude Code as the Coordinator.
 
+## What a role can read
+
+`loop.py run-role` starts every role, whatever its launcher, inside macOS `sandbox-exec`
+(`scripts/read_confine.py`): the role and every command it runs read only its working folders (the kit,
+`STATE_DIR`, `ROOT`, `SCRATCH`, `WORKDIR`, the other folders `loop.env` names, its `--cwd`), the system's
+tools, and what the agent command needs to sign in (for `claude`: `~/Library/Keychains` only; for `codex`:
+`~/.codex`). Every other read under `/Users` and `/Volumes` is refused: the owner's other projects, `~/.ssh`,
+`~/.config/gh`, and all of `~/.claude` (the owner's other sessions among it) and `~/.claude.json`, which a
+`claude` role does not write either. A file under `/Users` and `/Volumes` is moved, removed, hard-linked or
+cloned only inside the role's working folders. Checked by experiment with `claude -p` 2.1.331 on macOS
+27.2: the Bash tool, the Read and Grep tools and a Python child were each refused outside those folders, a
+move of a refused file into the state folder was refused, and the command line started and signed in with
+nothing of `~/.claude` readable; it needs the keychain folder to sign in and a readable folder to start in.
+The role's log starts with `loop.py: reads confined (sandbox-exec)` and names the tool folders under the home
+folder that are read whole.
+Where that cannot be held (no `sandbox-exec`, as on Linux; a folder setting that is the home folder or holds
+it) `run-role` starts no role and says `reads not confined`, unless the owner has set
+`ROLE_READS_UNCONFINED=1`. The isolation probe reads a folder outside the run, and `probe-result --pass` is
+refused when it got through, or when the probe's log does not say `read outside the run: refused`. The whole rule is in
+[first-run.md](../docs/first-run.md#what-a-role-can-read). The Codex launcher's run inside the sandbox has not
+been tried (no Codex was started for this change): its first probe will show whether it signs in. For
+`codex` all of `~/.codex` stays readable, its own session history among it: that has not been narrowed.
+
 ## What this launcher does not do
 
-- It does not stop a role from opening files under the home folder by path, a `gh` sign-in among
-  them. Nothing in the kit does ([enforced.md](../docs/enforced.md)). On a machine where the signed-in
-  `gh` account can merge, see
+- It does not stop a role from reading files outside `/Users` and `/Volumes`, or from asking the login
+  keychain for a stored password: the keychain folder stays readable so that Claude Code can sign in. On a
+  machine where the signed-in `gh` account can merge, see
   [Running it as the maintainer](../docs/first-run.md#running-it-as-the-maintainer).
 - It sets no turn limit and no spending limit.
 - It does not check that the agent honoured the attribution setting. The text gate does, on each commit

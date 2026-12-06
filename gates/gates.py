@@ -6,7 +6,7 @@ review_verdict, story/AC parsers) take data so they can be checked offline (test
 
 Callers run with python3 -I, so they add this folder to sys.path explicitly.
 """
-import glob, json, os, re, subprocess as sp, tempfile, time
+import glob, json, os, re, shutil, subprocess as sp, tempfile, time
 
 DEFAULT_UP = 'DrBradStanfield/roadmap'
 # The GitHub login that owns the fork: the PR author and head owner the read-back must see. The setting
@@ -1404,13 +1404,58 @@ def _gitleaks_tail(r):
     return (r.stdout + r.stderr).strip()[-1200:]
 
 
+def _git_paths(wt, *args):
+    """The paths a `git <args> -z` run in wt prints, as text; GateError when git fails."""
+    r = sp.run(['git', *args], cwd=wt, capture_output=True)
+    if r.returncode:
+        raise GateError(f'git {args[0]} failed in the worktree: {r.stderr.decode("utf-8", "replace").strip()[:200]}')
+    return {os.fsdecode(p) for p in r.stdout.split(b'\0') if p}
+
+
+def push_scope(wt):
+    """(paths, index_only, left_out): what the gitleaks tree scan reads, relative to wt. paths: every file tracked at
+    HEAD, every file in the index and every untracked file git does not ignore (an untracked folder that holds its
+    own repository is listed with a trailing /). index_only: the index entries whose staged copy is not what the
+    worktree holds (changed or removed there), so the staged copy is read as well. left_out: how many untracked
+    files git ignores; they are not read. Approved by the owner for self-run R20261205-4: ignored files cannot be
+    pushed or published without `git add -f`, which puts them in the index, where this scan reads them."""
+    head = _git_paths(wt, 'ls-tree', '-r', '-z', '--name-only', 'HEAD')
+    index = _git_paths(wt, 'ls-files', '-z', '--cached')
+    others = _git_paths(wt, 'ls-files', '-z', '--others', '--exclude-standard')
+    ignored = _git_paths(wt, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard')
+    differs = _git_paths(wt, 'diff', '-z', '--name-only', '--no-renames', '--relative')
+    paths = head | index | others
+    return paths, sorted(differs & index), len(ignored - paths)
+
+
+def copy_scope(wt, paths, dest):
+    """Copy each path of push_scope from wt into dest, at the same relative path: a file as a file, a link as the
+    same link (gitleaks does not follow links), a folder (a submodule or a nested repository) whole. A path the
+    worktree no longer holds is skipped: its committed copy is read by the commit run or is the base's, and its
+    staged copy is read through index_only. Any other failure raises OSError, and the scan fails closed."""
+    for rel in sorted(paths):
+        rel = rel.rstrip('/')
+        src, dst = os.path.join(wt, rel), os.path.join(dest, rel)
+        if not os.path.lexists(src):
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.islink(src):
+            os.symlink(os.readlink(src), dst)
+        elif os.path.isdir(src):
+            shutil.copytree(src, dst, symlinks=True)
+        else:
+            shutil.copyfile(src, dst)
+
+
 def gitleaks_scan(wt, base=None):
     """(ok, lines) for the local gitleaks runs, before any push. It fails CLOSED and is never skipped: a missing
     binary, a missing or changed hash, a base whose rules cannot be read, or a run that ends with anything but exit 0
     is ok=False, and the first line says which ('gitleaks could not run...' or 'gitleaks flags ...'). The binary
     lives in $ROOT/tools/gitleaks with a recorded sha256 (2026-11-29: a copy in pruned scratch once turned the scan
     off).
-    Two runs, both by the rules at the base: `gitleaks dir` over the worktree, and `gitleaks git` over the branch's
+    Two runs, both by the rules at the base: `gitleaks dir` over what could be pushed (push_scope: every file tracked
+    at HEAD, every file in the index, every untracked file git does not ignore, copied at the same relative paths; a
+    third `gitleaks dir` reads the staged copies that differ from the worktree), and `gitleaks git` over the branch's
     own commits (<base>..HEAD) with --ignore-gitleaks-allow, so every line a branch commit adds is read, including
     one with an allow comment and one a later commit removes. Merge commits are read too: git log -p shows no diff for
     a merge, so --log-opts also passes --diff-merges=remerge, and a line that only a merge commit adds is read (a
@@ -1423,7 +1468,10 @@ def gitleaks_scan(wt, base=None):
     .gitleaks.toml at the base whose [extend] names another rules file is refused (gitleaks_extends): that file
     would be read from the worktree. Without .gitleaks.toml at the base: gitleaks' default rules and a line
     starting 'WARN: ' that says the repository's own rules were not found. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML
-    are not passed on."""
+    are not passed on.
+    Ignored files are not read by the tree run (self-run R20261205-4, approved by the owner: the bytecode the
+    repository's own tests leave in gates/__pycache__/ was refused in every fix whose worktree ran them); a line that
+    starts 'INFO: gitleaks tree scan:' says how many were left out."""
     import hashlib
     d = os.path.join(ROOT, 'tools/gitleaks')
     g = os.path.join(d, 'gitleaks')
@@ -1448,10 +1496,21 @@ def gitleaks_scan(wt, base=None):
     if worktree_ignore(wt) != ignore:     # gitleaks reads the scanned folder's own copy whatever it is told
         return False, [f"gitleaks could not run: the worktree's .gitleaksignore is not the one at the base {base}; the tree "
                        "scan takes its ignore list from the base only; refusing"]
+    try:
+        paths, index_only, left_out = push_scope(wt)
+    except GateError as e:
+        return False, [f'gitleaks could not run: {e}; refusing']
+    staged_ignore = sp.run(['git', 'cat-file', 'blob', ':.gitleaksignore'], cwd=wt, capture_output=True).stdout \
+        if '.gitleaksignore' in index_only else ignore
+    if staged_ignore != ignore:
+        return False, [f"gitleaks could not run: the staged .gitleaksignore is not the one at the base {base}; the tree "
+                       "scan takes its ignore list from the base only; refusing"]
     env = {k: v for k, v in os.environ.items() if k not in GITLEAKS_ENV}
+    staged = None
     with tempfile.TemporaryDirectory(prefix='gitleaks-base-') as td:
         cfg, ign = os.path.join(td, 'gitleaks.toml'), os.path.join(td, 'ignore')
-        os.mkdir(ign)
+        tree_dir, staged_dir = os.path.join(td, 'tree'), os.path.join(td, 'staged')
+        os.mkdir(ign); os.mkdir(tree_dir); os.mkdir(staged_dir)
         with open(cfg, 'wb') as f:
             f.write(GITLEAKS_DEFAULT if rules is None else rules)
         if ignore is not None:
@@ -1459,7 +1518,17 @@ def gitleaks_scan(wt, base=None):
                 f.write(ignore)
         common = ['--redact', '--no-banner', '--exit-code', '1', '--config', cfg, '--gitleaks-ignore-path', ign]
         try:
-            tree = sp.run([g, 'dir', '.', *common], cwd=wt, capture_output=True, text=True, env=env)
+            # the tree run reads a copy of what could be pushed, at the same relative paths, so the base's
+            # .gitleaksignore entries still match; ignored files are not in the copy
+            copy_scope(wt, paths, tree_dir)
+            if index_only:
+                r = sp.run(['git', 'checkout-index', f'--prefix={staged_dir}{os.sep}', '-z', '--stdin'], cwd=wt,
+                           input=b'\0'.join(os.fsencode(p) for p in index_only), capture_output=True)
+                if r.returncode:
+                    raise OSError(f'git checkout-index failed: {r.stderr.decode("utf-8", "replace").strip()[:200]}')
+            tree = sp.run([g, 'dir', '.', *common], cwd=tree_dir, capture_output=True, text=True, env=env)
+            if index_only:
+                staged = sp.run([g, 'dir', '.', *common], cwd=staged_dir, capture_output=True, text=True, env=env)
             commits = sp.run([g, 'git', f'--log-opts=--diff-merges=remerge {sha}..HEAD', '--ignore-gitleaks-allow', *common, '.'],
                              cwd=wt, capture_output=True, text=True, env=env)
         except OSError as e:
@@ -1467,11 +1536,17 @@ def gitleaks_scan(wt, base=None):
     own = rules is not None
     notes = [] if own else [f"WARN: the repository's own gitleaks rules were not found (no .gitleaks.toml on the base {base}): "
                             "gitleaks ran with its default rules"]
+    notes.append(f'INFO: gitleaks tree scan: read {len(paths)} path(s) tracked at HEAD, in the index or untracked and not '
+                 f'ignored, and {len(index_only)} staged cop(ies) that differ from the worktree; left out {left_out} '
+                 'ignored file(s), which git does not push')
     bad = []
-    if tree.returncode == 1:
-        bad.append('gitleaks flags this tree (values redacted):\n' + _gitleaks_tail(tree))
-    elif tree.returncode:
-        bad.append(f'gitleaks could not run (exit {tree.returncode}):\n' + _gitleaks_tail(tree))
+    for run in (tree, staged):
+        if run is None:
+            continue
+        if run.returncode == 1:
+            bad.append('gitleaks flags this tree (values redacted):\n' + _gitleaks_tail(run))
+        elif run.returncode:
+            bad.append(f'gitleaks could not run (exit {run.returncode}):\n' + _gitleaks_tail(run))
     if commits.returncode == 1:
         bad.append("gitleaks flags the branch's commits (allow comments not honoured; values redacted):\n" + _gitleaks_tail(commits))
     elif commits.returncode:

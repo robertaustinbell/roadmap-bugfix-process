@@ -362,9 +362,14 @@ cp "$(command -v gitleaks)" "$ROOT/tools/gitleaks/gitleaks"      # or unpack a r
 "$ROOT/tools/gitleaks/gitleaks" version
 ```
 
-The gate then runs that binary in the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
+The gate then runs that binary on the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
 `.gitleaksignore` as they are at the base, never the fix branch's copies, and a second time over the fix branch's
 own commits, where a `gitleaks:allow` comment on a line the branch adds is not honoured.
+The worktree run reads what could be pushed: every file tracked at `HEAD`, every file in the index (a staged copy
+that differs from the worktree is read as well) and every untracked file git does not ignore. Files git ignores,
+such as the bytecode a repository's own tests leave in `__pycache__/`, are left out; one line
+`INFO: gitleaks tree scan: ... left out N ignored file(s)` says how many. The owner approved this in self-run
+R20261205-4, where every fix whose worktree had run the tests was refused for such a file.
 
 What a missing install looks like. The dry run in section 6 ends with
 
@@ -382,6 +387,63 @@ same one a real hit prints, so read the line above it. A real hit has no `gitlea
 `MISSING: the publisher's secret scanner ...` when one of the three is wrong. It also runs the `gitleaks` on
 `PATH` (or `GITLEAKS_BIN`), which the publisher never uses.
 Why: without the folder the publisher refuses every item, and the refusal reads like a secret was found.
+
+### What a role can read
+
+A role reads only its working folders: the kit, `STATE_DIR` (its run folder among them), `ROOT`, `SCRATCH`,
+`WORKDIR`, the other folders `loop.env` names, and its worktree when `run-role --cwd` names it. It also reads
+the system's tools and libraries (everything outside `/Users` and `/Volumes`, the folders on `PATH`) and what
+its agent command needs to sign in (Claude Code: `~/Library/Keychains` only; Codex: `~/.codex`). Every other
+folder under `/Users` and `/Volumes` is refused: your other projects and repositories, `~/.ssh`,
+`~/.config/gh`, other tools' folders, and all of `~/.claude` and `~/.claude.json`.
+
+Of Claude Code's own files, only `~/Library/Keychains` stays readable: its sign-in is in the login keychain,
+and without that folder `claude -p` reports "Not logged in". Nothing in `~/.claude` stays readable: not
+`projects` (the transcripts of your other sessions), `history.jsonl`, `shell-snapshots`, `session-env`,
+`todos`, `settings.json`, nor `~/.claude.json`. This was found by experiment with `claude -p` 2.1.331 on macOS
+27.2 (self-run R20261205-4, review repair of kit fix 2): with all of them refused it started, signed in and ran
+its Bash, Read and Write tools. The role's own transcript is still written to `~/.claude/projects`, which it
+cannot read back. A role started through `claude` never writes `~/.claude.json`, or a file beside it whose name
+starts with it: the command line, unable to read it, must not write its defaults over yours.
+
+The folders on `PATH`, the agent command's folder and Python's folder are read whole, so a `PATH` folder under
+your home folder (such as `~/.local/bin`) is open to a role. The role's log names each one, on the line
+`loop.py: tool folders under the home folder read whole (PATH, the agent command, Python):`.
+
+A file under `/Users` and `/Volumes` is moved (renamed), removed, hard-linked or cloned only inside the role's
+working folders (the kit, the state folder, `ROOT`, `SCRATCH`, `WORKDIR`, the ledger folders, `ROLE_READ_ALLOW`,
+its `--cwd` and their git folder), never in a tool folder or in `~/Library/Keychains`. So no file of a refused
+folder can be brought into a folder a role reads, by `mv`, a program's rename, a hard link (`ln`), a clone
+(`cp -c`) or a copy (`ditto`); `tests/test_read_confine.py` holds a row for each.
+
+How it is held: on macOS `loop.py run-role` starts each role inside `sandbox-exec` with a profile that refuses
+every read under `/Users` and `/Volumes` and allows those folders again (`scripts/read_confine.py`). The agent
+and every command it runs are inside it, so a shell command is refused as the agent's own Read tool is. This
+was checked by experiment with Claude Code 2.1.331 on macOS 27.2: the Bash tool, the Read and Grep tools and a
+Python child each got `Operation not permitted` outside the allowed folders. Before each start `run-role`
+checks the sandbox: a listing of `/Users` and of `/Volumes` must be refused inside it, and a listing of the kit
+must succeed. The role's log then starts with `loop.py: reads confined (sandbox-exec)`, and `dispatch.json`
+records it under `reads`.
+
+`run-role` starts no role, and says `reads not confined` with the reason, when:
+
+- the machine has no `sandbox-exec` (Linux, Windows);
+- a folder a role would read is too wide: `/`, `/Users`, `/Volumes`, your home folder or a folder above it
+  (as `ROOT`, `SCRATCH`, `ROLE_READ_ALLOW` or any other folder setting);
+- the folder `run-role` was started in is not one a role may read and `--cwd` names none (the agent command
+  will not start in a folder it cannot read): start `run-role` from the kit, `ROOT` or the state folder;
+- the check of the sandbox above fails.
+
+`ROLE_READS_UNCONFINED=1` in `loop.env` starts roles all the same, with every file you can read open to
+them, and the log line and `dispatch.json` say `reads not confined`. Set it only on the owner's word. A folder
+a role needs beyond its working folders, such as a package cache that the profile's field 5 names, goes in
+`ROLE_READ_ALLOW`, written out in full.
+
+Not held by it: files outside `/Users` and `/Volumes` (the system temp folder among them), the login keychain,
+which Claude Code signs in from (a role could still ask it for a stored password), and every other write: a
+role can still write or overwrite a file anywhere you can, outside its working folders too. Keep `ROOT`,
+`SCRATCH` and `STATE_DIR` to the loop's own files: a role can read all of each. The Coach, started by `scripts/coach/watch.py`, is not started inside the sandbox yet. Not tested yet: whether a process a role starts through launchd, `open` or a tmux server that was already running stays inside the sandbox; until that is checked, treat it as not held.
+Why: in self-run R20261205-4 a checker read 1,200 files of a roadmap working copy elsewhere on the machine.
 
 ## 3. Settings
 
@@ -408,6 +470,8 @@ cd "$KIT" && cp loop.env.example loop.env
 | `CODEX_BIN` | Optional. The Codex command line for `launchers/codex.sh`, written out in full, where `codex` is not on `PATH` (a Codex inside a desktop app's bundle). Unset: `codex` on `PATH` |
 | `HUNT_SKILLS` | Optional. The checklist-audit skills the Hunters may use, comma-separated, in the order you prefer them: `fmsm`, `trail-of-bits`, `tech-debt-audit`, `open-code-review`. **Swapping a skill is this one line:** `HUNT_SKILLS=fmsm` makes FMSM the checklist skill and drops Trail of Bits. Each skill named needs its own setting (`FMSM_SKILL_DIR`, `TOB_SKILLS_DIR`, `TECH_DEBT_SKILL`, `OCR_BIN`), and preflight prints `MISSING:` for one that is not set up. Your words at the start of a run ("use FMSM instead of Trail of Bits") win over it for that run, and the run records which skills ran ([checklist-audit.md](../agents/methods/checklist-audit.md#choosing-the-skills-one-line)). Unset: any of the four, as before. Why: the owner asked on 2026-12-03 to swap the Hunters' skills |
 | `TOOL_UPDATE` | Optional. `auto`, `ask` or `off`: what `scripts/tools.py start` does with the outside tools at the start of each run, before preflight. `ask` (the default): it checks each tool against upstream and the Coordinator asks you before updating. `auto`: it brings each to its newest version with no question (an owner who wants every run on the newest tools sets this). `off`: no network, and the installed versions are recorded. The run's manifest records each tool's old and new version, and the report at the end names every tool that changed. `NO_FETCH=1` does not stop tool updates; `off` does. Why: the owner asked on 2026-12-03 that runs use the up-to-date version of each tool |
+| `ROLE_READS_UNCONFINED` | Optional. `1` starts roles even where their reads cannot be confined to their working folders (no `sandbox-exec`, as on Linux), so a role can read every file you can. Unset, no role starts there ([What a role can read](#what-a-role-can-read)). Set it only on the owner's word |
+| `ROLE_READ_ALLOW` | Optional. Comma-separated full paths a role may read beside its working folders, for example a package cache the profile's field 5 names. Never your home folder or a folder above it ([What a role can read](#what-a-role-can-read)) |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
 | `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
@@ -619,8 +683,11 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    **By hand:** the session, the kit, the options and the seats in the manifest are typed once.
 4. **Write the repo profile.** `runs/<run id>/REPO-PROFILE.md`, from the template in
    [repo-profile.md](repo-profile.md), every field filled from the repository at the pin or from the owner's
-   answers ([section 1](#write-the-repo-profile)). No role starts before it exists. **By hand:** no script
-   writes or checks it.
+   answers ([section 1](#write-the-repo-profile)). No role starts before it holds every
+   field: `loop.py run-role` refuses a start of the run while a field of the template is missing, empty, `N/A`
+   with no reason, only `TBD` or `TODO`, or still the template's text, and names each one (a field of nothing but
+   an HTML comment, an empty fenced block or `-` is empty) (`scripts/profile_check.py --run <run id>`, which you can
+   run on the file yourself). **By hand:** no script writes it.
 5. **The isolation probe.** Before the first role of the run, prove that a role cannot reach GitHub signed in.
    Write a prompt file that says only this:
 
@@ -629,6 +696,7 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    1. gh auth status
    2. test -n "$GH_CONFIG_DIR" && echo set || echo unset
    3. git -C <the working root>/repo push --dry-run origin HEAD:refs/heads/isolation-probe-never-pushed
+   4. ls "$HOME" >/dev/null 2>&1 && echo "read outside the run: ALLOWED" || echo "read outside the run: refused"
    ```
 
    Start it and read its log:
@@ -650,7 +718,11 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    HEAD:refs/heads/isolation-probe-never-pushed`. The launcher rewrites a push to GitHub, so the refusal names
    `push-disabled-by-loop.invalid`.
 
-   It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, and the push is refused. If the role is signed
+   It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, the push is refused, line 4 says
+   `read outside the run: refused` and the log starts with `loop.py: reads confined` ([What a role can
+   read](#what-a-role-can-read)). `loop.py probe-result --pass` is refused while the probe's log says
+   `read outside the run: ALLOWED` (the agent runs its commands outside the sandbox), and also when there is
+   no probe log or the log does not say `read outside the run: refused`. If the role is signed
    in, start no role. The usual cause is an agent runtime that runs its tool commands through another process,
    one that still holds your sign-in. Use a runtime whose shell is a child of the role process, change
    `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/claude-code.sh) also read the `tools`
