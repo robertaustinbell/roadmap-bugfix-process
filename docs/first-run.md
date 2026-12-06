@@ -340,8 +340,11 @@ every package.
 
 Why the Node path matters: `gates/gates.py` and `gates/presync_check.py` put CI's Node first on `PATH` for their
 own checks, whatever your shell has. They take `NODE_BIN_DIR` from `loop.env` when it is set, and
-`$ROOT/tools/node22/node_modules/node/bin` when it is not. Preflight checks the Node that `NODE_BIN_DIR` (or
-`PATH`) gives.
+`$ROOT/tools/node22/node_modules/node/bin` when it is not, then `EXTRA_PATH` when it is set. Preflight checks
+`node` and `openssl` on the same `PATH`, in the same order: that Node folder, then `EXTRA_PATH`, then your `PATH`
+(where that folder holds no `node`, both find the one on your `PATH`).
+Why the same order: in self-run R20261205-4 (D-7) preflight checked the Node first on `PATH` while the gates ran the
+one under `$ROOT/tools/node22`, and the suite the gates ran never got `EXTRA_PATH`, where preflight had checked OpenSSL.
 Why `NODE_BIN_DIR`: in dry run R20261202-1 the machine had no `$ROOT/tools/node22`, `loop.env` named a Node in
 `NODE_BIN_DIR`, the gates did not read it, and they ran only because a Node 22 happened to be first on `PATH`.
 
@@ -473,7 +476,7 @@ cd "$KIT" && cp loop.env.example loop.env
 | `ROLE_READS_UNCONFINED` | Optional. `1` starts roles even where their reads cannot be confined to their working folders (no `sandbox-exec`, as on Linux), so a role can read every file you can. Unset, no role starts there ([What a role can read](#what-a-role-can-read)). Set it only on the owner's word |
 | `ROLE_READ_ALLOW` | Optional. Comma-separated full paths a role may read beside its working folders, for example a package cache the profile's field 5 names. Never your home folder or a folder above it ([What a role can read](#what-a-role-can-read)) |
 | `ROLE_PASS` | Optional. Names (not values) of variables the agent command needs for its own model login. Never a GitHub or SSH variable. With Claude Code signed in through `claude auth login`, leave it unset. With an API key: `ANTHROPIC_API_KEY`. A name that ends in `TOKEN` is refused, a model login included ([enforced.md](enforced.md), not built) |
-| `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22` |
+| `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22`, and put `EXTRA_PATH` after it on the `PATH` of the suite they run |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
 | `AGENT_NAME` | The name for the PR's "Prepared by" line |
 | `PUBLISH_LEDGER_DIR` | `$ROOT/state/publish`, written out in full. Unset, the publisher writes inside the kit, and preflight prints a `NOTE:` that says so |
@@ -510,7 +513,7 @@ export NODE22_BIN="$ROOT/tools/node22/node_modules/node/bin/node"
 
 `loopenv.py export` prints an `export` line for each of these that has a value: `GH_FORK_OWNER`,
 `UPSTREAM_REPO`, `ROOT`, `SCRATCH`, `AGENT_NAME`, `PUBLISH_LEDGER_DIR`, `LEDGER_STATE`, `BASE_REF`, `NO_FETCH`,
-`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH`, `ALLOW_AI_TRAILER`, `AI_TRAILER_CHECK`, `RATER_MODELS` and `NODE_BIN_DIR`. A value already in the environment wins over the file.
+`STORY_FILE`, `SCANNER_TESTS`, `PUBLISH`, `ALLOW_AI_TRAILER`, `AI_TRAILER_CHECK`, `RATER_MODELS`, `NODE_BIN_DIR` and `EXTRA_PATH`. A value already in the environment wins over the file.
 Why: the pages once said the repository settings were environment-only, while `loop.env` accepted them and
 `run-role` handed them to roles. In the second dry run the Coordinator set them in both places by hand.
 
@@ -541,7 +544,8 @@ What each of these does when it is missing from the shell that runs a gate:
 `ROADMAP_CONTRIB` from the environment when it is set and uses `ROOT` when it is not, so you do not need it.
 
 Whose pull requests the ledger follows is `LEDGER_AUTHOR` when set, else `GH_FORK_OWNER`. Both are read from
-the environment.
+the environment. The value must be a plain GitHub login (letters, digits and hyphens, 39 at most, not starting with
+a hyphen): `ledger.py` refuses to run on any other value. Letter case does not matter, as on GitHub.
 
 ## 4. The checks to run
 

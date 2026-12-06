@@ -124,10 +124,10 @@ def required(get):
 # Settings the scripts under gates/, publisher/ and ledger/ read from the environment. Only ledger/ledger.py, run as a
 # command, loads the file too. tests/test_loopenv_export_gate_settings.py fails when one of them reads a loop.env key
 # that is not here. Why NODE_BIN_DIR: self-run R20261204-3 D-16, the gates run by hand took another Node than the one
-# preflight checked.
+# preflight checked. EXTRA_PATH since self-run R20261205-4 D-7: the gates put it on the suite's PATH.
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
           'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER', 'AI_TRAILER_CHECK', 'RATER_MODELS',
-          'NODE_BIN_DIR')
+          'NODE_BIN_DIR', 'EXTRA_PATH')
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
          'CODEX_BIN')
 # Read by scripts but never from the file: set per process, not per installation.

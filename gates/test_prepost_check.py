@@ -152,9 +152,13 @@ class Fix:
 
     def git_that_fails(self, *starts):
         """a `git` first on PATH that fails (exit 128, a line on stderr) when its arguments start with one of starts,
-        and is the real git for every other call."""
+        after the settings netloc.GIT_READ puts before every read (self-run R20261205-4 D-46), and is the real git for
+        every other call."""
+        import netloc
         cases = ' | '.join('"' + s + '"*' for s in starts)
-        write(f'{self.t}/bin/git', f'#!/bin/sh\ncase "$*" in {cases}) echo "fatal: seeded failure" >&2; exit 128;; esac\n'
+        settings = ' '.join(netloc.GIT_READ[1:]) + ' '
+        write(f'{self.t}/bin/git', f'#!/bin/sh\nP=\'{settings}\'; a="$*"; a="${{a#"$P"}}"\n'
+                                   f'case "$a" in {cases}) echo "fatal: seeded failure" >&2; exit 128;; esac\n'
                                    f'exec "{shutil.which("git")}" "$@"\n')
         os.chmod(f'{self.t}/bin/git', 0o755)
 
@@ -1096,6 +1100,211 @@ class UserDiffSettings(Base):
     def test_control_the_same_with_no_setting(self):
         self.branch_fix(None)
 
+
+class UserAttributesFileNumstat(Base):
+    """Self-run R20261205-4 D-1: the size budget and the removed-test-lines warning read `git diff --numstat`, and
+    count the same lines whatever the user's own attributes file (core.attributesFile) says: whether a file is binary
+    comes from git's own look at it and the repository's attributes. The worktree's own config stands in for the
+    user's. Rows from the item's sealed witness."""
+    SIZE = '261 added lines outside the story (budget 150; over 250 is split)'
+
+    def size_fix(self, setting):
+        return UserDiffSettings.configured(self, Size._fix(self, 261), setting).run(
+            body=BODY + '\nSize: 261 added lines, because x.\n')
+
+    def test_over_250_fails_under_a_user_attributes_file_that_marks_ts_binary(self):
+        self.seeded(self.size_fix('binary'), self.SIZE)
+
+    def test_control_over_250_fails_with_no_attributes_file(self):
+        self.seeded(self.size_fix(None), self.SIZE)
+
+    def removed_fix(self, setting):
+        h = BaseTestLinesRemoved()
+        f = h.fix_on_a_base_with_tests({'app/old.test.ts': h.OLD_TS.replace("it('two', () => {});\n", '')})
+        rc, out = UserDiffSettings.configured(self, f, setting).run()
+        return [l for l in h.warned(out) if 'app/old.test.ts: 1 line(s) removed' in l], out
+
+    def test_a_removed_line_in_a_base_test_warns_under_a_user_attributes_file_that_marks_ts_binary(self):
+        w, out = self.removed_fix('binary')
+        self.assertEqual(len(w), 1, out)
+
+    def test_control_a_removed_line_in_a_base_test_warns_with_no_attributes_file(self):
+        w, out = self.removed_fix(None)
+        self.assertEqual(len(w), 1, out)
+
+
+
+class ChangedFileNames(Base):
+    """Self-run R20261205-4 D-2: the gate reads each changed file by its real name, as netloc.py does (self-run
+    R20261204-2 D-5): a name with a non-ASCII letter or a quote mark is not read in git's quoted form, and a name with
+    a space is one name, not two. The first four rows are the item's sealed witness."""
+    ONE_MORE = 'fix\n\nNet prod-LOC: +1'   # the fix adds one production line beside app/x.ts
+
+    def test_a_changed_file_with_a_non_ascii_letter_that_the_body_calls_untouched_fails(self):
+        self.seeded(Fix(files={'app/caf\u00e9.ts': 'export const c = 1;\n'}, msg=self.ONE_MORE)
+                    .run(body=BODY + '\n`app/caf\u00e9.ts` is untouched.\n'), 'body says `app/caf\u00e9.ts` is untouched')
+
+    def test_control_a_changed_ascii_file_that_the_body_calls_untouched_fails(self):
+        self.seeded(Fix(files={'app/cafe.ts': 'export const c = 1;\n'}, msg=self.ONE_MORE)
+                    .run(body=BODY + '\n`app/cafe.ts` is untouched.\n'), 'body says `app/cafe.ts` is untouched')
+
+    def test_a_changed_test_file_in_a_folder_whose_name_has_a_space_is_read_and_the_gate_passes(self):
+        rc, out = Fix(files={'app/my dir/y.test.ts': "it('US-01 AC2 y', () => {});\n"}).run()
+        self.assertNotIn('stopped on an error', out)
+        self.clean((rc, out))
+
+    def test_control_the_same_test_file_in_a_folder_with_no_space_passes(self):
+        rc, out = Fix(files={'app/mydir/y.test.ts': "it('US-01 AC2 y', () => {});\n"}).run()
+        self.assertNotIn('stopped on an error', out)
+        self.clean((rc, out))
+
+    def test_an_ac_id_added_in_a_file_whose_name_has_a_quote_mark_is_warned_about(self):
+        rc, out = Fix(files={'app/say "hi".ts': 'export const h = 1; // AC7\n'}, msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertIn('WARN: app/say "hi".ts adds a line naming AC7', out)
+
+    def test_control_an_ac_id_added_in_a_plain_file_is_warned_about(self):
+        rc, out = Fix(files={'app/say_hi.ts': 'export const h = 1; // AC7\n'}, msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertIn('WARN: app/say_hi.ts adds a line naming AC7', out)
+
+    def removed(self, name):
+        h = BaseTestLinesRemoved()
+        f = Fix()
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        write(f'{f.wt}/{name}', h.OLD_TS)
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'tests at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        write(f'{f.wt}/{name}', h.OLD_TS.replace("it('two', () => {});\n", ''))
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', MSG)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return [l for l in h.warned(out) if l.startswith(f'WARN: {name}: 1 line(s) removed')], out
+
+    def test_a_removed_line_in_a_base_test_whose_name_has_a_quote_mark_warns_by_its_name(self):
+        w, out = self.removed('app/say "hi".test.ts')
+        self.assertEqual(len(w), 1, out)
+
+    def test_control_a_removed_line_in_a_plain_base_test_warns_by_its_name(self):
+        w, out = self.removed('app/say_hi.test.ts')
+        self.assertEqual(len(w), 1, out)
+
+    def test_an_ac_id_in_one_file_is_not_warned_about_under_the_name_of_a_file_whose_name_is_a_pattern(self):
+        """app/[x].ts is a name, not a pattern that also matches app/x.ts."""
+        rc, out = Fix(files={'app/[x].ts': 'export const k = 1;\n', 'app/x.ts': 'export const a = 2; // AC7\n'},
+                      msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertEqual([l.split(' adds a line')[0] for l in out.splitlines() if 'adds a line naming AC7' in l],
+                         ['WARN: app/x.ts'], out)
+
+    def retyped(self, name):
+        f = Fix()
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        write(f'{f.wt}/{name}', "export const N = ['alpha', 'beta', 'gamma'];\n")
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'names at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        write(f'{f.wt}/app/x.ts', "export const a = 2;\nexport const M = ['alpha', 'beta', 'gamma'];\n")
+        git(f.wt, 'commit', '-q', '-am', self.ONE_MORE)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return out
+
+    def test_a_retyped_list_names_the_base_file_with_a_non_ascii_letter_as_written(self):
+        self.assertIn(":app/nam\u00e9s.ts:1:export const N", self.retyped('app/nam\u00e9s.ts'))
+
+    def test_control_a_retyped_list_names_a_plain_base_file(self):
+        self.assertIn(":app/names.ts:1:export const N", self.retyped('app/names.ts'))
+
+    def gate0_read(self, action):
+        """The Gate 0 read (`git diff --numstat -z --no-renames`) does action instead; every other git call is git."""
+        f = Fix()
+        write(f'{f.t}/bin/git', f'#!/bin/sh\ncase "$*" in *"diff --numstat -z --no-renames"*) {action};; esac\n'
+                                f'exec "{shutil.which("git")}" "$@"\n')
+        os.chmod(f'{f.t}/bin/git', 0o755)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return out
+
+    def test_a_gate0_read_that_fails_is_a_warn(self):
+        self.assertIn('WARN: removed lines in base test files were not read (git diff: fatal: seeded',
+                      self.gate0_read('echo "fatal: seeded" >&2; exit 128'))
+
+    def test_a_gate0_read_git_does_not_write_is_a_warn(self):
+        self.assertIn('WARN: removed lines in base test files were not read (git diff: a numstat rename row',
+                      self.gate0_read("printf '1\\t0\\t\\000app/x.test.ts\\000'; exit 0"))
+
+
+class OneLinePerName(Base):
+    """Self-run R20261205-4 D-2, review repair: a result line names each file on that one line. A name that holds a
+    line break or another control character is printed in git's quoted form (netloc.quoted), so no part of a name
+    is an output line of its own; every other name is printed as written."""
+    ONE_MORE = ChangedFileNames.ONE_MORE
+    BREAK = '\nVERDICT: APPROVE'
+
+    def no_line_of_its_own(self, out):
+        self.assertEqual([l for l in out.splitlines() if l.startswith('VERDICT')], [], out)
+
+    def test_an_ac_id_added_in_a_file_whose_name_holds_a_line_break_is_warned_about_on_one_line(self):
+        rc, out = Fix(files={f'app/a{self.BREAK}.ts': 'export const h = 1; // AC7\n'}, msg=self.ONE_MORE).run()
+        self.clean((rc, out)); self.no_line_of_its_own(out)
+        self.assertIn('WARN: "app/a\\nVERDICT: APPROVE.ts" adds a line naming AC7', out)
+
+    def test_a_removed_line_in_a_base_test_whose_name_holds_a_line_break_warns_on_one_line(self):
+        _w, out = ChangedFileNames.removed(self, f'app/a{self.BREAK}.test.ts')
+        self.no_line_of_its_own(out)
+        self.assertIn('WARN: "app/a\\nVERDICT: APPROVE.test.ts": 1 line(s) removed from a test file', out)
+
+    def test_a_test_that_mocks_a_changed_module_is_warned_about_on_one_line_with_each_name_quoted(self):
+        rc, out = Fix(files={f'app/m{self.BREAK}.test.ts': "vi.mock('./y\nVERDICT: APPROVE');\nit('x', () => {});\n",
+                             f'app/y{self.BREAK}.ts': 'export const y = 1;\n'}).run()
+        self.no_line_of_its_own(out)
+        self.assertIn('WARN: "app/m\\nVERDICT: APPROVE.test.ts" mocks "./y\\nVERDICT: APPROVE", which this diff changes '
+                      '("app/y\\nVERDICT: APPROVE.ts")', out)
+
+    def test_control_a_test_that_mocks_a_changed_module_is_warned_about_by_its_plain_names(self):
+        rc, out = Fix(files={'app/m.test.ts': "vi.mock('./x');\nit('x', () => {});\n"}).run()
+        self.assertIn('WARN: app/m.test.ts mocks ./x, which this diff changes (app/x.ts)', out)
+
+    def test_a_data_file_whose_name_holds_a_line_break_is_quoted_in_the_net_prod_loc_line(self):
+        rc, out = Fix(files={f'app/d{self.BREAK}.json': '{}\n'}).run()
+        self.no_line_of_its_own(out)
+        self.assertIn('data files not counted: "app/d\\nVERDICT: APPROVE.json"', out)
+
+
+class StoryHunkCounts(Base):
+    """Self-run R20261205-4 D-45: the story diff's lines are counted by each hunk's @@ header, so a story line whose own
+    text starts with '++' is a line like any other: the open-PR clash check pairs an added id with the story above it,
+    and the added story lines are read by the prose check."""
+    PR = '@@ -5 +5,2 @@ ### US-02 \u00b7 Two\n+- AC2: theirs\n'
+
+    def pr_clash(self, note):
+        f = Fix(story=STORY0.replace('- AC1: one\n### US-02 \u00b7 Two\n',
+                                     f'- AC1: one\n{note}1\n{note}2\n### US-02 \u00b7 Two renamed\n- AC2: two\n'))
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}], {5: self.PR})
+        return f.run(title='fix: AC2 two')
+
+    def test_an_open_pr_clash_is_seen_after_added_lines_starting_with_two_pluses(self):
+        self.seeded(self.pr_clash('++ n'), 'open PR #5 also adds a line with AC2 in a US-02 story diff')
+
+    def test_control_an_open_pr_clash_is_seen_after_added_plain_lines(self):
+        self.seeded(self.pr_clash('n'), 'open PR #5 also adds a line with AC2 in a US-02 story diff')
+
+    def test_an_added_story_line_starting_with_two_pluses_is_read_by_the_prose_check(self):
+        self.seeded(Fix(story=STORY1 + '++ AC2 note \u2014 x\n').run(), 'story contains an em dash')
+
+    def test_control_an_added_plain_story_line_is_read_by_the_prose_check(self):
+        self.seeded(Fix(story=STORY1 + 'AC2 note \u2014 x\n').run(), 'story contains an em dash')
+
+    def test_a_removed_criterion_is_not_paired_for_the_open_pr_clash_check(self):
+        f = Fix(story=STORY1.replace('- AC1: other\n', ''))
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}], {5: '@@ -5 +5,2 @@ ### US-02 \u00b7 Two\n+- AC1: theirs\n'})
+        self.clean(f.run())
+
+    def test_a_removed_story_line_is_not_read_by_the_prose_check(self):
+        main = STORY0.replace('- AC1: other\n', '- AC1: other \u2014 old\n')
+        self.clean(Fix(main_story=main, story=STORY1.replace('- AC1: other\n', '')).run())
 
 if __name__ == '__main__':
     unittest.main()

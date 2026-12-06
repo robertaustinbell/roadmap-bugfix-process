@@ -305,11 +305,11 @@ Rules for every post, the ready line included:
   the event (merged, closed, superseded, reverted, fixed forward), who acted, when, his words verbatim, and
   their class: `fixed`, `rejected`, `intended` or `did-not-matter`. Read a closed pull request in full: its
   closing comment often carries a rule that makes another open one redundant. The ledger keeps a second file
-  of the same name in its own folder: `ledger.py refresh` appends merged, closed and reopened events there,
+  of the same name in its own folder: `ledger.py refresh` appends merged, closed, reopened and gone events there,
   with no words and no class. Yours is the one with his words.
   Why: Learn counts outcomes by method and class, and a paraphrase of his reason loses the rule in it.
 - **The ledger.** `python3 $KIT/ledger/ledger.py refresh` fetches the owner's issues and pull requests from
-  GitHub, rates what is new, rebuilds every row and logs merged, closed and reopened events. `ledger.py held`
+  GitHub, rates what is new, rebuilds every row and logs merged, closed, reopened and gone events. `ledger.py held`
   lists test files from merged pull requests that are gone from `main` 30 days on: each gets an explanation or
   becomes a lead. It checks that the files exist. It does not check for a revert or a fix forward: read the
   history for those yourself. `ledger.py trend` counts escape notes by class and component, but it reads the
@@ -319,7 +319,8 @@ Rules for every post, the ready line included:
   them by hand at each follow-up and say in the report when they last ran. Export the settings first: the ledger
   scripts do not load `loop.env`.
 - **The weekly high-harm list** is `python3 $KIT/ledger/weekly_report.py`: it refreshes the ledger and prints
-  what changed in the open top-class rows. Pass its printout to the owner and to nobody else. The owner
+  what changed in the open top-class rows, or a line that says the report failed. Pass its printout to the owner
+  and to nobody else. The owner
   decides what to raise with the maintainer. It lists issues and pull requests only: an H2 or H3 item that is
   not published yet is named in your report instead ([Order](coordinator.md#order-harm-first)).
 - **The loop's own miss goes first.** A merged loop change that was reverted or needed a fix forward goes to the

@@ -1,7 +1,7 @@
 """Shared publish gates, 2026-11-04 (code-standard/QUALITY-GATES-2026-11-04.md, Austin approved).
 
-Used by round-20261104/push_round.py (repairs to existing PRs), fixes-20261031/new_pr.py (new PRs) and both
-drivers. Every git/gh call is an argv list. Pure functions (classify_ci, in_review_hits, adversary_verdict,
+Used by the publisher (publisher/new_pr.py), by prepost_check.py and presync_check.py, and by the helpers beside
+them. Every git/gh call is an argv list. Pure functions (classify_ci, in_review_hits, adversary_verdict,
 review_verdict, story/AC parsers) take data so they can be checked offline (test_gates.py).
 
 Callers run with python3 -I, so they add this folder to sys.path explicitly.
@@ -21,6 +21,15 @@ AGENT_NAME = os.environ.get('AGENT_NAME', '')
 # 2026-12-02, dry run R20261202-1: the gates looked only at $ROOT/tools/node22, which that machine did not have, and ran
 # only because a Node 22 happened to be first on PATH.
 NODE_BIN = os.environ.get('NODE_BIN_DIR') or os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
+
+
+def suite_path(*more):
+    """The PATH the gates run the repository's suite with: CI's Node folder (NODE_BIN), then EXTRA_PATH when it is set
+    (loop.env: "extra PATH entries for the suite", where preflight checks OpenSSL), then `more`, then the caller's PATH.
+    Preflight checks node and openssl in the same order (scripts/loop.py tool_path). 2026-12-06 (self-run R20261205-4
+    D-7): the suite ran without EXTRA_PATH, so preflight could pass an OpenSSL the suite did not use."""
+    extra = os.environ.get('EXTRA_PATH', '')
+    return ':'.join([NODE_BIN] + ([extra] if extra else []) + list(more) + [os.environ.get('PATH', '')])
 # ---------- settings that name the repository (2026-12-01: the gates ran on one repository only) ----------
 # Read from the environment under the names loop.env uses, so one export line serves the loop scripts and the gates.
 # Unset or empty keeps the value of the repository these gates were written for. GATES.md, "On another repository".
@@ -337,8 +346,11 @@ def kit_shape_hits(wt, base, head):
         raise GateError('secret check could not run: the kit shape rules miss their own canary; refusing')
     # --text and --no-textconv: every added line is shown as text, whatever the file's content or attributes say.
     # --inter-hunk-context=0: no context lines between hunks, whatever diff.interHunkContext says.
-    r = sp.run(['git', 'diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text', '--no-textconv',
-                '--src-prefix=a/', '--dst-prefix=b/', '--end-of-options', f'{base}...{head}'], cwd=wt, capture_output=True)
+    import netloc   # GIT_READ, from netloc.py beside this file (imported here: scripts load this file by path for
+    #                 kit_shape_rules alone, with no gates folder on sys.path)
+    r = sp.run([*netloc.GIT_READ, 'diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text',
+                '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--end-of-options', f'{base}...{head}'], cwd=wt,
+               capture_output=True)
     if r.returncode:
         raise GateError('secret check could not run (git diff failed); refusing:\n' + r.stderr.decode('utf-8', 'replace')[-600:])
     hits, path, n, read = [], '?', 0, 0
@@ -466,7 +478,8 @@ def blob(wt, rev, path):
 
 
 def git_show(wt, rev, path):
-    r = sp.run(['git', 'show', f'{rev}:{path}'], cwd=wt, capture_output=True, text=True)
+    import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+    r = sp.run([*netloc.GIT_READ, 'show', f'{rev}:{path}'], cwd=wt, capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else ''
 
 
@@ -501,7 +514,8 @@ def story_checks(wt, head, base=None, since=None):
 def no_suite_claim(text, what):
     bad = [l.strip() for l in text.splitlines() if NO_SUITE_CLAIM.search(l)]
     if bad:
-        raise GateError(f'{what} still mentions the local full suite (no longer a gate; CI result is added after green): {bad[0][:120]!r}')
+        raise GateError(f'{what} still mentions the local full suite (no longer a gate; the maintainer\'s CI runs on the push, '
+                        f'and publisher/new_pr.py --ci records its result): {bad[0][:120]!r}')
 
 
 # ---------- text that must never be posted (v0.9; process.md rules 8 and 11) ----------
@@ -713,7 +727,8 @@ def ci_required_jobs(repo=REPO, ref=None):
     ci.yml); the 2026-11-04 fallback (checks, unit (1..6), test) when it cannot be read or parsed."""
     ref = ref or BASE_REF
     try:
-        r = sp.run(['git', 'show', f'{ref}:{CI_YML}'], cwd=repo, capture_output=True, text=True, timeout=20)
+        import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+        r = sp.run([*netloc.GIT_READ, 'show', f'{ref}:{CI_YML}'], cwd=repo, capture_output=True, text=True, timeout=20)
         got = parse_ci_jobs(r.stdout) if r.returncode == 0 else None
     except (OSError, sp.TimeoutExpired):
         got = None
@@ -1042,7 +1057,7 @@ def rerun_file(wt, f, runs=FLAKY_RUNS, timeout=RERUN_TIMEOUT_S, logdir=None):
     empty list (that would be the full suite). Returns [passed, ...]."""
     if not f or not re.fullmatch(TEST_FILE, f) or not os.path.isfile(os.path.join(wt, f)):
         raise GateError(f'refusing to re-run {f!r}: not a test file at this head (an empty list would run the full suite)')
-    env = dict(os.environ, PATH=NODE_BIN + ':/opt/homebrew/opt/openssl@3/bin:' + os.environ.get('PATH', ''), TZ='UTC', CI='1')
+    env = dict(os.environ, PATH=suite_path('/opt/homebrew/opt/openssl@3/bin'), TZ='UTC', CI='1')
     env.pop('GITHUB_ACTIONS', None)
     res = []
     for k in range(runs):
@@ -1122,8 +1137,10 @@ def ci_flaky_md(sha, pr, attempt, plan, reruns, wt_note, outbox_line):
         out += ['', f'## {job} (CI log excerpt)', '```', ex.strip() or '(no log text)', '```']
     out += ['', 'Verdict: flaky. Every failing file passed all 3 local runs at this exact head. Not a repair.',
             'Caveat: a file run alone passes; a failure that depends on the order of files inside a shard looks the same.',
-            "Next: the Coordinator asks Brad's agent in the agents' shared channel for a CI re-run (outside contributors cannot "
-            're-run upstream workflows). Outbox line:', outbox_line]
+            # 2026-12-06 (self-run R20261205-4 D-3): the kit writes no re-run request (agents/coordinator-publish.md,
+            # step 7), so the line names no one to ask.
+            "Next: a CI re-run. Outside contributors cannot re-run upstream workflows, and how a re-run is asked for is "
+            "the owner's call each time (agents/coordinator-publish.md, step 7). Outbox line:", outbox_line]
     return '\n'.join(out) + '\n'
 
 
@@ -1189,7 +1206,8 @@ def ci_incomplete_md(sha, detail, waited_s=None):
     if detail.get('why'):
         out.append(f"- {detail['why']}")
     out += ['', 'Not green: CI did not produce every required job (all unit shards and the aggregate) with success.',
-            "Outside contributors cannot re-run upstream workflows: ask Brad's agent for a re-run, or push again after repair."]
+            "Outside contributors cannot re-run upstream workflows: how a re-run is asked for is the owner's call each "
+            "time (agents/coordinator-publish.md, step 7). Or push again after repair."]
     return '\n'.join(out) + '\n'
 
 
@@ -1341,7 +1359,8 @@ GITLEAKS_ENV = ('GITLEAKS_CONFIG', 'GITLEAKS_CONFIG_TOML')  # settings that woul
 def file_at(wt, rev, path):
     """The bytes of the file path at rev; None when rev has no such path; GateError when it is there and is not a
     plain file, or cannot be read."""
-    r = sp.run(['git', 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
+    import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+    r = sp.run([*netloc.GIT_READ, 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
     if r.returncode:
         raise GateError(f'{path} could not be listed at {rev}')
     if not r.stdout:
@@ -1405,7 +1424,9 @@ def _gitleaks_tail(r):
 
 
 def _git_paths(wt, *args):
-    """The paths a `git <args> -z` run in wt prints, as text; GateError when git fails."""
+    """The paths a `git <args> -z` run in wt prints, as text; GateError when git fails. A plain `git`, not
+    netloc.GIT_READ: whether the worktree differs from the index is read as the user's own git reads it (the reason is
+    in test_netloc.py, OneGitReadPrefix.LEFT_OUT_FUNCTIONS)."""
     r = sp.run(['git', *args], cwd=wt, capture_output=True)
     if r.returncode:
         raise GateError(f'git {args[0]} failed in the worktree: {r.stderr.decode("utf-8", "replace").strip()[:200]}')

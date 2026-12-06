@@ -234,6 +234,22 @@ class FailedReads(Base):
         self.assertEqual(self.save('--only', 'open-prs')[0], 1)
         self.assertEqual(self.listing(), ['READ-AT.txt', 'open-prs.json.exit'])
 
+    def test_a_list_read_that_prints_json_that_is_not_a_list_is_a_failed_read(self):
+        # `{}` is not an empty list: neither list is written (self-run R20261205-4 D-36). open-prs.json, a list the
+        # gate reads, gets a receipt of 1; issues.json has no receipt on a read of GitHub.
+        for only, key, name, left in (('open-prs', 'pr list', 'open-prs.json', ['READ-AT.txt', 'open-prs.json.exit']),
+                                      ('issues', 'issue list', 'issues.json', ['READ-AT.txt'])):
+            for text in ('{}', '5'):
+                with self.subTest(read=key, text=text):
+                    shutil.rmtree(self.sd, True)
+                    self.gh.answers[key] = text
+                    rc, out = self.save('--only', only)
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn('FAILED: ' + name, out)
+                    self.assertEqual(self.listing(), left)
+                    if only == 'open-prs':
+                        self.assertEqual(self.read('open-prs.json.exit'), '1\n')
+
 
 class NoRemote(Base):
     def test_no_fetch_writes_none_by_fact_and_calls_nothing(self):
@@ -369,6 +385,51 @@ class UserDiffSettings(Base):
                 finally:
                     for c in config:
                         git(self.clone, 'config', '--unset', c[0])
+
+
+class BranchFileNames(Base):
+    """Self-run R20261205-4 D-18: the story_diff of each saved branch names a file that holds that branch's own story
+    diff, also for two branch names that differ only by '/' against '-'. A name that has no other branch's file keeps
+    the file name it had."""
+    def add_branch(self, name, line):
+        seed = os.path.join(self.tmp, 'seed')
+        git(seed, 'checkout', '-q', '-b', name, 'main')
+        with open(os.path.join(seed, STORY), 'a') as f:
+            f.write(line)
+        git(seed, 'commit', '-q', '-am', name)
+        git(seed, 'push', '-q', self.up, f'{name}:{name}')
+        git(seed, 'checkout', '-q', 'main')
+
+    def rows(self):
+        return {r['name']: r for r in json.loads(self.read('branches.json'))}
+
+    def test_two_names_that_differ_only_by_slash_or_dash_each_keep_their_own_diff(self):
+        self.add_branch('claude/fix/x', '- AC3 three\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertEqual(rc, 0, out)
+        rows = self.rows()
+        self.assertEqual(rows['claude/fix-x']['story_diff'], 'branches/claude-fix-x.diff')
+        other = rows['claude/fix/x']['story_diff']
+        self.assertNotEqual(other, 'branches/claude-fix-x.diff')
+        self.assertIn('+- AC2 two', self.read('branches/claude-fix-x.diff'))
+        self.assertNotIn('+- AC3 three', self.read('branches/claude-fix-x.diff'))
+        self.assertIn('+- AC3 three', self.read(other))
+        self.assertNotIn('+- AC2 two', self.read(other))
+
+    def test_control_a_name_with_no_twin_keeps_its_file_name(self):
+        self.add_branch('claude/fix-y', '- AC3 three\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.rows()['claude/fix-y']['story_diff'], 'branches/claude-fix-y.diff')
+
+    def test_a_second_file_name_another_branch_has_taken_is_a_failed_read(self):
+        import hashlib
+        self.add_branch('claude/fix/x', '- AC3 three\n')
+        self.add_branch('claude/fix-x-' + hashlib.sha256(b'claude/fix/x').hexdigest()[:12], '- AC4 four\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertNotEqual(rc, 0, out)
+        self.assertEqual(self.read('branches.json.exit'), '1\n')
+        self.assertFalse(os.path.exists(os.path.join(self.out, 'branches.json')))
 
 
 class TheGateReadsWhatWasSaved(Base):

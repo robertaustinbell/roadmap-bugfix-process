@@ -327,7 +327,7 @@ The publish gates and the ledger have their own tests:
 
 ```sh
 cd gates
-python3 -m unittest test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts test_surfaces test_new_pr test_other_repo test_timeshift test_run_mutants
+python3 -m unittest test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts test_surfaces test_new_pr test_other_repo test_timeshift test_timeshift_clauses test_timeshift_edge_clock test_run_mutants test_replay_counts
 python3 run_mutants.py                   # delete each blocking check: its seeded test must fail
 cd ../ledger
 python3 -m unittest discover -p 'test_*.py'   # every ledger test file

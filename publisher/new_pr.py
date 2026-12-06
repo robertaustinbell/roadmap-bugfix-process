@@ -55,6 +55,7 @@ sys.path.insert(0, GATES_DIR)
 import gates as G  # noqa: E402
 from gates import GateError, run  # noqa: E402
 import pr_facts as PF  # noqa: E402  (2026-11-19: stale-prone facts generated at publish time)
+import netloc as NL  # noqa: E402  (GIT_READ: the one start of a git read whose output is parsed)
 import subprocess as sp  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -187,6 +188,8 @@ def on_head(wt, head):
 
 
 def clean(wt):
+    # Plain git, as the user's own `git status` (self-run R20261205-4 D-46, review repair): the user's attributes file
+    # wrote the checkout, so it reads it back; without it a clean eol=crlf checkout reads as changed.
     if run(['git', 'status', '--porcelain', '--untracked-files=no'], wt):
         raise GateError('worktree dirty')
 
@@ -311,7 +314,8 @@ def above_base(wt, head, base_sha):
 
 
 def merges(wt, head, base_sha):
-    mt = sp.run(['git', 'merge-tree', '--write-tree', '--name-only', base_sha, head], cwd=wt, capture_output=True, text=True)
+    mt = sp.run([*NL.GIT_READ, 'merge-tree', '--write-tree', '--name-only', base_sha, head], cwd=wt, capture_output=True,
+                text=True)
     if mt.returncode:
         raise GateError(f'conflicts with current {G.BASE_REF}:\n' + mt.stdout[-1500:])
 

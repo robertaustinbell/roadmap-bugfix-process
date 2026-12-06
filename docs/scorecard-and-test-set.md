@@ -43,7 +43,7 @@ Older numbers, keyed to the v0.3.1 finders: [data/scorecard-baseline.md](../data
 Raw rows: [data/pr-outcomes.csv](../data/pr-outcomes.csv). Regenerate the raw rows:
 
 ```sh
-python3 scripts/data/pr_outcomes.py --author <your-github-login> --maintainer DrBradStanfield > data/pr-outcomes.csv
+python3 scripts/data/pr_outcomes.py --author <your-github-login> --maintainer DrBradStanfield --out data/pr-outcomes.csv
 ```
 
 ### Which rows count

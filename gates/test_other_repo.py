@@ -407,6 +407,26 @@ class Presync(Base):
         self.assertEqual(rc, 0, out)
         self.assertFalse(os.path.exists(log))
 
+    def test_the_scanner_tests_run_with_extra_path_after_the_node_folder(self):
+        """2026-12-06 (self-run R20261205-4 D-7): EXTRA_PATH is "extra PATH entries for the suite" (loopenv.py), the
+        folder preflight checks OpenSSL in; the scanner tests run with it right after the Node folder
+        (gates.suite_path). A stand-in node in NODE_BIN_DIR records the PATH it was started with."""
+        import shutil
+        real = shutil.which('node')
+        if not real:
+            self.skipTest('needs node')
+        f = Plain(files={'checks/scan.test.ts': "it('ok', () => {});\n", 'node_modules/vitest/vitest.mjs': TS.FAKE_VITEST})
+        d, log, extra = f'{f.t}/node-bin', f'{f.t}/node-path.log', f'{f.t}/openssl3/bin'
+        TP.write(f'{d}/node', f'#!/bin/sh\necho "$PATH" >> "{log}"\nexec "{real}" "$@"\n'); os.chmod(f'{d}/node', 0o755)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d, EXTRA_PATH=extra)
+        self.assertEqual((rc, lines(out, 'FAIL: ')), (0, []), out)
+        self.assertEqual(TN.read(log).splitlines()[0].split(':')[:2], [d, extra])
+        os.remove(log)
+        rc, out = f.presync(SCANNER_TESTS='checks/*.test.ts', NODE_BIN_DIR=d, EXTRA_PATH=None)   # control: unset
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(extra, TN.read(log))
+        self.assertNotIn('::', TN.read(log).splitlines()[0])
+
     def test_a_stop_or_an_unhandled_error_still_ends_with_the_summary_line(self):
         f = Plain()
         rc, out = f._run([TS.SCRIPT, '--worktree', '/etc'], {})
@@ -916,9 +936,55 @@ class Shared(unittest.TestCase):
         self.assertEqual(G.kit_shape_rules('k = "sk-' + 'aB3dE6gH9jK2mN5pQ8sT1v"'), ['sk_key'])
         for plain in ('<div class="task-list-item-checkbox-wrapper-large">', '.mask-image-gradient-to-bottom-right {}',
                       'class="sk-loader-spinning-circle-fade-large"', "const t = 'test-token-good';",
-                      'commit 12194a85a7f7c90d06104f487d88cb8d83dc4246', 'the ghp_ prefix names a token'):
+                      'commit 12194a85a7f7c90d06104f487d88cb8d83dc4246', 'the ghp_ prefix names a token',
+                      # sk_key needs a digit and an upper-case letter in the match (self-run R20261205-4 D-40)
+                      'k = "sk-' + 'Loader-Spinning-Circle-Fade-Large"', 'k = "sk-' + 'ab3de6gh9jk2mn5pq8st1v"'):
             with self.subTest(plain):
                 self.assertEqual(G.kit_shape_rules(plain), [])
+
+    def test_each_kit_shape_rule_names_its_own_shape(self):
+        """2026-12-06 (self-run R20261205-4 D-34): each of the kit's shape rules trips on its own shape, and on it
+        alone. Assembled at run time, so this file holds no such text."""
+        for name, line in (('github_token', f"t = '{TOKEN}'"), ('github_pat', 't = ' + 'github' + '_pat_' + 'Zq7Wm3Kx' * 3),
+                           ('sk_key', 'k = "sk-' + 'aB3dE6gH9jK2mN5pQ8sT1v"'), ('aws_key_id', 'key = ' + 'AK' + 'IA' + 'ZQ7WM3KXPT9RAB12'),
+                           ('slack_token', 't = ' + 'xo' + 'xb-' + '1234-Zq7Wm3Kx'),
+                           ('jwt', 't = ' + 'ey' + 'J' + 'Zq7Wm3Kx' + '.' + 'Pt9RAb12' + '.' + 'Cd34Ef56'),
+                           ('private_key', '-----BEGIN RSA ' + 'PRIVATE KEY-----')):
+            with self.subTest(name):
+                self.assertEqual(G.kit_shape_rules(line), [name])
+
+    def test_an_sk_word_without_a_digit_or_an_upper_case_letter_is_not_a_key(self):
+        """kit_shape_rules: 'sk_key' needs a digit, a lower-case and an upper-case letter in the match, so a long
+        hyphenated word is not a key. The lines below lack a digit or an upper-case letter (the match always holds
+        the lower-case 'sk'); the control has all three, assembled at run time so this file holds no such text."""
+        for line in ('class="sk-LoaderSpinningCircleFadeLarge"', 'class="sk-loader-spinning-circle-2x-large"'):
+            with self.subTest(line):
+                self.assertEqual(G.kit_shape_rules(line), [])
+        self.assertEqual(G.kit_shape_rules('class="sk-' + 'LoaderSpinningCircle' + '2xLarge"'), ['sk_key'])
+
+    def test_no_file_of_the_kit_trips_a_kit_shape_rule(self):
+        """2026-12-06 (self-run R20261205-4 D-34, review repair): no line of any file of the kit trips the kit's shape
+        rules, so the kit's own publisher never refuses a kit branch for a literal in a test. Every tracked file is read
+        (git ls-files; every file under the kit folder but .git and __pycache__ when git cannot list them), since the
+        branch's own diff against main is not there in CI. A shape a test needs is assembled at run time."""
+        root = os.path.dirname(HERE)
+        r = sp.run(['git', 'ls-files', '-z'], cwd=root, capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            names = [n for n in r.stdout.decode('utf-8', 'surrogateescape').split('\0') if n]
+        else:
+            names = []
+            for d, subs, files in os.walk(root):
+                subs[:] = [s for s in subs if s not in ('.git', '__pycache__')]
+                names += [os.path.relpath(os.path.join(d, f), root) for f in files]
+        self.assertGreater(len(names), 100)
+        hits = []
+        for name in names:
+            path = os.path.join(root, name)
+            if os.path.isfile(path):
+                with open(path, 'rb') as fh:
+                    for n, line in enumerate(fh.read().decode('utf-8', 'replace').split('\n'), 1):
+                        hits += [f'{name}:{n} {rule}' for rule in G.kit_shape_rules(line)]
+        self.assertEqual(hits, [])
 
 
 class KitShapeAddedLines(unittest.TestCase):

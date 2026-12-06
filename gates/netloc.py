@@ -46,11 +46,39 @@ def _rev(value):
     return m.group(0)   # the text the pattern matched
 
 
+# The one start of every git read in gates/ and publisher/ whose output a gate parses (self-run R20261205-4 D-1). The
+# user's git config does not change what is read: names come back as written, not in git's quoted form
+# (core.quotePath=false), and whether a file is binary comes from git's own look at it and the repository's attributes,
+# not from the user's own attributes file (core.attributesFile).
+GIT_READ = ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}')
+
+
+def numstat_rows(out):
+    """[(added, deleted, path, old path or None)] from `git diff --numstat -z` (self-run R20261205-4 D-2). With -z
+    every name is written as it is, a space, a tab or a quote mark included. A renamed or copied file is one row with
+    its new path and its old one; a binary file's counts are '-'. ValueError for output git does not write."""
+    rows, parts, i = [], out.split('\0'), 0
+    while i < len(parts):
+        if not parts[i]:
+            i += 1
+            continue
+        add, dele, path = parts[i].split('\t', 2)
+        old = None
+        if not path:   # renamed or copied: the old and the new name follow, each ended by a NUL
+            if i + 2 >= len(parts) or not parts[i + 1] or not parts[i + 2]:
+                raise ValueError(f'a numstat rename row without both names: {parts[i][:120]!r}')
+            old, path = parts[i + 1], parts[i + 2]
+            i += 3
+        else:
+            i += 1
+        rows.append((add, dele, path, old))
+    return rows
+
 # The user's git config does not change what is counted: --inter-hunk-context=0 keeps two nearby edits two hunks with
 # no context line between them (count_revs stops reading a hunk at the first line that is not '-', '+' or '\\'),
 # whatever diff.interHunkContext says, and --no-textconv counts the file's own lines, not a diff driver's conversion.
 # --text: a code file git would call binary (a NUL byte in it) is counted line by line, not skipped.
-GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text',
+GIT_DIFF = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text',   # after GIT_READ
             '--src-prefix=a/', '--dst-prefix=b/', '-M', '-U0', '--inter-hunk-context=0']
 
 
@@ -78,6 +106,34 @@ def _unquote(q):
     return out.decode('utf-8', 'replace')
 
 
+_C_LETTERS = {v: k for k, v in C_ESCAPES.items() if k.isalpha()}   # 7 -> 'a' ... 13 -> 'r'
+
+
+def _breaks(c):
+    """A character a printed name never holds as it is: a control character (C0, DEL, C1) or a line or paragraph
+    separator, any of which can end the line the name is printed on."""
+    o = ord(c)
+    return o < 0x20 or 0x7f <= o <= 0x9f or o in (0x2028, 0x2029)
+
+
+def quoted(name):
+    """name as one printed line (self-run R20261205-4 D-2, review repair). A name that holds a control character or a
+    line or paragraph separator, or that starts with a quote mark, is written as git quotes a name: in double quotes,
+    \\a \\b \\t \\n \\v \\f \\r for those characters, octal for each UTF-8 byte of the others, and the quote mark and the
+    backslash escaped. Every other name is written as it is, as git writes it under core.quotePath=false."""
+    if not name.startswith('"') and not any(_breaks(c) for c in name):
+        return name
+    out = []
+    for c in name:
+        if c in '"\\':
+            out.append('\\' + c)
+        elif _breaks(c):
+            out += ['\\' + _C_LETTERS[b] if b in _C_LETTERS else f'\\{b:03o}' for b in c.encode('utf-8')]
+        else:
+            out.append(c)
+    return '"' + ''.join(out) + '"'
+
+
 def header_path(line):
     """The path a '--- a/...' or '+++ b/...' diff header line names, without the prefix; None for /dev/null. git ends a
     name that holds a space with a tab, and writes a name holding a quote mark, a backslash, a control character or
@@ -94,6 +150,31 @@ def header_path(line):
     if not p.startswith(want):
         raise ValueError(f'a diff header without its {want} prefix: {line[:120]!r}')
     return p[2:]
+
+
+def hunk_body(diff):
+    """(sign, old line number, new line number, text) for each removed ('-') and added ('+') line of a -U0 diff, numbered
+    from its @@ header (self-run R20261205-4 D-45). The header's counts say how many lines are the hunk's own, so a line
+    whose text starts with '--' or '++' is one of them, not a '---' or '+++' file header, and a line after them is
+    not. Lines are split at '\\n' only, as git counts them; a '\\ No newline' marker is skipped."""
+    o = n = left_o = left_n = 0
+    for line in diff.split('\n'):
+        if left_o or left_n:
+            if line.startswith('-') and left_o:
+                yield '-', o, n, line[1:]
+                o, left_o = o + 1, left_o - 1
+                continue
+            if line.startswith('+') and left_n:
+                yield '+', o, n, line[1:]
+                n, left_n = n + 1, left_n - 1
+                continue
+            if line.startswith('\\'):
+                continue
+            left_o = left_n = 0
+        m = HUNK.match(line)
+        if m:
+            o, left_o = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+            n, left_n = int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)
 
 
 def kind(path):
@@ -115,7 +196,14 @@ def kind(path):
 
 
 def _after_close(s):
+    """A further /* ... */ or {/* ... */}, or a /* left open, is not code."""
     rest = s.split('*/', 1)[1].strip().lstrip('}').strip()
+    while rest.startswith(('/*', '{/*')):
+        brace, inside = rest.startswith('{'), rest.split('/*', 1)[1]
+        if '*/' not in inside:
+            return False
+        rest = inside.split('*/', 1)[1].strip()
+        rest = rest[1:].strip() if brace and rest.startswith('}') else rest
     return bool(rest) and not rest.startswith('//')
 
 
@@ -181,13 +269,13 @@ def code_lines(text, path):
 
 
 def _show(wt, rev, path):
-    p = sp.run(['git', 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
+    p = sp.run([*GIT_READ, 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
     return p.stdout.decode('utf-8', 'replace') if p.returncode == 0 else ''
 
 
 def count_revs(wt, old, new):
     """Net code lines between two revisions, each changed line judged against its whole file."""
-    diff = sp.run(['git', *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
+    diff = sp.run([*GIT_READ, *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
                   check=True).stdout.decode('utf-8', 'replace')
     files, data_files = {}, set()
     old_path = new_path = path = None
@@ -315,6 +403,6 @@ if __name__ == '__main__':
     r = count(wt, base, head)
     print(fmt(r))
     for p, (ad, dl) in sorted(r['files'].items()):
-        print(f'  {p}: +{ad} / -{dl}')
+        print(f'  {quoted(p)}: +{ad} / -{dl}')
     if r['data_files']:
-        print('  data files changed, not counted: ' + ', '.join(r['data_files']))
+        print('  data files changed, not counted: ' + ', '.join(quoted(d) for d in r['data_files']))

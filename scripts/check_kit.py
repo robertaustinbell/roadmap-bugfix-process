@@ -97,7 +97,22 @@ def git_files(root):
 
 FENCE_RE = re.compile(r'( *)(`{3,}|~{3,})')
 LIST_ITEM_RE = re.compile(r'( *)([-+*]|[0-9]{1,9}[.)])( +|$)')
-HEADING_RE = re.compile(r' {0,3}#{1,6}(?: |$)')
+HEADING_RE = re.compile(r' {0,3}(#{1,6})(?:[ \t]+|$)')   # the one heading rule: active(), anchors(), sections()
+
+
+def heading(ln):
+    """(level, text) when the line is a heading as GitHub (CommonMark) reads it, else None: up to 3 spaces, 1 to 6
+    '#', then a space, a tab or the end of the line. An optional closing run of '#' is not part of the text when a
+    space or a tab comes before it, or when it is all there is. A line scan: linear on any line (self-run
+    R20261205-4 D-15; the old pattern `^(#{1,6})\\s+(.+?)\\s*#*\\s*$` took no indented heading and was super-linear)."""
+    m = HEADING_RE.match(ln)
+    if not m:
+        return None
+    text = ln[m.end():].rstrip(' \t')
+    core = text.rstrip('#')
+    if core and core[-1] not in ' \t':     # a '#' with no space or tab before it is part of the text
+        return len(m.group(1)), text
+    return len(m.group(1)), core.rstrip(' \t')
 
 
 def active(md, indented=True):
@@ -249,18 +264,20 @@ def anchors(md):
 
 
 def headings(md):
-    return [m.group(2).strip() for m in re.finditer(r'^(#{1,6})\s+(.+?)\s*#*\s*$', active(md), re.M)]
+    """The text of every heading with text, outside comments and code (heading())."""
+    return [h[1] for h in map(heading, active(md).split('\n')) if h and h[1]]
 
 
 def sections(md):
-    """heading -> text until the next heading of the same or higher level."""
+    """heading -> text until the next heading of the same or higher level. A heading with no text has no entry of its
+    own but still ends the section above it."""
     a = active(md).split('\n')
-    hs = [(i, len(m.group(1)), m.group(2).strip()) for i, ln in enumerate(a)
-          for m in [re.match(r'^(#{1,6})\s+(.+?)\s*#*\s*$', ln)] if m]
+    hs = [(i, h[0], h[1]) for i, ln in enumerate(a) for h in [heading(ln)] if h]
     out = {}
     for k, (i, lvl, name) in enumerate(hs):
         end = next((j for j, lv, _ in hs[k + 1:] if lv <= lvl), len(a))
-        out.setdefault(name, []).append('\n'.join(a[i + 1:end]))
+        if name:
+            out.setdefault(name, []).append('\n'.join(a[i + 1:end]))
     return out
 
 

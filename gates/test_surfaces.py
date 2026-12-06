@@ -592,5 +592,40 @@ class UserDiffSettings(unittest.TestCase):
     def test_control_two_near_edits_are_listed_with_no_diff_setting(self):
         self.rows()
 
+
+class StoryFileSetting(unittest.TestCase):
+    """Self-run R20261205-4 D-22: the story file is the STORY_FILE setting (GATES.md, "On another repository"; the
+    path gates.py reads for prepost_check.py), so an added criterion in it is listed. A file named user-stories.md is
+    listed as before. Each row runs diff_rows in a fresh interpreter with the setting in its environment, as a Fixer's
+    shell has it. The first two rows are the item's sealed witness."""
+    def story_rows(self, story_file, path):
+        diff = f'diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -3,0 +4 @@\n+- AC9: every x is listed\n'
+        code = ('import json, sys; sys.path.insert(0, sys.argv[1]); import surfaces; '
+                'print(json.dumps([r for r in surfaces.diff_rows(sys.stdin.read()) if r[0] == "story line"]))')
+        env = dict(os.environ, STORY_FILE=story_file)
+        p = sp.run([sys.executable, '-I', '-c', code, os.path.dirname(os.path.abspath(__file__))], input=diff, capture_output=True, text=True, env=env)
+        if p.returncode:
+            raise AssertionError(p.stderr)
+        return json.loads(p.stdout)
+
+    def test_an_added_criterion_in_the_story_file_the_setting_names_is_listed(self):
+        self.assertEqual(self.story_rows('docs/stories.md', 'docs/stories.md'),
+                         [['story line', 'docs/stories.md:4', '- AC9: every x is listed']])
+
+    def test_control_an_added_criterion_in_the_default_story_file_is_listed(self):
+        self.assertEqual(self.story_rows('docs/user-stories.md', 'docs/user-stories.md'),
+                         [['story line', 'docs/user-stories.md:4', '- AC9: every x is listed']])
+
+    def test_another_markdown_file_is_not_a_story_file(self):
+        self.assertEqual(self.story_rows('docs/stories.md', 'docs/other.md'), [])
+
+    def test_control_a_file_named_user_stories_md_is_still_listed_under_another_setting(self):
+        self.assertEqual(self.story_rows('docs/stories.md', 'old/user-stories.md'),
+                         [['story line', 'old/user-stories.md:4', '- AC9: every x is listed']])
+
+    def test_control_with_no_story_file_a_file_named_user_stories_md_is_still_listed(self):
+        self.assertEqual(self.story_rows('none', 'docs/user-stories.md'),
+                         [['story line', 'docs/user-stories.md:4', '- AC9: every x is listed']])
+
 if __name__ == '__main__':
     unittest.main()

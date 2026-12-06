@@ -235,6 +235,28 @@ class Worktree(Base):
         f = Folder(); TP.write(f'{f.wt}/app/x.ts', 'export const a = 3;\n')
         self.refused(f.publish(), 'worktree dirty')
 
+    def crlf_checkout(self, wt, t):
+        """Self-run R20261205-4 D-46, review repair: the user's attributes file sets eol=crlf, and app/x.ts is checked
+        out again under it and touched, so git reads it again."""
+        TP.write(f'{t}/attrs', '*.ts text eol=crlf\n')
+        TP.git(wt, 'config', 'core.attributesFile', f'{t}/attrs')
+        os.remove(f'{wt}/app/x.ts'); TP.git(wt, 'checkout', '--', 'app/x.ts')
+        later = os.path.getmtime(f'{wt}/app/x.ts') + 10
+        os.utime(f'{wt}/app/x.ts', (later, later))
+
+    def test_a_clean_worktree_under_a_user_eol_attributes_file_is_clean(self):
+        """Whether the worktree is clean is read by plain git, as the user's own `git status` reads it."""
+        f = TP.Fix(); self.crlf_checkout(f.wt, f.t)
+        with open(f'{f.wt}/app/x.ts', 'rb') as fh:
+            self.assertIn(b'\r\n', fh.read())
+        publisher().clean(f.wt)
+
+    def test_control_a_changed_file_under_the_same_attributes_file_is_refused(self):
+        f = TP.Fix(); self.crlf_checkout(f.wt, f.t)
+        TP.write(f'{f.wt}/app/x.ts', 'export const a = 3;\r\n')
+        with self.assertRaisesRegex(G.GateError, 'worktree dirty'):
+            publisher().clean(f.wt)
+
     def test_head_mismatch_is_refused(self):
         f = Folder()
         TP.write(f'{f.folder}/STATE.json', json.dumps({'worktree': f.wt, 'branch': 'fix/x', 'head': f.other}))
@@ -783,6 +805,54 @@ class CiStep(unittest.TestCase):
 
     def test_control_a_green_head_exits_0_with_one_ready_line(self):
         self.assertEqual(self.step('green'), (0, [(7, self.HEAD)]))
+
+    def recorded_step(self, argv, pushed_ago):
+        """2026-12-06 (self-run R20261205-4 D-42): ci_step with GitHub and CI's wait replaced by stand-ins that report
+        a pending head, and the real write_ci_result. PUSHED's time is pushed_ago seconds back. Returns (exit status,
+        the timeouts wait_ci was given, the files in the folder)."""
+        from unittest import mock
+        import contextlib, io, time
+        H = self.HEAD
+        F = check_folder({'PUSHED': f'{H}\n'})
+        t = time.time() - pushed_ago
+        os.utime(f'{F}/PUSHED', (t, t))
+        waits = []
+
+        def wait(h, timeout_s=None, **kw):
+            waits.append(timeout_s); return 'pending', {'missing_jobs': ['unit (2)']}
+        patches = [
+            mock.patch.object(self.NP, 'load_state', lambda F: ({}, 'fix/x', H)),
+            mock.patch.object(self.NP, 'ledger_rec', lambda branch: {'number': 7}),
+            mock.patch.object(self.NP, 'CI_LEDGER', os.path.join(F, 'ci.jsonl')),
+            mock.patch.object(G, 'gh_json', lambda args, **kw: {'headRefOid': H, 'state': 'OPEN'}),
+            mock.patch.object(G, 'wait_ci', wait),
+            mock.patch.object(G, 'append_outbox', lambda *a: self.fail('a ready line for a head that is not green')),
+        ]
+        for p in patches:
+            p.start(); self.addCleanup(p.stop)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.NP.ci_step(F, argv)
+        return rc, waits, sorted(os.listdir(F))
+
+    def test_the_ci_wait_is_the_value_after_wait(self):
+        """new_pr.py --ci waits 30 minutes "unless --wait <seconds>" (agents/coordinator-publish.md, step 7)."""
+        self.assertEqual(self.recorded_step(['--ci', '--wait', '5'], 0)[:2], (75, [5]))
+
+    def test_control_with_no_wait_value_the_ci_wait_is_the_ci_timeout(self):
+        self.assertEqual(self.recorded_step(['--ci'], 0)[:2], (75, [G.CI_TIMEOUT_S]))
+
+    def test_a_head_pending_past_the_ci_timeout_since_the_push_is_incomplete(self):
+        """write_ci_result turns a pending head into CI-INCOMPLETE.md once CI_TIMEOUT_S have passed since the push;
+        ci_step gives it PUSHED's time, so a head whose CI jobs never appear ends, exit 1."""
+        rc, _, files = self.recorded_step(['--ci'], G.CI_TIMEOUT_S + 60)
+        self.assertEqual(rc, 1)
+        self.assertIn('CI-INCOMPLETE.md', files)
+
+    def test_control_a_head_pushed_just_now_and_pending_stays_pending(self):
+        rc, _, files = self.recorded_step(['--ci'], 0)
+        self.assertEqual(rc, 75)
+        self.assertIn('CI-PENDING', files)
+        self.assertNotIn('CI-INCOMPLETE.md', files)
 
 
 class Go(Base):

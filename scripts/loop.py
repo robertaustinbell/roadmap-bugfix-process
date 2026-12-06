@@ -211,6 +211,9 @@ def prs_file():
 
 
 def known_prs():
+    """{pr number: its line} from prs.jsonl. Each line is a JSON object with a whole-number "pr", as add_prs writes
+    it. Any other line (not JSON, not an object, no "pr", a "pr" that is not a whole number) ends the command with
+    the one repair line that names it, never a traceback (self-run R20261205-4 D-8)."""
     out = {}
     p = prs_file()
     if os.path.exists(p):
@@ -220,8 +223,11 @@ def known_prs():
                     try:
                         r = json.loads(ln)
                     except ValueError:
+                        r = None
+                    pr = r.get('pr') if isinstance(r, dict) else None
+                    if not isinstance(pr, int) or isinstance(pr, bool):
                         sys.exit(f'loop.py: {p}:{n} is damaged; repair it by hand')
-                    out[int(r['pr'])] = r
+                    out[pr] = r
     return out
 
 
@@ -232,19 +238,31 @@ def add_prs(nums, **rec):
             f.write(json.dumps({'pr': n, 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), **rec}) + '\n')
 
 
+OPEN_PR_LIMIT = 1000
+
+
 def open_upstream_prs():
-    """(problem, [numbers]) for open PRs by GH_FORK_OWNER on upstream."""
+    """(problem, [numbers]) for open PRs by GH_FORK_OWNER on upstream. A read that returns OPEN_PR_LIMIT PRs, the most
+    it asks for, may be cut short: it is a problem, as scripts/save_reads.py says of such a read. An answer that is
+    not a JSON list of PRs, each with a number, is a problem too."""
     owner = env('GH_FORK_OWNER')
     if not owner:
         return 'GH_FORK_OWNER is not set', []
     rc, out, err = sh(['gh', 'pr', 'list', '-R', up(), '--author', owner, '--state', 'open',
-                       '--limit', '1000', '--json', 'number'])
+                       '--limit', str(OPEN_PR_LIMIT), '--json', 'number'])
     if rc:
         return f'could not list open PRs on {up()}: {err or out}', []
     try:
-        return '', sorted(int(x['number']) for x in json.loads(out or '[]'))
+        prs = json.loads(out)   # nothing at all is not an answer: an empty list prints []
+        if not isinstance(prs, list):   # `{}` is not an empty list
+            raise TypeError('not a list')
+        nums = sorted(int(x['number']) for x in prs)
     except (ValueError, KeyError, TypeError):
         return f'unreadable answer from gh pr list: {out[:200]}', []
+    if len(nums) >= OPEN_PR_LIMIT:
+        return (f'{len(nums)} open PRs, the number one read asks for, so the list may be cut short; '
+                f'could not list every open PR on {up()}'), []
+    return '', nums
 
 
 NO_REMOTE_NOTE = 'NO_FETCH=1: this repository has no remote, so there are no pull requests to reconcile; gh was not called'
@@ -358,8 +376,13 @@ def yaml_without_comments(text):
 
 
 def tool_path():
-    extra = [p for p in (env('NODE_BIN_DIR'), env('EXTRA_PATH')) if p]
-    return ':'.join(extra + [env('PATH')])
+    """The PATH preflight checks node and openssl on, in the order the gates give the suite (gates/gates.py
+    suite_path): the folder of CI's Node the gates use (NODE_BIN_DIR, or $ROOT/tools/node22/node_modules/node/bin when
+    it is unset, as gates.NODE_BIN), then EXTRA_PATH, then PATH. 2026-12-06 (self-run R20261205-4 D-7): with
+    NODE_BIN_DIR unset, preflight checked the Node first on PATH while the gates ran the one under $ROOT/tools/node22."""
+    root = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))
+    node = env('NODE_BIN_DIR') or os.path.join(root, 'tools/node22/node_modules/node/bin')
+    return ':'.join([node] + [p for p in (env('EXTRA_PATH'),) if p] + [env('PATH')])
 
 
 def command_problem(key):

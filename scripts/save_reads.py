@@ -31,7 +31,8 @@ What it writes, and from which command:
         --own-prs one for each open pull request whose author is GH_FORK_OWNER.
   pr-diffs/<n>.diff
         `gh pr diff <n> -R <repo>` for each open pull request whose files hold the story file or a --touch path.
-  branches.json, branches.json.exit, branches/<name with / as ->.diff
+  branches.json, branches.json.exit, branches/<name with / as ->.diff (when another branch already has that file,
+        -<the first 12 hex digits of the name's SHA-256> comes before .diff, so each file holds one branch's diff)
         After `git fetch --prune <remote> refs/heads/<pattern>:refs/remotes/<remote>/<pattern>` in the clone: one
         entry per branch with name, sha, committed (Unix seconds), date (ISO 8601) and story_diff. story_diff is null
         when `git diff -U100000 --no-color --no-ext-diff --no-textconv --text <base>...<branch> -- <story file>`
@@ -65,21 +66,21 @@ What it writes, and from which command:
                                   that are not small words, as separate words that must all match. Saved as
                                   searches/<id>-<n>.json. A phrase already in INDEX.json for that id with receipt 0
                                   is not searched again.
-        What is never sent to a search (the private rule of docs/process.md, section 4.5, as far as a script can
-        read it): a candidate marked `security_sensitive`; a candidate one of whose cited lines is inside the line
-        range map/areas.json gives a `Boundary` shape in that file; an item folder that holds SECURITY-ROUTE.md; and
-        anything in a folder named `private`. A candidate's cited lines are the `line` of each of its `locations`
-        and each `<path>:<line>` or `<path>:<a>-<b>` in its `trace` that names a file with a `Boundary` part.
-        A candidate in a file that has a `Boundary` part elsewhere, with every cited line outside the range, is
-        searched like any other (Austin approved 2026-12-02). When the map cannot be read (missing, cut short, not
-        the shape mapper.md gives), no candidate is searched: they are counted in a FAILED line. When in doubt it is left out: a location in such a
-        file with no line number, a `Boundary` shape whose `lines` is missing or is not `L<a>-L<b>` (the whole
-        file then counts), a line that is not a number, a trace step that names such a file with no line. A cited
-        path is read as the file it names after `./`, `//` and `a/../` are folded; an absolute, `~/`, `../` or
-        Windows path names every Boundary file it ends in. An item folder that holds RELEASED-AWAITING-OWNER.md is
-        left out too: nothing of a released item leaves the machine before the owner has read it. Each is counted
-        in one line and nothing of it is read into a phrase. The script does not judge what a defect is about:
-        that part of the rule is the Hunter's mark and the Decider's check.
+        What is never sent to a search (the private rule of docs/process.md, section 4.5, as far as a script can read
+        it): a candidate marked `security_sensitive`, or whose hunt folder holds private/<id>.md; a candidate one of
+        whose cited lines is inside the line range map/areas.json gives a `Boundary` shape in that file; an item folder
+        that holds SECURITY-ROUTE.md; and anything in a folder named `private`. A candidate's cited lines are the `line`
+        of each of its `locations` and each `<path>:<line>` or `<path>:<a>-<b>` in its `trace` that names a file with a
+        `Boundary` part. A candidate in a file that has a `Boundary` part elsewhere, with every cited line outside the
+        range, is searched like any other (Austin approved 2026-12-02). When the map cannot be read (missing, cut short,
+        not the shape mapper.md gives), no candidate is searched: they are counted in a FAILED line. When in doubt it is
+        left out: a location in such a file with no line number, a `Boundary` shape whose `lines` is missing or is not
+        `L<a>-L<b>` (the whole file then counts), a line that is not a number, a trace step that names such a file with
+        no line. A cited path is read as the file it names after `./`, `//` and `a/../` are folded; an absolute, `~/`,
+        `../` or Windows path names every Boundary file it ends in. An item folder that holds RELEASED-AWAITING-OWNER.md
+        is left out too: nothing of a released item leaves the machine before the owner has read it. Each is counted in
+        one line and nothing of it is read into a phrase. The script does not judge what a defect is about: that part of
+        the rule is the Hunter's mark and the Decider's check.
         With PRIVATE_BY_FILE=1 the file rule is back: every candidate with a location or a trace line in a file
         that has a `Boundary` part is left out, whatever line it cites.
         While the owner's guard on released items is running (docs/process.md, section 4.5; the setting
@@ -121,6 +122,7 @@ BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE, RELEASE_GUARD. Unset, the 
 import argparse
 import csv
 import fnmatch
+import hashlib
 import importlib.util
 import io
 import json
@@ -305,6 +307,15 @@ def cited_in(text, boundary):
         for a, b in RANGE_RE.findall(m.group(0).lstrip(':#')) if keys else ():
             cited.append((keys, *sorted((int(a), int(b or a)))))
     return [k for _, ks in named for k in ks], bare, cited
+
+
+def marked_private(hunt_sub, c):
+    """True when a candidate is marked private: it sets security_sensitive, or its hunt folder holds private/<id>.md.
+    searches_for and private_reason both ask this one test, so --searches-for and --phrases or --search give one
+    answer for a candidate (self-run R20261205-4 D-44)."""
+    cid = c.get('id')
+    return bool(c.get('security_sensitive')) or (
+        isinstance(cid, str) and os.path.exists(os.path.join(hunt_sub, 'private', cid + '.md')))
 
 
 def cites_boundary(cand, boundary):
@@ -525,7 +536,7 @@ class Saver:
             self.fail('branches.json', rc, 'git for-each-ref: ' + err)
             self.write('branches.json.exit', f'{rc}\n')
             return False
-        rows, ok = [], True
+        rows, ok, taken = [], True, set()
         for line in out.splitlines():
             ref, sha, when = (line.split('\t') + ['', ''])[:3]
             name = ref[len(prefix):] if ref.startswith(prefix) else ''
@@ -544,7 +555,17 @@ class Saver:
                     ok = False
                     continue
                 if text.strip():
-                    diff = 'branches/' + name.replace('/', '-') + '.diff'
+                    # Each branch's own file (self-run R20261205-4 D-18): a name whose '/'-for-'-' file another branch
+                    # already took gets the first 12 hex digits of its SHA-256 added; a file still taken is a failed read.
+                    stem = 'branches/' + name.replace('/', '-')
+                    diff = stem + '.diff'
+                    if diff in taken:
+                        diff = f"{stem}-{hashlib.sha256(name.encode('utf-8')).hexdigest()[:12]}.diff"
+                    if diff in taken:
+                        self.fail(f'the story diff of {name}', 1, f'its file {diff} holds another branch\'s diff')
+                        ok = False
+                        continue
+                    taken.add(diff)
                     self.write(diff, text)
             rows.append({'name': name, 'sha': sha, 'committed': int(when),
                          'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(int(when))), 'story_diff': diff})
@@ -697,7 +718,7 @@ class Saver:
                     if boundary is None:           # which lines are Boundary is unknown: nothing of it is sent
                         unmapped += 1
                         continue
-                    if c.get('security_sensitive') or cites_boundary(c, boundary):
+                    if marked_private(sub, c) or cites_boundary(c, boundary):
                         skipped += 1
                         continue
                     cid = c.get('id') if isinstance(c.get('id'), str) else ''
@@ -763,7 +784,7 @@ class Saver:
                     if not isinstance(c, dict) or c.get('id') != item:
                         continue
                     known = True
-                    if name == 'private' or c.get('security_sensitive') or os.path.exists(os.path.join(sub, 'private', item + '.md')):
+                    if name == 'private' or marked_private(sub, c):
                         return 'it is a candidate marked private'
                     boundary = self.boundary_ranges(run_dir)
                     if boundary is None:
