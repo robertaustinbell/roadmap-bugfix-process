@@ -7,12 +7,10 @@ placeholders: `$PIN_WORKTREE`, `$OUT` (`$STATE_DIR/rounds/<round>/findings/fmsm/
 Source: [XiNian-dada/Fuck_My_Shit_Mountain](https://github.com/XiNian-dada/Fuck_My_Shit_Mountain)
 (MIT). Install a pinned copy outside the roadmap repo.
 
-The same skill, in `incremental` mode, is also a per-PR gate run for the
-[Bug fixer](../v0.3.1/bug-fixer.md); that use is described in the
-[code standard](../../docs/code-standard.md#4-per-pr-gates). This template is the
-finder use.
+The same skill, in `incremental` mode, is also a per-PR gate run for a fix; that use is described in
+the [code standard](../../docs/code-standard.md#4-per-pr-gates). This template is the finder use.
 
-Spec: [v0.3.1/process.md](../../docs/v0.3.1/process.md#33-find). Hands off to the
+Used in v0.9 only through the [checklist-audit card](../methods/checklist-audit.md). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -34,7 +32,7 @@ problems, privacy gaps, and tests that pass without proving anything.
 - `$KNOWN`.
 - The scope for this round: `full` on one or two streams, or `incremental` on
   `<last pin>...$PIN` (the Coordinator says which).
-- Coach feedback: your open items, from `python3 scripts/coach/items.py open fmsm`. Use them inside this template and reply to each before you finish ([how](../../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
+- Coach feedback: your open items, from `python3 scripts/coach/items.py open fmsm`. Use them inside this template and reply to each before you finish ([how](../coach.md#feedback-items)).
 
 ## Outputs
 
@@ -43,7 +41,7 @@ problems, privacy gaps, and tests that pass without proving anything.
 - `$OUT/report.md`: the skill's report (format per its `references/report-format.md`),
   linted with its `scripts/report_lint.py`.
 - `$OUT/findings.json` in the
-  [common finding schema](../../docs/v0.3.1/process.md#7-common-finding-schema), converted
+  [common finding schema](../../templates/candidate.schema.json), converted
   from the issue cards: `trigger`, `trace`, `expected`, `actual` and `smallest_test`
   come from the card's trigger, evidence, impact and regression-verification fields.
 - `$OUT/private/` for any `security_sensitive` candidate.

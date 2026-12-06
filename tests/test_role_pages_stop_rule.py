@@ -84,8 +84,6 @@ class EveryRolePageHasTheRule(unittest.TestCase):
     def test_no_page_tells_a_role_to_stop_processes_by_name_outside_the_rule(self):
         found = []
         for dirpath, _, files in os.walk(AGENTS):
-            if os.path.basename(dirpath) == 'v0.3.1':      # no v0.9 role reads these (agents/README.md)
-                continue
             for f in files:
                 if not f.endswith('.md'):
                     continue

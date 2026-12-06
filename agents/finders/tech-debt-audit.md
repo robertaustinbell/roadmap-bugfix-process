@@ -9,7 +9,7 @@ Source: [ksimback/tech-debt-skill](https://github.com/ksimback/tech-debt-skill).
 Check its licence before redistributing; install a pinned copy outside the roadmap
 repo.
 
-Spec: [v0.3.1/process.md](../../docs/v0.3.1/process.md#33-find). Hands off to the
+Used in v0.9 only through the [checklist-audit card](../methods/checklist-audit.md). Hands off to the
 [Decider](../decider.md).
 
 ---
@@ -34,7 +34,7 @@ findings overlapped. Run both.
 
 - `$PIN_WORKTREE` at `$PIN` (read-only).
 - `$KNOWN`, `$PREVIOUS_AUDIT`.
-- Coach feedback: your open items, from `python3 scripts/coach/items.py open tech-debt-audit`. Use them inside this template and reply to each before you finish ([how](../../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
+- Coach feedback: your open items, from `python3 scripts/coach/items.py open tech-debt-audit`. Use them inside this template and reply to each before you finish ([how](../coach.md#feedback-items)).
 
 ## Outputs
 
@@ -43,7 +43,7 @@ findings overlapped. Run both.
   (required), open questions for the maintainer). In repeat runs mark findings
   `RESOLVED`, updated, or `NEW`.
 - `$OUT/findings.json` in the
-  [common finding schema](../../docs/v0.3.1/process.md#7-common-finding-schema), containing
+  [common finding schema](../../templates/candidate.schema.json), containing
   only findings with a concrete trigger and cost (see Steps).
 - `$OUT/structural.json`: structural suggestions (splits, abstractions, large-file
   restructures). These are never PR candidates; the Decider routes them to human

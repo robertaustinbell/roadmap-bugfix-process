@@ -473,7 +473,7 @@ repair the PR or hold it for that.
 **When his process changes.** Grep every brief, driver, this kit and every prompt for the old rule
 (`full suite`, `test:all`, `user-stories.html`) and update them in one pass before the next fix starts.
 Why: a stale brief makes workers follow the old gate. A change to this kit needs the owner's OK. The
-pages under `docs/v0.3.1/` keep the older wording on purpose: they describe the v0.3.1 release.
+v0.3.1 pages, in the tag `v0.3.1`, keep the older wording on purpose: they describe that release.
 
 ## What the maintainer wants to receive
 

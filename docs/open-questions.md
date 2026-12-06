@@ -11,7 +11,7 @@ Decided on 2026-12-02, in one batch: questions 2, 10, 13, 14, 17, 18, 21, 22 (th
 28, 29, 31, 32, 34 and 35. Deferred: 24. Removed as not a question: 16. Still open: 3 to 9, 11, 12, 15, 19,
 30 and 33, the two points left under question 20, and the recall bar under question 22.
 
-The v0.3.1 loop has its own list: [v0.3.1/open-questions.md](v0.3.1/open-questions.md).
+The v0.3.1 loop had its own list, `docs/v0.3.1/open-questions.md`, kept in the tag `v0.3.1`.
 
 ## From the 2026-12-02 dry runs
 

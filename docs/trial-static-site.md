@@ -53,7 +53,7 @@ The changes went into the v0.3.1 pages at the time. Where each one lives in v0.9
   [first-run.md](first-run.md#write-the-repo-profile), and it is step 2 of the Coordinator
   prompt.
 - **The Open Code Review pipeline** lost its dependency on the GNU `timeout` command and gained
-  a rule for a usage-limit stop. Its page is `docs/v0.3.1/open-code-review-pipeline.md`.
+  a rule for a usage-limit stop. Its page was `docs/v0.3.1/open-code-review-pipeline.md`, now only in the tag `v0.3.1`.
 
 ## Smaller lessons
 

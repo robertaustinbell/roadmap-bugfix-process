@@ -110,8 +110,8 @@ Reference for later stages. A first pass does not need these, and none of them i
 | The ledger's `refresh`, `held`, `trend` and the weekly report | Something is published |
 | [repo-guide.md](repo-guide.md), the rest of [code-standard.md](code-standard.md), [repo-triage-notes.md](repo-triage-notes.md) | The run is on the roadmap repository. Elsewhere the repo profile stands in |
 | [scorecard-and-test-set.md](scorecard-and-test-set.md), `evidence/`, `data/` | Learn, and before a prompt or model change is adopted |
-| `docs/v0.3.1/`, `agents/v0.3.1/`, `agents/finders/`, `schedules/`, `skills/`, `diagrams/` | The v0.3.1 loop, and history. `agents/finders/` only through the checklist-audit card |
-| About 30 of the keys in `loop.env.example` | The v0.3.1 loop. Section 3 lists the ones v0.9 reads |
+| `agents/finders/`, `schedules/`, `skills/`, `diagrams/` | `agents/finders/` only through the checklist-audit card; `schedules/` for an automated session; `skills/` (it still pins the v0.3.1 tag) and `diagrams/` are history |
+| The keys in `loop.env.example` that section 3 does not list | Later stages: the Coach watch's timing, an automated session's limits. Section 3 lists the ones a first pass sets |
 
 Why: in the 2026-12-01 dry run on a static site the Coordinator never opened any page in the second list, and
 could not tell that from the kit beforehand. The second dry run confirmed the list, and added item 7 above.
@@ -412,7 +412,6 @@ cd "$KIT" && cp loop.env.example loop.env
 | `NODE_BIN_DIR`, `EXTRA_PATH` | Optional. The folder with CI's Node, and the folder with OpenSSL 3 or later, if they are not first on `PATH`. The gates read `NODE_BIN_DIR` too, in place of `$ROOT/tools/node22` |
 | `ROOT`, `SCRATCH` | The working root and the scratch folder, written out in full |
 | `AGENT_NAME` | The name for the PR's "Prepared by" line |
-| `ATTRIBUTION` | Leave it unset. It is the sign-off text of the v0.3.1 publish driver, and no v0.9 script reads it: a v0.9 pull request's sign-off line is the "Prepared by" line above |
 | `PUBLISH_LEDGER_DIR` | `$ROOT/state/publish`, written out in full. Unset, the publisher writes inside the kit, and preflight prints a `NOTE:` that says so |
 | `LEDGER_STATE` | Optional. Where the problem ledger lives. Unset, it is `$ROOT/local-audits/problem-ledger` |
 | `UPSTREAM_REPO` | The maintainer's repository on GitHub, as `owner/name`. Default `DrBradStanfield/roadmap`. Never the word `none`: with no remote, leave it unset and set `NO_FETCH=1` |
@@ -429,8 +428,7 @@ cd "$KIT" && cp loop.env.example loop.env
 | `RELEASE_GUARD` | Optional. `on` (the default): your guard on items released from the private route is running, and `save_reads.py` sends nothing of a hunt candidate that cites a file with a `Boundary` part to a search until your logged word names it (`--owner-read`). `off`: you ended the guard after the 10th released item, and the cited lines alone decide |
 | `PRIVATE_BY_FILE` | Optional. Unset: an item is private by its defect and its cited lines ([process.md, section 4.5](process.md#45-class-and-route)). `1`: the file rule is back, and every item that cites a file with a `Boundary` part is private. You set it when a released item was called security-relevant: the trial's bar is then missed. `save_reads.py` reads it for its searches, and the Coordinator writes it into every role's prompt file |
 
-The other keys in `loop.env.example` belong to the v0.3.1 loop and its Open Code Review pipeline. Leave them
-unset for this pass. A `loop.env` someone prepared for you may lack keys from this table (`PUBLISH_LEDGER_DIR`
+The other keys in `loop.env.example` are for later stages. Leave them unset for this pass. A `loop.env` someone prepared for you may lack keys from this table (`PUBLISH_LEDGER_DIR`
 is the usual one): read it against the table before the first check.
 
 **The environment.** Every script under `scripts/` loads `loop.env`, and `loop.py run-role` hands its values to

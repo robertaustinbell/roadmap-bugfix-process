@@ -633,8 +633,7 @@ line once written.
 ```
 
 - The `id` is `C-<date>-<number>` and must be new. `items.py` accepts only ids of that shape.
-- `to` is one role: `coordinator`, `decider`, `bug-fixer`, `repair`,
-  `independent-reviewer`, `ocr-pipeline-agent`, or a finder (`fmsm`,
+- `to` is one role: `coordinator`, `decider`, `repair`, or a finder (`fmsm`,
   `tech-debt-audit`, `trail-of-bits`, `open-code-review`), or a v0.9 role (`fixer`, `adversary`,
   `reviewer`, `maintainer-pass`, `question`, `sweep`, `mapper`, `hunter`, `rater`).
 - A suggestion is something the role can do inside its own next run, within its prompt. Anything that needs a

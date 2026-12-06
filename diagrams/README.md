@@ -149,5 +149,5 @@ flowchart LR
 ```
 
 The Coach's arrows to and from the Coordinator, Decider and Bug fixer stand for every role:
-finders, the reviewer, repair and the OCR agent read and answer their items the same way
-([roles.md](../docs/v0.3.1/roles.md#how-coach-feedback-reaches-a-role)).
+finders, the reviewer and repair read and answer their items the same way
+([coach.md, Feedback items](../agents/coach.md#feedback-items)).

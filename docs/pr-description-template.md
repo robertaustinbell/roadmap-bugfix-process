@@ -9,10 +9,9 @@ Every loop PR uses one description shape, written to save the maintainer's time.
 repeats its section list and says what each part holds. If the two differ, the Fixer prompt
 rules and this page is the one to fix.
 
-The v0.3.1 body was different. It required three headings, Testing, Risk and How to revert. The
-v0.3.1 publisher (`scripts/publish/driver.py`) still checks for them, and its fill-in file is
-`templates/pr-body.md`. The v0.9 body has none of the three, and the v0.9 publisher
-(`publisher/new_pr.py`) does not ask for them.
+The v0.3.1 body was different. It required three headings, Testing, Risk and How to revert, which the
+v0.3.1 publish driver checked (it and its fill-in file are in the tag `v0.3.1`, not on `main`). The v0.9 body
+has none of the three, and the v0.9 publisher (`publisher/new_pr.py`) does not ask for them.
 
 ## The title
 

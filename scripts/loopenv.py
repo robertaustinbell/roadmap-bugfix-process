@@ -64,36 +64,19 @@ KEYS = {
                            'trail-of-bits, tech-debt-audit, open-code-review (scripts/tools.py). HUNT_SKILLS=fmsm makes FMSM '
                            'the checklist skill and drops the others. The owner\'s words for one run win over it (loop.py '
                            'hunt-skills --skills). Default unset: any of the four, as before'),
-    'ATTRIBUTION': (False, 'line added to PR bodies naming who runs the loop'),
     'REPAIR_CAP': (False, '2 or 3 maintainer-requested repair rounds (default 3)'),
     'SESSION_MAX_DAYS': (False, 'an automated session ends after this many days (default 14)'),
     'SESSION_MAX_ROUNDS': (False, 'an automated session ends after this many rounds (default 10)'),
     'UPSTREAM_REPO': (False, 'GitHub repository pull requests are opened on; the gates, the publisher, the ledger and the loop scripts read it (default DrBradStanfield/roadmap)'),
     'UPSTREAM_REMOTE': (False, 'default upstream'),
-    'PUSH_REMOTE': (False, 'default origin'),
-    'KNOWN_FLAKY': (False, 'comma-separated test files known to be flaky'),
-    'DRIVER_MAX_LOAD': (False, 'publish driver waits while load average is above this'),
-    'SUITE_TIMEOUT_MIN': (False, 'full suite timeout in minutes (default 45)'),
-    'SUITE_MAX_WORKERS': (False, 'test workers for the full suite (default 4)'),
     'GITLEAKS_BIN': (False, 'secret scanner command (default gitleaks)'),
-    'KEEP_AWAKE': (False, 'command prefix that keeps the machine awake; empty for none'),
     'NODE_BIN_DIR': (False, 'folder with the node binary CI uses'),
     'EXTRA_PATH': (False, 'extra PATH entries for the suite'),
-    'ALLOW_FORCE_WITH_LEASE': (False, '1 allows force-with-lease repair pushes (default off)'),
     'COOLDOWN_MIN': (False, 'Coach keeps watching this many minutes after activity (default 30)'),
     'ACTIVITY_TTL_MIN': (False, 'a begun agent counts as working this long (default 120)'),
     'WATCH_FILES': (False, 'files whose change counts as activity for the Coach'),
     'WATCH_VERBOSE': (False, 'non-empty: watch.py tick always prints'),
-    'OCR_PIPELINE_CONFIG': (False, 'path to the OCR pipeline JSON config'),
-    'OCR_BASE_DIR': (False, 'OCR pipeline: base folder (or set it in the OCR JSON config)'),
-    'OCR_PIPELINE_DIR': (False, 'OCR pipeline: pipeline state folder'),
-    'ROADMAP_WORKTREE': (False, 'OCR pipeline: roadmap worktree to scan'),
-    'UPSTREAM_BRANCH': (False, 'OCR pipeline: upstream branch (default main)'),
-    'OCR_BIN': (False, 'OCR pipeline: the ocr command'),
-    'ROUND_DIR': (False, 'OCR pipeline: round folder'),
-    'FIXES_DIR': (False, 'OCR pipeline: fixes folder'),
-    'PUBLISH_DRIVER': (False, 'OCR pipeline: path to scripts/publish/driver.py'),
-    'NOTIFY_CMD': (False, 'command that receives notices on stdin'),
+    'OCR_BIN': (False, 'the Open Code Review command (hunt skill open-code-review, scripts/tools.py)'),
     # Read from the environment by gates/, publisher/ and ledger/weekly_report.py, which do not load this file
     # themselves: the scripts here load it, ledger/ledger.py loads it when run as a command, and loop.py run-role hands
     # these on to each role. Export them for a publisher run by hand.
@@ -140,10 +123,10 @@ def required(get):
 EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
           'BASE_REF', 'NO_FETCH', 'STORY_FILE', 'SCANNER_TESTS', 'PUBLISH', 'ALLOW_AI_TRAILER', 'AI_TRAILER_CHECK', 'RATER_MODELS',
           'NODE_BIN_DIR')
-PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'OCR_PIPELINE_CONFIG', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
+PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
          'CODEX_BIN')
 # Read by scripts but never from the file: set per process, not per installation.
-INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'COACH_START', 'DRIVER_PATH', 'PATH', 'LOOP_ROLE'}
+INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'COACH_START', 'PATH', 'LOOP_ROLE'}
 SECRET = re.compile(r'TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL|^GH_TOKEN$|^GITHUB_TOKEN$', re.I)
 LINE = re.compile(r'^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$')
 NOTE = re.compile(r'(?:^|\s)#')   # a `#` that starts the value or follows a space: a note, refused in parse

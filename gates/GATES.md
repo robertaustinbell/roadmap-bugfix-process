@@ -309,8 +309,7 @@ Two scanners run on every publish and neither is ever skipped.
   read too: `git log -p` shows no diff for a merge, so `--diff-merges=remerge` is passed and a line that only a
   merge commit adds is read (a plain range, or `--cc`, misses it). The base's own commits are
   outside the range. A finding: refused (`gitleaks flags the branch's commits ...`); any other status but 0:
-  refused (`gitleaks could not run on the branch's commits ...`). The v0.3.1 driver (`scripts/publish/driver.py`,
-  `gitleaks_ok`) runs both and reads the rules at `<upstream>/main` the same way.
+  refused (`gitleaks could not run on the branch's commits ...`).
 
 ### The clock shift with another test runner
 
@@ -346,7 +345,7 @@ the run is refused (exit 3) unless the runner's clock reaches that offset within
 - `BASE_REF` is read as `<remote>/<branch>` when fetching: a local branch whose name holds a slash needs
   `NO_FETCH=1`, or the fetch fails with a FAIL that says so.
 - The pull request is opened against the branch part of `BASE_REF` (`main` for `upstream/main`) and pushed to the
-  remote named `origin`. `UPSTREAM_REMOTE`, `PUSH_REMOTE` and `UPSTREAM_BRANCH` of the v0.3.1 scripts are not read here.
+  remote named `origin`. `UPSTREAM_REMOTE` (read by `scripts/save_reads.py`) is not read here.
 - `ledger/ledger.py` reads its repository from `LEDGER_REPO`, not `UPSTREAM_REPO`.
 - The clock shift with `--cmd`: a failure is a file's exit status, not a named test; there is no suite mode; one
   process per file and shift is slow. The probe shows that the probe process's clock moved under the shift. It does
@@ -416,9 +415,9 @@ the run is refused (exit 3) unless the runner's clock reaches that offset within
   file unmutated beside each mutant of another script. Only the three gitleaks rows mutate `gates.py` itself.
 - On another repository: gitleaks' own outcomes are tested with a stand-in binary (exit 0, 1, 2, missing, changed
   hash, and since 2026-12-04 the config and ignore list it is handed, read at the base, and the run over the branch's
-  commits, also through a scanning form of the stand-in with one token rule). The real binary is used by two tests
-  only (a line that only a merge commit adds, in `test_other_repo.py` and `tests/test_driver.py`), and only when
-  `REAL_GITLEAKS` names it or it is on `PATH`; they are skipped otherwise. Besides those, the real binary ran in the
+  commits, also through a scanning form of the stand-in with one token rule). The real binary is used by one test
+  only (a line that only a merge commit adds, in `test_other_repo.py`), and only when `REAL_GITLEAKS` names it or it
+  is on `PATH`; it is skipped otherwise. Besides those, the real binary ran in the
   one trial named in "On another repository".
 
 Run: `python3 -m unittest test_gates test_prepost_check test_presync_check test_story_labels test_netloc test_pr_facts
