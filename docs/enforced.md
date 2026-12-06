@@ -228,8 +228,9 @@ history before it may block.
     JavaScript or TypeScript. Today a Fixer writes those rows by hand.
 35. `ledger.py rate-source` tested with real raters on a private item.
 36. A network block for a Hunter's browser that a script sets and checks.
-37. `loop.py run-role` registering a role with its process id, so a role that runs longer
-    than `ACTIVITY_TTL_MIN` still counts as working.
+37. Built 2026-12-05: `loop.py run-role` registers each role with the Coach watch under its own process id
+    (`watch.py begin --pid`), so a role that runs longer than `ACTIVITY_TTL_MIN` still counts as working and a
+    killed one stops counting at the watch's next read (`tests/test_loop_detach_watch.py`).
 38. A harness self-test script that runs the profile's small test in each workspace and
     writes `logs/harness-self-test.log`. Today the Coordinator runs it and sends the output
     there by hand.

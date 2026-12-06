@@ -11,6 +11,10 @@ How activity is recorded (all files under $STATE_DIR/activity/):
   watch.py begin ROLE [--id X]  ROLE is working. For agents started inside an agent runtime,
                                 which have no process id. Expires after ACTIVITY_TTL_MIN unless
                                 begun again; call `end` when the agent returns.
+  watch.py begin ROLE [--id X] --pid N
+                                ROLE is working while process N lives (loop.py run-role gives its
+                                own): a role whose process was killed stops counting at the next
+                                read, with no wait for ACTIVITY_TTL_MIN.
   watch.py end ROLE [--id X]    ROLE stopped.
   watch.py renew ROLE           every `begin` of ROLE that still counts gets a fresh start time.
                                 It begins nothing: a begin that expired stays expired. loop.py
@@ -355,8 +359,18 @@ def main(argv):
         finally:
             end(c, role, mid)
         return rc
+    def opt_pid():
+        # the process that runs ROLE: a plain number above 1 (process 1 never ends, so it would count for ever)
+        if '--pid' not in rest:
+            return None
+        i = rest.index('--pid')
+        v = rest[i + 1] if i + 1 < len(rest) else ''
+        if not re.fullmatch(r'[0-9]+', v) or not 1 < int(v) < 2 ** 31:
+            sys.exit(f'watch.py: --pid needs the process id of the process that runs the role, not {v[:20]!r}')
+        return int(v)
+
     if verb == 'begin' and rest:
-        begin(c, rest[0], opt_id())
+        begin(c, rest[0], opt_id(), pid=opt_pid())
         print(tick(c))
         return 0
     if verb == 'end' and rest:
