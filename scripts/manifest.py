@@ -628,13 +628,16 @@ def cmd_released(run, a):
     return rc
 
 
-def lead_lines(path):
-    """The lead lines of one lead file: every line with ` | ` in it. A missing file has none."""
+def lead_lines(path, rel):
+    """The lead lines of one lead file: every line with ` | ` in it. A file that is not there has none; one that is
+    there and cannot be read is unknown, never none (BadInput, self-run R20261205-4 D-12). rel names it."""
+    if not os.path.lexists(path):
+        return []
     try:
         with open(path, encoding='utf-8', errors='replace') as f:
             return [ln.strip() for ln in f if ' | ' in ln]
     except OSError:
-        return []
+        raise BadInput(f'{rel} cannot be read')
 
 
 OUTSIDE_SCOPE = re.compile(r'outside scope', re.I)
@@ -661,11 +664,16 @@ def row_site(row):
     return row.split(' | ')[0].lstrip('-* ').strip()
 
 
-def count_leads(run):
+def count_leads(run, kinds):
     """(leads in, leads resolved, open, outside scope). Counted from the lead files, each Hunter's run.json, and the
-    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved."""
-    public = lead_lines(run.path('map', 'LEADS.md'))
-    private = len(lead_lines(run.path('map', 'private', 'LEADS.md')))     # counted, never copied
+    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved.
+    In a run whose kinds include map, map/LEADS.md must be there: the Mapper always writes it, one line per lead or
+    the line `none` (agents/mapper.md). One that is not there is never read as no leads (self-run R20261205-4 D-12).
+    map/private/LEADS.md is written only for a private lead, so its absence is none."""
+    if 'map' in kinds and not os.path.lexists(run.path('map', 'LEADS.md')):
+        raise BadInput('map/LEADS.md is not there, and this run\'s kinds include map (the Mapper always writes it)')
+    public = lead_lines(run.path('map', 'LEADS.md'), 'map/LEADS.md')
+    private = len(lead_lines(run.path('map', 'private', 'LEADS.md'), 'map/private/LEADS.md'))  # counted, never copied
     rows = []
     hunt = run.path('hunt')
     for hid in sorted(os.listdir(hunt)) if os.path.isdir(hunt) else []:
@@ -709,7 +717,7 @@ def cmd_leads(run, a):
     m = run.load()
     outside = []
     if a.count:
-        n, k, open_, outside = count_leads(run)
+        n, k, open_, outside = count_leads(run, m.get('kinds') if isinstance(m.get('kinds'), list) else [])
     elif a.leads_in is None or a.resolved is None:
         raise BadInput('give --count, or both --in and --resolved')
     else:
