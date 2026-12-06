@@ -218,19 +218,27 @@ def add_prs(nums, **rec):
             f.write(json.dumps({'pr': n, 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), **rec}) + '\n')
 
 
+OPEN_PR_LIMIT = 1000
+
+
 def open_upstream_prs():
-    """(problem, [numbers]) for open PRs by GH_FORK_OWNER on upstream."""
+    """(problem, [numbers]) for open PRs by GH_FORK_OWNER on upstream. A read that returns OPEN_PR_LIMIT PRs, the most
+    it asks for, may be cut short: it is a problem, as scripts/save_reads.py says of such a read."""
     owner = env('GH_FORK_OWNER')
     if not owner:
         return 'GH_FORK_OWNER is not set', []
     rc, out, err = sh(['gh', 'pr', 'list', '-R', up(), '--author', owner, '--state', 'open',
-                       '--limit', '1000', '--json', 'number'])
+                       '--limit', str(OPEN_PR_LIMIT), '--json', 'number'])
     if rc:
         return f'could not list open PRs on {up()}: {err or out}', []
     try:
-        return '', sorted(int(x['number']) for x in json.loads(out or '[]'))
+        nums = sorted(int(x['number']) for x in json.loads(out or '[]'))
     except (ValueError, KeyError, TypeError):
         return f'unreadable answer from gh pr list: {out[:200]}', []
+    if len(nums) >= OPEN_PR_LIMIT:
+        return (f'{len(nums)} open PRs, the number one read asks for, so the list may be cut short; '
+                f'could not list every open PR on {up()}'), []
+    return '', nums
 
 
 NO_REMOTE_NOTE = 'NO_FETCH=1: this repository has no remote, so there are no pull requests to reconcile; gh was not called'
