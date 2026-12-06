@@ -181,21 +181,25 @@ BOUNDARY = r"""from ['"](\.\./)+standalone/|import\(['"](\.\./)+standalone/|requ
 
 
 def boundary_hits(rev):
-    """{'path:line'} for each src import of standalone/ at rev: its file and its whole line (self-run R20261205-4
-    D-17), so a colon in either is part of it. git grep -z writes 'rev:path', NUL, the line number, NUL, the line; a
-    grep that fails (exit 2 or more) stops the gate, since it is not "no import"."""
+    """{(path, line)} for each src import of standalone/ at rev: its file and its whole line, kept as a pair (self-run
+    R20261205-4 D-17 and its review repair), so a colon in either is part of it and no two hits share a key. git
+    grep -z writes each hit as 'rev:path', NUL, the line number, NUL, the line, newline: a name may hold a newline and
+    a line may hold a NUL, so each hit is read field by field. A grep that fails (exit 2 or more), or a hit it does
+    not write so, stops the gate, since it is not "no import"."""
     g = sh([*NL.GIT_READ, 'grep', '-z', '-n', '--text', '-E', BOUNDARY, rev, '--', 'widget-src/src', ':!*.test.*',
             ':!**/__tests__/**'], check=False)
     if g.returncode > 1:
         stop(f'the import boundary could not be read at {rev[:12]} (git grep: {g.stderr.strip()[:200]})')
-    hits = set()
-    for l in g.stdout.split('\n'):
-        if not l:
-            continue
-        name, _n, text = (l.split('\0', 2) + ['', ''])[:3]
-        if not name.startswith(f'{rev}:') or not _n.isdigit():
-            stop(f'the import boundary could not be read at {rev[:12]}: git grep wrote {l[:120]!r}')
-        hits.add(name[len(rev) + 1:] + ':' + text.strip())
+    hits, out, i = set(), g.stdout, 0
+    while i < len(out):
+        a = out.find('\0', i)
+        b = out.find('\0', a + 1) if a >= 0 else -1
+        e = out.find('\n', b + 1) if b >= 0 else -1
+        name, n = out[i:a], out[a + 1:b]
+        if e < 0 or not name.startswith(f'{rev}:') or not n.isdigit():
+            stop(f'the import boundary could not be read at {rev[:12]}: git grep wrote {out[i:i + 120]!r}')
+        hits.add((name[len(rev) + 1:], out[b + 1:e].strip()))
+        i = e + 1
     return hits
 
 
@@ -204,7 +208,8 @@ if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returnco
 else:
     new_hits = sorted(boundary_hits(head) - boundary_hits(main))
     if new_hits:
-        res('FAIL', f'new widget-src/src import of standalone/ (src must not import standalone): {"; ".join(new_hits[:5])}')
+        res('FAIL', 'new widget-src/src import of standalone/ (src must not import standalone): '
+                    + '; '.join(f'{p}:{t}' for p, t in new_hits[:5]))
 
 
 def vitest(cwd, files):

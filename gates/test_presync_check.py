@@ -266,8 +266,26 @@ class ImportBoundaryKeys(Base):
     def test_a_grep_line_without_a_line_number_is_not_read_as_an_import(self):
         self.seeded(self.odd_grep('printf "$REV:w.ts\\000x\\000y\\n"; exit 0'), 'the import boundary could not be read at ')
 
+    def test_a_grep_hit_without_its_ending_newline_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep('printf "$REV:widget-src/src/w.ts\\0001\\000x"; exit 0'),
+                    'the import boundary could not be read at ')
+
     def test_control_a_grep_that_finds_nothing_is_no_import(self):
         self.clean(self.odd_grep('exit 1'))
+
+    def test_the_same_import_in_a_new_file_whose_name_ends_with_a_colon_and_the_base_line_starts_alike_fails(self):
+        """Review repair: a hit is the pair (file, line), so w.ts holding 'foo:import(...)' and a new file
+        'w.ts:foo' holding 'import(...)' are two hits, not one text 'w.ts:foo:import(...)'."""
+        s = Sync(main_extra={'widget-src/src/w.ts': "foo:import('../standalone/a')\n"},
+                 branch={'widget-src/src/w.ts:foo': "import('../standalone/a')\n"})
+        rc, out = s.run()
+        self.seeded((rc, out), self.NEEDLE)
+        self.assertIn("widget-src/src/w.ts:foo:import('../standalone/a')", out)
+
+    def test_control_the_same_base_file_and_line_unchanged_passes(self):
+        self.clean(Sync(main_extra={'widget-src/src/w.ts': "foo:import('../standalone/a')\n"},
+                        branch={'app/x.ts': 'export const a = 3;\n'}).run())
+
 
 
 class ScannerTests(Base):
