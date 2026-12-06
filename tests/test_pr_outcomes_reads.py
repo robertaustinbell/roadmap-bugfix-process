@@ -1,10 +1,15 @@
-"""scripts/data/pr_outcomes.py writes the whole outcomes table or says why not (self-run R20261205-4 D-36).
+"""scripts/data/pr_outcomes.py writes the whole outcomes table or says why not (self-run R20261205-4 D-36, D-37).
 A list read that returns as many pull requests as it asks for may be cut short: it is refused and nothing is written,
-as scripts/save_reads.py refuses such a read.
+as scripts/save_reads.py refuses such a read. A failed read of one pull request's comments and reviews marks that
+row `unknown` with a line on stderr, as a failed read of who closed it does; the other rows are written. Nothing is
+printed until every row is built, and --out writes the table through a temporary file and a rename, so a run that
+stops leaves the file as it was.
 A stand-in `gh` first on PATH answers the reads; nothing reaches GitHub.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_pr_outcomes_reads.py"""
 import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
+import contextlib
 import csv
+import importlib.util
 import io
 import json
 import os
@@ -13,6 +18,7 @@ import subprocess as sp
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import test_pr_outcomes_addressed as T
 
@@ -80,6 +86,22 @@ class Reads(unittest.TestCase):
         self.assertIn('pr_outcomes.py: the pull request list could not be read', p.stderr)
         self.assertNotIn('Traceback', p.stderr)
 
+    def test_a_failed_read_of_one_pull_request_marks_that_row_unknown_and_writes_the_rest(self):
+        prs = [T.pr(1, 'CLOSED'), T.pr(2, 'CLOSED'), T.pr(3, 'OPEN'), T.pr(4, 'OPEN'), T.pr(5, 'OPEN'),
+               T.pr(6, 'OPEN'), T.pr(7, 'OPEN'), T.pr(8, 'OPEN')]
+        views = {'1': {'comments': [T.said(T.MAINT, 'closing')], 'reviews': []}, '3': {'comments': [], 'reviews': []},
+                 '4': 'not json', '5': {'reviews': []}, '6': [], '7': {'comments': [], 'reviews': 'x'},
+                 '8': {'exit': 1, 'out': {'comments': [T.said(T.MAINT, 'partial')], 'reviews': []}}}
+        p = self.run_(prs, views, {'1': [T.MAINT], '2': [T.MAINT]})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        rows = self.rows(p.stdout)
+        self.assertEqual({n: r['addressed'] for n, r in rows.items()},
+                         {1: 'yes (comment)', 2: 'unknown', 3: 'no', 4: 'unknown', 5: 'unknown', 6: 'unknown',
+                          7: 'unknown', 8: 'unknown'})
+        for n in (2, 4, 5, 6, 7, 8):
+            self.assertIn(f"#{n}: could not read its comments and reviews; addressed = unknown", p.stderr)
+        self.assertNotIn('Traceback', p.stderr)
+
     def test_a_list_that_is_not_a_list_of_pull_requests_is_refused(self):
         for bad in ({'number': 1}, [1], [{'number': '1'}], [dict(T.pr(1, 'OPEN'), number=True)],
                     [{k: v for k, v in T.pr(1, 'OPEN').items() if k != 'headRefName'}]):
@@ -87,6 +109,61 @@ class Reads(unittest.TestCase):
                 p = self.run_(bad)
                 self.assertEqual((p.returncode, p.stdout), (1, ''))
                 self.assertIn('pr_outcomes.py: gh did not print a list of pull requests; nothing written', p.stderr)
+
+    def test_a_run_that_stops_part_way_prints_nothing_and_leaves_out_as_it_was(self):
+        spec = importlib.util.spec_from_file_location('pr_outcomes_under_test', T.SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        calls = []
+
+        def view(repo, n):
+            calls.append(n)
+            if len(calls) == 2:
+                raise RuntimeError('synthetic stop')
+            return {'comments': [], 'reviews': []}
+        out = os.path.join(self.tmp, 'pr-outcomes.csv')
+        with open(out, 'w') as f:
+            f.write('before\n')
+        mod.view = view
+        mod.gh = lambda *a: [T.pr(1, 'OPEN'), T.pr(2, 'OPEN')]
+        for extra in ([], ['--out', out]):
+            with self.subTest(extra=extra):
+                calls.clear()
+                buf = io.StringIO()
+                with mock.patch.object(sys, 'argv', ['pr_outcomes.py', '--author', T.AUTHOR, '--maintainer', T.MAINT,
+                                                     *extra]), \
+                        contextlib.redirect_stdout(buf), self.assertRaises(RuntimeError):
+                    mod.main()
+                self.assertEqual(buf.getvalue(), '')
+                with open(out) as f:
+                    self.assertEqual(f.read(), 'before\n')
+        mod.view = lambda repo, n: {'comments': [], 'reviews': []}
+        with mock.patch.object(sys, 'argv', ['pr_outcomes.py', '--author', T.AUTHOR, '--maintainer', T.MAINT,
+                                             '--out', out]), \
+                mock.patch.object(mod.os, 'replace', side_effect=OSError('synthetic stop')), \
+                self.assertRaises(OSError):
+            mod.main()
+        with open(out) as f:
+            self.assertEqual(f.read(), 'before\n', 'the table is written to a temporary file first')
+
+    def test_a_comment_whose_author_was_deleted_is_read_as_no_one(self):
+        views = {'1': {'comments': [{'author': None, 'body': 'x'}, T.said(T.MAINT, 'closing')], 'reviews': []}}
+        p = self.run_([T.pr(1, 'CLOSED')], views, {'1': [T.MAINT]})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.rows(p.stdout)[1]['addressed'], 'yes (comment)')
+
+    def test_out_writes_the_table_whole_and_a_refused_run_leaves_the_file_as_it_was(self):
+        out = os.path.join(self.tmp, 'pr-outcomes.csv')
+        p = self.run_(self.merged(3), args=('--out', out))
+        self.assertEqual((p.returncode, p.stdout), (0, ''), p.stderr)
+        with open(out) as f:
+            first = f.read()
+        self.assertEqual(len(self.rows(first)), 3)
+        p = self.run_(self.merged(1000), args=('--out', out))
+        self.assertEqual(p.returncode, 1)
+        with open(out) as f:
+            self.assertEqual(f.read(), first)
+        self.assertEqual(sorted(os.listdir(self.tmp)), ['gh', 'pr-outcomes.csv'])
 
 
 
