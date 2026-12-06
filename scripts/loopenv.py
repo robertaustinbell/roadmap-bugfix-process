@@ -52,6 +52,11 @@ KEYS = {
                            'through launchers/<launcher>.sh on that model, e.g. hunter=codex:gpt-5.6-terra,fixer=claude-code:opus,'
                            'coach=claude-code:fable. A role not listed keeps ROLE_CMD (the Coach: COACH_CMD). run-role --model '
                            'still wins for one start (default unset)'),
+    'ROLE_READS_UNCONFINED': (False, '1: run-role starts roles even where their reads cannot be confined to their working '
+                                     'folders (no sandbox-exec, as on Linux), so a role can read every file this user can. '
+                                     'Set it only on the owner\'s word (default unset: no role starts there)'),
+    'ROLE_READ_ALLOW': (False, 'comma-separated full paths a role may read beside its working folders, for example a '
+                               'package cache; never the home folder or a folder above it (default unset)'),
     'CODEX_BIN': (False, 'the Codex command line for launchers/codex.sh, written out in full (default: codex on PATH)'),
     'FMSM_SKILL_DIR': (False, 'pinned fuck-my-shit-mountain skill folder (finder fmsm)'),
     'TOB_SKILLS_DIR': (False, 'pinned Trail of Bits skills clone (finder trail-of-bits)'),
@@ -126,7 +131,8 @@ EXPORT = ('GH_FORK_OWNER', 'UPSTREAM_REPO', 'ROOT', 'SCRATCH', 'AGENT_NAME', 'PU
 PATHS = ('STATE_DIR', 'WORKDIR', 'NODE_BIN_DIR', 'ROOT', 'SCRATCH', 'PUBLISH_LEDGER_DIR', 'LEDGER_STATE',
          'CODEX_BIN')
 # Read by scripts but never from the file: set per process, not per installation.
-INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'COACH_START', 'PATH', 'LOOP_ROLE'}
+INTERNAL = {'LOOP_CONFIG', 'COACH_TRIGGER', 'COACH_START', 'PATH', 'LOOP_ROLE',
+            'LOOP_NO_SANDBOX', 'LOOP_READ_DENY'}   # read_confine.py: set by tests, never from the file; each can only refuse more
 SECRET = re.compile(r'TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL|^GH_TOKEN$|^GITHUB_TOKEN$', re.I)
 LINE = re.compile(r'^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$')
 NOTE = re.compile(r'(?:^|\s)#')   # a `#` that starts the value or follows a space: a note, refused in parse

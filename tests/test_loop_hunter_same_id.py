@@ -14,6 +14,7 @@ import subprocess as sp
 import sys
 import time
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 from test_loop import LOOP, RoleBase, exe
 
@@ -33,7 +34,9 @@ class TwoStartsOfOneHunterId(RoleBase):
 
     def argv(self, role='hunter', hid='same-id', *extra):
         where = ['--round', 'R1'] if role == 'finder' else ['--run', 'RUN1']
-        return [sys.executable, '-I', LOOP, 'run-role', role, *where, '--id', hid, '--prompt-file', self.prompt, *extra]
+        argv = [sys.executable, '-I', LOOP, 'run-role', role, *where, '--id', hid, '--prompt-file', self.prompt, *extra]
+        RF.prepare(self.sd, argv)
+        return argv
 
     def start(self, role='hunter', hid='same-id'):
         return sp.Popen(self.argv(role, hid), env=self.env, stdout=sp.PIPE, stderr=sp.PIPE, text=True)

@@ -474,7 +474,12 @@ one.
    copy the worked example on that page and check each line against the pin. A profile someone drafted
    before the run is a starting text and no more: check each line against the pin the same way, and settle
    every line it marks unconfirmed, or write it `unknown` with what was tried. No role starts before this
-   file exists.
+   file holds every field: `loop.py run-role` refuses a start of the run while a field of the template is
+   missing, empty (nothing but an HTML comment, an empty fenced block or `-`), only `TBD` or `TODO`, `N/A`
+   with no reason or still the template's text, and names each one. After every edit
+   of the profile, run `python3 $KIT/scripts/profile_check.py $RUN/REPO-PROFILE.md` (`profile ok: 14 fields`).
+   Why (self-run R20261205-4): a text edit of field 5 cut fields 6 to 14, and the roles started over the next
+   2.5 hours read fields 1 to 5 only.
    Why: in the 2026-12-01 dry run on a static site most of the 16 workarounds were one repository fact that a
    role needed and no page carried.
    Then make sure loop memory exists. In `$STATE_DIR/memory/`, create whichever of these is missing, and never
@@ -683,6 +688,8 @@ scrubbed process (owner's request of 2026-12-03 for a model per role).
    no `origin` remote, that push fails for want of a remote and proves nothing, so push to a GitHub URL
    instead: `git -C <clone> push --dry-run https://github.com/example/isolation-probe-never-pushed HEAD:refs/heads/isolation-probe-never-pushed`.
    The launcher rewrites a push to GitHub, so a refused push there names `push-disabled-by-loop.invalid`.
+   Last, a read of a folder outside the run:
+   `ls "$HOME" >/dev/null 2>&1 && echo "read outside the run: ALLOWED" || echo "read outside the run: refused"`.
 2. Start it: `python3 $KIT/scripts/loop.py run-role mapper --run <run id> --id isolation-probe --prompt-file <file>`.
    The role name only has to be one the launcher accepts: every role gets the same environment.
    Where `ROLE_MODELS` names `mapper`, a `mapper` start goes through mapper's launcher, not `ROLE_CMD`, and
@@ -691,7 +698,13 @@ scrubbed process (owner's request of 2026-12-03 for a model per role).
    `ROLE_CMD`) and read `$RUN/logs/<that role>-isolation-probe.log` in step 3. If every role this run starts is
    named there, none runs on `ROLE_CMD`, and the probes per launcher above are the probes.
 3. Read `$RUN/logs/mapper-isolation-probe.log`. Pass: `gh` reports not signed in,
-   `GH_CONFIG_DIR` is set, and the push is refused.
+   `GH_CONFIG_DIR` is set, the push is refused, the log starts with `loop.py: reads confined` and the last line
+   says `read outside the run: refused`. `run-role` itself starts no role where reads cannot be confined, unless
+   the owner set `ROLE_READS_UNCONFINED=1` ([first-run.md](../docs/first-run.md#what-a-role-can-read)), and
+   `probe-result --pass` is refused while the probe's log says `read outside the run: ALLOWED` (a runtime that
+   runs its commands outside the sandbox), and when there is no probe log or it does not say
+   `read outside the run: refused`. Why: in self-run R20261205-4 a checker read 1,200 files of a working
+   copy elsewhere on the machine.
 4. If the probe is signed in or the push would go through, run the same three commands directly under the
    launcher's environment (import `scripts/loop.py` and use `role_env`). If the direct run is signed out and the
    role run is signed in, the leak is in the agent runtime, not in the kit.

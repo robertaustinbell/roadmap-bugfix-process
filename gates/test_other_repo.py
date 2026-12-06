@@ -509,6 +509,69 @@ class Publisher(Base):
         f = Plain(); TP.write(f'{f.t}/tools/gitleaks/gitleaks', '#!/bin/sh\nexit 0\n# changed\n')
         self.refused(f.publish(), 'gitleaks could not run: binary hash does not match gitleaks.sha256')
 
+    def test_the_tree_scan_reads_what_could_be_pushed_and_leaves_ignored_files_out(self):
+        """The tree scan reads every file tracked at HEAD, every file in the index (a staged copy that differs from
+        the worktree included) and every untracked file that git does not ignore. Ignored files are not read, and one
+        INFO line says how many were left out. Why: self-run R20261205-4, `gitleaks dir .` read the bytecode the
+        repository's own tests leave in gates/__pycache__/ and refused every fix whose worktree had run them."""
+        token_line = f"var t = '{TOKEN}';\n"
+        ignored = {'.gitignore': '__pycache__/\n*.pyc\n'}
+        f = Plain(leaks_exit='scan', base_files=ignored)
+        TP.write(f'{f.wt}/gates/__pycache__/gates.cpython-315.pyc', token_line)
+        TP.write(f'{f.wt}/build.pyc', token_line)
+        rc, out = f.publish()
+        self.assertEqual((rc, lines(out, 'REFUSED: ')), (0, []), out)
+        info = lines(out, 'INFO: gitleaks')
+        self.assertEqual(len(info), 1, out)
+        self.assertIn('left out 2 ignored file(s)', info[0])
+        # the same line in a file that could be pushed is refused
+        tracked_at_base = Plain(leaks_exit='scan', base_files=dict(ignored, **{'assets/old.js': token_line}))
+        self.refused(tracked_at_base.publish(), 'gitleaks flags this tree')
+        for name in ('untracked, not ignored', 'staged', 'staged, then changed in the worktree',
+                     'tracked at HEAD, ignored and removed from the index', 'tracked although ignored'):
+            with self.subTest(name):
+                f = Plain(leaks_exit='scan', base_files=ignored)
+                if name == 'untracked, not ignored':
+                    TP.write(f'{f.wt}/notes.txt', token_line)
+                elif name.startswith('staged'):
+                    TP.write(f'{f.wt}/assets/new.js', token_line); TP.git(f.wt, 'add', 'assets/new.js')
+                    if name.endswith('worktree'):
+                        TP.write(f'{f.wt}/assets/new.js', 'var t = 1;\n')      # only the index holds the line
+                else:
+                    TP.write(f'{f.wt}/lib/kept.pyc', token_line); TP.git(f.wt, 'add', '-f', 'lib/kept.pyc')
+                    f.commit({}, 'Keep Send off while a note is sending'); f.state(); f.checks()
+                    if name.startswith('tracked at HEAD'):
+                        TP.git(f.wt, 'rm', '-q', '--cached', 'lib/kept.pyc')
+                out = self.refused(f.publish(), 'gitleaks flags this tree')
+                self.assertNotIn(TOKEN, out)
+
+    def test_a_staged_gitleaksignore_that_is_not_the_bases_is_refused(self):
+        """The staged copies are read by a run of their own, and gitleaks reads a .gitleaksignore at the top of the
+        folder it scans: a staged .gitleaksignore that is not the base's is refused, as the worktree's is."""
+        msg = "gitleaks could not run: the staged .gitleaksignore is not the one at the base"
+        f = Plain(base_files={'.gitleaksignore': 'a:b:1\n'})
+        TP.write(f'{f.wt}/.gitleaksignore', 'a:b:1\nf:r:1\n'); TP.git(f.wt, 'add', '.gitleaksignore')
+        TP.write(f'{f.wt}/.gitleaksignore', 'a:b:1\n')                 # the worktree's copy is the base's again
+        self.refused(f.publish(), msg)
+        # control: the base's list, staged unchanged, is not refused by this rule
+        f = Plain(base_files={'.gitleaksignore': 'a:b:1\n'})
+        rc, out = f.publish()
+        self.assertNotIn(msg, out)
+
+    @unittest.skipUnless(os.path.exists(REAL_GITLEAKS), 'no real gitleaks binary (set REAL_GITLEAKS)')
+    def test_the_real_gitleaks_leaves_ignored_bytecode_out(self):
+        """The case of self-run R20261205-4 under the real gitleaks binary (8.30.1), run only where it is present:
+        a token-shaped line in an ignored __pycache__ file passes, the same line in a tracked file is refused."""
+        token_line = f"var t = '{TOKEN}';\n"
+        f = Plain(leaks_exit=REAL_GITLEAKS, base_files={'.gitignore': '__pycache__/\n'})
+        TP.write(f'{f.wt}/gates/__pycache__/gates.cpython-315.pyc', token_line)
+        rc, out = f.publish()
+        self.assertEqual(lines(out, 'REFUSED: gitleaks'), [], out)
+        self.assertIn('left out 1 ignored file(s)', out)
+        f = Plain(leaks_exit=REAL_GITLEAKS, base_files={'.gitignore': '__pycache__/\n', 'assets/old.js': token_line})
+        out = self.refused(f.publish(), 'gitleaks flags this tree')
+        self.assertNotIn(TOKEN, out)
+
     def test_the_tree_scan_reads_its_rules_at_the_base_only(self):
         """The base's .gitleaks.toml and .gitleaksignore decide what the tree scan flags; a copy the branch adds,
         edits or leaves untracked does not (self-run R20261204-2 D-41)."""

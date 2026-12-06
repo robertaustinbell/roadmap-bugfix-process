@@ -10,6 +10,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 os.environ['LOOP_CONFIG'] = os.devnull  # never read a real loop.env in tests
 
@@ -181,9 +182,10 @@ class RunRoleRouting(Tmp):
             f.write('Report and stop.')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
                     'STATE_DIR': self.sd, 'ROOT': self.root, 'ROLE_CMD': 'agent', 'CODEX_BIN': self.codex,
-                    'ROLE_MODELS': 'decider=codex:m1'}
+                    'ROLE_MODELS': 'decider=codex:m1', **RF.READS}
 
     def loop(self, *args, **extra):
+        RF.prepare(self.sd, args)
         return sp.run([sys.executable, '-I', LOOP, *args], env=dict(self.env, **extra), capture_output=True, text=True,
                       timeout=60)
 
@@ -203,6 +205,7 @@ class RunRoleRouting(Tmp):
     def test_the_probe_starts_and_then_its_record_lets_roles_start(self):
         r = self.start('mapper', 'isolation-probe-codex', ROLE_MODELS='mapper=codex:m1,decider=codex:m1')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        RF.probe_log(os.path.join(self.sd, 'runs', 'R1'), 'codex', role='mapper')   # what the probe printed
         r = self.loop('probe-result', '--run', 'R1', '--launcher', 'codex', '--pass', '--note', 'gh signed out; push refused')
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.start()
@@ -216,6 +219,7 @@ class RunRoleRouting(Tmp):
 
     def test_model_on_the_command_line_wins_for_one_start(self):
         os.makedirs(os.path.join(self.sd, 'runs', 'R1'))
+        RF.probe_log(os.path.join(self.sd, 'runs', 'R1'), 'codex')
         self.loop('probe-result', '--run', 'R1', '--launcher', 'codex', '--pass', '--note', 'ok')
         r = self.start('decider', 'decider-prove', '--model', 'm2')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -36,7 +36,8 @@
 #     $ROOT/role-runs/;
 #   - a short summary goes to standard output, which `run-role` saves as the role's log:
 #     the stream file's path, the model, the tools the role got, turns, wall time, and
-#     the role's final reply.
+#     the role's final reply. Turns and wall time are summed over every result record of the
+#     stream (one stream can hold several); the reply is the last record's.
 #
 #   - no attribution lines of the agent's own: no `Co-Authored-By:` trailer on a commit and no
 #     "Generated with" line in a pull request text. The setting `attribution`, with an empty
@@ -226,7 +227,10 @@ trap - TERM INT HUP
 # ---- the summary for the role's log
 python3 -I - "$log" <<'PY' || { say "could not read the stream log; its last lines follow"; tail -n 5 "$log"; }
 import json, sys
-first, last = None, None
+# A stream can hold several result records: the agent goes on after a background task ends, and each record counts
+# only its own part. Turns and time are summed over every result record; a count that one of them does not report
+# is printed as not reported, never as a smaller sum. The end and the reply are the last record's.
+first, last, results = None, None, []
 for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
     try:
         rec = json.loads(line)
@@ -238,15 +242,22 @@ for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
         first = rec
     if rec.get('type') == 'result':
         last = rec
+        results.append(rec)
+
+
+def total(key):
+    vals = [r.get(key) for r in results]
+    ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals)
+    return sum(vals) if ok and vals else None
 if first:
     print('claude-code.sh: model', first.get('model', 'not reported'))
     print('claude-code.sh: tools', ', '.join(first.get('tools') or []) or 'not reported')
 else:
     print('claude-code.sh: model and tools not reported')
 if last:
-    ms = last.get('duration_ms')
-    print('claude-code.sh: turns', last.get('num_turns', 'not reported'),
-          '| wall seconds', round(ms / 1000) if isinstance(ms, (int, float)) else 'not reported',
+    turns, ms = total('num_turns'), total('duration_ms')
+    print('claude-code.sh: turns', 'not reported' if turns is None else turns,
+          '| wall seconds', 'not reported' if ms is None else round(ms / 1000),
           '| ended as', last.get('subtype', 'not reported'))
     print()
     print(last.get('result') or '(no final reply in the stream)')

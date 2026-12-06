@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOOP = os.path.join(ROOT, 'scripts', 'loop.py')
@@ -40,9 +41,11 @@ class Base(unittest.TestCase):
         with open(self.prompt, 'w') as f:
             f.write('task\n')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
-                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'HUNT_SKILLS': 'fmsm', 'FMSM_SKILL_DIR': self.fmsm}
+                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'HUNT_SKILLS': 'fmsm', 'FMSM_SKILL_DIR': self.fmsm,
+                    **RF.READS}
 
     def loop(self, *args):
+        RF.prepare(self.sd, args)
         return sp.run([sys.executable, '-I', LOOP, *args], env=self.env, capture_output=True, text=True, timeout=60)
 
     def runs(self):
@@ -61,6 +64,7 @@ class Base(unittest.TestCase):
         self.env['STATE_DIR'] = self.sd
         if self.plain_part(rid):
             os.makedirs(os.path.join(self.sd, 'runs', rid), exist_ok=True)   # a folder is there: only the id decides
+            RF.probe_log(os.path.join(self.sd, 'runs', rid), 'claude-code')    # and the probe's log line
         rr = self.loop('run-role', 'fixer', f'--run={rid}', '--prompt-file', self.prompt, '--id', 'f1')
         pr = self.loop('probe-result', f'--run={rid}', '--launcher', 'claude-code', '--pass', '--note', 'synthetic')
         hs = self.loop('hunt-skills', f'--run={rid}')

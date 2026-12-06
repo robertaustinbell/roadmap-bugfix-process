@@ -9,6 +9,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 os.environ['LOOP_CONFIG'] = os.devnull  # never read a real loop.env in tests
 
@@ -44,9 +45,10 @@ class Base(unittest.TestCase):
             f.write('{"admin": false, "maintain": false, "push": false, "pull": true}')
         self.env = {'PATH': self.bin + ':' + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
                     'STATE_DIR': self.sd, 'UPSTREAM_REPO': 'up/repo', 'GH_FORK_OWNER': 'loopbot',
-                    'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad'}
+                    'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad', **RF.READS}
 
     def run_(self, *args, **extra):
+        RF.prepare(self.sd, args)
         return sp.run([sys.executable, '-I', LOOP, *args], env=dict(self.env, **extra),
                       capture_output=True, text=True, timeout=60)
 
