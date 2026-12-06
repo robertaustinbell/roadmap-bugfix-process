@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENTS = os.path.join(ROOT, 'agents')
@@ -164,6 +165,7 @@ class PidFileNamesTheRolesOwnGroup(unittest.TestCase):
             f.write('task\n')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
                     'STATE_DIR': self.sd, 'ROLE_CMD': 'agent'}
+        RF.write_profile(os.path.join(self.sd, 'runs', 'R1'))
 
     def agent_does(self, script):
         with open(self.agent, 'w') as f:

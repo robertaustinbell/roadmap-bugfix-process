@@ -474,7 +474,11 @@ one.
    copy the worked example on that page and check each line against the pin. A profile someone drafted
    before the run is a starting text and no more: check each line against the pin the same way, and settle
    every line it marks unconfirmed, or write it `unknown` with what was tried. No role starts before this
-   file exists.
+   file holds every field: `loop.py run-role` refuses a start of the run while a field of the template is
+   missing, empty, `N/A` with no reason or still the template's text, and names each one. After every edit
+   of the profile, run `python3 $KIT/scripts/profile_check.py $RUN/REPO-PROFILE.md` (`profile ok: 14 fields`).
+   Why (self-run R20261205-4): a text edit of field 5 cut fields 6 to 14, and the roles started over the next
+   2.5 hours read fields 1 to 5 only.
    Why: in the 2026-12-01 dry run on a static site most of the 16 workarounds were one repository fact that a
    role needed and no page carried.
    Then make sure loop memory exists. In `$STATE_DIR/memory/`, create whichever of these is missing, and never

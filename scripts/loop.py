@@ -51,7 +51,9 @@
         model, and the start is refused until an isolation probe of that launcher is recorded as passed in this
         run or round (`probe-result`). A start whose --id is isolation-probe-<launcher>, naming the launcher this
         start uses, is the probe itself and is not refused; any other id, plain isolation-probe included, is. dispatch.json records the launcher, the model and which setting chose
-        them (`via`). See "What run-role enforces" below. ROLE is a v0.9 name
+        them (`via`). A --run start is refused while <run folder>/REPO-PROFILE.md lacks a field of the template in
+        docs/repo-profile.md, or holds one empty, N/A with no reason or still the template's text
+        (scripts/profile_check.py); the refusal names each such field. See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
         independent-reviewer, drop-recheck). --round R records the start under
@@ -142,6 +144,7 @@ NEVER_PASS = re.compile(r'^(GH_|GITHUB_|SSH_|GIT_)|TOKEN$', re.I)
 DEFAULT_UP = 'DrBradStanfield/roadmap'
 sys.path.insert(0, HERE)
 import tools as tooltable  # noqa: E402  (the one table of outside tools; reads no settings when imported)
+import profile_check  # noqa: E402  (the run's repo profile holds every field of the template)
 FINDER_TOOLS = {t.name: (t.setting, t.form) for t in tooltable.TOOLS if t.skill}  # finder: (setting, form)
 
 
@@ -916,6 +919,13 @@ def run_role(a):
         if alive:
             sys.exit(f'loop.py: {pid_file} names process {alive}, which is still running: never two copies of one role')
     rd = os.path.join(sd, 'rounds' if a.round else 'runs', name)
+    # every role of a run reads the run's repo profile first: none starts while a field of the template is missing
+    # (self-run R20261205-4: an edit cut fields 6 to 14, and the roles of the next 2.5 hours read fields 1 to 5)
+    if a.run:
+        missing = profile_check.check(os.path.join(rd, 'REPO-PROFILE.md'))
+        if missing:
+            sys.exit(f'loop.py: {role} {mid} is not started: the run\'s REPO-PROFILE.md does not hold every field of the '
+                     'template in docs/repo-profile.md, each filled or written N/A with a reason: ' + '; '.join(missing))
     # the one start let through before its launcher's probe passed: the probe of the launcher this start uses
     if how.via.startswith('ROLE_MODELS') and mid != f'isolation-probe-{how.launcher}':
         why = probe_problem(rd, how.launcher)

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+import run_folder as RF  # a whole repo profile before each run-role --run start
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOOP = os.path.join(ROOT, 'scripts', 'loop.py')
@@ -43,6 +44,7 @@ class Base(unittest.TestCase):
                     'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'HUNT_SKILLS': 'fmsm', 'FMSM_SKILL_DIR': self.fmsm}
 
     def loop(self, *args):
+        RF.prepare(self.sd, args)
         return sp.run([sys.executable, '-I', LOOP, *args], env=self.env, capture_output=True, text=True, timeout=60)
 
     def runs(self):
