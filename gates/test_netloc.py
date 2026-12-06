@@ -493,14 +493,26 @@ class OneGitReadPrefix(unittest.TestCase):
     on a git argument list that starts with a plain 'git' and either names one of READS or passes on arguments it
     does not show (*args, or ['git'] + args): build it from GIT_READ instead. `git status` is not one of READS (review
     repair): whether the worktree is clean is read as the user's own git reads it, since the user's attributes file
-    wrote the checkout."""
+    wrote the checkout. For the same reason one function is left out by name, with its reason (LEFT_OUT_FUNCTIONS)."""
     READS = {'diff', 'diff-tree', 'grep', 'merge-tree', 'ls-files', 'ls-tree', 'show'}
     LEFT_OUT = {'publisher/selftest.py', 'gates/hermetic.py'}
+    # (script, function): why its git reads start from a plain 'git' (self-run R20261205-4 D-46 with kit fix 1).
+    LEFT_OUT_FUNCTIONS = {
+        ('gates/gates.py', '_git_paths'): (
+            "push_scope's lists of what could be pushed. Its `git diff -z --name-only` of the index against the "
+            "worktree is read as the user's own git reads it, as `git status` is: the user's attributes file (a filter "
+            "or an eol rule) wrote the checkout, and from netloc.GIT_READ that list names other files (a probe with a "
+            "clean filter and an eol rule in the user's attributes file: files dropped and files added). Its ls-tree "
+            "and ls-files lists are the same from either start."),
+    }
 
     def offenders(self, source, name='x.py'):
         import ast
         out = []
-        for node in ast.walk(ast.parse(source)):
+        tree = ast.parse(source)
+        left_out = [(f.lineno, f.end_lineno) for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
+                    and (name, f.name) in self.LEFT_OUT_FUNCTIONS]
+        for node in ast.walk(tree):
             tail = []   # what ['git', ...] + tail adds; None when it is not a list written out
             if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and isinstance(node.left, (ast.List, ast.Tuple)):
                 tail = node.right.elts if isinstance(node.right, (ast.List, ast.Tuple)) else None
@@ -511,6 +523,8 @@ class OneGitReadPrefix(unittest.TestCase):
                 continue
             elts = node.elts + (tail or [])
             words = {e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            if any(start <= node.lineno <= end for start, end in left_out):
+                continue
             if tail is None or words & self.READS or any(isinstance(e, ast.Starred) for e in elts):
                 out.append(f'{name}:{node.lineno}')
         return sorted(set(out))
@@ -554,6 +568,25 @@ class OneGitReadPrefix(unittest.TestCase):
                           ("sp.run(['gh', 'pr', 'diff', '5'])", [])):
             with self.subTest(src=src):
                 self.assertEqual(self.offenders(src), want)
+
+    def test_the_guard_leaves_out_only_the_function_it_names_in_its_script(self):
+        src = "def _git_paths(wt, *args):\n    return sp.run(['git', *args])\n"
+        self.assertEqual(self.offenders(src, 'gates/gates.py'), [])
+        self.assertEqual(self.offenders(src, 'gates/netloc.py'), ['gates/netloc.py:2'])
+        other = src.replace('_git_paths', 'push_scope')
+        self.assertEqual(self.offenders(other, 'gates/gates.py'), ['gates/gates.py:2'])
+        after = src + "def push_scope(wt):\n    return sp.run(['git', 'ls-files', '-z'])\n"
+        self.assertEqual(self.offenders(after, 'gates/gates.py'), ['gates/gates.py:4'])
+
+    def test_each_function_left_out_is_in_its_script_with_a_reason(self):
+        import ast
+        root = os.path.dirname(HERE)
+        for (rel, func), reason in self.LEFT_OUT_FUNCTIONS.items():
+            with self.subTest(func=func):
+                with open(os.path.join(root, rel), encoding='utf-8') as f:
+                    tree = ast.parse(f.read())
+                self.assertIn(func, [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)])
+                self.assertTrue(reason.strip())
 
     def test_git_read_pins_the_two_settings(self):
         self.assertEqual(NL.GIT_READ, ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}'))

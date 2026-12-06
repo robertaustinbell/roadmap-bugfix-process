@@ -1424,7 +1424,9 @@ def _gitleaks_tail(r):
 
 
 def _git_paths(wt, *args):
-    """The paths a `git <args> -z` run in wt prints, as text; GateError when git fails."""
+    """The paths a `git <args> -z` run in wt prints, as text; GateError when git fails. A plain `git`, not
+    netloc.GIT_READ: whether the worktree differs from the index is read as the user's own git reads it (the reason is
+    in test_netloc.py, OneGitReadPrefix.LEFT_OUT_FUNCTIONS)."""
     r = sp.run(['git', *args], cwd=wt, capture_output=True)
     if r.returncode:
         raise GateError(f'git {args[0]} failed in the worktree: {r.stderr.decode("utf-8", "replace").strip()[:200]}')
