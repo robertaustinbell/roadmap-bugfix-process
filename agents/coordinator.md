@@ -478,7 +478,7 @@ one.
    file holds every field: `loop.py run-role` refuses a start of the run while a field of the template is
    missing, empty (nothing but an HTML comment, an empty fenced block or `-`), only `TBD` or `TODO`, `N/A`
    with no reason or still the template's text, and names each one. After every edit
-   of the profile, run `python3 $KIT/scripts/profile_check.py $RUN/REPO-PROFILE.md` (`profile ok: 14 fields`).
+   of the profile, run `python3 $KIT/scripts/profile_check.py --run <run id>` (`profile ok: 14 fields`).
    Why (self-run R20261205-4): a text edit of field 5 cut fields 6 to 14, and the roles started over the next
    2.5 hours read fields 1 to 5 only.
    Why: in the 2026-12-01 dry run on a static site most of the 16 workarounds were one repository fact that a

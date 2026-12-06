@@ -193,6 +193,71 @@ class Fields(unittest.TestCase):
             self.assertLess(time.perf_counter() - t, 1.0, repr(text[:40]))
 
 
+class CommandLine(unittest.TestCase):
+    """python3 scripts/profile_check.py --run <run id> checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md and takes no
+    path."""
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='profile-cli-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.script = os.path.join(os.path.dirname(PC.TEMPLATE_DOC), '..', 'scripts', 'profile_check.py')
+        self.rd = os.path.join(self.tmp, 'runs', 'R1')
+        os.makedirs(self.rd)
+
+    def run_(self, *args, state=True):
+        e = {k: v for k, v in os.environ.items() if k != 'STATE_DIR'}
+        if state:
+            e['STATE_DIR'] = self.tmp
+        return sp.run([sys.executable, '-I', self.script, *args], capture_output=True, text=True, timeout=60, env=e)
+
+    def write(self, text):
+        with open(os.path.join(self.rd, 'REPO-PROFILE.md'), 'w', encoding='utf-8') as f:
+            f.write(text)
+
+    def test_a_whole_profile_of_the_run_is_ok(self):
+        self.write(RF.worked_example())
+        r = self.run_('--run', 'R1')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('profile ok:', r.stdout)
+
+    def test_a_cut_profile_of_the_run_names_the_field(self):
+        self.write(without_field(RF.worked_example(), 7))
+        r = self.run_('--run', 'R1')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('MISSING: field 7 ', r.stdout)
+
+    def test_a_path_or_a_bad_run_id_is_refused(self):
+        self.write(RF.worked_example())
+        for args in ((os.path.join(self.rd, 'REPO-PROFILE.md'),), ('--run', '../runs/R1'), ('--run', 'R1/x'),
+                     ('--run', ''), ('--run', '.R1'), ('--run',), ('--run', 'R1', 'x')):
+            with self.subTest(args=args):
+                r = self.run_(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn('usage:', r.stderr)
+                self.assertNotIn('profile ok', r.stdout)
+
+    def test_a_profile_that_leads_out_of_the_runs_folder_is_refused(self):
+        outside = os.path.join(self.tmp, 'elsewhere')
+        os.makedirs(outside)
+        with open(os.path.join(outside, 'REPO-PROFILE.md'), 'w', encoding='utf-8') as f:
+            f.write(RF.worked_example())
+        os.symlink(outside, os.path.join(self.tmp, 'runs', 'R2'))
+        r = self.run_('--run', 'R2')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('is not inside', r.stderr)
+        self.assertNotIn('profile ok', r.stdout)
+
+    def test_no_state_dir_is_refused(self):
+        self.write(RF.worked_example())
+        r = self.run_('--run', 'R1', state=False)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('STATE_DIR is not set', r.stderr)
+
+    def test_a_heading_with_no_space_after_the_dot_is_not_a_field(self):
+        whole = RF.worked_example()
+        cut = whole.replace('## 7. Review contract', '## 7.Review contract')
+        self.assertTrue(any(p.startswith('field 7 ') for p in PC.problems(cut, fields())))
+
+
 class RunRoleChecksTheProfile(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='profile-'))

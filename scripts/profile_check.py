@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Whether a run's repo profile holds every field of the template. Standard library only.
 
-    profile_check.py <path of REPO-PROFILE.md>
-        prints one line per problem and exits 1, or prints `profile ok: N fields` and exits 0.
+    profile_check.py --run <run id>
+        checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md: prints one line per problem and exits 1, or prints
+        `profile ok: N fields` and exits 0. It takes a run id, never a path.
 
 The fields are the numbered headings (`## 1. Clone and worktrees` ...) of the template in docs/repo-profile.md,
 read from that page each time, so the check follows the page; a template of fewer than 14 fields is itself a
@@ -22,14 +23,17 @@ import sys
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_DOC = os.path.join(KIT, 'docs', 'repo-profile.md')
-# A field heading: two hashes, the field's number and its title. Every part is a bounded run of one character class,
-# so a line is read in linear time (tests/test_profile_check.py has a timing row).
-HEADING = re.compile(r'##[ \t]+(\d{1,3})\.[ \t]+([^\n]*)')
+# A field heading: two hashes, the field's number and its title. The title group starts at the one space or tab
+# after the dot, so no two parts can take the same characters and a line is read in linear time
+# (tests/test_profile_check.py has a timing row); callers strip the title.
+HEADING = re.compile(r'##[ \t]+(\d{1,3})\.([ \t][^\n]*)')
 FENCE = re.compile(r'[ \t]{0,3}(`{3,}|~{3,})(.*)')    # a fence line: its run of ` or ~, and what follows it
 LEVEL = re.compile(r'#{1,2}[ \t]')            # a heading of level 1 or 2 ends a field; ### and deeper do not
 NA = re.compile(r'N/A(?![A-Za-z0-9])', re.I)
 WORD = re.compile(r'[^\W_]')     # a letter or a digit: an N/A reason holds at least one
 WORDS = re.compile(r'[^\W_]+')
+PROFILE_NAME = 'REPO-PROFILE.md'
+RUN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')   # as scripts/loop.py
 MIN_FIELDS = 14                  # the template's fields when this check was written: fewer means the page was cut
 PLACEHOLDER_WORDS = frozenset(('tbd', 'tba', 'tbc', 'todo', 'fixme', 'xxx'))   # words that stand for text to come
 
@@ -157,11 +161,32 @@ def check(profile_path, doc_path=TEMPLATE_DOC):
     return problems(text, fields)
 
 
+def _loop_settings():
+    """Fill unset settings from the kit's loop.env (scripts/loopenv.py), as scripts/loop.py does."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import loopenv
+    loopenv.load()
+    return loopenv
+
+
 def main(argv):
-    if len(argv) != 1:
-        print('usage: profile_check.py <path of REPO-PROFILE.md>', file=sys.stderr)
+    """python3 scripts/profile_check.py --run <run id>: checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md, the file
+    loop.py run-role checks. Only a run id is taken, never a path, so the command reads a run's profile and nothing
+    else."""
+    if len(argv) != 2 or argv[0] != '--run' or not RUN_ID.fullmatch(argv[1]):
+        print('usage: profile_check.py --run <run id>', file=sys.stderr)
         return 2
-    found = check(argv[0])
+    _loop_settings()
+    sd = os.environ.get('STATE_DIR')
+    if not sd:
+        print('refused: STATE_DIR is not set (loop.env)', file=sys.stderr)
+        return 2
+    runs = os.path.realpath(os.path.join(sd, 'runs'))
+    path = os.path.realpath(os.path.join(runs, argv[1], PROFILE_NAME))
+    if not path.startswith(runs + os.sep):     # a link inside the run folder that leads out of it
+        print(f'refused: the profile of run {argv[1]} is not inside {runs}', file=sys.stderr)
+        return 2
+    found = check(path)
     for p in found:
         print(f'MISSING: {p}')
     if found:
