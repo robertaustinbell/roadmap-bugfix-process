@@ -13,6 +13,9 @@ branch name (branches containing "ocr" are Open Code Review) and everything else
 `addressed` is a maintainer action only: a merge, a maintainer comment or review, or a close by the maintainer.
 A PR closed by anyone else with no maintainer comment or review is `no`; when the closer cannot be read it is
 `unknown`, never `yes`.
+
+The list read asks for at most LIMIT pull requests. A read that returns that many may be cut short, so it is refused
+and nothing is written, as scripts/save_reads.py refuses such a read (self-run R20261205-4 D-36).
 """
 import argparse, csv, datetime, json, re, subprocess, sys
 
@@ -25,6 +28,7 @@ def gh(*args):
 
 
 REPO_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
+LIMIT = 1000
 
 
 def closer(repo, n):
@@ -56,8 +60,18 @@ def main():
     ap.add_argument('--ledger-map')
     a = ap.parse_args()
     ledger = json.load(open(a.ledger_map)) if a.ledger_map else {}
-    prs = gh('pr', 'list', '--repo', a.repo, '--author', a.author, '--state', 'all', '--limit', '1000',
-             '--json', 'number,state,createdAt,mergedAt,closedAt,headRefName,title,url')
+    try:
+        prs = gh('pr', 'list', '--repo', a.repo, '--author', a.author, '--state', 'all', '--limit', str(LIMIT),
+                 '--json', 'number,state,createdAt,mergedAt,closedAt,headRefName,title,url')
+    except (subprocess.CalledProcessError, ValueError) as error:
+        sys.exit(f'pr_outcomes.py: the pull request list could not be read ({type(error).__name__}); nothing written')
+    if not isinstance(prs, list) or any(not isinstance(p, dict) or type(p.get('number')) is not int
+                                        or not all(isinstance(p.get(k), str) for k in ('state', 'createdAt', 'headRefName'))
+                                        for p in prs):
+        sys.exit('pr_outcomes.py: gh did not print a list of pull requests; nothing written')
+    if len(prs) >= LIMIT:
+        sys.exit(f'pr_outcomes.py: {len(prs)} pull requests, the number one read asks for, so the list may be cut '
+                 'short; nothing written')
     w = csv.DictWriter(sys.stdout, fieldnames=['number', 'url', 'title', 'finder', 'state', 'created', 'decided',
                                                'days_to_decision', 'addressed', 'maintainer_note'])
     w.writeheader()
