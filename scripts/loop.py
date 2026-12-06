@@ -691,6 +691,10 @@ def renew_coordinator():
 
 
 MODEL_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,99}')
+# A run id, a round and a role id: one plain path part, a letter or digit first, at most 64 in all, so every id
+# run-role takes is one probe-result and hunt-skills take too, and one the Coach watch and session.py can name a
+# marker by (watch.py safe, session.py WATCH_ID). One rule for every command here (self-run R20261204-3 D-35).
+RUN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 
 
 def kit_launcher(word):
@@ -769,9 +773,10 @@ def probe_problem(rd, launcher):
 
 def probe_result(a):
     """Record what the isolation probe of one launcher showed, in <run folder>/probes/<launcher>.json."""
-    lm, rm = LE.LAUNCHER_RE.fullmatch(a.launcher), re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.run)
+    lm, rm = LE.LAUNCHER_RE.fullmatch(a.launcher), RUN_ID.fullmatch(a.run)
     if not lm or not rm:
-        sys.exit('loop.py: --launcher is a launcher name (lower-case letters, digits, -) and --run a run id')
+        sys.exit('loop.py: --launcher is a launcher name (lower-case letters, digits, -) and --run a run id '
+                 '(a letter or digit first, then letters, digits, . _ -; at most 64)')
     if a.passed == a.failed:
         sys.exit('loop.py: give exactly one of --pass and --fail')
     note = ' '.join(a.note.split())
@@ -842,9 +847,9 @@ def hunter_skill(rd, mid, prompt):
 
 def hunt_skills_cmd(a):
     """Write $RUN/hunt-skills.json: the skills this run's Hunters may use, in order, and whose words chose them."""
-    rm = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.run)
+    rm = RUN_ID.fullmatch(a.run)
     if not rm:
-        sys.exit('loop.py: --run is a run id (letters, digits, . _ -)')
+        sys.exit('loop.py: --run is a run id (a letter or digit first, then letters, digits, . _ -; at most 64)')
     owner = bool(a.skills.strip())
     text = a.skills if owner else env('HUNT_SKILLS')
     named, probs = tooltable.hunt_skills(text)
@@ -872,9 +877,10 @@ def run_role(a):
     if bool(a.round) == bool(a.run):
         sys.exit('loop.py: give exactly one of --round R (v0.3.1 rounds/) or --run RUN (v0.9 runs/)')
     name = a.round or a.run
-    id_m, name_m = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', a.id or a.role), re.fullmatch(r'[A-Za-z0-9._-]+', name)
-    if not id_m or not name_m or not name.strip('.'):
-        sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ -')
+    id_m, name_m = RUN_ID.fullmatch(a.id or a.role), RUN_ID.fullmatch(name)
+    if not id_m or not name_m:
+        sys.exit('loop.py: --id, --round and --run may hold only letters, digits, . _ - (a letter or digit first; '
+                 'at most 64)')
     name, mid = name_m.group(0), id_m.group(0)   # the text the patterns matched: one plain path part each
     role = ROLES[ROLES.index(a.role)] if isinstance(ROLES, (list, tuple)) else next(r for r in ROLES if r == a.role)
     model = ''
