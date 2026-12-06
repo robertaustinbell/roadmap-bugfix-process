@@ -1,6 +1,7 @@
 """Clauses of scripts/coach/items.py and scripts/coach/watch.py that keep one reply per item and role, make a role's
-end or renewal count as activity, and let one tick run at a time, each held by one row that fails when the clause is
-removed (the hand mutants of self-run R20261205-4, test-strength on coach). Harness: tests/test_coach_watch.py.
+end or renewal count as activity, let one tick run at a time, and keep the Coach's start record private, fresh and
+handed to the Coach, each held by one row that fails when the clause is removed (the hand mutants of self-run
+R20261205-4, test-strength on coach). Harness: tests/test_coach_watch.py.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_coach_clauses.py"""
 import no_agents  # noqa: F401
 import fcntl, json, os, subprocess as sp, sys, time, unittest
@@ -84,7 +85,57 @@ class OneTick(T.Base):
         self.assertNotEqual(W.tick(self.c), 'busy')
 
 
-for _cls, _base in ((Replies, T.Items), (Activity, T.Base), (OneTick, T.Base)):
+
+class StartRecord(T.Base):
+    """watch.py coach_start_record and tick: the Coach's one-time start record is a fresh file in
+    <activity>/coach-start, a folder only this user can open, readable by nobody else, holding its own name; tick
+    hands its path to the Coach as COACH_START."""
+    def folder(self):
+        return os.path.join(self.c['dir'], 'coach-start')
+
+    def test_an_existing_wider_coach_start_folder_is_narrowed_to_the_owner(self):
+        os.makedirs(self.folder())
+        os.chmod(self.folder(), 0o755)
+        rec = W.coach_start_record(self.c)
+        self.assertEqual(os.stat(self.folder()).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(rec).st_mode & 0o777, 0o600)
+
+    def test_a_record_name_that_already_exists_is_refused_and_left_as_it_was(self):
+        os.makedirs(self.folder(), mode=0o700)
+        name = 'a' * 32
+        T.put(os.path.join(self.folder(), name), 'written before')
+        real = W.secrets.token_hex
+        W.secrets.token_hex = lambda n=None: name
+        self.addCleanup(setattr, W.secrets, 'token_hex', real)
+        with self.assertRaises(FileExistsError):
+            W.coach_start_record(self.c)
+        self.assertEqual(T.read(os.path.join(self.folder(), name)), 'written before')
+
+    def test_tick_hands_the_coach_its_own_start_record(self):
+        out = os.path.join(self.tmp, 'coach-env.json')
+        code = ('import json, os, sys; json.dump({k: os.environ.get(k) for k in ("COACH_START", "COACH_TRIGGER")}, '
+                'open(sys.argv[1] + ".tmp", "w")); os.replace(sys.argv[1] + ".tmp", sys.argv[1])')
+        self.c['argv'] = ([sys.executable, '-I', '-c', code, out], '')
+        W.begin(self.c, 'decider', 'd1')
+        self.assertIn('started coach', W.tick(self.c))
+        for _ in range(100):
+            if os.path.exists(out):
+                break
+            time.sleep(0.1)
+        with open(out) as f:
+            got = json.load(f)
+        rec = got['COACH_START'] or ''
+        self.assertEqual(os.path.dirname(rec), self.folder())
+        self.assertTrue(os.path.isfile(rec), got)
+        self.assertEqual(os.stat(rec).st_mode & 0o777, 0o600)
+        self.assertEqual(T.read(rec), os.path.basename(rec))
+        self.assertEqual(got['COACH_TRIGGER'], 'active')
+
+    def test_control_a_record_is_a_private_file_holding_its_own_name(self):
+        rec = W.coach_start_record(self.c)
+        self.assertEqual((os.stat(rec).st_mode & 0o777, T.read(rec)), (0o600, os.path.basename(rec)))
+
+for _cls, _base in ((Replies, T.Items), (Activity, T.Base), (OneTick, T.Base), (StartRecord, T.Base)):
     for _name in [n for n in dir(_base) if n.startswith('test_')]:
         setattr(_cls, _name, None)   # the harness only: its own rows run in tests/test_coach_watch.py
 
