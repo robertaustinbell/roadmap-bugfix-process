@@ -80,8 +80,26 @@ def repo_setting(env):
 
 
 REPO, REPO_ERROR = repo_setting(os.environ)
-# Whose PRs the ledger follows: LEDGER_AUTHOR, else the fork owner setting GH_FORK_OWNER, else the first install's login.
-AUTHOR = os.environ.get("LEDGER_AUTHOR") or os.environ.get("GH_FORK_OWNER") or "robertaustinbell"
+DEFAULT_AUTHOR = "robertaustinbell"
+LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")   # a GitHub login, as gates/gates.py checks GH_FORK_OWNER
+
+
+def author_setting(env):
+    """(login, error). Whose issues and pull requests the ledger follows: LEDGER_AUTHOR, else the fork owner setting
+    GH_FORK_OWNER, else the first install's login. The login goes into `gh api` paths and jq filters, so it must be a
+    plain GitHub login: letters, digits and hyphens, 39 at most, not starting with a hyphen. A value that is not one
+    gives the default and an error text, and the command line refuses to run while there is one. GitHub compares
+    logins without letter case, and so do the filters: each lower-cases both sides (self-run R20261205-4 D-38)."""
+    for name in ("LEDGER_AUTHOR", "GH_FORK_OWNER"):
+        value = env.get(name)
+        if value:
+            if not LOGIN_RE.fullmatch(value):
+                return DEFAULT_AUTHOR, f"setting {name}={value!r} is not a plain GitHub login"
+            return value, None
+    return DEFAULT_AUTHOR, None
+
+
+AUTHOR, AUTHOR_ERROR = author_setting(os.environ)
 CLONE = os.environ.get("LEDGER_CLONE", os.path.join(CONTRIB, "repo"))
 # The raters' two models: the setting RATER_MODELS, two names with one comma, the first for rater A (Austin decided
 # 2026-12-02). Unset keeps the pair this script has always used. Ratings are comparable only within one pair, so the
@@ -137,11 +155,18 @@ def read_jsonl(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def write_text(path, text):
+    """Write a whole file through path + '.tmp' and a rename, as scripts/coordinator/session.py save() does: a write
+    that stops part way leaves the file as it was, never cut short (self-run R20261205-4 D-20)."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def write_jsonl(path, rows):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_text(path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
 def gh_lines(path, jq):
@@ -151,7 +176,8 @@ def gh_lines(path, jq):
 
 def fetch():
     """Issues and PRs by the author. PRs come back from the issues endpoint with a pull_request key."""
-    jq = (f'.[] | select(.user.login=="{AUTHOR}") | {{id: .number, title, body, state, created: .created_at, '
+    jq = (f'.[] | select((.user.login | ascii_downcase) == "{AUTHOR.lower()}") | {{id: .number, title, body, state, '
+          'created: .created_at, '
           'closed: .closed_at, kind: (if .pull_request then "pr" else "issue" end), '
           'merged: (.pull_request.merged_at // null), comments}')
     return gh_lines(f"repos/{REPO}/issues?state=all&creator={AUTHOR}&per_page=100", jq)
@@ -160,7 +186,8 @@ def fetch():
 def others_events(number):
     """Timeline events from anyone but the author, over every page; None when the read failed or printed
     anything but one count per page (unknown is not 0)."""
-    jq = f'[.[] | select((.actor.login // .user.login // "") as $a | $a != "" and $a != "{AUTHOR}")] | length'
+    jq = (f'[.[] | select((.actor.login // .user.login // "") as $a | $a != "" and ($a | ascii_downcase) != '
+          f'"{AUTHOR.lower()}")] | length')
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/issues/{number}/timeline?per_page=100", "-q", jq],
                          capture_output=True, text=True)
     counts = out.stdout.split()
@@ -236,8 +263,10 @@ def in_scope(item, known):
 
 
 def outcome_events(old_rows, new_rows):
-    """State changes between two ledgers, as outcome events."""
+    """State changes between two ledgers, as outcome events: merged, closed, reopened, and gone for a row of the old
+    ledger that the new one does not hold (an issue deleted or transferred, or a read that returned fewer rows)."""
     old = {r["id"]: r for r in old_rows}
+    new_ids = {r["id"] for r in new_rows}
     events = []
     for row in new_rows:
         before = old.get(row["id"])
@@ -249,6 +278,10 @@ def outcome_events(old_rows, new_rows):
             event = "merged" if row.get("merged") else "closed"
         events.append({"id": row["id"], "kind": row["kind"], "harm": row["harm"], "event": event,
                        "at": row.get("merged") or row.get("closed") or now().date().isoformat()})
+    for key in sorted(old.keys() - new_ids, key=str):
+        before = old[key]
+        events.append({"id": key, "kind": before.get("kind"), "harm": before.get("harm"), "event": "gone",
+                       "at": now().date().isoformat()})
     return events
 
 
@@ -283,8 +316,7 @@ def digest(rows):
         title = r["title"].replace("|", "/")[:110]
         out.append(f"| {cls} | {r['id']} | {r['kind']} | {r.get('age_days', '')} | {r['axis']} | {r['reach']} "
                    f"| {'' if others is None else others} | {title} |")
-    with open(os.path.join(STATE, "OPEN-ANOMALIES.md"), "w") as f:
-        f.write("\n".join(out) + "\n")
+    write_text(os.path.join(STATE, "OPEN-ANOMALIES.md"), "\n".join(out) + "\n")
 
 
 def refresh():
@@ -302,8 +334,8 @@ def refresh():
             f.write(json.dumps(event) + "\n")
     write_jsonl(ledger_path, rows)
     digest(rows)
-    with open(os.path.join(STATE, "status.json"), "w") as f:
-        json.dump({"ended": now().isoformat(), "rows": len(rows), "events": len(events)}, f)
+    write_text(os.path.join(STATE, "status.json"),
+               json.dumps({"ended": now().isoformat(), "rows": len(rows), "events": len(events)}))
     print(f"ledger: {len(rows)} rows, {len(rows) - len(known & {r['id'] for r in rows})} new, {len(events)} outcome events")
 
 
@@ -315,8 +347,10 @@ def report_lines(rows, seen):
     and it keeps what the last report knew.
     A class change of a listed open row is said once, from what to what. A row lowered below H2 while open gets one
     "lowered" line and stays in `seen` as not listed (`"listed": false`), so if it is raised to H2 or H3 again it is
-    said to be raised, not new (2026-12-05, self-run R20261204-3 D-25). An entry written before 2026-12-05 has no
-    "harm" and no "listed": it was listed, at a class the report did not keep."""
+    said to be raised, not new (2026-12-05, self-run R20261204-3 D-25). A listed row that is no longer in the ledger at
+    all (refresh did not return it) gets one "no longer in the ledger" line and stays in `seen` as not listed and gone
+    (`"gone": true`), so if it comes back it is said to be back, not new (self-run R20261205-4 D-14). An entry
+    written before 2026-12-05 has no "harm" and no "listed": it was listed, at a class the report did not keep."""
     high = {str(r["id"]): r for r in rows if r["state"] == "open" and r["harm"] in ("H3", "H2")}
     lines = []
     for key, row in sorted(high.items(), key=lambda kv: (-RANK[kv[1]["harm"]], -kv[1].get("age_days", 0))):
@@ -329,7 +363,9 @@ def report_lines(rows, seen):
             lines.append("- new: " + label)
         else:
             was = before.get("harm")
-            if was is not None and was != row["harm"]:
+            if before.get("gone"):
+                lines.append("- back in the ledger: " + label)
+            elif was is not None and was != row["harm"]:
                 lines.append(f"- {class_change(was, row['harm'])}: " + label)
             if unknown and not before.get("unknown"):
                 lines.append(f"- {STALE_DAYS} days or older, response count unknown (timeline not read): " + label)
@@ -350,6 +386,12 @@ def report_lines(rows, seen):
                 lines.append(f"- {class_change(before.get('harm'), row['harm'])}, so it leaves this list: "
                              f"#{row['id']} ({row['kind']}, {row.get('age_days', 0)} d): {row['title'][:90]}")
             high[key] = {"listed": False, "harm": row["harm"]}
+        elif before.get("listed", True) is not False:   # listed, and no longer in the ledger at all
+            lines.append(f"- no longer in the ledger (the last refresh did not return it): "
+                         f"{before.get('harm') or 'H3 or H2'} #{key}")
+            high[key] = {"listed": False, "harm": before.get("harm"), "gone": True}
+        else:                                            # not listed, and no longer in the ledger: still remembered
+            high[key] = dict(before)
     return lines, high
 
 
@@ -364,16 +406,22 @@ def report():
     seen_path = os.path.join(STATE, "reported.json")
     seen = {}
     if os.path.exists(seen_path):
-        with open(seen_path) as f:
-            seen = json.load(f)
+        try:
+            with open(seen_path) as f:
+                seen = json.load(f)
+        except (OSError, ValueError) as error:
+            sys.exit(f"ledger: {seen_path} cannot be read as JSON ({error}); nothing was printed or written. Move it "
+                     "aside to start the list again (every open H3/H2 row is then said new)")
+        if not isinstance(seen, dict) or not all(isinstance(entry, dict) for entry in seen.values()):
+            sys.exit(f"ledger: {seen_path} is not an object of entries; nothing was printed or written. Move it aside "
+                     "to start the list again (every open H3/H2 row is then said new)")
     lines, high = report_lines(rows, seen)
     if lines:
         counts = {c: sum(1 for r in rows if r["state"] == "open" and r["harm"] == c) for c in ("H3", "H2")}
         print(f"Roadmap high-harm list: {counts['H3']} open H3, {counts['H2']} open H2 (the loop's estimate, not a clinical judgment).")
         print("\n".join(lines))
         print("Nothing is sent to Brad's agent without Austin's go. Full list: local-audits/problem-ledger/OPEN-ANOMALIES.md")
-    with open(seen_path, "w") as f:
-        json.dump(high, f, indent=1)
+    write_text(seen_path, json.dumps(high, indent=1))
 
 
 # ---------------------------------------------------------------- intake
@@ -429,8 +477,7 @@ def rate_source(folder):
     header = harm_header(combine(first, second))
     note = pair_note()                       # names the two models only, never a class
     if private is None:
-        with open(path, "w") as f:
-            f.write(header + text)
+        write_text(path, header + text)
         print(header.strip())
     else:
         with open(private_path, "r+") as f:      # written in place, so the file keeps its mode
@@ -460,7 +507,8 @@ def held(ref="upstream/main"):
     tree = set(git("ls-tree", "-r", "--name-only", ref).splitlines())
     known_path = os.path.join(STATE, "held-known.json")
     known = json.load(open(known_path)) if os.path.exists(known_path) else {}
-    jq = (f'.[] | select(.user.login=="{AUTHOR}" and .merged_at != null) | {{id: .number, merged: .merged_at}}')
+    jq = (f'.[] | select((.user.login | ascii_downcase) == "{AUTHOR.lower()}" and .merged_at != null) | '
+          '{id: .number, merged: .merged_at}')
     merged = [p for p in gh_lines(f"repos/{REPO}/pulls?state=closed&per_page=100", jq)
               if (now() - when(p["merged"])).days >= 30]
     lines = []
@@ -472,11 +520,11 @@ def held(ref="upstream/main"):
                 continue
             gone = git("log", ref, "-1", "--diff-filter=D", "--format=%h %cs %s", "--", path).strip()
             lines.append(f"- #{pr['id']} `{path}`: {('deleted in ' + gone) if gone else 'no delete commit found'}")
-    with open(os.path.join(STATE, "HELD.md"), "w") as f:
-        f.write(f"# Test files from merged PRs that are gone from {ref} ({now().date()})\n\n"
-                f"{len(merged)} PRs merged 30 or more days ago. Each line is a lead to read, not a finding:\n"
-                "files move and features are removed. Add a path to held-known.json once it is explained.\n\n"
-                + ("\n".join(lines) or "none") + "\n")
+    write_text(os.path.join(STATE, "HELD.md"),
+               f"# Test files from merged PRs that are gone from {ref} ({now().date()})\n\n"
+               f"{len(merged)} PRs merged 30 or more days ago. Each line is a lead to read, not a finding:\n"
+               "files move and features are removed. Add a path to held-known.json once it is explained.\n\n"
+               + ("\n".join(lines) or "none") + "\n")
     print(f"held: {len(merged)} PRs checked, {len(lines)} unexplained test files")
 
 
@@ -530,8 +578,7 @@ def trend(days=30):
     out = [f"# Escape notes by component and class, last {days} days ({now().date()})", "",
            "| Component | Class | Fixes |", "|---|---|---|"]
     out += [f"| {c} | {k} | {len(v)}: {', '.join(sorted(v))} |" for (c, k), v in sorted(counts.items(), key=lambda kv: -len(kv[1]))]
-    with open(os.path.join(STATE, "TREND.md"), "w") as f:
-        f.write("\n".join(out) + "\n")
+    write_text(os.path.join(STATE, "TREND.md"), "\n".join(out) + "\n")
     for (component, klass), slugs in clusters.items():
         print(f"Cluster: {len(slugs)} fixes in {component} of class \"{klass}\" in {days} days: {', '.join(sorted(slugs))}. "
               "Consider one guard or one hunt on that component in place of more single fixes.")
@@ -539,8 +586,8 @@ def trend(days=30):
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    if REPO_ERROR or RATERS_ERROR:
-        raise SystemExit(f"ledger: {REPO_ERROR or RATERS_ERROR}; nothing was read or written")
+    if REPO_ERROR or RATERS_ERROR or AUTHOR_ERROR:
+        raise SystemExit(f"ledger: {REPO_ERROR or RATERS_ERROR or AUTHOR_ERROR}; nothing was read or written")
     if command == "rate-source":
         rate_source(sys.argv[2])
     elif command in ("refresh", "report", "held", "trend"):

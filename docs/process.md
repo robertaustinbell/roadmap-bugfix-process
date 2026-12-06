@@ -760,7 +760,7 @@ $STATE_DIR/
 the folder the LEDGER_STATE setting names (unset: $ROOT/local-audits/problem-ledger)
   PROBLEMS.jsonl                     # 4.7: one row per issue or pull request on the maintainer's repo,
                                      #   rebuilt on every refresh. No row for an item that is not published
-  outcomes.jsonl                     # merged, closed and reopened events the refresh logged
+  outcomes.jsonl                     # merged, closed, reopened and gone events the refresh logged
 ```
 
 The ledger is not under `$STATE_DIR`. Before an item is published, its record is its

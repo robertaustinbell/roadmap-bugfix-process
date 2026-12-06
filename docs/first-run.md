@@ -544,7 +544,8 @@ What each of these does when it is missing from the shell that runs a gate:
 `ROADMAP_CONTRIB` from the environment when it is set and uses `ROOT` when it is not, so you do not need it.
 
 Whose pull requests the ledger follows is `LEDGER_AUTHOR` when set, else `GH_FORK_OWNER`. Both are read from
-the environment.
+the environment. The value must be a plain GitHub login (letters, digits and hyphens, 39 at most, not starting with
+a hyphen): `ledger.py` refuses to run on any other value. Letter case does not matter, as on GitHub.
 
 ## 4. The checks to run
 
