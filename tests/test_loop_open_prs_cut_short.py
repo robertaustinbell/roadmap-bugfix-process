@@ -30,7 +30,7 @@ class OpenPrsCutShort(T.Base):
         self.assertIn('999 open PR(s) opened by GH_FORK_OWNER', r.stdout)
 
     def test_a_list_read_that_is_not_a_list_of_open_prs_is_a_problem(self):
-        for text in ('{}', '5', '{"number": 5}', 'not json', '[{"number": 5},', '[{"id": 5}]'):
+        for text in ('{}', '5', '{"number": 5}', 'not json', '[{"number": 5},', '[{"id": 5}]', '', '\n'):
             with self.subTest(text=text):
                 with open(os.path.join(self.tmp, 'open.json'), 'w') as f:
                     f.write(text)
