@@ -804,10 +804,25 @@ def item_ids(run, hid):
 
 
 def area_files(run, area):
-    """The paths map/areas.json lists for this area, or None when the map does not list it (the test suite)."""
-    data, _ = read_json(run.path('map', 'areas.json'))
-    for a in (data.get('areas') if isinstance(data, dict) else None) or []:
-        if isinstance(a, dict) and a.get('area') == area and isinstance(a.get('files'), list):
+    """The paths map/areas.json lists for this area, or None when the map does not list it: there is no
+    map/areas.json (the test suite), or it is an object with an `areas` list and no entry for this area. A map that is
+    there and cannot be read, does not parse, or has another shape is unknown, never "not listed": it raises
+    BadInput, so the coverage step writes nothing (self-run R20261205-4 D-11; TRUTH-1, as save_reads.py since
+    self-run R20261204-3 D-27)."""
+    path = run.path('map', 'areas.json')
+    if not os.path.lexists(path):
+        return None
+    data, why = read_json(path)
+    if why:
+        raise BadInput(f'map/areas.json {"cannot be read" if why.startswith("is missing") else why}')
+    if not isinstance(data, dict) or not isinstance(data.get('areas'), list):
+        raise BadInput('map/areas.json has no `areas` list')
+    if not all(isinstance(a, dict) for a in data['areas']):
+        raise BadInput('map/areas.json has an area that is not an object')
+    for a in data['areas']:
+        if a.get('area') == area:
+            if not isinstance(a.get('files'), list):
+                raise BadInput(f'map/areas.json gives the area {area[:80]} no `files` list')
             return {f['path'] for f in a['files'] if isinstance(f, dict) and isinstance(f.get('path'), str)}
     return None
 
