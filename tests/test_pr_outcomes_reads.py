@@ -3,7 +3,7 @@ A list read that returns as many pull requests as it asks for may be cut short: 
 as scripts/save_reads.py refuses such a read. A failed read of one pull request's comments and reviews marks that
 row `unknown` with a line on stderr, as a failed read of who closed it does; the other rows are written. Nothing is
 printed until every row is built, and --out writes the table through a temporary file and a rename, so a run that
-stops leaves the file as it was.
+stops leaves the file as it was. The two logins are plain GitHub logins, compared without letter case.
 A stand-in `gh` first on PATH answers the reads; nothing reaches GitHub.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_pr_outcomes_reads.py"""
 import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
@@ -17,6 +17,7 @@ import shutil
 import subprocess as sp
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -165,6 +166,35 @@ class Reads(unittest.TestCase):
             self.assertEqual(f.read(), first)
         self.assertEqual(sorted(os.listdir(self.tmp)), ['gh', 'pr-outcomes.csv'])
 
+    def test_the_maintainer_login_is_compared_without_letter_case(self):
+        prs = [T.pr(1, 'CLOSED'), T.pr(2, 'CLOSED')]
+        views = {'1': {'comments': [T.said('The-Maintainer', 'closing')], 'reviews': []},
+                 '2': {'comments': [], 'reviews': []}}
+        for typed in ('the-maintainer', 'The-MAINTAINER'):
+            with self.subTest(typed):
+                p = self.run_(prs, views, {'1': ['The-Maintainer'], '2': ['THE-MAINTAINER']}, maintainer=typed)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual({n: r['addressed'] for n, r in self.rows(p.stdout).items()},
+                                 {1: 'yes (comment)', 2: 'yes (closed)'})
+
+    def test_a_login_that_is_not_a_plain_github_login_is_refused_before_any_read(self):
+        for flag, bad in (('--author', 'synth"etic'), ('--author', '--repo=x'), ('--maintainer', 'a/b'),
+                          ('--maintainer', 'x' * 40), ('--author', '')):
+            with self.subTest(flag=flag, bad=bad):
+                kw = {'author': bad} if flag == '--author' else {'maintainer': bad}
+                p = self.run_(None, **kw)
+                self.assertEqual((p.returncode, p.stdout), (2, ''))
+                self.assertIn(f'pr_outcomes.py: {flag} must be a plain GitHub login', p.stderr)
+                self.assertNotIn('the pull request list could not be read', p.stderr)
+
+    def test_the_login_check_takes_linear_time_on_hostile_input(self):
+        spec = importlib.util.spec_from_file_location('pr_outcomes_login_timing', T.SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for text in ('a' * 200000 + '"', '-' * 200000, 'a-' * 100000 + '&'):
+            start = time.time()
+            self.assertIsNone(mod.LOGIN_RE.fullmatch(text))
+            self.assertLess(time.time() - start, 0.5)
 
 
 if __name__ == '__main__':
