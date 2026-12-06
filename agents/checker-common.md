@@ -93,6 +93,13 @@ These hold for all three checkers. They are from
 - **Never write a line that starts with `VERDICT:`** anywhere except line 1 of the
   Reviewer's local `review.md`. Why: the maintainer's repo has an auto-ship workflow that
   reacts to such a line, so one must never reach GitHub.
+- **Stop only a process you started yourself, by its process id; never by a name or a pattern.** No `pkill`,
+  `killall`, `pgrep ... | xargs kill` or `kill $(pgrep ...)`, and no `kill 0` or `kill -1`, which reach every
+  process of your group or of the user. Stop a process by the id you got when you started it (`$!` in the shell,
+  or the `pid` of a pid file you wrote). A process whose id you do not know stays running: say so in your reply.
+  Why: in self-run R20261204-3 a Hunter ran `pkill -f "unittest" -P 1` to stop its own test runs. On macOS that
+  matched about 58 processes of the owner's user: two other Hunters, the Coordinator's jobs and the Coach. Other
+  roles and the owner's own programs run the same commands on this machine.
 
 ## Words used in findings
 
