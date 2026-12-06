@@ -3,7 +3,9 @@
 
 Runs ledger.py refresh, then ledger.py report, and prints only what report prints: changes in the
 open H3/H2 rows since the last report. Empty stdout sends nothing. A refresh that fails is logged
-locally and reported only once the ledger is more than 8 days old. Always exits 0.
+locally and reported only once the ledger is more than 8 days old. A report that fails (a status other than 0) is
+said every week it fails, with the last line of its error, after anything it printed: a failed report is not sent as
+silence, which means "no change" (self-run R20261205-4 D-20). Always exits 0.
 
 ROOT is the contributions folder (default ~/Projects/roadmap-contributions). The ledger state folder is found the way
 ledger.py finds it, so both use one folder: LEDGER_STATE when set, else local-audits/problem-ledger under
@@ -61,6 +63,10 @@ def main():
     report = run("report", 120)
     if report.stdout.strip():
         print(report.stdout.strip())
+    if report.returncode:
+        why = ((report.stderr or "").strip().splitlines() or ["no error text"])[-1][:300]
+        print(f"Roadmap high-harm list: the weekly report failed (exit {report.returncode}): {why}. "
+              "The list above, if any, may not be whole. Run ledger.py report by hand to see why.")
 
 
 if __name__ == "__main__":

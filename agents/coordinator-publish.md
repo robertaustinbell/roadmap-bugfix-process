@@ -317,7 +317,8 @@ Rules for every post, the ready line included:
   them by hand at each follow-up and say in the report when they last ran. Export the settings first: the ledger
   scripts do not load `loop.env`.
 - **The weekly high-harm list** is `python3 $KIT/ledger/weekly_report.py`: it refreshes the ledger and prints
-  what changed in the open top-class rows. Pass its printout to the owner and to nobody else. The owner
+  what changed in the open top-class rows, or a line that says the report failed. Pass its printout to the owner
+  and to nobody else. The owner
   decides what to raise with the maintainer. It lists issues and pull requests only: an H2 or H3 item that is
   not published yet is named in your report instead ([Order](coordinator.md#order-harm-first)).
 - **The loop's own miss goes first.** A merged loop change that was reverted or needed a fix forward goes to the

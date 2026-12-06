@@ -137,11 +137,18 @@ def read_jsonl(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def write_text(path, text):
+    """Write a whole file through path + '.tmp' and a rename, as scripts/coordinator/session.py save() does: a write
+    that stops part way leaves the file as it was, never cut short (self-run R20261205-4 D-20)."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def write_jsonl(path, rows):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_text(path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
 
 
 def gh_lines(path, jq):
@@ -289,8 +296,7 @@ def digest(rows):
         title = r["title"].replace("|", "/")[:110]
         out.append(f"| {cls} | {r['id']} | {r['kind']} | {r.get('age_days', '')} | {r['axis']} | {r['reach']} "
                    f"| {'' if others is None else others} | {title} |")
-    with open(os.path.join(STATE, "OPEN-ANOMALIES.md"), "w") as f:
-        f.write("\n".join(out) + "\n")
+    write_text(os.path.join(STATE, "OPEN-ANOMALIES.md"), "\n".join(out) + "\n")
 
 
 def refresh():
@@ -308,8 +314,8 @@ def refresh():
             f.write(json.dumps(event) + "\n")
     write_jsonl(ledger_path, rows)
     digest(rows)
-    with open(os.path.join(STATE, "status.json"), "w") as f:
-        json.dump({"ended": now().isoformat(), "rows": len(rows), "events": len(events)}, f)
+    write_text(os.path.join(STATE, "status.json"),
+               json.dumps({"ended": now().isoformat(), "rows": len(rows), "events": len(events)}))
     print(f"ledger: {len(rows)} rows, {len(rows) - len(known & {r['id'] for r in rows})} new, {len(events)} outcome events")
 
 
@@ -380,16 +386,22 @@ def report():
     seen_path = os.path.join(STATE, "reported.json")
     seen = {}
     if os.path.exists(seen_path):
-        with open(seen_path) as f:
-            seen = json.load(f)
+        try:
+            with open(seen_path) as f:
+                seen = json.load(f)
+        except (OSError, ValueError) as error:
+            sys.exit(f"ledger: {seen_path} cannot be read as JSON ({error}); nothing was printed or written. Move it "
+                     "aside to start the list again (every open H3/H2 row is then said new)")
+        if not isinstance(seen, dict) or not all(isinstance(entry, dict) for entry in seen.values()):
+            sys.exit(f"ledger: {seen_path} is not an object of entries; nothing was printed or written. Move it aside "
+                     "to start the list again (every open H3/H2 row is then said new)")
     lines, high = report_lines(rows, seen)
     if lines:
         counts = {c: sum(1 for r in rows if r["state"] == "open" and r["harm"] == c) for c in ("H3", "H2")}
         print(f"Roadmap high-harm list: {counts['H3']} open H3, {counts['H2']} open H2 (the loop's estimate, not a clinical judgment).")
         print("\n".join(lines))
         print("Nothing is sent to Brad's agent without Austin's go. Full list: local-audits/problem-ledger/OPEN-ANOMALIES.md")
-    with open(seen_path, "w") as f:
-        json.dump(high, f, indent=1)
+    write_text(seen_path, json.dumps(high, indent=1))
 
 
 # ---------------------------------------------------------------- intake
@@ -445,8 +457,7 @@ def rate_source(folder):
     header = harm_header(combine(first, second))
     note = pair_note()                       # names the two models only, never a class
     if private is None:
-        with open(path, "w") as f:
-            f.write(header + text)
+        write_text(path, header + text)
         print(header.strip())
     else:
         with open(private_path, "r+") as f:      # written in place, so the file keeps its mode
@@ -488,11 +499,11 @@ def held(ref="upstream/main"):
                 continue
             gone = git("log", ref, "-1", "--diff-filter=D", "--format=%h %cs %s", "--", path).strip()
             lines.append(f"- #{pr['id']} `{path}`: {('deleted in ' + gone) if gone else 'no delete commit found'}")
-    with open(os.path.join(STATE, "HELD.md"), "w") as f:
-        f.write(f"# Test files from merged PRs that are gone from {ref} ({now().date()})\n\n"
-                f"{len(merged)} PRs merged 30 or more days ago. Each line is a lead to read, not a finding:\n"
-                "files move and features are removed. Add a path to held-known.json once it is explained.\n\n"
-                + ("\n".join(lines) or "none") + "\n")
+    write_text(os.path.join(STATE, "HELD.md"),
+               f"# Test files from merged PRs that are gone from {ref} ({now().date()})\n\n"
+               f"{len(merged)} PRs merged 30 or more days ago. Each line is a lead to read, not a finding:\n"
+               "files move and features are removed. Add a path to held-known.json once it is explained.\n\n"
+               + ("\n".join(lines) or "none") + "\n")
     print(f"held: {len(merged)} PRs checked, {len(lines)} unexplained test files")
 
 
@@ -546,8 +557,7 @@ def trend(days=30):
     out = [f"# Escape notes by component and class, last {days} days ({now().date()})", "",
            "| Component | Class | Fixes |", "|---|---|---|"]
     out += [f"| {c} | {k} | {len(v)}: {', '.join(sorted(v))} |" for (c, k), v in sorted(counts.items(), key=lambda kv: -len(kv[1]))]
-    with open(os.path.join(STATE, "TREND.md"), "w") as f:
-        f.write("\n".join(out) + "\n")
+    write_text(os.path.join(STATE, "TREND.md"), "\n".join(out) + "\n")
     for (component, klass), slugs in clusters.items():
         print(f"Cluster: {len(slugs)} fixes in {component} of class \"{klass}\" in {days} days: {', '.join(sorted(slugs))}. "
               "Consider one guard or one hunt on that component in place of more single fixes.")
