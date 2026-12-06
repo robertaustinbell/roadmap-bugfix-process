@@ -857,6 +857,26 @@ class Shared(unittest.TestCase):
             with self.subTest(plain):
                 self.assertEqual(G.kit_shape_rules(plain), [])
 
+    def test_each_kit_shape_rule_names_its_own_shape(self):
+        """2026-12-06 (self-run R20261205-4 D-34): each of the kit's shape rules trips on its own shape, and on it
+        alone. Assembled at run time, so this file holds no such text."""
+        for name, line in (('github_token', f"t = '{TOKEN}'"), ('github_pat', 't = ' + 'github' + '_pat_' + 'Zq7Wm3Kx' * 3),
+                           ('sk_key', 'k = "sk-' + 'aB3dE6gH9jK2mN5pQ8sT1v"'), ('aws_key_id', 'key = ' + 'AK' + 'IA' + 'ZQ7WM3KXPT9RAB12'),
+                           ('slack_token', 't = ' + 'xo' + 'xb-' + '1234-Zq7Wm3Kx'),
+                           ('jwt', 't = ' + 'ey' + 'J' + 'Zq7Wm3Kx' + '.' + 'Pt9RAb12' + '.' + 'Cd34Ef56'),
+                           ('private_key', '-----BEGIN RSA ' + 'PRIVATE KEY-----')):
+            with self.subTest(name):
+                self.assertEqual(G.kit_shape_rules(line), [name])
+
+    def test_an_sk_word_without_a_digit_or_an_upper_case_letter_is_not_a_key(self):
+        """kit_shape_rules: 'sk_key' needs a digit, a lower-case and an upper-case letter in the match, so a long
+        hyphenated word is not a key. The lines below lack a digit or an upper-case letter (the match always holds
+        the lower-case 'sk'); the control has all three."""
+        for line in ('class="sk-LoaderSpinningCircleFadeLarge"', 'class="sk-loader-spinning-circle-2x-large"'):
+            with self.subTest(line):
+                self.assertEqual(G.kit_shape_rules(line), [])
+        self.assertEqual(G.kit_shape_rules('class="sk-LoaderSpinningCircle2xLarge"'), ['sk_key'])
+
 
 class KitShapeAddedLines(unittest.TestCase):
     """2026-12-04 (self-run R20261204-1 D-15): gates.kit_shape_hits reads every line the head adds as content, by the

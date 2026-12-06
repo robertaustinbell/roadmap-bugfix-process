@@ -718,6 +718,25 @@ class LogParse(unittest.TestCase):
                 self.assertNotIn(value, out)
                 self.assertIn('***', out)
 
+    # Short token shapes with no key word before them: each is masked by its own row of the mask list, as mask_secrets'
+    # docstring names them (2026-12-06, self-run R20261205-4 D-34). Assembled at run time, so this file holds no such text.
+    SHAPES = (('github token', 'gh' + 'p_' + 'Zq7Wm3Kx' * 2 + 'Pt9R'),
+              ('github pat', 'github' + '_pat_' + 'Zq7Wm3Kx' * 2 + 'Pt9R'),
+              ('sk key', 'sk' + '-' + 'Zq7Wm3Kx' * 2),
+              ('aws key id', 'AK' + 'IA' + 'ZQ7WM3KXPT9RAB12'),
+              ('slack token', 'xo' + 'xb-' + '1234-Zq7Wm3Kx'),
+              ('jwt', 'ey' + 'J' + 'Zq7Wm3Kx' + '.' + 'Pt9RAb12' + '.' + 'Cd34Ef56'),
+              ('private key', '-----BEGIN RSA ' + 'PRIVATE KEY-----\nMIIBOgIBAAJBAK\n-----END RSA ' + 'PRIVATE KEY-----'))
+
+    def test_each_token_shape_is_masked_with_no_key_word_before_it(self):
+        for name, value in self.SHAPES:
+            with self.subTest(name=name):
+                out = G.mask_secrets(f'step output: {value} end')
+                self.assertEqual(out, 'step output: *** end')
+
+    def test_control_text_beside_a_masked_shape_stays(self):
+        self.assertEqual(G.mask_secrets(f'step output: {SHA} end'), f'step output: {SHA} end')
+
     def test_control_shas_masks_placeholders_and_prose_after_a_key_word_stay(self):
         for text in ('password: required', 'token: undefined', 'api_key=missing', 'secret: redacted',
                      'Authorization: required', f'token {SHA}', 'password=********', 'token mismatch in the header',
