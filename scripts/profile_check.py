@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Whether a run's repo profile holds every field of the template. Standard library only.
 
-    profile_check.py <path of REPO-PROFILE.md>
-        prints one line per problem and exits 1, or prints `profile ok: N fields` and exits 0.
+    profile_check.py --run <run id>
+        checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md: prints one line per problem and exits 1, or prints
+        `profile ok: N fields` and exits 0. It takes a run id, never a path.
 
 The fields are the numbered headings (`## 1. Clone and worktrees` ...) of the template in docs/repo-profile.md,
 read from that page each time, so the check follows the page; a template of fewer than 14 fields is itself a
@@ -32,6 +33,7 @@ NA = re.compile(r'N/A(?![A-Za-z0-9])', re.I)
 WORD = re.compile(r'[^\W_]')     # a letter or a digit: an N/A reason holds at least one
 WORDS = re.compile(r'[^\W_]+')
 PROFILE_NAME = 'REPO-PROFILE.md'
+RUN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')   # as scripts/loop.py
 MIN_FIELDS = 14                  # the template's fields when this check was written: fewer means the page was cut
 PLACEHOLDER_WORDS = frozenset(('tbd', 'tba', 'tbc', 'todo', 'fixme', 'xxx'))   # words that stand for text to come
 
@@ -159,16 +161,27 @@ def check(profile_path, doc_path=TEMPLATE_DOC):
     return problems(text, fields)
 
 
+def _loop_settings():
+    """Fill unset settings from the kit's loop.env (scripts/loopenv.py), as scripts/loop.py does."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import loopenv
+    loopenv.load()
+    return loopenv
+
+
 def main(argv):
-    if len(argv) != 1:
-        print('usage: profile_check.py <path of REPO-PROFILE.md>', file=sys.stderr)
+    """python3 scripts/profile_check.py --run <run id>: checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md, the file
+    loop.py run-role checks. Only a run id is taken, never a path, so the command reads a run's profile and nothing
+    else."""
+    if len(argv) != 2 or argv[0] != '--run' or not RUN_ID.fullmatch(argv[1]):
+        print('usage: profile_check.py --run <run id>', file=sys.stderr)
         return 2
-    # Only a file named REPO-PROFILE.md is read, by its real path: the command checks a run's profile, nothing else.
-    real = os.path.realpath(argv[0])
-    if os.path.basename(real) != PROFILE_NAME or not os.path.isfile(real):
-        print(f'refused: {argv[0]} is not a file named {PROFILE_NAME}', file=sys.stderr)
+    _loop_settings()
+    sd = os.environ.get('STATE_DIR')
+    if not sd:
+        print('refused: STATE_DIR is not set (loop.env)', file=sys.stderr)
         return 2
-    found = check(os.path.join(os.path.dirname(real), PROFILE_NAME))
+    found = check(os.path.join(sd, 'runs', argv[1], PROFILE_NAME))
     for p in found:
         print(f'MISSING: {p}')
     if found:

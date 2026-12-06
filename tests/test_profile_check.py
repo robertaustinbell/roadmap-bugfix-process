@@ -194,38 +194,52 @@ class Fields(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
-    """python3 scripts/profile_check.py <path> reads only a file named REPO-PROFILE.md, by its real path."""
+    """python3 scripts/profile_check.py --run <run id> checks $STATE_DIR/runs/<run id>/REPO-PROFILE.md and takes no
+    path."""
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix='profile-cli-'))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.script = os.path.join(os.path.dirname(PC.TEMPLATE_DOC), '..', 'scripts', 'profile_check.py')
+        self.rd = os.path.join(self.tmp, 'runs', 'R1')
+        os.makedirs(self.rd)
 
-    def run_(self, path):
-        return sp.run([sys.executable, '-I', self.script, path], capture_output=True, text=True, timeout=60)
+    def run_(self, *args, state=True):
+        e = {k: v for k, v in os.environ.items() if k != 'STATE_DIR'}
+        if state:
+            e['STATE_DIR'] = self.tmp
+        return sp.run([sys.executable, '-I', self.script, *args], capture_output=True, text=True, timeout=60, env=e)
 
-    def test_a_whole_profile_named_repo_profile_is_ok(self):
-        path = os.path.join(self.tmp, 'REPO-PROFILE.md')
-        with open(path, 'w', encoding='utf-8') as f:
-            f.write(RF.worked_example())
-        r = self.run_(path)
+    def write(self, text):
+        with open(os.path.join(self.rd, 'REPO-PROFILE.md'), 'w', encoding='utf-8') as f:
+            f.write(text)
+
+    def test_a_whole_profile_of_the_run_is_ok(self):
+        self.write(RF.worked_example())
+        r = self.run_('--run', 'R1')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('profile ok:', r.stdout)
 
-    def test_a_file_of_another_name_or_a_folder_is_refused(self):
-        other = os.path.join(self.tmp, 'notes.md')
-        with open(other, 'w', encoding='utf-8') as f:
-            f.write(RF.worked_example())
-        folder = os.path.join(self.tmp, 'REPO-PROFILE.md')
-        os.mkdir(folder)
-        link = os.path.join(self.tmp, 'x', 'REPO-PROFILE.md')
-        os.mkdir(os.path.dirname(link))
-        os.symlink(other, link)   # named REPO-PROFILE.md, but its real file is notes.md
-        for path in (other, folder, link, os.path.join(self.tmp, 'gone', 'REPO-PROFILE.md')):
-            with self.subTest(path=path):
-                r = self.run_(path)
+    def test_a_cut_profile_of_the_run_names_the_field(self):
+        self.write(without_field(RF.worked_example(), 7))
+        r = self.run_('--run', 'R1')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('MISSING: field 7 ', r.stdout)
+
+    def test_a_path_or_a_bad_run_id_is_refused(self):
+        self.write(RF.worked_example())
+        for args in ((os.path.join(self.rd, 'REPO-PROFILE.md'),), ('--run', '../runs/R1'), ('--run', 'R1/x'),
+                     ('--run', ''), ('--run', '.R1'), ('--run',), ('--run', 'R1', 'x')):
+            with self.subTest(args=args):
+                r = self.run_(*args)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-                self.assertIn('refused:', r.stderr)
+                self.assertIn('usage:', r.stderr)
                 self.assertNotIn('profile ok', r.stdout)
+
+    def test_no_state_dir_is_refused(self):
+        self.write(RF.worked_example())
+        r = self.run_('--run', 'R1', state=False)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('STATE_DIR is not set', r.stderr)
 
     def test_a_heading_with_no_space_after_the_dot_is_not_a_field(self):
         whole = RF.worked_example()
