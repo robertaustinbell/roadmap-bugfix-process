@@ -486,6 +486,97 @@ class SecretHelper(unittest.TestCase):
                 self.assertRegex(str(e.exception), r'(?m)^fixture\.test\.ts:5 github_token$')
 
 
+# Stand-in rules for secret_check.mjs: a PATTERNS list and a GENERIC..secretShapes block in the layout the helper cuts
+# out of tools/merge-batch.mjs. The token pattern is assembled at run time, so these files hold no token-shaped text.
+STAND_IN_RULES = "export const PATTERNS = [['github_token', new RegExp('g' + 'h[pousr]_[A-Za-z0-9]{36,}')]];\n"
+FLAG_ALL_RULES = "export const PATTERNS = [['github_token', /./]];\n"
+STAND_IN_SHAPES = """// stand-in
+const GENERIC = null;
+const SHAPES = PATTERNS;
+function secretShapes(diff) {
+  const hits = [];
+  let file = '';
+  let n = 0;
+  for (const line of diff.split('\\n')) {
+    if (line.startsWith('+++ b/')) { file = line.slice(6); continue; }
+    const m = /^@@ -\\S+ \\+(\\d+)/.exec(line);
+    if (m) { n = Number(m[1]); continue; }
+    if (line.startsWith('+')) {
+      for (const [name, rx] of SHAPES) if (rx.test(line.slice(1))) hits.push(`${file}:${n} ${name}`);
+      n += 1;
+    }
+  }
+  return hits;
+}
+main();
+"""
+
+
+class SecretHelperStandIn(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-33): secret_check.mjs with stand-in rules at the base, so no roadmap clone is
+    needed. Its canaries stop the scan with exit 3 when the rules do not tell a token shape from a plain string, and
+    base and head reach git only as plain names, never an option or a range (exit 2 and the usage line)."""
+    SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'secret_check.mjs')
+
+    def setUp(self):
+        self.env = dict(os.environ, PATH=G.NODE_BIN + ':' + os.environ.get('PATH', ''))
+        if not shutil.which('node', path=self.env['PATH']):
+            self.skipTest('needs node')
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.w = self.tmp.name
+        git(self.w, 'init', '-q', '-b', 'main')
+
+    def write(self, name, text):
+        os.makedirs(os.path.dirname(f'{self.w}/{name}'), exist_ok=True)
+        with open(f'{self.w}/{name}', 'w') as f:
+            f.write(text)
+
+    def base_with(self, rules, shapes=STAND_IN_SHAPES):
+        self.write('tools/secret-rules.mjs', rules)
+        self.write('tools/merge-batch.mjs', shapes)
+        git(self.w, 'add', '.'); git(self.w, 'commit', '-q', '-m', 'base')
+        base = git(self.w, 'rev-parse', 'HEAD')
+        self.write('fixture.test.ts', "const token = 'test-token-good';\n")
+        git(self.w, 'add', '.'); git(self.w, 'commit', '-q', '-m', 'c')
+        return base, git(self.w, 'rev-parse', 'HEAD')
+
+    def node(self, *args):
+        r = sp.run(['node', self.SCRIPT, self.w, *args], capture_output=True, text=True, env=self.env)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_rules_that_flag_a_plain_string_stop_the_scan_as_broken(self):
+        base, head = self.base_with(FLAG_ALL_RULES)
+        self.assertEqual(self.node(base, head), (3, 'canary: a plain test string was flagged; rules broken\n'))
+        with self.assertRaises(G.GateError) as e:
+            G.secret_check(self.w, head, base=base)
+        self.assertIn('secret check could not run (rc=3)', str(e.exception))
+
+    def test_rules_that_miss_a_token_shape_stop_the_scan_as_broken(self):
+        base, head = self.base_with("export const PATTERNS = [['github_token', /(?!)/]];\n")
+        self.assertEqual(self.node(base, head), (3, 'canary: a github_token shape was not caught; rules broken\n'))
+
+    def test_rules_without_the_shapes_block_stop_the_scan_as_not_loadable(self):
+        base, head = self.base_with(STAND_IN_RULES, shapes='function main() {}\nmain();\n')
+        rc, out = self.node(base, head)
+        self.assertEqual(rc, 3, out)
+        self.assertIn('secret rules not loadable', out)
+
+    def test_control_rules_that_flag_only_a_token_shape_pass_a_plain_line(self):
+        base, head = self.base_with(STAND_IN_RULES)
+        rc, out = self.node(base, head)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('secret check ok', out)
+        self.assertIn('secret check ok', G.secret_check(self.w, head, base=base))
+
+    def test_a_revision_range_or_an_option_is_refused_as_base_or_head(self):
+        base, head = self.base_with(STAND_IN_RULES)
+        usage = 'usage: node secret_check.mjs <worktree> <base-ref> <head-sha>\n'
+        for b, h in ((f'{base}..{head}', head), (base, f'{base}..{head}'), (f'{base}...{head}', head),
+                     ('main..main', head), (base, '--output=x'), ('-x', head)):
+            with self.subTest(base=b, head=h):
+                self.assertEqual(self.node(b, h), (2, usage))
+
+
 # ---------- 2026-11-04b: shard completeness, CI-INCOMPLETE, log parsing, triage, masking ----------
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 CI_YML_SAMPLE = """name: CI
