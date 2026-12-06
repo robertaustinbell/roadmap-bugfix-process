@@ -853,7 +853,9 @@ class Shared(unittest.TestCase):
         self.assertEqual(G.kit_shape_rules('k = "sk-' + 'aB3dE6gH9jK2mN5pQ8sT1v"'), ['sk_key'])
         for plain in ('<div class="task-list-item-checkbox-wrapper-large">', '.mask-image-gradient-to-bottom-right {}',
                       'class="sk-loader-spinning-circle-fade-large"', "const t = 'test-token-good';",
-                      'commit 12194a85a7f7c90d06104f487d88cb8d83dc4246', 'the ghp_ prefix names a token'):
+                      'commit 12194a85a7f7c90d06104f487d88cb8d83dc4246', 'the ghp_ prefix names a token',
+                      # sk_key needs a digit and an upper-case letter in the match (self-run R20261205-4 D-40)
+                      'k = "sk-' + 'Loader-Spinning-Circle-Fade-Large"', 'k = "sk-' + 'ab3de6gh9jk2mn5pq8st1v"'):
             with self.subTest(plain):
                 self.assertEqual(G.kit_shape_rules(plain), [])
 
