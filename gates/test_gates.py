@@ -1069,6 +1069,64 @@ class CiFilesNameOnlyKitScripts(unittest.TestCase):
         self.assertEqual(self.missing_scripts('Next: run no_such_watcher_here.py now.', files), ['no_such_watcher_here.py'])
         self.assertEqual(self.missing_scripts('Next: run new_pr.py, then gates/gates.py.', files), [])
 
+    # 2026-12-06 (self-run R20261205-4 D-3): a CI re-run is a request to the maintainer, and "How that ask is made is
+    # not written in this kit, so it is the owner's call each time" (agents/coordinator-publish.md, step 7). So no CI
+    # file names an agent to ask or a person to ask, and the files that speak of a re-run say it is the owner's call.
+    @staticmethod
+    def asks(text):
+        """The sentences of text that name an agent to ask (a word starting 'ask' and the word 'agent' in one
+        sentence) or name the maintainer of the first repository; one word scan per sentence, linear in the text."""
+        out = []
+        for s in re.split(r'[.\n]', text):
+            words = re.findall(r'\w+', s.lower())
+            if 'brad' in words or ('agent' in words and any(w.startswith('ask') for w in words)):
+                out.append(s.strip())
+        return out
+
+    def test_no_ci_file_names_an_agent_or_a_person_to_ask_for_a_re_run(self):
+        for name, text in self.written().items():
+            with self.subTest(name=name):
+                self.assertEqual(self.asks(text), [], text)
+
+    def test_a_ci_file_that_speaks_of_a_re_run_says_it_is_the_owners_call(self):
+        texts = self.written()
+        for name in ('CI-INCOMPLETE.md', 'CI-FLAKY.md'):
+            with self.subTest(name=name):
+                self.assertIn('re-run', texts[name])
+                self.assertIn("the owner's call each time (agents/coordinator-publish.md, step 7)", texts[name])
+
+    def test_control_the_ask_check_finds_an_agent_to_ask(self):
+        self.assertEqual(len(self.asks("Next: ask Brad's agent for a re-run.")), 1)
+        self.assertEqual(len(self.asks("the Coordinator asks the maintainer's agent for a CI re-run")), 1)
+        self.assertEqual(self.asks("Next: a re-run is the owner's call each time. The agent reads it."), [])
+        t0 = time.monotonic()
+        self.asks('ask ' * 200000 + 'agent')
+        self.assertLess(time.monotonic() - t0, 5)
+
+    def test_the_full_suite_refusal_names_the_step_that_records_ci(self):
+        """The refusal of a body that mentions the full suite says where CI's result is recorded: the publisher's
+        --ci, a step the kit holds (no step adds a CI result to the body)."""
+        with self.assertRaises(G.GateError) as e:
+            G.no_suite_claim('Ran the full suite locally.', 'pr-body.md')
+        msg = str(e.exception)
+        self.assertNotIn('is added after green', msg)
+        self.assertIn('publisher/new_pr.py --ci', msg)
+        self.assertEqual(self.missing_scripts(msg, self.kit_files()), [])
+
+    def test_the_gate_scripts_docstrings_name_only_scripts_the_kit_holds(self):
+        """Each gate and publisher script's docstring names its callers and helpers; each named script is in the kit
+        (a relative ../ path is read from the kit root)."""
+        import ast
+        files = self.kit_files()
+        for folder in ('gates', 'publisher'):
+            for f in sorted(os.listdir(os.path.join(self.KIT, folder))):
+                if not f.endswith('.py') or f.startswith('test_'):
+                    continue
+                with open(os.path.join(self.KIT, folder, f)) as fh:
+                    doc = ast.get_docstring(ast.parse(fh.read())) or ''
+                with self.subTest(script=f'{folder}/{f}'):
+                    self.assertEqual(self.missing_scripts(re.sub(r'(?<![\w.])(?:\.\./)+', '', doc), files), [])
+
 
 class PostedText(unittest.TestCase):
     """The pure parts of prepost check 13 (the gate itself is seeded in test_prepost_check.PostedText)."""
