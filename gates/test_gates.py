@@ -943,6 +943,19 @@ class TriageRed(unittest.TestCase):
             G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
             self.assertEqual(G.red_kind(d, SHA), 'real')   # a later poll of the same attempt keeps the triage
 
+    def test_a_sidecar_of_another_head_is_not_read(self):
+        """2026-12-06 (self-run R20261205-4 D-25): triage_red reads the failed jobs from ci-red-detail.json only when
+        the sidecar names this head; one left from an earlier head is not read, and CI-RED.md's list is."""
+        with tempfile.TemporaryDirectory() as d:
+            G.write_ci_result(d, SHA, 'red', {'failed': failed('unit (3)'), 'ci_attempt': 1}, os.path.join(d, 'ci.jsonl'),
+                              excerpt=lambda i: '')
+            with open(os.path.join(d, 'ci-red-detail.json'), 'w') as f:
+                json.dump({'head': OTHER, 'detail': {'failed': [dict(failed('unit (9)')[0], id=999)]}}, f)
+            fetched = []
+            G.triage_red(d, SHA, 794, os.path.join(d, 'outbox.txt'), '/wt', fetch_log=lambda i: fetched.append(i) or '',
+                         fetch_info=lambda i: {}, rerun=lambda wt, f, logdir=None: [False] * 3, aggregate='test')
+            self.assertEqual(fetched, [300])
+
     TOK = 'gh' + 'p_' + 'Zq7Wm3Kx' * 4 + 'Pt9R'     # assembled at run time
 
     def test_every_file_of_a_red_holds_only_masked_ci_text(self):
@@ -1126,6 +1139,114 @@ class CiFilesNameOnlyKitScripts(unittest.TestCase):
                     doc = ast.get_docstring(ast.parse(fh.read())) or ''
                 with self.subTest(script=f'{folder}/{f}'):
                     self.assertEqual(self.missing_scripts(re.sub(r'(?<![\w.])(?:\.\./)+', '', doc), files), [])
+
+
+class HeadLine(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-25): a review or adversary report passes only when line 2 is `HEAD: <sha>`
+    matching the head (review_verdict); a sha is 7 to 40 hex digits (SHA_RE). Synthetic data only."""
+    V = 'VER' + 'DICT:'      # split, so this file never holds the refused line start whole
+
+    def test_a_review_head_line_of_six_digits_is_refused(self):
+        self.assertFalse(G.review_verdict(f'{self.V} APPROVE\nHEAD: {SHA[:6]}\n', SHA)[0])
+
+    def test_an_adversary_head_line_of_six_digits_is_refused(self):
+        self.assertFalse(G.adversary_verdict(f'ADVERSARY: CLEAR\nHEAD: {SHA[:6]}\n', SHA)[0])
+
+    def test_control_a_review_head_line_of_seven_digits_passes(self):
+        self.assertTrue(G.review_verdict(f'{self.V} APPROVE\nHEAD: {SHA[:7]}\n', SHA)[0])
+
+
+class ClassifyCiClauses(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-25), classify_ci's docstring: green only when the required workflows have
+    runs and every required CI job is present with success; a required job missing or still running is pending; red
+    as soon as anything finished badly, a commit status included; a `*` in a job name stands for one matrix value (no
+    comma or bracket inside it). The CI attempt is the newest of the CI runs. Synthetic data only."""
+    JOBS = [c['name'] for c in GREEN_CRS]
+
+    def test_no_run_of_the_ci_workflow_is_pending(self):
+        self.assertEqual(G.classify_ci(GREEN_CRS, [wr('Claude Review', i=101)], required_jobs=self.JOBS)[0], 'pending')
+
+    def test_no_check_run_at_all_is_pending(self):
+        self.assertEqual(G.classify_ci([], [wr('CI', i=100)], required_jobs=[])[0], 'pending')
+
+    def test_a_required_job_still_running_in_the_ci_suite_is_pending(self):
+        ci = dict(wr('CI', i=100), check_suite_id=7)
+        running = dict(cr('unit (1)', status='in_progress', i=11, started='2026-11-04T05:00:00Z'), check_suite={'id': 7})
+        other = dict(cr('unit (1)', i=12, started='2026-11-04T05:05:00Z'), check_suite={'id': 8})
+        self.assertEqual(G.classify_ci([running, other], [ci], required_jobs=['unit (1)'])[0], 'pending')
+
+    def test_a_wildcard_job_is_not_matched_by_a_name_with_two_more_values(self):
+        crs = [cr('unit (1, UTC, extra)', i=11)]
+        self.assertEqual(G.classify_ci(crs, [wr('CI', i=100)], required_jobs=['unit (1, *)'])[0], 'pending')
+
+    def test_a_status_in_state_error_is_red(self):
+        self.assertEqual(G.classify_ci(GREEN_CRS, GREEN_WRS, [{'context': 'vercel', 'state': 'error', 'id': 1}])[0], 'red')
+
+    def test_the_ci_attempt_is_the_newest_of_the_ci_runs(self):
+        wrs = [wr('CI', i=100, event='pull_request', attempt=2), wr('CI', i=99, event='push', attempt=1), wr('Claude Review', i=101)]
+        self.assertEqual(G.classify_ci(GREEN_CRS, wrs)[1]['ci_attempt'], 2)
+
+    def test_a_workflow_run_still_running_is_pending(self):
+        """"Green only when every workflow run and check run finished" (classify_ci)."""
+        wrs = [wr('CI', i=100), wr('Claude Review', status='in_progress', i=101)]
+        self.assertEqual(G.classify_ci(GREEN_CRS, wrs)[0], 'pending')
+
+    def test_a_workflow_run_that_finished_badly_is_red(self):
+        """"Red as soon as anything finished badly" (classify_ci): a workflow run, not only a check run."""
+        wrs = [wr('CI', i=100), wr('Claude Review', conclusion='failure', i=101)]
+        self.assertEqual(G.classify_ci(GREEN_CRS, wrs)[0], 'red')
+
+    def test_control_green_stays_green(self):
+        self.assertEqual(G.classify_ci(GREEN_CRS, GREEN_WRS, [{'context': 'vercel', 'state': 'success', 'id': 1}])[0], 'green')
+
+
+class UntriagedRedIsRewritten(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-25), write_ci_result's docstring: only "a red that is already triaged at this
+    sha for the same CI attempt is kept"; an untriaged one is written again from the newer detail."""
+    def red(self, d, names):
+        detail = {'failed': [{'name': n, 'conclusion': 'failure', 'url': 'https://example.com/r'} for n in names], 'ci_attempt': 1}
+        G.write_ci_result(d, SHA, 'red', detail, os.path.join(d, 'ci.jsonl'), excerpt=lambda i: '')
+        with open(os.path.join(d, 'CI-RED.md')) as f:
+            return f.read()
+
+    def test_a_second_red_poll_with_one_more_failed_job_rewrites_an_untriaged_ci_red(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.red(d, ['unit (1)'])
+            self.assertIn('unit (2)', self.red(d, ['unit (1)', 'unit (2)']))
+
+    def test_control_the_first_red_poll_lists_its_failed_job(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn('unit (1)', self.red(d, ['unit (1)']))
+
+
+class CiJobsShape(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-25), parse_ci_jobs's docstring: None when the file is not in a shape this
+    small reader trusts (multi-dimension or include/exclude matrix, expressions in names); the jobs block ends at the
+    next top-level key."""
+    def test_a_job_named_with_an_expression_is_not_read(self):
+        self.assertIsNone(G.parse_ci_jobs('jobs:\n  test:\n    name: unit ${{ matrix.shard }}\n    runs-on: x\n'))
+
+    def test_a_matrix_with_an_include_line_is_not_read(self):
+        text = ('jobs:\n  unit:\n    name: unit\n    runs-on: x\n    strategy:\n      matrix:\n        shard: [1, 2]\n'
+                '        include:\n          - shard: 3\n')
+        self.assertIsNone(G.parse_ci_jobs(text))
+
+    def test_a_top_level_key_after_the_jobs_block_is_not_read_into_the_last_job(self):
+        text = 'jobs:\n  a:\n    name: alpha\n    runs-on: x\nenv:\n    name: other\n'
+        self.assertEqual(G.parse_ci_jobs(text)[0], ['alpha'])
+
+    def test_control_a_plain_job_name_is_read(self):
+        self.assertEqual(G.parse_ci_jobs('jobs:\n  test:\n    name: unit\n    runs-on: x\n')[0], ['unit'])
+
+
+class GptTrailer(unittest.TestCase):
+    """2026-12-06 (self-run R20261205-4 D-25), GATES.md check 14: an AI tool's trailer names a word of AI_TOOL_WORDS
+    "plus any word that holds gpt"."""
+    def test_a_co_author_trailer_naming_a_gpt_model_is_a_hit(self):
+        self.assertEqual(len(G.ai_trailer_hits('fix\n\nCo-Authored-By: GPT-5 <noreply@example.org>\n')), 1)
+
+    def test_control_a_co_author_trailer_naming_a_person_is_no_hit(self):
+        self.assertEqual(G.ai_trailer_hits('fix\n\nCo-Authored-By: Ada Lovelace <ada@example.org>\n'), [])
 
 
 class PostedText(unittest.TestCase):
