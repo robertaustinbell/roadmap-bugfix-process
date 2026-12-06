@@ -317,6 +317,20 @@ class Run:
         """A path inside the run folder, checked to lie there (links followed)."""
         return inside(os.path.join(self.dir, *parts), self.dir)
 
+    def missing(self, *parts):
+        """Whether nothing is at this path inside the run folder: no file, no folder, no link (os.lstat says
+        FileNotFoundError). A folder on the way that cannot be searched, a part of the path that is not a folder, or
+        a link to nothing is not missing: what is there is unknown, and reading it then fails by name (self-run
+        R20261205-4 D-11 and D-12, review repair; os.path.lexists reads all three as "not there")."""
+        self.path(*parts)
+        try:
+            os.lstat(os.path.join(self.dir, *parts))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return False
+
     def load(self):
         m, why = read_json(self.path('MANIFEST.json'))
         if m is None:
@@ -628,16 +642,17 @@ def cmd_released(run, a):
     return rc
 
 
-def lead_lines(path, rel):
-    """The lead lines of one lead file: every line with ` | ` in it. A file that is not there has none; one that is
-    there and cannot be read is unknown, never none (BadInput, self-run R20261205-4 D-12). rel names it."""
-    if not os.path.lexists(path):
+def lead_lines(run, *parts):
+    """The lead lines of one lead file (parts: its path in the run folder): every line with ` | ` in it. A file that
+    is not there (Run.missing) has none; one that is there and cannot be read, or that cannot be told to be there or
+    not, is unknown, never none (BadInput, self-run R20261205-4 D-12 and its review repair)."""
+    if run.missing(*parts):
         return []
     try:
-        with open(path, encoding='utf-8', errors='replace') as f:
+        with open(run.path(*parts), encoding='utf-8', errors='replace') as f:
             return [ln.strip() for ln in f if ' | ' in ln]
     except OSError:
-        raise BadInput(f'{rel} cannot be read')
+        raise BadInput(f'{"/".join(parts)} cannot be read')
 
 
 OUTSIDE_SCOPE = re.compile(r'outside scope', re.I)
@@ -669,11 +684,12 @@ def count_leads(run, kinds):
     lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved.
     In a run whose kinds include map, map/LEADS.md must be there: the Mapper always writes it, one line per lead or
     the line `none` (agents/mapper.md). One that is not there is never read as no leads (self-run R20261205-4 D-12).
-    map/private/LEADS.md is written only for a private lead, so its absence is none."""
-    if 'map' in kinds and not os.path.lexists(run.path('map', 'LEADS.md')):
+    map/private/LEADS.md is written only for a private lead, so its absence is none. "Not there" is Run.missing: a
+    folder on the way that cannot be searched is never "not there" (D-12, review repair)."""
+    if 'map' in kinds and run.missing('map', 'LEADS.md'):
         raise BadInput('map/LEADS.md is not there, and this run\'s kinds include map (the Mapper always writes it)')
-    public = lead_lines(run.path('map', 'LEADS.md'), 'map/LEADS.md')
-    private = len(lead_lines(run.path('map', 'private', 'LEADS.md'), 'map/private/LEADS.md'))  # counted, never copied
+    public = lead_lines(run, 'map', 'LEADS.md')
+    private = len(lead_lines(run, 'map', 'private', 'LEADS.md'))  # counted, never copied
     rows = []
     hunt = run.path('hunt')
     for hid in sorted(os.listdir(hunt)) if os.path.isdir(hunt) else []:
