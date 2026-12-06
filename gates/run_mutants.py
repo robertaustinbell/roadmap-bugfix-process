@@ -15,11 +15,16 @@ The real scripts are never edited: every mutant is a copy in its own temp folder
 leaves no mutated file in the kit. Each temp folder is removed when its run ends, also on Ctrl-C, on SIGTERM and on
 an error (try/finally; test_run_mutants.py). Only a kill that cannot be caught (SIGKILL) leaves one `mutant-*` or
 `control-*` folder behind in the temp directory, and nothing reads it again.
+The last line gives the rows per script. Before it says "GATES.md gives the same counts", it reads GATES.md beside
+it and compares (2026-12-05, self-run R20261204-3 D-10): the "Run:" paragraph's `(N mutants` and its quoted last line,
+and the `N killed, M survived` count in each script's table row. Any difference is printed as a `GATES.md differs:`
+line, the last line says GATES.md gives other counts, and the exit status is 1.
 Run: /opt/homebrew/bin/python3 run_mutants.py  (prints a markdown table)"""
-import contextlib, os, shutil, signal, subprocess as sp, sys, tempfile
+import contextlib, os, re, shutil, signal, subprocess as sp, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPERS = ('gates.py', 'pr_facts.py', 'netloc.py')
+GATES_MD = os.path.join(HERE, 'GATES.md')
 P, S, N, O, F = 'test_prepost_check', 'test_presync_check', 'test_new_pr', 'test_other_repo', 'test_pr_facts'
 PATHS = {'new_pr.py': os.path.join(HERE, '..', 'publisher', 'new_pr.py')}   # scripts that live outside this folder
 ENV_VAR = {'prepost_check.py': 'PREPOST_CHECK', 'presync_check.py': 'PRESYNC_CHECK', 'new_pr.py': 'NEW_PR',
@@ -221,6 +226,63 @@ def control():
         print(f'control: {len(tests)} seeded tests pass on an unmutated copy of {script}', flush=True)
 
 
+# What GATES.md states about this run. Each pattern starts at a fixed text, and (?<!\d) keeps the table count from
+# being tried again at every digit of a long run of digits, so the reads are linear in the length of GATES.md.
+_TOTAL_RE = re.compile(r'`python3 run_mutants\.py` \((\d+) mutants')
+_LAST_RE = re.compile(r'last line reads `(\d+) killed, (\d+) survived \(rows per script: ([^`]*)\)`')
+_ROW_RE = re.compile(r'(?<!\d)(\d+) killed, (\d+) survived')
+_PAIR_RE = re.compile(r'([\w.-]+) (\d+)')
+
+
+def register_problems(text, runs):
+    """The counts GATES.md (`text`) states that differ from this run, one line each. runs: {script: (killed, survived)}
+    for every script of ENV_VAR. Read: the "Run:" paragraph's `(N mutants` and its quoted last line (killed, survived,
+    rows per script), and the one `N killed, M survived` in each script's table row. A phrase that is missing or
+    stated twice is a difference too."""
+    flat = ' '.join(text.split())   # the paragraph wraps lines anywhere
+    killed, survived = sum(k for k, _ in runs.values()), sum(s for _, s in runs.values())
+    out = []
+    totals = _TOTAL_RE.findall(flat)
+    if len(totals) != 1:
+        out.append(f'the Run: paragraph holds {len(totals)} "`python3 run_mutants.py` (N mutants" phrases, not one')
+    elif int(totals[0]) != killed + survived:
+        out.append(f'the Run: paragraph: {totals[0]} mutants there, {killed + survived} in this run')
+    last = _LAST_RE.findall(flat)
+    if len(last) != 1:
+        out.append(f'the Run: paragraph holds {len(last)} quoted last lines, not one')
+    else:
+        k, s, per = last[0]
+        if (int(k), int(s)) != (killed, survived):
+            out.append(f'the Run: paragraph: `{k} killed, {s} survived` there, `{killed} killed, {survived} survived` '
+                       'in this run')
+        stated = {}
+        for part in per.split(';', 1)[0].split(','):
+            m = _PAIR_RE.fullmatch(part.strip())
+            if not m or m.group(1) in stated:
+                out.append(f'the Run: paragraph: cannot read {part.strip()!r} in its rows per script')
+                continue
+            stated[m.group(1)] = int(m.group(2))
+        for script in sorted(set(stated) | set(runs)):
+            there = stated.get(script, 'not listed')
+            here = sum(runs[script]) if script in runs else 'not listed'
+            if there != here:
+                out.append(f'the Run: paragraph: {script} {there} there, {here} in this run')
+    rows = {}
+    for line in text.splitlines():
+        if line.startswith('|'):   # a table row: its first cell names the script
+            name = os.path.basename(line.split('|')[1].strip().strip('`'))
+            if name in runs:
+                rows.setdefault(name, []).extend(_ROW_RE.findall(line))
+    for script, (k, s) in runs.items():
+        got = rows.get(script, [])
+        if len(got) != 1:
+            out.append(f'the {script} row of the table holds {len(got)} "N killed, M survived" counts, not one')
+        elif (int(got[0][0]), int(got[0][1])) != (k, s):
+            out.append(f'the {script} row: {got[0][0]} killed, {got[0][1]} survived there, {k} killed, {s} survived '
+                       'in this run')
+    return out
+
+
 def _terminated(signum, _frame):
     sys.exit(128 + signum)   # SystemExit unwinds through the finally of copy_of, so the temp folder is removed
 
@@ -234,17 +296,27 @@ def main():
             sys.exit(str(e))   # one line on stderr and exit status 1
     control()
     rows, survived = [], 0
+    by = {s: [0, 0] for s in ENV_VAR}   # per script: killed, survived
     for script, line, what, tests in CHECKS:
         with copy_of(script, line) as (_, path):
             p = run_tests(script, path, tests)
         killed = p.returncode != 0
         survived += not killed
+        by[script][0 if killed else 1] += 1
         rows.append(f'| {script} | {what} | {", ".join(t.split(".", 1)[1] for t in tests)} | '
                     f'{"killed" if killed else "SURVIVED"} |')
         print(rows[-1], flush=True)
-    per = ', '.join(f'{s} {sum(c[0] == s for c in CHECKS)}' for s in ENV_VAR)
-    print(f'\n{len(CHECKS) - survived} killed, {survived} survived (rows per script: {per}; GATES.md gives the same counts)')
-    return 1 if survived else 0
+    per = ', '.join(f'{s} {sum(by[s])}' for s in ENV_VAR)
+    try:
+        with open(GATES_MD, encoding='utf-8') as f:
+            diff = register_problems(f.read(), {s: tuple(v) for s, v in by.items()})
+    except (OSError, ValueError) as e:
+        diff = [f'it could not be read ({type(e).__name__})']
+    for d in diff:
+        print(f'GATES.md differs: {d}', flush=True)
+    said = f'GATES.md gives other counts: {len(diff)} listed above' if diff else 'GATES.md gives the same counts'
+    print(f'\n{len(CHECKS) - survived} killed, {survived} survived (rows per script: {per}; {said})')
+    return 1 if survived or diff else 0
 
 
 if __name__ == '__main__':
