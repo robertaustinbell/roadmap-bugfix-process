@@ -236,8 +236,10 @@ def in_scope(item, known):
 
 
 def outcome_events(old_rows, new_rows):
-    """State changes between two ledgers, as outcome events."""
+    """State changes between two ledgers, as outcome events: merged, closed, reopened, and gone for a row of the old
+    ledger that the new one does not hold (an issue deleted or transferred, or a read that returned fewer rows)."""
     old = {r["id"]: r for r in old_rows}
+    new_ids = {r["id"] for r in new_rows}
     events = []
     for row in new_rows:
         before = old.get(row["id"])
@@ -249,6 +251,10 @@ def outcome_events(old_rows, new_rows):
             event = "merged" if row.get("merged") else "closed"
         events.append({"id": row["id"], "kind": row["kind"], "harm": row["harm"], "event": event,
                        "at": row.get("merged") or row.get("closed") or now().date().isoformat()})
+    for key in sorted(old.keys() - new_ids, key=str):
+        before = old[key]
+        events.append({"id": key, "kind": before.get("kind"), "harm": before.get("harm"), "event": "gone",
+                       "at": now().date().isoformat()})
     return events
 
 
@@ -315,8 +321,10 @@ def report_lines(rows, seen):
     and it keeps what the last report knew.
     A class change of a listed open row is said once, from what to what. A row lowered below H2 while open gets one
     "lowered" line and stays in `seen` as not listed (`"listed": false`), so if it is raised to H2 or H3 again it is
-    said to be raised, not new (2026-12-05, self-run R20261204-3 D-25). An entry written before 2026-12-05 has no
-    "harm" and no "listed": it was listed, at a class the report did not keep."""
+    said to be raised, not new (2026-12-05, self-run R20261204-3 D-25). A listed row that is no longer in the ledger at
+    all (refresh did not return it) gets one "no longer in the ledger" line and stays in `seen` as not listed and gone
+    (`"gone": true`), so if it comes back it is said to be back, not new (self-run R20261205-4 D-14). An entry
+    written before 2026-12-05 has no "harm" and no "listed": it was listed, at a class the report did not keep."""
     high = {str(r["id"]): r for r in rows if r["state"] == "open" and r["harm"] in ("H3", "H2")}
     lines = []
     for key, row in sorted(high.items(), key=lambda kv: (-RANK[kv[1]["harm"]], -kv[1].get("age_days", 0))):
@@ -329,7 +337,9 @@ def report_lines(rows, seen):
             lines.append("- new: " + label)
         else:
             was = before.get("harm")
-            if was is not None and was != row["harm"]:
+            if before.get("gone"):
+                lines.append("- back in the ledger: " + label)
+            elif was is not None and was != row["harm"]:
                 lines.append(f"- {class_change(was, row['harm'])}: " + label)
             if unknown and not before.get("unknown"):
                 lines.append(f"- {STALE_DAYS} days or older, response count unknown (timeline not read): " + label)
@@ -350,6 +360,12 @@ def report_lines(rows, seen):
                 lines.append(f"- {class_change(before.get('harm'), row['harm'])}, so it leaves this list: "
                              f"#{row['id']} ({row['kind']}, {row.get('age_days', 0)} d): {row['title'][:90]}")
             high[key] = {"listed": False, "harm": row["harm"]}
+        elif before.get("listed", True) is not False:   # listed, and no longer in the ledger at all
+            lines.append(f"- no longer in the ledger (the last refresh did not return it): "
+                         f"{before.get('harm') or 'H3 or H2'} #{key}")
+            high[key] = {"listed": False, "harm": before.get("harm"), "gone": True}
+        else:                                            # not listed, and no longer in the ledger: still remembered
+            high[key] = dict(before)
     return lines, high
 
 

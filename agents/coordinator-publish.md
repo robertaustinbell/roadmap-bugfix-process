@@ -303,11 +303,11 @@ Rules for every post, the ready line included:
   the event (merged, closed, superseded, reverted, fixed forward), who acted, when, his words verbatim, and
   their class: `fixed`, `rejected`, `intended` or `did-not-matter`. Read a closed pull request in full: its
   closing comment often carries a rule that makes another open one redundant. The ledger keeps a second file
-  of the same name in its own folder: `ledger.py refresh` appends merged, closed and reopened events there,
+  of the same name in its own folder: `ledger.py refresh` appends merged, closed, reopened and gone events there,
   with no words and no class. Yours is the one with his words.
   Why: Learn counts outcomes by method and class, and a paraphrase of his reason loses the rule in it.
 - **The ledger.** `python3 $KIT/ledger/ledger.py refresh` fetches the owner's issues and pull requests from
-  GitHub, rates what is new, rebuilds every row and logs merged, closed and reopened events. `ledger.py held`
+  GitHub, rates what is new, rebuilds every row and logs merged, closed, reopened and gone events. `ledger.py held`
   lists test files from merged pull requests that are gone from `main` 30 days on: each gets an explanation or
   becomes a lead. It checks that the files exist. It does not check for a revert or a fix forward: read the
   history for those yourself. `ledger.py trend` counts escape notes by class and component, but it reads the
