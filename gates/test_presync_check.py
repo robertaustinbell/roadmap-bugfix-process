@@ -204,6 +204,72 @@ class ImportBoundary(Base):
         self.clean(s.run())
 
 
+class ImportBoundaryKeys(Base):
+    """Self-run R20261205-4 D-17: an import of standalone/ is known by its file and its whole line, so a new one is
+    not taken for one the base already has when the two lines end alike after a colon, or when the two files' names
+    start alike before a colon. The first two rows are the item's sealed witness."""
+    NEEDLE = 'new widget-src/src import of standalone/'
+
+    def test_a_new_import_whose_line_ends_like_an_existing_one_after_a_colon_fails(self):
+        s = Sync(main_extra={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see: notes\n"},
+                 branch={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see: notes\n"
+                                                "import { b } from '../standalone/b'; // see: notes\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_control_the_same_new_import_with_no_colon_in_its_line_fails(self):
+        s = Sync(main_extra={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see notes\n"},
+                 branch={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see notes\n"
+                                                "import { b } from '../standalone/b'; // see notes\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_the_same_import_in_a_new_file_whose_name_starts_like_a_base_file_before_a_colon_fails(self):
+        imp = "import { a } from '../standalone/a';\n"
+        s = Sync(main_extra={'widget-src/src/w:1.ts': imp}, branch={'widget-src/src/w:1.ts': imp, 'widget-src/src/w:2.ts': imp})
+        rc, out = s.run()
+        self.seeded((rc, out), self.NEEDLE)
+        self.assertIn("widget-src/src/w:2.ts:import { a } from '../standalone/a';", out)
+        self.assertNotIn('w:1.ts', out)
+
+    def test_control_the_same_import_moved_to_another_line_of_its_file_passes(self):
+        imp = "import { a } from '../standalone/a'; // see: notes\n"
+        self.clean(Sync(main_extra={'widget-src/src/w.ts': imp}, branch={'widget-src/src/w.ts': '// first\n' + imp}).run())
+
+    def odd_grep(self, action):
+        """git grep does action instead (with $REV, the revision it was asked to read, and MAIN0 the base's sha);
+        every other git call is git."""
+        import shutil
+        s = Sync()
+        write(f'{s.t}/bin/git', '#!/bin/sh\nREV=; prev=; for x in "$@"; do [ "$x" = -- ] && [ -z "$REV" ] && REV=$prev; '
+                                f'prev=$x; done\ncase "$*" in *" grep "*) {action.replace("MAIN0", s.main0)};; esac\n'
+                                f'exec "{shutil.which("git")}" "$@"\n')
+        os.chmod(f'{s.t}/bin/git', 0o755)
+        return s.run()
+
+    def test_a_grep_that_fails_is_not_no_import(self):
+        self.seeded(self.odd_grep('echo "fatal: seeded" >&2; exit 128'),
+                    'the import boundary could not be read at ')
+
+    def test_a_grep_line_git_does_not_write_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep("printf 'w.ts:1:x\\n'; exit 0"), 'the import boundary could not be read at ')
+
+    def test_a_grep_line_that_does_not_start_with_the_revision_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep("printf 'w.ts\\0001\\000x\\n'; exit 0"), 'the import boundary could not be read at ')
+
+    def test_control_a_grep_line_that_starts_with_the_revision_is_read(self):
+        self.seeded(self.odd_grep('[ "$REV" = MAIN0 ] && exit 1; printf "$REV:widget-src/src/w.ts\\0001\\000x\\n"; exit 0'),
+                    self.NEEDLE)
+
+    def test_a_new_import_in_a_file_git_would_call_binary_fails(self):
+        s = Sync(branch={'widget-src/src/w2.ts': "const z = '\0';\nimport { s } from '../standalone/s';\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_a_grep_line_without_a_line_number_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep('printf "$REV:w.ts\\000x\\000y\\n"; exit 0'), 'the import boundary could not be read at ')
+
+    def test_control_a_grep_that_finds_nothing_is_no_import(self):
+        self.clean(self.odd_grep('exit 1'))
+
+
 class ScannerTests(Base):
     def test_tests_did_not_run_fails(self):
         self.seeded(Sync(vitest=False).run(tests=True), 'scanner tests did not run')

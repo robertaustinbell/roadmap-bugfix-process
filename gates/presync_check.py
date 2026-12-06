@@ -42,6 +42,7 @@ if __name__ == '__main__':
     loopenv.load()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+import netloc as NL  # noqa: E402  (GIT_READ: the one start of a git read whose output is parsed)
 
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 NODE_BIN = G.NODE_BIN   # NODE_BIN_DIR when set, else $ROOT/tools/node22 (gates.py)
@@ -180,9 +181,22 @@ BOUNDARY = r"""from ['"](\.\./)+standalone/|import\(['"](\.\./)+standalone/|requ
 
 
 def boundary_hits(rev):
-    g = sh(['git', 'grep', '-n', '-E', BOUNDARY, rev, '--', 'widget-src/src', ':!*.test.*', ':!**/__tests__/**'],
-           check=False)
-    return {l.split(':', 1)[1].split(':', 1)[0] + ':' + l.rsplit(':', 1)[-1].strip() for l in g.stdout.splitlines() if l}
+    """{'path:line'} for each src import of standalone/ at rev: its file and its whole line (self-run R20261205-4
+    D-17), so a colon in either is part of it. git grep -z writes 'rev:path', NUL, the line number, NUL, the line; a
+    grep that fails (exit 2 or more) stops the gate, since it is not "no import"."""
+    g = sh([*NL.GIT_READ, 'grep', '-z', '-n', '--text', '-E', BOUNDARY, rev, '--', 'widget-src/src', ':!*.test.*',
+            ':!**/__tests__/**'], check=False)
+    if g.returncode > 1:
+        stop(f'the import boundary could not be read at {rev[:12]} (git grep: {g.stderr.strip()[:200]})')
+    hits = set()
+    for l in g.stdout.split('\n'):
+        if not l:
+            continue
+        name, _n, text = (l.split('\0', 2) + ['', ''])[:3]
+        if not name.startswith(f'{rev}:') or not _n.isdigit():
+            stop(f'the import boundary could not be read at {rev[:12]}: git grep wrote {l[:120]!r}')
+        hits.add(name[len(rev) + 1:] + ':' + text.strip())
+    return hits
 
 
 if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returncode:
