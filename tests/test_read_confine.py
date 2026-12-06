@@ -110,7 +110,10 @@ class Base(unittest.TestCase):
 
     def reads(self):
         p = os.path.join(self.sd, 'reads.txt')
-        return open(p).read().splitlines() if os.path.exists(p) else None
+        if not os.path.exists(p):
+            return None
+        with open(p) as f:
+            return f.read().splitlines()
 
     def log(self):
         with open(os.path.join(self.rd, 'logs', 'fixer-fix-D-1.log')) as f:
