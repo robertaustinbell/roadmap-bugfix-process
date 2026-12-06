@@ -67,7 +67,7 @@ class Reads(unittest.TestCase):
             f.write(GH % (sys.executable, json.dumps(data)))
         os.chmod(gh, 0o755)
         return sp.run([sys.executable, '-I', T.SCRIPT, '--author=' + author, '--maintainer=' + maintainer, *args],
-                      capture_output=True, text=True, timeout=120,
+                      capture_output=True, text=True, timeout=120, cwd=self.tmp,
                       env=dict(os.environ, PATH=self.tmp + os.pathsep + os.environ['PATH']))
 
     def rows(self, text):
@@ -150,6 +150,9 @@ class Reads(unittest.TestCase):
             f.write('before\n')
         mod.view = view
         mod.gh = lambda *a: [T.pr(1, 'OPEN'), T.pr(2, 'OPEN')]
+        here = os.getcwd()
+        os.chdir(self.tmp)                 # --out names a file inside the folder the command runs from
+        self.addCleanup(os.chdir, here)
         for extra in ([], ['--out', out]):
             with self.subTest(extra=extra):
                 calls.clear()
@@ -169,6 +172,30 @@ class Reads(unittest.TestCase):
             mod.main()
         with open(out) as f:
             self.assertEqual(f.read(), 'before\n', 'the table is written to a temporary file first')
+
+    def test_an_out_path_outside_the_folder_it_runs_from_is_refused_before_any_read(self):
+        outside = tempfile.mkdtemp(prefix='pr-outcomes-elsewhere-')
+        self.addCleanup(shutil.rmtree, outside, True)
+        os.symlink(outside, os.path.join(self.tmp, 'link'))
+        for out in (os.path.join(outside, 'x.csv'), '../x.csv', os.path.join('link', 'x.csv'), self.tmp):
+            with self.subTest(out=out):
+                p = self.run_(self.merged(3), args=('--out', out))
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn('--out must be a file inside the folder you run this from', p.stderr)
+                self.assertEqual(os.listdir(outside), [])
+        p = self.run_(self.merged(3), args=('--out', os.path.join('sub', 'x.csv')))   # control: inside is fine
+        self.assertIn('No such file', p.stderr)        # the folder sub does not exist: the open fails, not the check
+        os.mkdir(os.path.join(self.tmp, 'sub'))
+        p = self.run_(self.merged(3), args=('--out', os.path.join('sub', 'x.csv')))
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_a_repo_that_is_not_owner_name_is_refused_before_gh_starts(self):
+        for repo in ('o/r/../x', 'o', 'o/r;x', '-o/r', 'o/r --jq x', '../o/r'):
+            with self.subTest(repo=repo):
+                p = self.run_(None, args=('--repo=' + repo,))   # a list read would fail with HTTP 502
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn('--repo must be owner/name', p.stderr)
+                self.assertNotIn('HTTP 502', p.stderr)
 
     def test_a_comment_whose_author_was_deleted_is_read_as_no_one(self):
         views = {'1': {'comments': [{'author': None, 'body': 'x'}, T.said(T.MAINT, 'closing')], 'reviews': []}}
