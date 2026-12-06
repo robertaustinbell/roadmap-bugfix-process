@@ -334,5 +334,100 @@ class GatesMdCounts(unittest.TestCase):
         self.assertTrue(out.getvalue().rstrip().endswith('GATES.md gives the same counts)'))
 
 
+def fails_on(*names):
+    """A stand-in for run_tests that runs nothing: the run fails when it is given a seeded test named here."""
+    return lambda script, path, tests: sp.CompletedProcess([], 1 if set(tests) & set(names) else 0, '', '')
+
+
+# Run in a fresh Python: load run_mutants.py, keep its first listed check, and send this process SIGTERM while
+# run_tests has the control copy (argv[2] 'control') or the mutant copy ('mutant') in its temp folder; then main().
+SIGTERM_RUN = r"""
+import importlib.util, os, signal, subprocess, sys, time
+spec = importlib.util.spec_from_file_location('run_mutants_under_test', sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.CHECKS = m.CHECKS[:1]
+def run_tests(script, path, tests):
+    folder = os.path.dirname(path)
+    if os.path.basename(folder).startswith(sys.argv[2] + '-'):
+        print(folder, flush=True)
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(60)
+    return subprocess.CompletedProcess([], 0, '', '')
+m.run_tests = run_tests
+sys.exit(m.main())
+"""
+
+
+class ControlFirstAndSigterm(unittest.TestCase):
+    """control(): "every seeded test passes against an unmutated copy, so a kill means the deleted check". The rows:
+    main() stops at a failing control before any mutant; the control runs the first and the second seeded test of a
+    row, the test of a second row of one script, and the test of a row of the last script. The module docstring: a
+    SIGTERM during the control run or a mutant run ends the run with that temp folder removed. Each row fails on a
+    one-line mutant of the clause it holds (self-run R20261205-4 D-29). run_tests is replaced: no seeded test runs."""
+    A, B = 'test_x.T.test_first', 'test_x.T.test_second'
+
+    def control_stops(self, checks, failing):
+        with mock.patch.object(RM, 'CHECKS', checks), mock.patch.object(RM, 'run_tests', fails_on(failing)), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            RM.control()
+        return str(cm.exception.code)
+
+    def test_main_stops_at_a_failing_control_before_any_mutant(self):
+        row, folders = RM.CHECKS[0], []
+
+        def seeded_fails(script, path, tests):
+            folders.append(os.path.basename(os.path.dirname(path)).split('-')[0])
+            return sp.CompletedProcess([], 1 if tests else 0, '', 'a seeded test failed')
+        out = io.StringIO()
+        with mock.patch.object(RM, 'CHECKS', [row]), mock.patch.object(RM, 'run_tests', seeded_fails), \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as cm:
+            RM.main()
+        self.assertIn(f'control run of {row[0]} failed, so no mutant was run', str(cm.exception.code))
+        self.assertEqual(folders, ['control'])
+        self.assertNotIn('killed', out.getvalue())
+
+    def test_the_control_runs_the_second_seeded_test_of_a_row(self):
+        row = ('prepost_check.py', 'unused', 'unused', [self.A, self.B])
+        self.assertIn('control run of prepost_check.py failed', self.control_stops([row], self.B))
+
+    def test_the_control_runs_the_first_seeded_test_of_a_row(self):
+        row = ('prepost_check.py', 'unused', 'unused', [self.A, self.B])
+        self.assertIn('control run of prepost_check.py failed', self.control_stops([row], self.A))
+
+    def test_the_control_runs_the_seeded_test_of_a_second_row_of_one_script(self):
+        rows = [('prepost_check.py', 'one', 'one', [self.A]), ('prepost_check.py', 'two', 'two', [self.B])]
+        self.assertIn('control run of prepost_check.py failed', self.control_stops(rows, self.B))
+
+    def test_the_control_runs_the_seeded_test_of_the_last_script(self):
+        last = list(RM.ENV_VAR)[-1]
+        rows = [('prepost_check.py', 'one', 'one', [self.A]), (last, 'two', 'two', [self.B])]
+        self.assertIn(f'control run of {last} failed', self.control_stops(rows, self.B))
+
+    def test_a_control_run_that_passes_says_so_for_each_script_and_returns(self):
+        out = io.StringIO()
+        with mock.patch.object(RM, 'CHECKS', [('prepost_check.py', 'unused', 'unused', [self.A, self.B])]), \
+                mock.patch.object(RM, 'run_tests', fails_on()), contextlib.redirect_stdout(out):
+            RM.control()
+        self.assertEqual(out.getvalue().splitlines(),
+                         [f'control: {2 if s == "prepost_check.py" else 0} seeded tests pass on an unmutated copy of {s}'
+                          for s in RM.ENV_VAR])
+
+    def sigterm_during(self, copy):
+        p = sp.run([sys.executable, '-I', '-c', SIGTERM_RUN, os.path.join(HERE, 'run_mutants.py'), copy],
+                   capture_output=True, text=True, timeout=120, cwd=HERE)
+        folder = p.stdout.splitlines()[-1] if p.stdout else ''   # printed last, after the control lines
+        if folder:
+            self.addCleanup(shutil.rmtree, folder, True)   # left behind when no handler unwinds the run
+        self.assertTrue(os.path.basename(folder).startswith(copy + '-'), p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 143, p.stderr)
+        self.assertFalse(os.path.exists(folder))
+
+    def test_a_sigterm_during_the_control_run_exits_143_and_removes_the_control_copy(self):
+        self.sigterm_during('control')
+
+    def test_a_sigterm_during_a_mutant_run_exits_143_and_removes_the_mutant_copy(self):
+        self.sigterm_during('mutant')
+
+
 if __name__ == '__main__':
     unittest.main()
