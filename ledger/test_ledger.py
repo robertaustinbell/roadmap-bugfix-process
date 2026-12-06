@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # callers may run python3 -I
 import ledger as L  # noqa: E402
@@ -74,6 +75,85 @@ class Report(unittest.TestCase):
         rows = [row(1, "H3", age=3)]
         _, seen = L.report_lines(rows, {})
         self.assertEqual(L.report_lines(rows, seen)[0], [])
+
+
+def week(rows, seen):
+    """One report, with `seen` passed through JSON as reported.json carries it from one week to the next."""
+    lines, seen = L.report_lines(rows, seen)
+    return lines, json.loads(json.dumps(seen))
+
+
+class ClassChanges(unittest.TestCase):
+    """An open listed row whose class changes gets one line saying from what to what. One lowered below H2 leaves
+    the list with that line and is not reported as new when it comes back (self-run R20261204-3 D-25)."""
+
+    def test_an_open_row_lowered_below_h2_gets_one_line_then_none(self):
+        for old, new in (("H2", "H1"), ("H3", "H0"), ("H2", "U")):
+            with self.subTest(old=old, new=new):
+                _, seen = week([row(1, old, age=3)], {})
+                lines, seen = week([row(1, new, age=3)], seen)
+                self.assertEqual(lines, [f"- lowered from {old} to {new}, so it leaves this list: #1 (issue, 3 d): t1"])
+                self.assertEqual(seen["1"], {"listed": False, "harm": new})
+                self.assertEqual(week([row(1, new, age=3)], seen)[0], [])
+                self.assertEqual(week([row(1, "H0", age=3)], seen)[0], [], "a change below H2 is not this list's")
+
+    def test_a_lowered_row_raised_again_is_said_raised_not_new(self):
+        _, seen = week([row(1, "H3", age=3)], {})
+        _, seen = week([row(1, "H1", age=3)], seen)
+        for back in ("H2", "H3"):
+            with self.subTest(back=back):
+                lines, after = week([row(1, back, age=3)], seen)
+                self.assertEqual(lines, [f"- raised from H1 to {back}: {back} #1 (issue, 3 d): t1"])
+                self.assertEqual(week([row(1, back, age=3)], after)[0], [])
+
+    def test_a_class_change_inside_the_list_is_said_once(self):
+        _, seen = week([row(1, "H3", age=3)], {})
+        lines, seen = week([row(1, "H2", age=3)], seen)
+        self.assertEqual(lines, ["- lowered from H3 to H2: H2 #1 (issue, 3 d): t1"])
+        lines, seen = week([row(1, "H3", age=3)], seen)
+        self.assertEqual(lines, ["- raised from H2 to H3: H3 #1 (issue, 3 d): t1"])
+        self.assertEqual(week([row(1, "H3", age=3)], seen)[0], [])
+
+    def test_a_class_change_and_turning_stale_are_both_said(self):
+        _, seen = week([row(1, "H3", age=3)], {})
+        lines, _ = week([row(1, "H2", age=L.STALE_DAYS)], seen)
+        self.assertEqual(lines, [f"- lowered from H3 to H2: H2 #1 (issue, {L.STALE_DAYS} d): t1",
+                                 f"- {L.STALE_DAYS} days with no visible response: H2 #1 (issue, {L.STALE_DAYS} d): t1"])
+
+    def test_an_entry_from_before_the_class_was_kept(self):
+        old_seen = {"1": {"stale": False, "unknown": False}, "2": {"stale": False}}
+        lines, seen = week([row(1, "H1", age=3), row(2, "H2", age=3)], old_seen)
+        self.assertEqual(lines, ["- lowered from H3 or H2 to H1, so it leaves this list: #1 (issue, 3 d): t1"])
+        self.assertEqual(seen["2"]["harm"], "H2")
+
+    def test_a_lowered_row_that_closes_gets_the_closed_line_and_leaves_seen(self):
+        _, seen = week([row(1, "H2", age=3)], {})
+        _, seen = week([row(1, "H1", age=3)], seen)
+        lines, seen = week([row(1, "H1", state="closed")], seen)
+        self.assertEqual((lines, seen), (["- closed: H1 #1: t1"], {}))
+
+    def test_control_a_row_that_was_never_listed_is_new_when_it_reaches_h2(self):
+        _, seen = week([row(1, "H1", age=3)], {})
+        self.assertEqual(seen, {})
+        self.assertEqual(week([row(1, "H2", age=3)], seen)[0], ["- new: H2 #1 (issue, 3 d): t1"])
+
+    def test_report_writes_the_lowered_row_to_reported_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = L.STATE
+            L.STATE = d
+            self.addCleanup(setattr, L, "STATE", old)
+
+            def run(harm):
+                with open(os.path.join(d, "PROBLEMS.jsonl"), "w") as f:
+                    f.write(json.dumps(row(1, harm, age=3)) + "\n")
+                with unittest.mock.patch("sys.stdout", new_callable=__import__("io").StringIO) as out:
+                    L.report()
+                return out.getvalue()
+            self.assertIn("- new: H2 #1", run("H2"))
+            self.assertIn("- lowered from H2 to H1, so it leaves this list: #1", run("H1"))
+            with open(os.path.join(d, "reported.json")) as f:
+                self.assertEqual(json.load(f), {"1": {"listed": False, "harm": "H1"}})
+            self.assertIn("- raised from H1 to H2: H2 #1", run("H2"))
 
 
 class Header(unittest.TestCase):

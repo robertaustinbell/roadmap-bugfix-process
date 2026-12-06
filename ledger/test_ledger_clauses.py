@@ -182,7 +182,7 @@ class Report(StateFolder):
         """Mutant M27: reported.json written from the old `seen` (empty here) and not the set just reported."""
         self.write('PROBLEMS.jsonl', json.dumps(row(1, 'H3', age=2)) + '\n' + json.dumps(row(2, 'H1')) + '\n')
         self.report()
-        self.assertEqual(json.loads(self.read('reported.json')), {'1': {'stale': False, 'unknown': False}})
+        self.assertEqual(json.loads(self.read('reported.json')), {'1': {'stale': False, 'unknown': False, 'harm': 'H3'}})
 
     def test_a_pull_request_past_the_limit_with_no_count_gets_no_unknown_line(self):
         """Only issues get a response count. Mutant M19: the issue-only rule dropped."""
@@ -191,7 +191,7 @@ class Report(StateFolder):
     def test_a_pull_request_past_the_limit_is_never_stale(self):
         """Mutant M19, the other arm: a PR row that holds a count of 0 is not "no visible response"."""
         lines, seen = L.report_lines([row(1, 'H3', kind='pr', age=30, others=0)], {'1': {'stale': False}})
-        self.assertEqual((lines, seen['1']), ([], {'stale': False, 'unknown': False}))
+        self.assertEqual((lines, seen['1']), ([], {'stale': False, 'unknown': False, 'harm': 'H3'}))
 
     def test_control_an_issue_past_the_limit_with_no_count_gets_the_unknown_line(self):
         lines, _ = L.report_lines([row(1, 'H3', age=30, others=None)], {'1': {'stale': False}})
