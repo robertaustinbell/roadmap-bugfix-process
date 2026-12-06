@@ -8,9 +8,10 @@ the bundle into the "Coach proposal" issue form (docs/coach-proposals-upstream.m
   python3 -I scripts/coach/export.py --run RUN [--out FILE]   write the bundle (default RUN/coach/EXPORT.md)
   python3 -I scripts/coach/export.py --run RUN --check        check only; write nothing
 
-The bundle holds the kit commit this script lives in (or `unknown`), the run folder's name, the time the
-proposals were written, the export date, and every `## <n>. <change>` block with its fields. The rest of
-the file (`## Results to record` and the preamble) is not exported.
+The bundle holds the kit commit this script lives in (or `unknown`), marked ` (with local changes)` when `git status`
+lists a changed tracked file and ` (local changes not read)` when that read fails or takes over 20 seconds, the run
+folder's name, the time the proposals were written, the export date, and every `## <n>. <change>` block with its
+fields. The rest of the file (`## Results to record` and the preamble) is not exported.
 
 It refuses, exits 1 and writes nothing, rather than strip anything, when a block or the header line holds:
   harm class        a class label (H0 to H4, `Harm: U`), a rater pair, or the words "harm class"
@@ -154,11 +155,11 @@ def kit_commit():
     try:
         st = sp.run(['git', '-C', KIT, 'status', '--porcelain', '--untracked-files=no'], capture_output=True,
                     text=True, timeout=20)
-        if st.returncode == 0 and st.stdout.strip():
-            return head + ' (with local changes)'
     except (OSError, sp.SubprocessError):
-        pass
-    return head
+        st = None
+    if st is None or st.returncode:     # unknown is never shown as a clean copy (self-run R20261204-3 D-5)
+        return head + ' (local changes not read)'
+    return head + ' (with local changes)' if st.stdout.strip() else head
 
 
 # An absolute path: a Unix path starting at a known top folder, ~/..., or a Windows drive path. The look-behind
