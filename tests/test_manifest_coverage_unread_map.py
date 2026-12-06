@@ -3,7 +3,8 @@ an area the map does not list it takes the runs' own lists (manifest.py docstrin
 not list it (the test suite)"). These rows hold that a map/areas.json that is there and cannot be read is not taken as
 "the map does not list this area", as save_reads.py's reader of the same file does since self-run R20261204-3 D-27
 ("Unknown is never read as 'no Boundary'"): such a map ends the coverage step with a line that names the file, and
-nothing is written (self-run R20261205-4 D-11). The harness is tests/test_manifest.py's Coverage.
+nothing is written (self-run R20261205-4 D-11). Nor is a map behind a folder that cannot be searched: only nothing
+at the path is "no map" (D-11, review repair). The harness is tests/test_manifest.py's Coverage.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_manifest_coverage_unread_map.py"""
 import json
 import os
@@ -61,6 +62,28 @@ class UnreadMap(T.Coverage):
     def test_the_area_listed_with_files_that_are_not_a_list_is_refused(self):
         self.put('map/areas.json', json.dumps({'areas': [{'area': 'forms', 'files': 'src/a.ts'}]}))
         self.refused('gives the area forms no `files` list')
+
+    # Only nothing at map/areas.json is "no map". A map folder that cannot be searched, or a map that is a link to
+    # nothing, leaves the map unknown, never "not listed" (self-run R20261205-4 D-11, review repair). The coverage
+    # command reads map/coverage.json first, so the folder row asks area_files() itself.
+    def test_a_map_folder_that_cannot_be_searched_is_not_read_as_no_map(self):
+        self.area('forms', ['src/a.ts', 'src/b.ts', 'src/c.ts'])
+        folder = os.path.join(self.run_dir, 'map')
+        os.chmod(folder, stat.S_IRUSR | stat.S_IWUSR)
+        self.addCleanup(os.chmod, folder, stat.S_IRWXU)
+        if os.access(os.path.join(folder, 'areas.json'), os.R_OK):
+            self.skipTest('this user can search a folder with no search permission')
+        run = T.M.Run(self.env, 'R1', lambda: self.clock)
+        with self.assertRaisesRegex(T.M.BadInput, '^map/areas.json cannot be read$'):
+            T.M.area_files(run, 'forms')
+
+    def test_a_map_that_is_a_link_to_nothing_is_refused(self):
+        os.symlink('gone.json', os.path.join(self.run_dir, 'map', 'areas.json'))
+        self.refused('cannot be read')
+
+    def test_control_no_map_file_is_no_map(self):
+        run = T.M.Run(self.env, 'R1', lambda: self.clock)
+        self.assertIsNone(T.M.area_files(run, 'forms'))
 
     def test_control_a_map_that_does_not_list_the_area_takes_the_runs_own_list(self):
         self.area('lists', ['src/x.ts'])

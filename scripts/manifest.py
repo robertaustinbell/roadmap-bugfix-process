@@ -833,10 +833,9 @@ def area_files(run, area):
     there and cannot be read, does not parse, or has another shape is unknown, never "not listed": it raises
     BadInput, so the coverage step writes nothing (self-run R20261205-4 D-11; TRUTH-1, as save_reads.py since
     self-run R20261204-3 D-27)."""
-    path = run.path('map', 'areas.json')
-    if not os.path.lexists(path):
+    if run.missing('map', 'areas.json'):   # nothing there; a map folder not searchable is unknown (review repair)
         return None
-    data, why = read_json(path)
+    data, why = read_json(run.path('map', 'areas.json'))
     if why:
         raise BadInput(f'map/areas.json {"cannot be read" if why.startswith("is missing") else why}')
     if not isinstance(data, dict) or not isinstance(data.get('areas'), list):
