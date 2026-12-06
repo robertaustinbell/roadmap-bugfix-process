@@ -1,9 +1,11 @@
 """scripts/data/pr_outcomes.py writes the whole outcomes table or says why not (self-run R20261205-4 D-36, D-37).
 A list read that returns as many pull requests as it asks for may be cut short: it is refused and nothing is written,
-as scripts/save_reads.py refuses such a read. A failed read of one pull request's comments and reviews marks that
-row `unknown` with a line on stderr, as a failed read of who closed it does; the other rows are written. Nothing is
-printed until every row is built, and --out writes the table through a temporary file and a rename, so a run that
-stops leaves the file as it was. The two logins are plain GitHub logins, compared without letter case.
+as scripts/save_reads.py refuses such a read. A list read that prints JSON that is not a list, or text that is not
+JSON, is refused in one line on stderr and nothing is written. A failed read of one pull request's comments and
+reviews marks that row `unknown` with a line on stderr, as a failed read of who closed it does; the other rows are
+written. Nothing is printed until every row is built, and --out writes the table through a temporary file and a
+rename, so a run that stops leaves the file as it was. The two logins are plain GitHub logins, compared without
+letter case.
 A stand-in `gh` first on PATH answers the reads; nothing reaches GitHub.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_pr_outcomes_reads.py"""
 import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
@@ -30,6 +32,9 @@ cases = json.loads(%r)
 if a[:2] == ['pr', 'list']:
     if cases['list'] is None:
         sys.exit('HTTP 502')
+    if 'list_text' in cases:                           # prints this text as it is, JSON or not
+        print(cases['list_text'])
+        sys.exit(0)
     limit = int(a[a.index('--limit') + 1])
     got = cases['list']
     print(json.dumps(got[:limit] if isinstance(got, list) else got))
@@ -53,8 +58,10 @@ class Reads(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix='pr-outcomes-reads-')
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def run_(self, prs, views=None, closers=None, args=(), author=T.AUTHOR, maintainer=T.MAINT):
+    def run_(self, prs, views=None, closers=None, args=(), author=T.AUTHOR, maintainer=T.MAINT, list_text=None):
         data = {'list': prs, 'views': views or {}, 'closers': closers or {}}
+        if list_text is not None:
+            data['list_text'] = list_text
         gh = os.path.join(self.tmp, 'gh')
         with open(gh, 'w') as f:
             f.write(GH % (sys.executable, json.dumps(data)))
@@ -110,6 +117,22 @@ class Reads(unittest.TestCase):
                 p = self.run_(bad)
                 self.assertEqual((p.returncode, p.stdout), (1, ''))
                 self.assertIn('pr_outcomes.py: gh did not print a list of pull requests; nothing written', p.stderr)
+
+    def test_a_list_read_that_prints_json_that_is_not_a_list_is_refused(self):
+        for text in ('{}', '5'):
+            with self.subTest(text=text):
+                p = self.run_([], list_text=text)
+                self.assertEqual((p.returncode, p.stdout), (1, ''), p.stderr)
+                self.assertEqual(p.stderr,
+                                 'pr_outcomes.py: gh did not print a list of pull requests; nothing written\n')
+
+    def test_a_list_read_that_prints_text_that_is_not_json_is_one_line_and_nothing_is_written(self):
+        for text in ('not json', '[{"number": 1,'):
+            with self.subTest(text=text):
+                p = self.run_([], list_text=text)
+                self.assertEqual((p.returncode, p.stdout), (1, ''), p.stderr)
+                self.assertEqual(p.stderr, 'pr_outcomes.py: the pull request list could not be read (JSONDecodeError); '
+                                           'nothing written\n')
 
     def test_a_run_that_stops_part_way_prints_nothing_and_leaves_out_as_it_was(self):
         spec = importlib.util.spec_from_file_location('pr_outcomes_under_test', T.SCRIPT)
