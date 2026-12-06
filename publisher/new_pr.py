@@ -253,7 +253,8 @@ def added_lines_scan(wt, head):
 
 
 def tree_scan(wt):
-    """gitleaks over the worktree, and over the branch's own commits with allow comments not honoured, both by the
+    """gitleaks over what could be pushed from the worktree (ignored files left out, and counted on an INFO line),
+    and over the branch's own commits with allow comments not honoured, both by the
     rules at the base: the base's .gitleaks.toml and .gitleaksignore, never the branch's own copies. It fails closed
     without its binary or a base it can read; without a .gitleaks.toml at the base it runs with gitleaks' default
     rules and says so. Returns the scan's lines."""
@@ -265,10 +266,11 @@ def tree_scan(wt):
 
 def secret_scan(R, wt, head):
     """Both secret scanners, each on its own, so one that cannot run does not keep the other from running; neither
-    is ever skipped. Returns (the line the plan prints or None, the WARN texts)."""
+    is ever skipped. Returns (the line the plan prints or None, the WARN texts, the INFO lines of the tree scan)."""
     sec, tree = R.attempt(added_lines_scan, wt, head), R.attempt(tree_scan, wt)
     warns = [l[6:] for l in (sec or '').splitlines() + (tree or []) if l.startswith('WARN: ')]
-    return (sec.splitlines()[-1] if sec and tree else None), warns
+    infos = [l for l in tree or [] if l.startswith('INFO: ')]
+    return (sec.splitlines()[-1] if sec and tree else None), warns, infos
 
 
 def fetch_base(R, wt):
@@ -434,6 +436,7 @@ def gates_before_publish(F, R, argv=()):
     else:
         R.attempt(not_on_origin, wt, branch, head)
     R.warns += sec[1]
+    R.info += sec[2]
     return dict(wt=wt, branch=branch, head=head, title=title, body=body, body_file=body_file, behind=behind,
                 secret=sec[0] or 'secret scan: see the refusal')
 

@@ -143,7 +143,9 @@ runs on that is not a Ready item.
      `REFUSED: local gitleaks flags this tree` with a line above it that starts `gitleaks: binary or
      gitleaks.sha256 missing` or `gitleaks: binary hash does not match` means the scanner is not installed, not
      that a secret was found ([first-run.md](../docs/first-run.md#the-publishers-secret-scanner)). The same
-     refusal with no such line above it is a real hit in the tree: stop, tell the owner, and never quote
+     refusal with no such line above it is a real hit in a file that could be pushed (tracked, staged, or
+     untracked and not ignored; ignored files are not scanned, and the `INFO: gitleaks tree scan:` line says how
+     many were left out): stop, tell the owner, and never quote
      the hit. The owner decides what happens to that fix. `REFUSED: called without --gates-20261104 ...` means the flag is missing from your command: its
      text about restarting a driver is from the earlier pipeline and names nothing in this kit. A refusal that
      names a failed `git fetch` means the base could not be fetched: check that the profile's `BASE_REF`, and

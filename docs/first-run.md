@@ -362,9 +362,14 @@ cp "$(command -v gitleaks)" "$ROOT/tools/gitleaks/gitleaks"      # or unpack a r
 "$ROOT/tools/gitleaks/gitleaks" version
 ```
 
-The gate then runs that binary in the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
+The gate then runs that binary on the fix's worktree with the roadmap repo's own `.gitleaks.toml` and
 `.gitleaksignore` as they are at the base, never the fix branch's copies, and a second time over the fix branch's
 own commits, where a `gitleaks:allow` comment on a line the branch adds is not honoured.
+The worktree run reads what could be pushed: every file tracked at `HEAD`, every file in the index (a staged copy
+that differs from the worktree is read as well) and every untracked file git does not ignore. Files git ignores,
+such as the bytecode a repository's own tests leave in `__pycache__/`, are left out; one line
+`INFO: gitleaks tree scan: ... left out N ignored file(s)` says how many. The owner approved this in self-run
+R20261205-4, where every fix whose worktree had run the tests was refused for such a file.
 
 What a missing install looks like. The dry run in section 6 ends with
 
