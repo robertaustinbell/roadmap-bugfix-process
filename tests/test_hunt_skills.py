@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
         self.started = os.path.join(self.tmp, 'started')
         exe(os.path.join(self.bin, 'agent'), f'#!/bin/sh\ntouch {self.started}\n')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
-                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'FMSM_SKILL_DIR': self.fmsm}
+                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'FMSM_SKILL_DIR': self.fmsm, **RF.READS}
 
     def loop(self, *args, **extra):
         RF.prepare(self.sd, args)

@@ -182,7 +182,7 @@ class RunRoleRouting(Tmp):
             f.write('Report and stop.')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
                     'STATE_DIR': self.sd, 'ROOT': self.root, 'ROLE_CMD': 'agent', 'CODEX_BIN': self.codex,
-                    'ROLE_MODELS': 'decider=codex:m1'}
+                    'ROLE_MODELS': 'decider=codex:m1', **RF.READS}
 
     def loop(self, *args, **extra):
         RF.prepare(self.sd, args)

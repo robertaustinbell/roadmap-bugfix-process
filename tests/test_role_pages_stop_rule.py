@@ -164,7 +164,7 @@ class PidFileNamesTheRolesOwnGroup(unittest.TestCase):
         with open(self.prompt, 'w') as f:
             f.write('task\n')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
-                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent'}
+                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', **RF.READS}
         RF.write_profile(os.path.join(self.sd, 'runs', 'R1'))
 
     def agent_does(self, script):

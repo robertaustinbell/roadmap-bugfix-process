@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
             f.write('task\n')
         # no COACH_CMD and no ROLE_MODELS: the watch only reports, it starts no Coach
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
-                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent'}
+                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', **RF.READS}
         RF.write_profile(os.path.join(self.sd, 'runs', 'R1'))
 
     def status(self):

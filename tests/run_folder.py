@@ -11,9 +11,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import profile_check as PC  # noqa: E402
+import read_confine as RC  # noqa: E402
 
-# Settings a test hands to run-role beside its own (filled by later rules; empty here).
-READS = {}
+# Settings a test hands to run-role beside its own. run-role starts no role where reads cannot be confined (no
+# sandbox-exec, as on Linux CI) unless the owner's setting ROLE_READS_UNCONFINED=1 says so: there the tests set it,
+# since their stand-in agents read nothing of the owner's. With LOOP_NO_SANDBOX=1 in this process's environment a
+# Mac runs the tests as Linux CI would.
+READS = {} if RC.available(os.environ)[0] else dict(
+    ROLE_READS_UNCONFINED='1', **({'LOOP_NO_SANDBOX': '1'} if os.environ.get('LOOP_NO_SANDBOX') == '1' else {}))
 
 
 def worked_example(doc_path=PC.TEMPLATE_DOC):

@@ -41,7 +41,8 @@ class Base(unittest.TestCase):
         with open(self.prompt, 'w') as f:
             f.write('task\n')
         self.env = {'PATH': self.bin + os.pathsep + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
-                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'HUNT_SKILLS': 'fmsm', 'FMSM_SKILL_DIR': self.fmsm}
+                    'STATE_DIR': self.sd, 'ROLE_CMD': 'agent', 'HUNT_SKILLS': 'fmsm', 'FMSM_SKILL_DIR': self.fmsm,
+                    **RF.READS}
 
     def loop(self, *args):
         RF.prepare(self.sd, args)

@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
             f.write('{"admin": false, "maintain": false, "push": false, "pull": true}')
         self.env = {'PATH': self.bin + ':' + os.environ['PATH'], 'HOME': self.tmp, 'LOOP_CONFIG': os.devnull,
                     'STATE_DIR': self.sd, 'UPSTREAM_REPO': 'up/repo', 'GH_FORK_OWNER': 'loopbot',
-                    'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad'}
+                    'OWNERS': 'austin', 'MAINTAINER_LOGINS': 'brad', **RF.READS}
 
     def run_(self, *args, **extra):
         RF.prepare(self.sd, args)
