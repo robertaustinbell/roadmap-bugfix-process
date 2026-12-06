@@ -58,6 +58,37 @@ class Launcher(unittest.TestCase):
             self.assertEqual(f.read().strip(), 'Read and follow the page.')
         self.assertIn('claude-code.sh: turns 1 | wall seconds 1 | ended as success', out)
 
+    def stand_in(self, *records):
+        """the agent stand-in prints these stream records, one JSON record per line, and nothing else"""
+        body = '#!{py}\nimport json\nfor r in {recs!r}:\n    print(json.dumps(r))\n'.format(py=sys.executable, recs=list(records))
+        with open(os.path.join(self.bin, 'claude'), 'w') as f:
+            f.write(body)
+
+    def test_the_summary_sums_turns_and_time_over_every_result_record(self):
+        """A stream can hold several result records (the agent goes on after a background task ends): the summary
+        line sums num_turns and duration_ms over all of them; the reply and the end are the last record's
+        (self-run R20261205-4: one Fixer printed 6 turns and 138 s for 93 turns and 71 minutes)."""
+        init = {'type': 'system', 'subtype': 'init', 'model': 'stand-in', 'tools': ['Bash']}
+        self.stand_in(init,
+                      {'type': 'result', 'subtype': 'success', 'num_turns': 2, 'duration_ms': 1000, 'result': 'reply one'},
+                      {'type': 'result', 'subtype': 'success', 'num_turns': 5, 'duration_ms': 2400, 'result': 'reply two'},
+                      {'type': 'result', 'subtype': 'error_max_turns', 'num_turns': 3, 'duration_ms': 60000, 'result': 'reply three'})
+        rc, out = self.start('opus', 'Read and follow the page.')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('claude-code.sh: turns 10 | wall seconds 63 | ended as error_max_turns', out)
+        self.assertEqual(out.count('claude-code.sh: turns '), 1, out)
+        self.assertIn('\nreply three\n', out)
+        self.assertNotIn('reply one', out); self.assertNotIn('reply two', out)
+        # one record that does not report a count: that count is not reported, never a smaller sum
+        self.stand_in(init, {'type': 'result', 'subtype': 'success', 'num_turns': 2, 'duration_ms': 1000, 'result': 'a'},
+                      {'type': 'result', 'subtype': 'success', 'duration_ms': 1000, 'result': 'b'})
+        rc, out = self.start('opus', 'Read and follow the page.')
+        self.assertIn('claude-code.sh: turns not reported | wall seconds 2 | ended as success', out)
+        self.stand_in(init, {'type': 'result', 'subtype': 'success', 'num_turns': 2, 'result': 'a'},
+                      {'type': 'result', 'subtype': 'success', 'num_turns': 1, 'duration_ms': 1000, 'result': 'b'})
+        rc, out = self.start('opus', 'Read and follow the page.')
+        self.assertIn('claude-code.sh: turns 3 | wall seconds not reported | ended as success', out)
+
     def test_it_refuses_outside_the_environment_run_role_builds(self):
         rc, out = self.start('a prompt', GH_PROMPT_DISABLED='')
         self.assertEqual(rc, 2, out)

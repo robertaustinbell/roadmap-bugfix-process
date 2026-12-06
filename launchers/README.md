@@ -137,6 +137,9 @@ Where the output goes:
 | The full stream, one JSON record per line, as it happens | `$ROOT/role-runs/<UTC time>-role-<pid>.jsonl` (`-coach-` for the Coach) |
 
 The Coordinator takes each role's model, turns and wall time for the usage table from the summary.
+A stream can hold several result records (the agent goes on after a background task ends): `claude-code.sh`
+sums turns and wall time over every one of them, and prints `not reported` for a count that one of them
+lacks, never a smaller sum. The reply and `ended as` are the last record's.
 
 **The first start of a run is the isolation probe**
 ([first-run.md, section 5](../docs/first-run.md#5-start-the-session-the-watch-and-the-probe)). Read its
