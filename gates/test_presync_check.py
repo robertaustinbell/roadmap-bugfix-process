@@ -471,5 +471,70 @@ class ScannerListMatchingNothing(Base):
         self.assertEqual(rc, 0, out)
 
 
+
+# Self-run R20261205-4 D-32: each clause below is held by a row that fails when the clause is removed.
+# A stand-in vitest that fails every file unless it runs in CI's environment: no NODE_ENV, TZ=UTC, CI=1.
+ENV_VITEST = r"""import fs from 'node:fs'; import path from 'node:path';
+const args = process.argv.slice(2).filter(a => a !== 'run');
+const out = args.find(a => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const files = args.filter(a => !a.startsWith('--'));
+const ci = process.env.NODE_ENV === undefined && process.env.TZ === 'UTC' && process.env.CI === '1';
+fs.writeFileSync(out, JSON.stringify({testResults: files.map(f => ({name: path.resolve(process.cwd(), f),
+  status: ci ? 'passed' : 'failed'}))}));
+"""
+
+
+class ImportForms(Base):
+    """Check 4b: a src import of standalone/ new against the base fails in the from, import( and require( forms; test
+    files and __tests__ folders are left out."""
+    NEEDLE = 'new widget-src/src import of standalone/'
+
+    def test_a_new_dynamic_import_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "export const l = () => import('../standalone/s');\n"}).run(), self.NEEDLE)
+
+    def test_a_new_require_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "const s = require('../standalone/s');\n"}).run(), self.NEEDLE)
+
+    def test_a_new_import_of_standalone_in_a_tests_folder_passes(self):
+        self.clean(Sync(branch={'widget-src/src/__tests__/w.ts': "import { s } from '../../standalone/s';\n"}).run())
+
+    def test_control_a_new_static_import_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "import { s } from '../standalone/s';\n"}).run(), self.NEEDLE)
+
+
+class BaseRun(Base):
+    """The base rerun of a failing scanner file happens in a temporary detached worktree, removed when it ends."""
+    def test_the_base_runs_temporary_worktree_is_removed(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.clean(s.run(tests=True))
+        listed = sp.run(['git', 'worktree', 'list', '--porcelain'], cwd=s.wt, capture_output=True, text=True).stdout
+        self.assertEqual([l for l in listed.splitlines() if l.startswith('worktree ')], [f'worktree {s.wt}'], listed)
+
+    def test_control_the_base_run_reports_the_failure_known(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', self.clean(s.run(tests=True)))
+
+
+class ScannerEnvironment(Base):
+    """The scanner tests run in CI's environment: no NODE_ENV from the caller's shell, TZ=UTC and CI=1."""
+    def run_in(self, **caller):
+        from unittest import mock
+        s = Sync()
+        write(f'{s.wt}/node_modules/vitest/vitest.mjs', ENV_VITEST)
+        with mock.patch.dict(os.environ, caller):
+            return s.run(tests=True)
+
+    def test_a_node_env_from_the_callers_shell_does_not_reach_the_scanner_tests(self):
+        rc, out = self.run_in(NODE_ENV='production')
+        self.assertNotIn('fails at HEAD', out)
+
+    def test_the_callers_time_zone_does_not_reach_the_scanner_tests(self):
+        rc, out = self.run_in(TZ='America/New_York')
+        self.assertNotIn('fails at HEAD', out)
+
+    def test_control_a_clean_caller_environment_passes(self):
+        rc, out = self.run_in()
+        self.assertNotIn('fails at HEAD', out)
+
 if __name__ == '__main__':
     unittest.main()
