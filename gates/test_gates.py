@@ -581,7 +581,7 @@ class SecretHelperStandIn(unittest.TestCase):
         base, head = self.base_with(STAND_IN_RULES)
         usage = 'usage: node secret_check.mjs <worktree> <base-ref> <head-sha>\n'
         for b, h in ((f'{base}..{head}', head), (base, f'{base}..{head}'), (f'{base}...{head}', head),
-                     ('main..main', head), (base, '--output=x'), ('-x', head)):
+                     ('main..main', head), (base, '--output=x'), ('-x', head), ('a=b', head), (base, 'a=b')):
             with self.subTest(base=b, head=h):
                 self.assertEqual(self.node(b, h), (2, usage))
 
