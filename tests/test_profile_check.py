@@ -235,6 +235,17 @@ class CommandLine(unittest.TestCase):
                 self.assertIn('usage:', r.stderr)
                 self.assertNotIn('profile ok', r.stdout)
 
+    def test_a_profile_that_leads_out_of_the_runs_folder_is_refused(self):
+        outside = os.path.join(self.tmp, 'elsewhere')
+        os.makedirs(outside)
+        with open(os.path.join(outside, 'REPO-PROFILE.md'), 'w', encoding='utf-8') as f:
+            f.write(RF.worked_example())
+        os.symlink(outside, os.path.join(self.tmp, 'runs', 'R2'))
+        r = self.run_('--run', 'R2')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('is not inside', r.stderr)
+        self.assertNotIn('profile ok', r.stdout)
+
     def test_no_state_dir_is_refused(self):
         self.write(RF.worked_example())
         r = self.run_('--run', 'R1', state=False)

@@ -181,7 +181,12 @@ def main(argv):
     if not sd:
         print('refused: STATE_DIR is not set (loop.env)', file=sys.stderr)
         return 2
-    found = check(os.path.join(sd, 'runs', argv[1], PROFILE_NAME))
+    runs = os.path.realpath(os.path.join(sd, 'runs'))
+    path = os.path.realpath(os.path.join(runs, argv[1], PROFILE_NAME))
+    if not path.startswith(runs + os.sep):     # a link inside the run folder that leads out of it
+        print(f'refused: the profile of run {argv[1]} is not inside {runs}', file=sys.stderr)
+        return 2
+    found = check(path)
     for p in found:
         print(f'MISSING: {p}')
     if found:
