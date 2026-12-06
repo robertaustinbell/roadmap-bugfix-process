@@ -205,6 +205,7 @@ class RunRoleRouting(Tmp):
     def test_the_probe_starts_and_then_its_record_lets_roles_start(self):
         r = self.start('mapper', 'isolation-probe-codex', ROLE_MODELS='mapper=codex:m1,decider=codex:m1')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        RF.probe_log(os.path.join(self.sd, 'runs', 'R1'), 'codex', role='mapper')   # what the probe printed
         r = self.loop('probe-result', '--run', 'R1', '--launcher', 'codex', '--pass', '--note', 'gh signed out; push refused')
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.start()
@@ -218,6 +219,7 @@ class RunRoleRouting(Tmp):
 
     def test_model_on_the_command_line_wins_for_one_start(self):
         os.makedirs(os.path.join(self.sd, 'runs', 'R1'))
+        RF.probe_log(os.path.join(self.sd, 'runs', 'R1'), 'codex')
         self.loop('probe-result', '--run', 'R1', '--launcher', 'codex', '--pass', '--note', 'ok')
         r = self.start('decider', 'decider-prove', '--model', 'm2')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

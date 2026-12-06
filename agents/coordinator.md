@@ -700,8 +700,9 @@ scrubbed process (owner's request of 2026-12-03 for a model per role).
    `GH_CONFIG_DIR` is set, the push is refused, the log starts with `loop.py: reads confined` and the last line
    says `read outside the run: refused`. `run-role` itself starts no role where reads cannot be confined, unless
    the owner set `ROLE_READS_UNCONFINED=1` ([first-run.md](../docs/first-run.md#what-a-role-can-read)), and
-   `probe-result --pass` is refused while the probe's log says `read outside the run: ALLOWED`: a runtime that
-   runs its commands outside the sandbox. Why: in self-run R20261205-4 a checker read 1,200 files of a working
+   `probe-result --pass` is refused while the probe's log says `read outside the run: ALLOWED` (a runtime that
+   runs its commands outside the sandbox), and when there is no probe log or it does not say
+   `read outside the run: refused`. Why: in self-run R20261205-4 a checker read 1,200 files of a working
    copy elsewhere on the machine.
 4. If the probe is signed in or the push would go through, run the same three commands directly under the
    launcher's environment (import `scripts/loop.py` and use `role_env`). If the direct run is signed out and the

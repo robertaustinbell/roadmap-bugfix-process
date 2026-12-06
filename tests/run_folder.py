@@ -2,7 +2,8 @@
 
 run-role refuses to start a role while $RUN/REPO-PROFILE.md lacks a field of the template in docs/repo-profile.md
 (scripts/profile_check.py; self-run R20261205-4). A test that starts a role writes a whole profile first: the
-worked example of that page, which holds every field.
+worked example of that page, which holds every field. A test that records an isolation probe as passed writes the
+probe's log line first (probe_log).
 """
 import os
 import re
@@ -43,6 +44,14 @@ def write_profile(run_dir, text=None):
     os.makedirs(run_dir, exist_ok=True)
     with open(os.path.join(run_dir, 'REPO-PROFILE.md'), 'w', encoding='utf-8') as f:
         f.write(worked_example() if text is None else text)
+
+
+def probe_log(run_dir, launcher, role='fixer'):
+    """Add the line the isolation probe prints when its read outside the run was refused to the probe's log in
+    run_dir (made if missing): `probe-result --pass` is recorded only on that line (scripts/loop.py probe_result)."""
+    os.makedirs(os.path.join(run_dir, 'logs'), exist_ok=True)
+    with open(os.path.join(run_dir, 'logs', f'{role}-isolation-probe-{launcher}.log'), 'a', encoding='utf-8') as f:
+        f.write('read outside the run: refused\n')
 
 
 PLAIN_RUN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')   # the run ids run-role takes (scripts/loop.py RUN_ID)

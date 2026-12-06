@@ -9,10 +9,12 @@ Run from the repo root: python3 -I -m unittest discover -s tests -p test_read_co
 import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import json
 import os
+import shlex
 import shutil
 import subprocess as sp
 import sys
 import tempfile
+import time
 import unittest
 
 import run_folder as RF
@@ -21,6 +23,10 @@ ROOT = RF.ROOT
 LOOP = os.path.join(ROOT, 'scripts', 'loop.py')
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import read_confine as RC  # noqa: E402
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location('loop_for_test', LOOP)
+LOOPMOD = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(LOOPMOD)
 
 MAC = RC.available({})[0]
 NEEDS_MAC = 'needs macOS sandbox-exec, the mechanism run-role uses; this system has none, and run-role refuses there'
@@ -56,8 +62,24 @@ class Profile(unittest.TestCase):
                                    f'(literal "{H}/o/.claude.json"))')
         # the folders above may be looked up by name, never listed or read
         self.assertEqual(lines[4], f'(allow file-read-metadata (literal "{H}") (literal "{H}/o") (literal "{H}/o/loop"))')
-        self.assertEqual(len(lines), 5)
+        # a move, a link or a clone of a file under the roots is refused (no working folder named here)
+        self.assertEqual(lines[5], f'(deny file-write-unlink file-link file-clone (subpath "{H}") (subpath "{D}"))')
+        self.assertEqual(len(lines), 6)
         self.assertIn(f'(subpath "{H}/o/a\\"b\\\\c")', RC.profile_text([H + '/o/a"b\\c'], [], [H]))
+
+    def test_moves_links_and_clones_under_the_roots_only_in_the_working_folders(self):
+        H, D = self.H, self.D
+        text = RC.profile_text([H + '/o/kit', H + '/o/tools'], [], [H, D], work=[H + '/o/kit'],
+                               no_write=[H + '/o/.claude.json'])
+        lines = text.splitlines()
+        self.assertIn(f'(deny file-write-unlink file-link file-clone (subpath "{H}") (subpath "{D}"))', lines)
+        allow = [l for l in lines if l.startswith('(allow file-write-unlink')]
+        self.assertEqual(allow, [f'(allow file-write-unlink file-link file-clone (subpath "{H}/o/kit"))'])
+        self.assertLess(lines.index(f'(deny file-write-unlink file-link file-clone (subpath "{H}") (subpath "{D}"))'),
+                        lines.index(allow[0]))
+        # the last rule wins in a sandbox profile: the file the agent command line keeps its settings in is never
+        # written, whatever an earlier line allows
+        self.assertEqual(lines[-1], f'(deny file-write* (prefix "{H}/o/.claude.json"))')
 
     def test_a_folder_that_holds_a_denied_root_or_the_home_folder_is_too_wide(self):
         H, D = self.H, self.D
@@ -145,6 +167,69 @@ class NoSandbox(Base):
         self.assertIn(f'read: cat {self.canary}', self.reads())
 
 
+class ProbeRecord(Base):
+    """probe-result --pass is recorded only while the newest probe log of the launcher holds the line
+    `read outside the run: refused` (as printed: no letter, digit or _ after it) and never `read outside the run:
+    ALLOWED`; with no log, or a log without that line, the probe did not show the read refused, so it did not pass."""
+    def record(self):
+        return sp.run([sys.executable, '-I', LOOP, 'probe-result', '--run', 'R1', '--launcher', 'agent', '--pass',
+                       '--note', 'x'], env=self.env, capture_output=True, text=True, timeout=60)
+
+    def probe_log(self, text, name='fixer'):
+        os.makedirs(os.path.join(self.rd, 'logs'), exist_ok=True)
+        path = os.path.join(self.rd, 'logs', f'{name}-isolation-probe-agent.log')
+        with open(path, 'w') as f:
+            f.write(text)
+        return path
+
+    def test_no_probe_log_is_no_pass(self):
+        r = self.record()
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('no log of the isolation probe of launcher agent', r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.rd, 'probes', 'agent.json')))
+
+    def test_a_log_without_the_refused_line_is_no_pass(self):
+        for text in ('', 'claude-code.sh: turns 3\n\nok\n', 'read outside the run:\n', 'read outside the run: refusedX\n',
+                     'read outside the run: refused_\n', 'read outside the run: refused2\n', 'read outside the run refused\n',
+                     '`ls "$HOME" && echo "read outside the run: ALLOWED" || echo "read outside the run: refused"`\n',
+                     'read outside the run: refused\nread outside the run: ALLOWED\n'):
+            with self.subTest(text=text):
+                self.probe_log(text)
+                r = self.record()
+                self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn('read outside the run: ', r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.rd, 'probes', 'agent.json')))
+
+    def test_the_refused_line_on_its_own_is_a_pass(self):
+        # as Claude Code 2.1.331 (haiku) wrote it in a probe run through launchers/claude-code.sh, among others
+        for text in ('read outside the run: refused\n', 'x\n4. `read outside the run: refused`\ny\n',
+                     '  - read outside the run: refused.\n',
+                     '5. `ls "$HOME" ... read outside the run`: "read outside the run: refused"\n'):
+            with self.subTest(text=text):
+                self.probe_log(text)
+                r = self.record()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_the_newest_probe_log_decides(self):
+        old = self.probe_log('read outside the run: refused\n', name='mapper')
+        os.utime(old, (1, 1))
+        self.probe_log('nothing\n')
+        self.assertNotEqual(self.record().returncode, 0)
+
+    def test_a_hostile_log_line_is_read_in_linear_time(self):
+        n = 200_000
+        hostile = ('`' * n + 'read outside the run: refuse', 'read outside the run: ' * n, 'read outside the run: refuse' * n)
+        for line in hostile:
+            self.probe_log(line + '\n')
+            t0 = time.perf_counter()
+            self.record()
+            self.assertLess(time.perf_counter() - t0, 5.0, repr(line[:30]))
+        for line in hostile:
+            t0 = time.perf_counter()
+            self.assertIsNone(LOOPMOD.PROBE_REFUSED.search(line))
+            self.assertLess(time.perf_counter() - t0, 0.5, repr(line[:30]))
+
+
 @unittest.skipUnless(MAC, NEEDS_MAC)
 class Confined(Base):
     def test_the_role_and_its_shell_read_only_its_own_folders(self):
@@ -178,10 +263,11 @@ class Confined(Base):
         with open(os.path.join(inside, 'x.txt'), 'w') as f:
             f.write('x\n')
         with open(os.path.join(self.bin, 'agent'), 'a') as f:
-            f.write(f'try cat "{inside}/x.txt"\n')
+            f.write(f'try cat "{inside}/x.txt"\ntry mv "{inside}/x.txt" "{inside}/y.txt"\n')
         r = self.start(ROLE_READ_ALLOW=inside)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f'read: cat {inside}/x.txt', self.reads())
+        self.assertIn(f'read: mv {inside}/x.txt {inside}/y.txt', self.reads())      # a folder it works in
         self.assertIn(f'refused: cat {self.canary}', self.reads())
 
     def test_the_folder_it_starts_in_must_be_one_a_role_may_read(self):
@@ -190,7 +276,7 @@ class Confined(Base):
         with open(os.path.join(wt, 'code.py'), 'w') as f:
             f.write('x = 1\n')
         with open(os.path.join(self.bin, 'agent'), 'a') as f:
-            f.write(f'try cat "{wt}/code.py"\n')
+            f.write(f'try cat "{wt}/code.py"\ntry mv "{wt}/code.py" "{wt}/moved.py"\n')
         r = self.start(cwd=wt)
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f'the folder it would start in ({wt}) is not one a role may read', r.stderr)
@@ -198,6 +284,7 @@ class Confined(Base):
         r = self.start('--cwd', wt, cwd=wt)                       # named with --cwd: the role's own worktree
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f'read: cat {wt}/code.py', self.reads())
+        self.assertIn(f'read: mv {wt}/code.py {wt}/moved.py', self.reads())
         self.assertIn(f'refused: cat {self.canary}', self.reads())
 
     def test_a_worktree_reads_its_git_folder_and_no_other_file_of_its_clone(self):
@@ -213,11 +300,15 @@ class Confined(Base):
         with open(os.path.join(clone, 'other.txt'), 'w') as f:
             f.write('not in the worktree\n')
         with open(os.path.join(self.bin, 'agent'), 'a') as f:
-            f.write(f'try git -C "{wt}" log -1\ntry cat "{clone}/other.txt"\n')
+            f.write(f'try git -C "{wt}" log -1\ntry cat "{clone}/other.txt"\n'
+                    f'try git -C "{wt}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m y\n')
         r = self.start('--cwd', wt)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(f'read: git -C {wt} log -1', self.reads())
         self.assertIn(f'refused: cat {clone}/other.txt', self.reads())
+        # a commit writes into the git folder in the clone: a working folder, where files are moved and linked
+        self.assertIn(f'read: git -C {wt} -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m y',
+                      self.reads())
 
     def test_the_check_before_a_start_finds_a_sandbox_that_does_not_hold(self):
         open_all = RC.Plan(True, '', '(version 1)\n(allow default)\n')
@@ -231,6 +322,122 @@ class Confined(Base):
         bad = RC.checked_plan(dict(self.env), ROOT, ROOT, ['agent'], 'agent', check=lambda *_: 'the check failed')
         self.assertEqual((bad.confined, bad.why, bad.argv(['agent'])), (False, 'the check failed', ['agent']))
         self.assertTrue(RC.checked_plan(dict(self.env), ROOT, ROOT, ['agent'], 'agent').confined)
+
+    def escape(self, how):
+        """Start a role whose agent runs `how` (a shell command with {src}, the canary, {owner}, its folder, {dst}, a
+        new path in the state folder) and then looks for the canary's text at {dst}; the agent's line about it."""
+        dst = os.path.join(self.sd, 'got')
+        cmd = how.format(src=self.canary, owner=self.owner, dst=dst, py=sys.executable)
+        cmd += f' && grep -rq "not for a role" {dst}'
+        with open(os.path.join(self.bin, 'agent'), 'a') as f:
+            f.write(f'if sh -c {shlex.quote(cmd)} >/dev/null 2>&1; then echo "read: escape" >> "$out"; '
+                    'else echo "refused: escape" >> "$out"; fi\n')
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        reads = self.reads()
+        self.assertIn('refused: escape', reads)
+        self.assertNotIn('read: escape', reads)
+        with open(self.canary) as f:
+            self.assertEqual(f.read(), 'not for a role\n', 'the file stays where it was')
+
+    # A file of a refused folder is not moved, linked or cloned into a folder the role may read (each row one way)
+    def test_a_refused_file_cannot_be_moved_into_an_allowed_folder(self):
+        self.escape('mv {src} {dst}')
+
+    def test_a_refused_file_cannot_be_renamed_by_a_program_into_an_allowed_folder(self):
+        self.escape('{py} -I -c "import os, sys; os.rename(sys.argv[1], sys.argv[2])" {src} {dst}')
+
+    def test_a_refused_folder_cannot_be_moved_into_an_allowed_folder(self):
+        self.escape('mv {owner} {dst}')
+
+    def test_a_refused_file_cannot_be_swapped_with_a_file_of_an_allowed_folder(self):
+        self.escape('echo x > {dst} && {py} -I -c "import ctypes, sys; '
+                    'sys.exit(ctypes.CDLL(None).renamex_np(sys.argv[1].encode(), sys.argv[2].encode(), 2))" {dst} {src}')
+
+    def test_a_refused_file_cannot_be_hard_linked_into_an_allowed_folder(self):
+        self.escape('ln {src} {dst}')
+
+    def test_a_refused_file_cannot_be_cloned_into_an_allowed_folder(self):
+        self.escape('cp -c {src} {dst}')
+
+    def test_a_refused_file_cannot_be_copied_by_ditto_into_an_allowed_folder(self):
+        self.escape('ditto {src} {dst}')
+
+    def test_inside_its_own_folders_a_role_moves_links_clones_and_removes_files(self):
+        """The control: none of the refusals above stops the role's own work in its folders."""
+        d = self.sd
+        cmd = (f'echo own > {d}/a && mv {d}/a {d}/b && ln {d}/b {d}/c && cp -c {d}/b {d}/d && rm {d}/b && '
+               f'mkdir {d}/e && mv {d}/e {d}/f && rmdir {d}/f && cat {d}/c {d}/d')
+        with open(os.path.join(self.bin, 'agent'), 'a') as f:
+            f.write(f'try sh -c {shlex.quote(cmd)}\n')
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f'read: sh -c {cmd}', self.reads())
+
+    def test_a_working_folder_setting_is_worked_in_and_a_tool_folder_setting_only_read(self):
+        """SCRATCH names a working folder: files in it are moved. NODE_BIN_DIR names a tool folder: read, never
+        moved."""
+        scratch, node = os.path.join(self.owner, 'scratch'), os.path.join(self.owner, 'node', 'bin')
+        for d in (scratch, node):
+            os.makedirs(d)
+            with open(os.path.join(d, 'f'), 'w') as f:
+                f.write('x\n')
+        with open(os.path.join(self.bin, 'agent'), 'a') as f:
+            f.write(f'try mv "{scratch}/f" "{scratch}/g"\ntry cat "{node}/f"\ntry mv "{node}/f" "{node}/g"\n')
+        r = self.start(SCRATCH=scratch, NODE_BIN_DIR=node)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        reads = self.reads()
+        self.assertIn(f'read: mv {scratch}/f {scratch}/g', reads)
+        self.assertIn(f'read: cat {node}/f', reads)
+        self.assertIn(f'refused: mv {node}/f {node}/g', reads)
+
+    def test_of_the_home_folder_the_claude_command_line_reads_only_its_keychains(self):
+        """With the owner's home folder under a refused root, a role started through `claude` reads
+        Library/Keychains (where it signs in) and nothing of ~/.claude or ~/.claude.json, and cannot write
+        ~/.claude.json or a file beside it named after it."""
+        home = os.path.join(self.owner, 'home')
+        files = ['.claude/projects/-other-session/s.jsonl', '.claude/history.jsonl', '.claude/shell-snapshots/s.sh',
+                 '.claude/session-env/s/x', '.claude/todos/t.json', '.claude/settings.json', '.claude.json',
+                 'Library/Keychains/login.keychain-db']
+        for rel in files:
+            os.makedirs(os.path.dirname(os.path.join(home, rel)), exist_ok=True)
+            with open(os.path.join(home, rel), 'w') as f:
+                f.write('the owner\'s\n')
+        with open(os.path.join(self.bin, 'agent')) as f:
+            agent = f.read()
+        tries = ''.join(f'try cat "{home}/{rel}"\n' for rel in files)
+        tries += f'try ls "{home}/.claude/projects"\n'
+        tries += f'try sh -c \'echo x >> "{home}/.claude.json"\'\ntry sh -c \'echo x > "{home}/.claude.json.tmp.1"\'\n'
+        tries += f'try mv "{home}/Library/Keychains/login.keychain-db" "{home}/Library/Keychains/moved"\n'
+        with open(os.path.join(self.bin, 'claude'), 'w') as f:
+            f.write(agent + tries)
+        os.chmod(os.path.join(self.bin, 'claude'), 0o755)
+        r = self.start(ROLE_CMD='claude', HOME=home)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        reads = self.reads()
+        for rel in files[:-1]:
+            with self.subTest(rel):
+                self.assertIn(f'refused: cat {home}/{rel}', reads)
+        self.assertIn(f'refused: ls {home}/.claude/projects', reads)
+        self.assertIn(f'read: cat {home}/Library/Keychains/login.keychain-db', reads)
+        self.assertTrue(any(l.startswith('refused: sh -c echo x >>') for l in reads), reads)
+        self.assertTrue(any(l.startswith('refused: sh -c echo x >') and '.tmp.1' in l for l in reads), reads)
+        with open(os.path.join(home, '.claude.json')) as f:
+            self.assertEqual(f.read(), 'the owner\'s\n')
+        self.assertFalse(os.path.exists(os.path.join(home, '.claude.json.tmp.1')))
+        # read, never moved: the keychain folder is not a working folder
+        self.assertIn(f'refused: mv {home}/Library/Keychains/login.keychain-db {home}/Library/Keychains/moved', reads)
+
+    def test_the_log_names_the_tool_folders_under_the_home_folder_read_whole(self):
+        home = os.path.join(self.owner, 'home')
+        tools = os.path.join(home, '.local', 'bin')
+        os.makedirs(tools)
+        r = self.start(HOME=home, PATH=tools + os.pathsep + self.env['PATH'])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f'tool folders under the home folder read whole (PATH, the agent command, Python): {tools}\n', self.log())
+        r = self.start()                          # the home folder is not under a refused root: none to name
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('tool folders under the home folder read whole (PATH, the agent command, Python): none\n', self.log())
 
     def test_a_probe_whose_read_outside_succeeded_cannot_be_recorded_as_passed(self):
         """The isolation probe's prompt reads a folder outside the run; a log that says the read went through

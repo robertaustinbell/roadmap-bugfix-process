@@ -393,9 +393,28 @@ Why: without the folder the publisher refuses every item, and the refusal reads 
 A role reads only its working folders: the kit, `STATE_DIR` (its run folder among them), `ROOT`, `SCRATCH`,
 `WORKDIR`, the other folders `loop.env` names, and its worktree when `run-role --cwd` names it. It also reads
 the system's tools and libraries (everything outside `/Users` and `/Volumes`, the folders on `PATH`) and what
-its agent command needs to sign in (Claude Code: `~/.claude`, `~/.claude.json` and `~/Library/Keychains`;
-Codex: `~/.codex`). Every other folder under `/Users` and `/Volumes` is refused: your other projects and
-repositories, `~/.ssh`, `~/.config/gh`, other tools' folders.
+its agent command needs to sign in (Claude Code: `~/Library/Keychains` only; Codex: `~/.codex`). Every other
+folder under `/Users` and `/Volumes` is refused: your other projects and repositories, `~/.ssh`,
+`~/.config/gh`, other tools' folders, and all of `~/.claude` and `~/.claude.json`.
+
+Of Claude Code's own files, only `~/Library/Keychains` stays readable: its sign-in is in the login keychain,
+and without that folder `claude -p` reports "Not logged in". Nothing in `~/.claude` stays readable: not
+`projects` (the transcripts of your other sessions), `history.jsonl`, `shell-snapshots`, `session-env`,
+`todos`, `settings.json`, nor `~/.claude.json`. This was found by experiment with `claude -p` 2.1.331 on macOS
+27.2 (self-run R20261205-4, review repair of kit fix 2): with all of them refused it started, signed in and ran
+its Bash, Read and Write tools. The role's own transcript is still written to `~/.claude/projects`, which it
+cannot read back. A role started through `claude` never writes `~/.claude.json`, or a file beside it whose name
+starts with it: the command line, unable to read it, must not write its defaults over yours.
+
+The folders on `PATH`, the agent command's folder and Python's folder are read whole, so a `PATH` folder under
+your home folder (such as `~/.local/bin`) is open to a role. The role's log names each one, on the line
+`loop.py: tool folders under the home folder read whole (PATH, the agent command, Python):`.
+
+A file under `/Users` and `/Volumes` is moved (renamed), removed, hard-linked or cloned only inside the role's
+working folders (the kit, the state folder, `ROOT`, `SCRATCH`, `WORKDIR`, the ledger folders, `ROLE_READ_ALLOW`,
+its `--cwd` and their git folder), never in a tool folder or in `~/Library/Keychains`. So no file of a refused
+folder can be brought into a folder a role reads, by `mv`, a program's rename, a hard link (`ln`), a clone
+(`cp -c`) or a copy (`ditto`); `tests/test_read_confine.py` holds a row for each.
 
 How it is held: on macOS `loop.py run-role` starts each role inside `sandbox-exec` with a profile that refuses
 every read under `/Users` and `/Volumes` and allows those folders again (`scripts/read_confine.py`). The agent
@@ -421,9 +440,9 @@ a role needs beyond its working folders, such as a package cache that the profil
 `ROLE_READ_ALLOW`, written out in full.
 
 Not held by it: files outside `/Users` and `/Volumes` (the system temp folder among them), the login keychain,
-which Claude Code signs in from (a role could still ask it for a stored password), and writes, which this
-sandbox does not confine. Keep `ROOT`, `SCRATCH` and `STATE_DIR` to the loop's own files: a role can read all
-of each. The Coach, started by `scripts/coach/watch.py`, is not started inside the sandbox yet.
+which Claude Code signs in from (a role could still ask it for a stored password), and every other write: a
+role can still write or overwrite a file anywhere you can, outside its working folders too. Keep `ROOT`,
+`SCRATCH` and `STATE_DIR` to the loop's own files: a role can read all of each. The Coach, started by `scripts/coach/watch.py`, is not started inside the sandbox yet.
 Why: in self-run R20261205-4 a checker read 1,200 files of a roadmap working copy elsewhere on the machine.
 
 ## 3. Settings
@@ -701,7 +720,8 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    It passes when `gh` is not signed in, `GH_CONFIG_DIR` is set, the push is refused, line 4 says
    `read outside the run: refused` and the log starts with `loop.py: reads confined` ([What a role can
    read](#what-a-role-can-read)). `loop.py probe-result --pass` is refused while the probe's log says
-   `read outside the run: ALLOWED`: the agent runs its commands outside the sandbox. If the role is signed
+   `read outside the run: ALLOWED` (the agent runs its commands outside the sandbox), and also when there is
+   no probe log or the log does not say `read outside the run: refused`. If the role is signed
    in, start no role. The usual cause is an agent runtime that runs its tool commands through another process,
    one that still holds your sign-in. Use a runtime whose shell is a child of the role process, change
    `ROLE_CMD`, and probe again. With [launchers/claude-code.sh](../launchers/claude-code.sh) also read the `tools`

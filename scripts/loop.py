@@ -110,12 +110,16 @@ What run-role enforces, and what it does not:
   never overwritten: the run's own output stays where it is, its exit is not 0, and its last line says so.
 - A role reads only its working folders (scripts/read_confine.py): on macOS it starts inside
   sandbox-exec, which refuses every read under /Users and /Volumes outside the kit, the state
-  folder, ROOT, SCRATCH, the other folders loop.env names, its --cwd and what its agent command
-  needs to sign in. The check runs before every start, and the role's log says the outcome. Where it
-  cannot be held (no sandbox-exec, a folder too wide, a start folder a role may not read) no role
-  starts unless ROLE_READS_UNCONFINED=1. It does not stop reads outside /Users and /Volumes or a
-  question to the login keychain, which Claude Code signs in from, and it does not confine writes.
-  probe-result --pass is refused while the probe's log says `read outside the run: ALLOWED`.
+  folder, ROOT, SCRATCH, the other folders loop.env names, its --cwd, the tool folders and what its
+  agent command needs to sign in (for claude: ~/Library/Keychains; nothing of ~/.claude or
+  ~/.claude.json, which it does not write either). A file under /Users and /Volumes is moved,
+  removed, hard-linked or cloned only inside the working folders. The check runs before every start,
+  and the role's log says the outcome and names the tool folders under the home folder read whole.
+  Where it cannot be held (no sandbox-exec, a folder too wide, a start folder a role may not read) no
+  role starts unless ROLE_READS_UNCONFINED=1. It does not stop reads outside /Users and /Volumes or a
+  question to the login keychain, which Claude Code signs in from, and it does not confine other
+  writes. probe-result --pass is refused while the probe's log says `read outside the run: ALLOWED`,
+  and when there is no probe log or it does not say `read outside the run: refused`.
 - Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
   role got (never values) and what was disabled.
 - Where SCRATCH is set, the role's TMPDIR is $SCRATCH/tmp, so a tool's temp files land where
@@ -785,6 +789,10 @@ def probe_problem(rd, launcher):
 
 
 READ_OUTSIDE_ALLOWED = 'read outside the run: ALLOWED'    # the line the probe prints when its read outside went through
+READ_OUTSIDE_REFUSED = 'read outside the run: refused'    # the line it prints when that read was refused
+# The refused line as the probe printed it, where the agent's reply quotes it: no letter, digit or _ after it.
+# A literal and one look-ahead: read in linear time.
+PROBE_REFUSED = re.compile(r'read outside the run: refused(?!\w)')
 
 
 def probe_result(a):
@@ -804,13 +812,22 @@ def probe_result(a):
     if a.passed:
         # the probe's prompt reads a folder outside the run (agents/coordinator.md, "The isolation probe"): a log
         # that says the read went through is a runtime whose commands run outside the sandbox, never a pass
+        # too: the pass rests on the line that says the read was refused, so no log, or a log without that line, is
+        # no pass either
         logs = glob.glob(os.path.join(rd, 'logs', f'*-isolation-probe-{lm.group(0)}.log'))
         newest = max(logs, key=os.path.getmtime) if logs else ''
-        if newest:
-            with open(newest, errors='replace') as f:
-                if READ_OUTSIDE_ALLOWED in f.read():
-                    sys.exit(f'loop.py: {newest} says "{READ_OUTSIDE_ALLOWED}": a role of launcher {lm.group(0)} read '
-                             'a folder outside its run, so the probe did not pass. Record --fail and start no role on it')
+        if not newest:
+            sys.exit(f'loop.py: there is no log of the isolation probe of launcher {lm.group(0)} in this run, so nothing '
+                     f'shows "{READ_OUTSIDE_REFUSED}". Start `run-role <role> --id isolation-probe-{lm.group(0)}` first')
+        with open(newest, errors='replace') as f:
+            text = f.read()
+        if READ_OUTSIDE_ALLOWED in text:
+            sys.exit(f'loop.py: {newest} says "{READ_OUTSIDE_ALLOWED}": a role of launcher {lm.group(0)} read '
+                     'a folder outside its run, so the probe did not pass. Record --fail and start no role on it')
+        if not PROBE_REFUSED.search(text):
+            sys.exit(f'loop.py: {newest} does not say "{READ_OUTSIDE_REFUSED}": nothing shows that the '
+                     'probe\'s read outside its run was refused, so it did not pass. Read the log; record --fail, or '
+                     'start the probe again')
     path = probe_file(rd, lm.group(0))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
@@ -958,7 +975,9 @@ def run_role(a):
     if reads.confined:
         reads_line = (f'loop.py: reads confined (sandbox-exec): this role reads only {len(reads.folders)} working '
                       'folder(s), the system\'s tools and its agent command\'s own files; a listing of '
-                      f'{", ".join(read_confine.deny_roots(os.environ))} was refused inside the sandbox before the start')
+                      f'{", ".join(read_confine.deny_roots(os.environ))} was refused inside the sandbox before the start'
+                      '\nloop.py: tool folders under the home folder read whole (PATH, the agent command, Python): '
+                      + (', '.join(reads.home_path) or 'none'))
     elif env('ROLE_READS_UNCONFINED') == '1':
         reads_line = (f'loop.py: reads not confined: {reads.why}; started because ROLE_READS_UNCONFINED=1 (the '
                       'owner\'s setting): this role can read every file this user can')

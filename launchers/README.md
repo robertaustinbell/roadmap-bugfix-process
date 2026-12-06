@@ -352,18 +352,23 @@ The desktop app cannot be started headless by a script. So it cannot be `ROLE_CM
 `loop.py run-role` starts every role, whatever its launcher, inside macOS `sandbox-exec`
 (`scripts/read_confine.py`): the role and every command it runs read only its working folders (the kit,
 `STATE_DIR`, `ROOT`, `SCRATCH`, `WORKDIR`, the other folders `loop.env` names, its `--cwd`), the system's
-tools, and what the agent command needs to sign in (for `claude`: `~/.claude`, `~/.claude.json`,
-`~/Library/Keychains`; for `codex`: `~/.codex`). Every other read under `/Users` and `/Volumes` is refused:
-the owner's other projects, `~/.ssh`, `~/.config/gh`. Checked by experiment with `claude -p` 2.1.331 on macOS
-27.2: the Bash tool, the Read and Grep tools and a Python child were each refused outside those folders, and
-the command line needs the keychain folder to sign in and a readable folder to start in. The role's log
-starts with `loop.py: reads confined (sandbox-exec)`.
+tools, and what the agent command needs to sign in (for `claude`: `~/Library/Keychains` only; for `codex`:
+`~/.codex`). Every other read under `/Users` and `/Volumes` is refused: the owner's other projects, `~/.ssh`,
+`~/.config/gh`, and all of `~/.claude` (the owner's other sessions among it) and `~/.claude.json`, which a
+`claude` role does not write either. A file under `/Users` and `/Volumes` is moved, removed, hard-linked or
+cloned only inside the role's working folders. Checked by experiment with `claude -p` 2.1.331 on macOS
+27.2: the Bash tool, the Read and Grep tools and a Python child were each refused outside those folders, a
+move of a refused file into the state folder was refused, and the command line started and signed in with
+nothing of `~/.claude` readable; it needs the keychain folder to sign in and a readable folder to start in.
+The role's log starts with `loop.py: reads confined (sandbox-exec)` and names the tool folders under the home
+folder that are read whole.
 Where that cannot be held (no `sandbox-exec`, as on Linux; a folder setting that is the home folder or holds
 it) `run-role` starts no role and says `reads not confined`, unless the owner has set
 `ROLE_READS_UNCONFINED=1`. The isolation probe reads a folder outside the run, and `probe-result --pass` is
-refused when it got through. The whole rule is in
+refused when it got through, or when the probe's log does not say `read outside the run: refused`. The whole rule is in
 [first-run.md](../docs/first-run.md#what-a-role-can-read). The Codex launcher's run inside the sandbox has not
-been tried (no Codex was started for this change): its first probe will show whether it signs in.
+been tried (no Codex was started for this change): its first probe will show whether it signs in. For
+`codex` all of `~/.codex` stays readable, its own session history among it: that has not been narrowed.
 
 ## What this launcher does not do
 

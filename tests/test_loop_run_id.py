@@ -64,6 +64,7 @@ class Base(unittest.TestCase):
         self.env['STATE_DIR'] = self.sd
         if self.plain_part(rid):
             os.makedirs(os.path.join(self.sd, 'runs', rid), exist_ok=True)   # a folder is there: only the id decides
+            RF.probe_log(os.path.join(self.sd, 'runs', rid), 'claude-code')    # and the probe's log line
         rr = self.loop('run-role', 'fixer', f'--run={rid}', '--prompt-file', self.prompt, '--id', 'f1')
         pr = self.loop('probe-result', f'--run={rid}', '--launcher', 'claude-code', '--pass', '--note', 'synthetic')
         hs = self.loop('hunt-skills', f'--run={rid}')
