@@ -106,7 +106,7 @@ try:
 except G.GateError as e:
     stop(str(e))
 ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'NODE_ENV')}
-ENV.update(PATH=f"{NODE_BIN}:{ENV.get('PATH', '')}", TZ='UTC', CI='1')
+ENV.update(PATH=G.suite_path(), TZ='UTC', CI='1')   # NODE_BIN, then EXTRA_PATH when set (self-run R20261205-4 D-7)
 
 
 def sh(args, cwd=W, check=True):

@@ -358,8 +358,13 @@ def yaml_without_comments(text):
 
 
 def tool_path():
-    extra = [p for p in (env('NODE_BIN_DIR'), env('EXTRA_PATH')) if p]
-    return ':'.join(extra + [env('PATH')])
+    """The PATH preflight checks node and openssl on, in the order the gates give the suite (gates/gates.py
+    suite_path): the folder of CI's Node the gates use (NODE_BIN_DIR, or $ROOT/tools/node22/node_modules/node/bin when
+    it is unset, as gates.NODE_BIN), then EXTRA_PATH, then PATH. 2026-12-06 (self-run R20261205-4 D-7): with
+    NODE_BIN_DIR unset, preflight checked the Node first on PATH while the gates ran the one under $ROOT/tools/node22."""
+    root = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))
+    node = env('NODE_BIN_DIR') or os.path.join(root, 'tools/node22/node_modules/node/bin')
+    return ':'.join([node] + [p for p in (env('EXTRA_PATH'),) if p] + [env('PATH')])
 
 
 def command_problem(key):
