@@ -223,7 +223,8 @@ OPEN_PR_LIMIT = 1000
 
 def open_upstream_prs():
     """(problem, [numbers]) for open PRs by GH_FORK_OWNER on upstream. A read that returns OPEN_PR_LIMIT PRs, the most
-    it asks for, may be cut short: it is a problem, as scripts/save_reads.py says of such a read."""
+    it asks for, may be cut short: it is a problem, as scripts/save_reads.py says of such a read. An answer that is
+    not a JSON list of PRs, each with a number, is a problem too."""
     owner = env('GH_FORK_OWNER')
     if not owner:
         return 'GH_FORK_OWNER is not set', []
@@ -232,7 +233,10 @@ def open_upstream_prs():
     if rc:
         return f'could not list open PRs on {up()}: {err or out}', []
     try:
-        nums = sorted(int(x['number']) for x in json.loads(out or '[]'))
+        prs = json.loads(out or '[]')
+        if not isinstance(prs, list):   # `{}` is not an empty list
+            raise TypeError('not a list')
+        nums = sorted(int(x['number']) for x in prs)
     except (ValueError, KeyError, TypeError):
         return f'unreadable answer from gh pr list: {out[:200]}', []
     if len(nums) >= OPEN_PR_LIMIT:
