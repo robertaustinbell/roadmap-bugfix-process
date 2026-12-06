@@ -52,6 +52,28 @@ def _rev(value):
 # not from the user's own attributes file (core.attributesFile).
 GIT_READ = ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}')
 
+
+def numstat_rows(out):
+    """[(added, deleted, path, old path or None)] from `git diff --numstat -z` (self-run R20261205-4 D-2). With -z
+    every name is written as it is, a space, a tab or a quote mark included. A renamed or copied file is one row with
+    its new path and its old one; a binary file's counts are '-'. ValueError for output git does not write."""
+    rows, parts, i = [], out.split('\0'), 0
+    while i < len(parts):
+        if not parts[i]:
+            i += 1
+            continue
+        add, dele, path = parts[i].split('\t', 2)
+        old = None
+        if not path:   # renamed or copied: the old and the new name follow, each ended by a NUL
+            if i + 2 >= len(parts) or not parts[i + 1] or not parts[i + 2]:
+                raise ValueError(f'a numstat rename row without both names: {parts[i][:120]!r}')
+            old, path = parts[i + 1], parts[i + 2]
+            i += 3
+        else:
+            i += 1
+        rows.append((add, dele, path, old))
+    return rows
+
 # The user's git config does not change what is counted: --inter-hunk-context=0 keeps two nearby edits two hunks with
 # no context line between them (count_revs stops reading a hunk at the first line that is not '-', '+' or '\\'),
 # whatever diff.interHunkContext says, and --no-textconv counts the file's own lines, not a diff driver's conversion.

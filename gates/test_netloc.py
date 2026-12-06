@@ -399,5 +399,29 @@ class UserDiffSettings(unittest.TestCase):
         r = NL.count_revs(repo(old, {'app/a.ts': new}), 'HEAD~1', 'HEAD')
         self.assertEqual((r['add'], r['dele']), (2, 2))
 
+
+class NumstatRows(unittest.TestCase):
+    """numstat_rows reads `git diff --numstat -z` (self-run R20261205-4 D-2): every name as written, a rename as one
+    row with both names, and nothing it cannot read is guessed."""
+    def test_names_with_a_space_a_tab_and_a_quote_mark_are_read_as_written(self):
+        self.assertEqual(NL.numstat_rows('1\t0\tapp/my dir/a.ts\x002\t1\tapp/t\tb.ts\x00-\t-\tapp/say "hi".png\x00'),
+                         [('1', '0', 'app/my dir/a.ts', None), ('2', '1', 'app/t\tb.ts', None),
+                          ('-', '-', 'app/say "hi".png', None)])
+
+    def test_a_rename_is_one_row_with_the_new_and_the_old_name(self):
+        self.assertEqual(NL.numstat_rows('1\t0\t\x00app/x.ts\x00app/y.ts\x003\t0\tapp/z.ts\x00'),
+                         [('1', '0', 'app/y.ts', 'app/x.ts'), ('3', '0', 'app/z.ts', None)])
+
+    def test_a_rename_row_without_both_names_is_refused(self):
+        for out in ('1\t0\t\x00app/x.ts\x00', '1\t0\t\x00app/x.ts', '1\t0\t\x00\x00app/y.ts\x00'):
+            with self.subTest(out=out):
+                self.assertRaises(ValueError, NL.numstat_rows, out)
+
+    def test_a_row_without_two_tabs_is_refused(self):
+        self.assertRaises(ValueError, NL.numstat_rows, '1\tapp/x.ts\x00')
+
+    def test_control_no_output_is_no_row(self):
+        self.assertEqual(NL.numstat_rows(''), [])
+
 if __name__ == '__main__':
     unittest.main()

@@ -1129,5 +1129,107 @@ class UserAttributesFileNumstat(Base):
         self.assertEqual(len(w), 1, out)
 
 
+
+class ChangedFileNames(Base):
+    """Self-run R20261205-4 D-2: the gate reads each changed file by its real name, as netloc.py does (self-run
+    R20261204-2 D-5): a name with a non-ASCII letter or a quote mark is not read in git's quoted form, and a name with
+    a space is one name, not two. The first four rows are the item's sealed witness."""
+    ONE_MORE = 'fix\n\nNet prod-LOC: +1'   # the fix adds one production line beside app/x.ts
+
+    def test_a_changed_file_with_a_non_ascii_letter_that_the_body_calls_untouched_fails(self):
+        self.seeded(Fix(files={'app/caf\u00e9.ts': 'export const c = 1;\n'}, msg=self.ONE_MORE)
+                    .run(body=BODY + '\n`app/caf\u00e9.ts` is untouched.\n'), 'body says `app/caf\u00e9.ts` is untouched')
+
+    def test_control_a_changed_ascii_file_that_the_body_calls_untouched_fails(self):
+        self.seeded(Fix(files={'app/cafe.ts': 'export const c = 1;\n'}, msg=self.ONE_MORE)
+                    .run(body=BODY + '\n`app/cafe.ts` is untouched.\n'), 'body says `app/cafe.ts` is untouched')
+
+    def test_a_changed_test_file_in_a_folder_whose_name_has_a_space_is_read_and_the_gate_passes(self):
+        rc, out = Fix(files={'app/my dir/y.test.ts': "it('US-01 AC2 y', () => {});\n"}).run()
+        self.assertNotIn('stopped on an error', out)
+        self.clean((rc, out))
+
+    def test_control_the_same_test_file_in_a_folder_with_no_space_passes(self):
+        rc, out = Fix(files={'app/mydir/y.test.ts': "it('US-01 AC2 y', () => {});\n"}).run()
+        self.assertNotIn('stopped on an error', out)
+        self.clean((rc, out))
+
+    def test_an_ac_id_added_in_a_file_whose_name_has_a_quote_mark_is_warned_about(self):
+        rc, out = Fix(files={'app/say "hi".ts': 'export const h = 1; // AC7\n'}, msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertIn('WARN: app/say "hi".ts adds a line naming AC7', out)
+
+    def test_control_an_ac_id_added_in_a_plain_file_is_warned_about(self):
+        rc, out = Fix(files={'app/say_hi.ts': 'export const h = 1; // AC7\n'}, msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertIn('WARN: app/say_hi.ts adds a line naming AC7', out)
+
+    def removed(self, name):
+        h = BaseTestLinesRemoved()
+        f = Fix()
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        write(f'{f.wt}/{name}', h.OLD_TS)
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'tests at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        write(f'{f.wt}/{name}', h.OLD_TS.replace("it('two', () => {});\n", ''))
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', MSG)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return [l for l in h.warned(out) if l.startswith(f'WARN: {name}: 1 line(s) removed')], out
+
+    def test_a_removed_line_in_a_base_test_whose_name_has_a_quote_mark_warns_by_its_name(self):
+        w, out = self.removed('app/say "hi".test.ts')
+        self.assertEqual(len(w), 1, out)
+
+    def test_control_a_removed_line_in_a_plain_base_test_warns_by_its_name(self):
+        w, out = self.removed('app/say_hi.test.ts')
+        self.assertEqual(len(w), 1, out)
+
+    def test_an_ac_id_in_one_file_is_not_warned_about_under_the_name_of_a_file_whose_name_is_a_pattern(self):
+        """app/[x].ts is a name, not a pattern that also matches app/x.ts."""
+        rc, out = Fix(files={'app/[x].ts': 'export const k = 1;\n', 'app/x.ts': 'export const a = 2; // AC7\n'},
+                      msg=self.ONE_MORE).run()
+        self.clean((rc, out))
+        self.assertEqual([l.split(' adds a line')[0] for l in out.splitlines() if 'adds a line naming AC7' in l],
+                         ['WARN: app/x.ts'], out)
+
+    def retyped(self, name):
+        f = Fix()
+        git(f.wt, 'checkout', '-q', '-b', 'basework', 'upstream/main')
+        write(f'{f.wt}/{name}', "export const N = ['alpha', 'beta', 'gamma'];\n")
+        git(f.wt, 'add', '-A'); git(f.wt, 'commit', '-q', '-m', 'names at base')
+        git(f.wt, 'push', '-q', 'upstream', 'HEAD:main'); git(f.wt, 'fetch', '-q', 'upstream')
+        git(f.wt, 'checkout', '-q', 'fix/x'); git(f.wt, 'rebase', '-q', 'upstream/main')
+        write(f'{f.wt}/app/x.ts', "export const a = 2;\nexport const M = ['alpha', 'beta', 'gamma'];\n")
+        git(f.wt, 'commit', '-q', '-am', self.ONE_MORE)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return out
+
+    def test_a_retyped_list_names_the_base_file_with_a_non_ascii_letter_as_written(self):
+        self.assertIn(":app/nam\u00e9s.ts:1:export const N", self.retyped('app/nam\u00e9s.ts'))
+
+    def test_control_a_retyped_list_names_a_plain_base_file(self):
+        self.assertIn(":app/names.ts:1:export const N", self.retyped('app/names.ts'))
+
+    def gate0_read(self, action):
+        """The Gate 0 read (`git diff --numstat -z --no-renames`) does action instead; every other git call is git."""
+        f = Fix()
+        write(f'{f.t}/bin/git', f'#!/bin/sh\ncase "$*" in *"diff --numstat -z --no-renames"*) {action};; esac\n'
+                                f'exec "{shutil.which("git")}" "$@"\n')
+        os.chmod(f'{f.t}/bin/git', 0o755)
+        rc, out = f.run()
+        self.clean((rc, out))
+        return out
+
+    def test_a_gate0_read_that_fails_is_a_warn(self):
+        self.assertIn('WARN: removed lines in base test files were not read (git diff: fatal: seeded',
+                      self.gate0_read('echo "fatal: seeded" >&2; exit 128'))
+
+    def test_a_gate0_read_git_does_not_write_is_a_warn(self):
+        self.assertIn('WARN: removed lines in base test files were not read (git diff: a numstat rename row',
+                      self.gate0_read("printf '1\\t0\\t\\000app/x.test.ts\\000'; exit 0"))
+
 if __name__ == '__main__':
     unittest.main()

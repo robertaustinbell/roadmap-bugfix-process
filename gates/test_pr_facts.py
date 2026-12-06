@@ -119,6 +119,23 @@ class NumstatUnderUserSettings(unittest.TestCase):
     def test_control_the_facts_file_list_counts_lines_with_no_attributes_file(self):
         self.assertEqual(self.rows(Repo())['app/x.ts'], ('1', '1'))
 
+    def test_the_facts_file_list_names_a_file_with_a_quote_mark_as_written(self):
+        """Self-run R20261205-4 D-2: a name is read as written, not in git's quoted form."""
+        self.assertEqual(self.rows(Repo(code_path='app/say "hi".ts'))['app/say "hi".ts'], ('1', '1'))
+
+    def test_the_facts_file_list_names_a_file_with_a_non_ascii_letter_as_written(self):
+        self.assertEqual(self.rows(Repo(code_path='app/caf\u00e9.ts'))['app/caf\u00e9.ts'], ('1', '1'))
+
+    def test_a_renamed_file_is_listed_by_its_old_and_new_names(self):
+        r = Repo()
+        body = ''.join(f'export const v{i} = {i};\n' for i in range(9))
+        git(r.wt, 'checkout', '-q', 'upstream/main')
+        write(f'{r.wt}/app/x.ts', body); git(r.wt, 'commit', '-q', '-am', 'base'); git(r.wt, 'push', '-q', 'upstream', 'HEAD:main')
+        git(r.wt, 'fetch', '-q', 'upstream'); git(r.wt, 'checkout', '-q', '-B', 'fix/x', 'upstream/main')
+        git(r.wt, 'mv', 'app/x.ts', 'app/y.ts'); write(f'{r.wt}/app/y.ts', body + 'export const w = 1;\n')
+        git(r.wt, 'commit', '-q', '-am', 'move'); r.head = git(r.wt, 'rev-parse', 'HEAD')
+        self.assertEqual(self.rows(r), {'app/x.ts => app/y.ts': ('1', '0')})
+
 FAILED_RUN = ' Test Files  1 failed | 2 passed (3)\n      Tests  1 failed | 40 passed (41)\n'
 GREEN_RUN = ' Test Files  3 passed (3)\n      Tests  41 passed (41)\n'
 

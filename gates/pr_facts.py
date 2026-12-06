@@ -51,11 +51,10 @@ def _git(wt, *a, check=True):
 
 def changed_files(wt, head, base=None):
     mb = _git(wt, 'merge-base', _base(base), head).stdout.strip()
-    rows = []
-    for line in _git(wt, 'diff', '--numstat', f'{mb}...{head}').stdout.splitlines():
-        add, dele, path = line.split('\t', 2)
-        rows.append((path, add, dele))
-    return rows
+    import netloc as NL
+    # Each file by its real name (self-run R20261205-4 D-2); a renamed file is listed as 'old => new'.
+    return [(f'{old} => {path}' if old else path, add, dele)
+            for add, dele, path, old in NL.numstat_rows(_git(wt, 'diff', '--numstat', '-z', f'{mb}...{head}').stdout)]
 
 
 def code_files(rows):
