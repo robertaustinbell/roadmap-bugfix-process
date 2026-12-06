@@ -233,5 +233,103 @@ class CoordinatorIsWatchedFromTheStart(Base):
         self.assertEqual(self.markers(), [])
 
 
+class PassDoneNeedsTheOpenRound(Base):
+    """pass-done records the close of the round that is open now; with no round open it is refused, records nothing
+    and ends nothing (runlog.py and manifest.py send later lines to the newest round it recorded)."""
+
+    def automated(self):
+        self.assertEqual(self.run_('start', '--mode', 'automated', '--by', 'austin', '--request', 'go').returncode, 0)
+
+    def manual(self):
+        self.assertEqual(self.run_('start', '--mode', 'manual', '--by', 'austin', '--request', 'only security issues',
+                                   '--kinds', 'security').returncode, 0)
+
+    def raw(self):
+        with open(os.path.join(self.tmp.name, 'session.json'), 'rb') as f:
+            return f.read()
+
+    def assert_refused_and_unchanged(self, rnd):
+        before = self.raw()
+        r = self.run_('pass-done', rnd)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn('no round is open', r.stderr)
+        self.assertEqual(r.stdout, '')
+        self.assertEqual(self.raw(), before, 'a refused pass-done writes nothing')
+
+    def test_a_round_never_opened_is_refused(self):
+        self.automated()
+        self.run_('round-opened', 'R1')
+        self.assertEqual(self.run_('pass-done', 'R1').returncode, 0)
+        self.assert_refused_and_unchanged('R0')
+        self.assertEqual(self.state()['rounds'], ['R1'])
+
+    def test_before_any_round_nothing_is_recorded(self):
+        self.automated()
+        self.assert_refused_and_unchanged('R1')
+        self.assertEqual(self.state()['rounds'], [])
+
+    def test_an_id_round_opened_refuses_is_refused(self):
+        self.automated()
+        for bad in ('bad id/..', '../x', ''):
+            self.assert_refused_and_unchanged(bad)
+        self.assertEqual(self.state()['rounds'], [])
+
+    def test_a_manual_session_is_not_ended_by_a_pass_done_before_its_round(self):
+        self.manual()
+        self.assert_refused_and_unchanged('R1')
+        st = self.state()
+        self.assertEqual((st['status'], st['rounds']), ('active', []))
+        self.assertNotIn('done_at', st)
+        self.assertEqual(self.run_('may-open-round').returncode, 0, 'the pass can still run')
+
+    def test_a_second_pass_done_of_a_closed_round_is_refused(self):
+        self.manual()
+        self.run_('round-opened', 'R1')
+        self.assertEqual(self.run_('pass-done', 'R1').returncode, 0)
+        self.assertEqual(self.state()['status'], 'done')
+        self.assert_refused_and_unchanged('R1')
+        self.assertEqual(self.state()['rounds'], ['R1'])
+
+    def test_a_round_other_than_the_open_one_is_refused(self):
+        self.automated()
+        self.run_('round-opened', 'R1')
+        before = self.raw()
+        r = self.run_('pass-done', 'R2')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('open round is R1, not R2', r.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def test_an_empty_open_round_is_no_open_round_as_round_opened_reads_it(self):
+        # round-opened (may_open) reads a round_in_progress that is empty as no round open; pass-done reads it the
+        # same way, so an empty value written into session.json is not a round pass-done can record or close.
+        self.manual()
+        path = os.path.join(self.tmp.name, 'session.json')
+        st = self.state()
+        st['round_in_progress'] = ''
+        with open(path, 'w') as f:
+            json.dump(st, f)
+        self.assertEqual(self.run_('may-open-round').returncode, 0, 'round-opened reads it as no round open')
+        for rnd in ('', 'R1'):
+            with self.subTest(round=rnd):
+                self.assert_refused_and_unchanged(rnd)
+        st = self.state()
+        self.assertEqual((st['status'], st['rounds']), ('active', []))
+
+    def test_control_the_open_round_is_recorded_even_after_stop(self):
+        self.automated()
+        self.run_('round-opened', 'R1')
+        self.run_('stop', '--by', 'austin')
+        r = self.run_('pass-done', 'R1')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = self.state()
+        self.assertEqual((st['rounds'], st['round_in_progress'], st['status']), (['R1'], None, 'stopped'))
+
+    def test_control_a_manual_pass_ends_the_session(self):
+        self.manual()
+        self.run_('round-opened', 'R1')
+        r = self.run_('pass-done', 'R1')
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'recorded R1; session done'))
+
+
 if __name__ == '__main__':
     unittest.main()
