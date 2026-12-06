@@ -3,6 +3,7 @@ catch what it claims to catch. Standard library only.
 
 Run from the repo root:  python3 -m unittest discover -s tests -v
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import json
 import os
 

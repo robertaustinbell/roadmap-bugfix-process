@@ -6,6 +6,7 @@ Set DRIVER_PATH to test another copy of the driver (scripts/mutation_check.py do
 Every gate has a hostile case here. A gate that no test can tell apart from "always pass" is
 ceremony; scripts/mutation_check.py removes each gate in turn and expects this file to fail.
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import ast
 import contextlib
 import io

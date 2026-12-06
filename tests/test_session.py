@@ -1,3 +1,4 @@
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import json
 import os
 

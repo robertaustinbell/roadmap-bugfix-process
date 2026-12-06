@@ -5,6 +5,7 @@ be read is unknown, never addressed. A stand-in `gh` first on PATH answers the r
 pr view, the issue events); nothing reaches GitHub.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_pr_outcomes_addressed.py
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import csv
 import io
 import json

@@ -2,6 +2,7 @@
 
 Run from the repo root:  python3 -m unittest discover -s tests -v
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import importlib.util
 import json
 import os

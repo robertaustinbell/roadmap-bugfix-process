@@ -14,6 +14,7 @@ review, and for R20261204-2's finding that d551441's hook refused the kit's own 
 (Coach trial R20261204-2 proposal 1), with their neighbours.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_loop_push_rewrite.py
 """
+import no_agents  # noqa: F401  (first: no agent command from the environment reaches a test)
 import http.server
 import importlib.util
 import json
