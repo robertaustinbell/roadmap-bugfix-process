@@ -25,7 +25,8 @@ How each kind is checked and brought up to date:
   The new copy is staged in <folder>.update-<12> and the old one moved to <folder>.old-<12> for the swap; the
   .old- folder is deleted only after the PROVENANCE file names the new commit. Either folder still there (an update
   stopped part way) is refused before anything is read, and a tool folder that is missing beside one is an error
-  that names it.
+  that names it. File names are read as git stores them (`-z`, no quoting); a name in either commit that is not a
+  plain path inside the folder is refused before anything is written.
 - Neither: its version cannot be told, and it is not changed (a NOTE).
 For a skill folder the files that changed are listed.
 
@@ -282,8 +283,7 @@ def clone(t, r, folder, top, mode):
         r.action, r.note = 'error', f'the fast-forward failed: {err[-200:]}'
         return
     r.after, r.action = new, 'updated'
-    _, names, _ = run(['git', 'diff', '--name-only', r.before, new, '--', sub or '.'], cwd=top)
-    r.changed = [n for n in names.splitlines() if n]
+    r.changed = git_names(['git', 'diff', '--name-only', '-z', r.before, new, '--', sub or '.'], top)[1]
 
 
 # ---- a copy with a PROVENANCE file
@@ -310,16 +310,32 @@ def field(text, name):
     return m.group(1) if m else ''
 
 
+def git_names(args, cwd):
+    """(exit code, [names]) of a git command run with -z: each name as git stores it (no quoting, no escapes), and
+    one that is not UTF-8 by its bytes (os.fsdecode). Self-run R20261205-4 D-43."""
+    rc, out, _ = run(args, cwd=cwd, binary=True)
+    return rc, [os.fsdecode(n) for n in (out or b'').split(b'\0') if n] if not rc else []
+
+
 def tree_files(tmp, sha, sub):
-    """{path inside the folder: (mode, blob)} for the folder `sub` at commit `sha` of the clone in tmp."""
-    rc, out, _ = run(['git', 'ls-tree', '-r', '--full-tree', sha, '--', sub or '.'], cwd=tmp)
+    """{path inside the folder: (mode, blob)} for the folder `sub` at commit `sha` of the clone in tmp. Each path is
+    the name git stores; one that is not a plain path inside the folder is kept as it is, and plain_path() says so."""
+    rc, entries = git_names(['git', 'ls-tree', '-r', '-z', '--full-tree', sha, '--', sub or '.'], tmp)
+    norm = os.path.normpath(sub) if sub else '.'
+    prefix = '' if norm == '.' else norm + '/'
     files = {}
-    for line in out.splitlines() if not rc else []:
-        meta, _, path = line.partition('\t')
+    for entry in entries:
+        meta, _, path = entry.partition('\t')
         mode, kind, blob = (meta.split() + ['', '', ''])[:3]
-        if kind == 'blob':
-            files[os.path.relpath(path, sub) if sub else path] = (mode, blob)
+        if kind == 'blob':   # a path outside the folder is kept with a leading '/', so plain_path() refuses it
+            files[path[len(prefix):] if path.startswith(prefix) else '/' + path] = (mode, blob)
     return files
+
+
+def plain_path(rel):
+    """Whether rel is a plain path inside a folder: relative, and no part of it empty, `.` or `..`. Only such a name
+    is written or compared; any other is refused before anything is written."""
+    return bool(rel) and all(part not in ('', '.', '..') for part in rel.split('/'))
 
 
 def local_files(folder):
@@ -419,6 +435,12 @@ def update_copy(r, real, prov, url, sub, tmp):
         r.action, r.note = 'refused', 'the commit the PROVENANCE file names is not in the upstream repository'
         return
     old_files = tree_files(tmp, r.before, sub)
+    new_files = tree_files(tmp, new, sub)
+    odd = next((n for n in sorted(old_files) + sorted(new_files) if not plain_path(n)), None)
+    if odd is not None:
+        r.action, r.note = 'refused', (f'upstream holds a file name that is not a plain path inside the folder '
+                                       f'({odd!r}); nothing was touched')
+        return
     bad = differs(tmp, real, old_files)
     if bad:
         r.action, r.note = 'refused', f'the copy differs from {short(r.before)} (first: {bad}); nothing was touched'
@@ -426,7 +448,6 @@ def update_copy(r, real, prov, url, sub, tmp):
     if new == r.before:
         r.action = 'already latest'
         return
-    new_files = tree_files(tmp, new, sub)
     stage, aside = real + '.update-' + new[:12], real + '.old-' + r.before[:12]
     os.makedirs(stage)
     for rel, (fmode, blob) in new_files.items():
@@ -440,8 +461,7 @@ def update_copy(r, real, prov, url, sub, tmp):
             os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR)
     os.rename(real, aside)
     os.rename(stage, real)
-    _, names, _ = run(['git', 'diff', '--name-only', r.before, new, '--', sub or '.'], cwd=tmp)
-    r.changed = [n for n in names.splitlines() if n]
+    r.changed = git_names(['git', 'diff', '--name-only', '-z', r.before, new, '--', sub or '.'], tmp)[1]
     with open(prov + '.tmp', 'w', encoding='utf-8') as f:
         f.write(f'# Provenance of {os.path.basename(real)}\n\n'
                 f'Source: {url}\nFolder: {sub or "."}\nCommit: {new}\n'
