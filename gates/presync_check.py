@@ -122,7 +122,9 @@ def sh(args, cwd=W, check=True):
 
 # ===== General checks: they read only the worktree, so they run on any repository and before any fetch.
 head = sh(['git', 'rev-parse', 'HEAD']).stdout.strip()
-if sh([*NL.GIT_READ, 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
+# Plain git, as the user's own `git status` (self-run R20261205-4 D-46, review repair): the user's attributes file
+# (core.attributesFile) wrote the checkout, so it reads it back; without it a clean eol=crlf checkout reads as changed.
+if sh(['git', 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
     res('FAIL', 'worktree has uncommitted changes to tracked files')
 
 if WANT:   # 2026-11-30: full or short sha; it must name the worktree HEAD

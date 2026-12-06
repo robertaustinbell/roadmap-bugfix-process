@@ -188,7 +188,9 @@ def on_head(wt, head):
 
 
 def clean(wt):
-    if run([*NL.GIT_READ, 'status', '--porcelain', '--untracked-files=no'], wt):
+    # Plain git, as the user's own `git status` (self-run R20261205-4 D-46, review repair): the user's attributes file
+    # wrote the checkout, so it reads it back; without it a clean eol=crlf checkout reads as changed.
+    if run(['git', 'status', '--porcelain', '--untracked-files=no'], wt):
         raise GateError('worktree dirty')
 
 

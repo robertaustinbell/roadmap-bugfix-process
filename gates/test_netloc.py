@@ -491,23 +491,29 @@ class OneGitReadPrefix(unittest.TestCase):
     user's git config (core.quotePath, core.attributesFile) changes no gate's reading. The guard reads every script of
     gates/ and publisher/ (not the tests, and not publisher/selftest.py, which builds fixture repositories) and fails
     on a git argument list that starts with a plain 'git' and either names one of READS or passes on arguments it
-    does not show (*args): build it from GIT_READ instead."""
-    READS = {'diff', 'diff-tree', 'grep', 'merge-tree', 'ls-files', 'ls-tree', 'status'}
+    does not show (*args, or ['git'] + args): build it from GIT_READ instead. `git status` is not one of READS (review
+    repair): whether the worktree is clean is read as the user's own git reads it, since the user's attributes file
+    wrote the checkout."""
+    READS = {'diff', 'diff-tree', 'grep', 'merge-tree', 'ls-files', 'ls-tree', 'show'}
     LEFT_OUT = {'publisher/selftest.py', 'gates/hermetic.py'}
 
     def offenders(self, source, name='x.py'):
         import ast
         out = []
         for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
+            tail = []   # what ['git', ...] + tail adds; None when it is not a list written out
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and isinstance(node.left, (ast.List, ast.Tuple)):
+                tail = node.right.elts if isinstance(node.right, (ast.List, ast.Tuple)) else None
+                node = node.left
+            elif not isinstance(node, (ast.List, ast.Tuple)):
                 continue
-            first = node.elts[0]
-            if not (isinstance(first, ast.Constant) and first.value == 'git'):
+            if not node.elts or not (isinstance(node.elts[0], ast.Constant) and node.elts[0].value == 'git'):
                 continue
-            words = {e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
-            if words & self.READS or any(isinstance(e, ast.Starred) for e in node.elts):
+            elts = node.elts + (tail or [])
+            words = {e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            if tail is None or words & self.READS or any(isinstance(e, ast.Starred) for e in elts):
                 out.append(f'{name}:{node.lineno}')
-        return out
+        return sorted(set(out))
 
     def scripts(self):
         import glob
@@ -535,8 +541,14 @@ class OneGitReadPrefix(unittest.TestCase):
     def test_the_guard_flags_a_read_and_hidden_arguments_and_passes_the_prefix(self):
         for src, want in (("sp.run(['git', 'diff', '--numstat'])", ['x.py:1']),
                           ("sp.run(['git', '-c', 'a=b', 'grep', '-n'])", ['x.py:1']),
-                          ("sp.run(('git', 'status', '--porcelain'))", ['x.py:1']),
+                          ("sp.run(('git', 'ls-files', '-z'))", ['x.py:1']),
                           ("sp.run(['git', *args])", ['x.py:1']),
+                          ("sp.run(['git'] + args)", ['x.py:1']),
+                          ("sp.run(['git', '-c', 'a=b'] + list(args))", ['x.py:1']),
+                          ("sp.run(['git'] + ['diff', '--numstat'])", ['x.py:1']),
+                          ("sp.run(['git', 'show', f'{rev}:{path}'])", ['x.py:1']),
+                          ("sp.run(['git'] + ['rev-parse', 'HEAD'])", []),
+                          ("sp.run(['git', 'status', '--porcelain'])", []),
                           ("sp.run([*NL.GIT_READ, 'diff', '--numstat'])", []),
                           ("sp.run(['git', 'rev-parse', 'HEAD'])", []),
                           ("sp.run(['gh', 'pr', 'diff', '5'])", [])):

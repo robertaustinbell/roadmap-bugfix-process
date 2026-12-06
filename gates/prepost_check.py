@@ -650,7 +650,7 @@ elif not STORY:
                    'check 4, each AC example appears in a changed test'):
         res('N/A', f'{G.NA_STORY}: {_which}')
 else:
-    _ms = subprocess.run(['git', 'show', f'{BASE}:{STORY}'], cwd=W, capture_output=True, text=True)
+    _ms = subprocess.run([*_NL.GIT_READ, 'show', f'{BASE}:{STORY}'], cwd=W, capture_output=True, text=True)
     if _ms.returncode:
         _story_on = False
         res('FAIL', f'the story file {STORY} is not on {BASE} ({_ms.stderr.strip()[:160]}), so the story-id checks (1, 2 and 4) '
@@ -681,8 +681,8 @@ if _story_on:
                                     f'stale id): {l[1:80].strip()}')
 
     # 2. AC id free on main, open PRs, recent claude/* branches
-    _head_story = sh(['git', 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''
-    _base_story = sh(['git', 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
+    _head_story = sh([*_NL.GIT_READ, 'show', f'HEAD:{STORY}'], cwd=W, check=False) if STORY in files else ''
+    _base_story = sh([*_NL.GIT_READ, 'show', f'{base}:{STORY}'], cwd=W, check=False) if STORY in files else ''
     for _us, _ac in taken_labels(story_diff, _head_story, _base_story, main_story):
         res('FAIL', f'US-{_us} AC{_ac} already exists on {BASE}; pick the next free id or a letter suffix')
     story_pairs, _no_story = clash_pairs(story_diff, _head_story, us)

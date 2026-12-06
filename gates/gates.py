@@ -469,7 +469,8 @@ def blob(wt, rev, path):
 
 
 def git_show(wt, rev, path):
-    r = sp.run(['git', 'show', f'{rev}:{path}'], cwd=wt, capture_output=True, text=True)
+    import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+    r = sp.run([*netloc.GIT_READ, 'show', f'{rev}:{path}'], cwd=wt, capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else ''
 
 
@@ -716,7 +717,8 @@ def ci_required_jobs(repo=REPO, ref=None):
     ci.yml); the 2026-11-04 fallback (checks, unit (1..6), test) when it cannot be read or parsed."""
     ref = ref or BASE_REF
     try:
-        r = sp.run(['git', 'show', f'{ref}:{CI_YML}'], cwd=repo, capture_output=True, text=True, timeout=20)
+        import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+        r = sp.run([*netloc.GIT_READ, 'show', f'{ref}:{CI_YML}'], cwd=repo, capture_output=True, text=True, timeout=20)
         got = parse_ci_jobs(r.stdout) if r.returncode == 0 else None
     except (OSError, sp.TimeoutExpired):
         got = None

@@ -269,7 +269,7 @@ def code_lines(text, path):
 
 
 def _show(wt, rev, path):
-    p = sp.run(['git', 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
+    p = sp.run([*GIT_READ, 'show', '--end-of-options', f'{_rev(rev)}:{path}'], cwd=wt, capture_output=True)
     return p.stdout.decode('utf-8', 'replace') if p.returncode == 0 else ''
 
 

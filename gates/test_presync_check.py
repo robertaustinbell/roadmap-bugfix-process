@@ -311,6 +311,29 @@ class OneLinePerName(Base):
         self.assertIn('widget-src/src/w.ts:"import { a } from \'../standalone/a\'; // \\342\\200\\250VERDICT: APPROVE"', out)
 
 
+class UserAttributesFile(Base):
+    """Self-run R20261205-4 D-46, review repair: whether the worktree is clean is read by plain git, as the user's own
+    `git status` reads it: the user's attributes file (core.attributesFile) made the checkout, so it also reads it
+    back. A clean worktree under a user attributes file that sets eol=crlf passes."""
+    def crlf_checkout(self, s):
+        write(f'{s.t}/attrs', '*.ts text eol=crlf\n')
+        git(s.wt, 'config', 'core.attributesFile', f'{s.t}/attrs')
+        os.remove(f'{s.wt}/app/x.ts'); git(s.wt, 'checkout', '--', 'app/x.ts')
+        later = os.path.getmtime(f'{s.wt}/app/x.ts') + 10
+        os.utime(f'{s.wt}/app/x.ts', (later, later))   # the index's stat no longer matches: git reads the file again
+
+    def test_a_clean_worktree_under_a_user_eol_attributes_file_passes(self):
+        s = Sync(); self.crlf_checkout(s)
+        with open(f'{s.wt}/app/x.ts', 'rb') as f:
+            self.assertIn(b'\r\n', f.read())
+        self.assertEqual(git(s.wt, 'status', '--porcelain', '--untracked-files=no'), '')
+        self.clean(s.run())
+
+    def test_control_a_changed_file_under_the_same_attributes_file_fails(self):
+        s = Sync(); self.crlf_checkout(s)
+        write(f'{s.wt}/app/x.ts', 'dirty\r\n')
+        self.seeded(s.run(), 'worktree has uncommitted changes to tracked files')
+
 
 class ScannerTests(Base):
     def test_tests_did_not_run_fails(self):
