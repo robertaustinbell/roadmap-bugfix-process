@@ -75,6 +75,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run p
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
 import pr_facts as _PF  # noqa: E402
 import netloc as _NL  # noqa: E402
+hunk_body = _NL.hunk_body   # the reader of a -U0 diff's lines; the story-label helpers below call it by this name
 
 # The -U0 diffs below are read line by line (a '+' line is added text; @@ starts a hunk whose added lines are numbered
 # from its start). The user's git config must not change that shape: no colour codes before the '+', no external diff
@@ -209,7 +210,7 @@ if base is not None:
     diff = sh(['git', *DIFF_U0, f'{base}...HEAD'], cwd=W)
     if STORY:   # the added AC lines in the story: house prose and universal claims read them too
         story_diff = sh(['git', *DIFF_U0, f'{base}...HEAD', '--', STORY], cwd=W)
-        added_ac = [l[1:] for l in story_diff.splitlines() if l.startswith('+') and not l.startswith('+++') and re.search(r'\bAC\d+[a-z]?\b', l)]
+        added_ac = [t for sign, _, _, t in hunk_body(story_diff) if sign == '+' and re.search(r'\bAC\d+[a-z]?\b', t)]
         ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
         prose('story', '\n'.join(added_ac))
 
@@ -402,9 +403,10 @@ _DEFINES = re.compile(r' {0,3}[-*]?\s*\**AC(\d+[a-z]?)\b(?!\**\s+[A-Za-z])')
 
 def story_of_lines(text):
     """{line number: story id or None}. A story runs from its heading to the next heading of the same or a higher
-    level, so a later "## Epic" or "## Coverage" section belongs to no story."""
+    level, so a later "## Epic" or "## Coverage" section belongs to no story. Lines end at '\\n' only, as git numbers
+    them (a form feed or a U+2028 inside a line does not end it; self-run R20261205-4 D-45)."""
     out, current, level = {}, None, 0
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, line in enumerate(text.split('\n'), 1):
         m = _STORY_HEAD.match(line)
         if m:
             current, level = m.group(2), len(m.group(1))
@@ -422,7 +424,7 @@ def story_block(ref_text, us):
     owner = story_of_lines(ref_text)
     found = any(o is not None and int(o) == int(us) for o in owner.values())
     if not found: return None
-    return [l for n, l in enumerate(ref_text.splitlines(), 1)
+    return [l for n, l in enumerate(ref_text.split('\n'), 1)
             if owner[n] is not None and int(owner[n]) == int(us) and not _STORY_HEAD.match(l)]
 
 def story_has(ref_text, us, ac):
@@ -432,21 +434,16 @@ def story_has(ref_text, us, ac):
 
 def new_labels(story_diff, head_story, base_story):
     """(us, ac) for every criterion this diff newly defines. The story is the heading above the line, not the title's.
-    The same (story, id) on a removed line is an edit of that criterion, so it is not new."""
+    The same (story, id) on a removed line is an edit of that criterion, so it is not new. Lines are numbered by each
+    hunk's @@ header (hunk_body, self-run R20261205-4 D-45)."""
     us_new, us_old = story_of_lines(head_story), story_of_lines(base_story)
-    removed, added, old_n, new_n = set(), [], 0, 0
-    for l in story_diff.splitlines():
-        h = re.match(r'@@ -(\d+)(?:,\d+)? \+(\d+)', l)
-        if h:
-            old_n, new_n = int(h.group(1)), int(h.group(2)); continue
-        if l.startswith('+') and not l.startswith('+++'):
-            m = _DEFINES.match(l[1:])
-            if m: added.append((us_new.get(new_n), m.group(1)))
-            new_n += 1
-        elif l.startswith('-') and not l.startswith('---'):
-            m = _DEFINES.match(l[1:])
-            if m: removed.add((us_old.get(old_n), m.group(1)))
-            old_n += 1
+    removed, added = set(), []
+    for sign, old_n, new_n, text in hunk_body(story_diff):
+        m = _DEFINES.match(text)
+        if m and sign == '+':
+            added.append((us_new.get(new_n), m.group(1)))
+        elif m:
+            removed.add((us_old.get(old_n), m.group(1)))
     return sorted({(us, ac) for us, ac in added if us and (us, ac) not in removed})
 
 def taken_labels(story_diff, head_story, base_story, main_story):
@@ -613,17 +610,12 @@ def clash_pairs(story_diff, head_story, title_us):
     id, when it names one, is paired with each added AC id too. unknown: the added AC ids with no story either way.
     Why (2026-12-04, self-run R20261204-2 D-21, owner's decision): the story id came from the title only, so a title
     with an AC id and no US id ran neither clash check and said nothing."""
-    owner, pairs, n = story_of_lines(head_story), set(), 0
-    for l in story_diff.splitlines():
-        h = re.match(r'@@ -\d+(?:,\d+)? \+(\d+)', l)
-        if h:
-            n = int(h.group(1)); continue
-        if l.startswith('+') and not l.startswith('+++'):
-            for ac in re.findall(r'\bAC(\d+[a-z]?)\b', l[1:].split(':')[0]):
-                if owner.get(n): pairs.add((owner[n], ac))
-            n += 1
-    ids = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l[1:].split(':')[0] for l in story_diff.splitlines()
-                                                              if l.startswith('+') and not l.startswith('+++')))))
+    owner, pairs = story_of_lines(head_story), set()
+    added = [(n, text) for sign, _, n, text in hunk_body(story_diff) if sign == '+']   # numbered by the @@ header (D-45)
+    for n, text in added:
+        for ac in re.findall(r'\bAC(\d+[a-z]?)\b', text.split(':')[0]):
+            if owner.get(n): pairs.add((owner[n], ac))
+    ids = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(text.split(':')[0] for _, text in added))))
     pairs |= {(title_us, ac) for ac in ids if title_us}
     return sorted(pairs), [ac for ac in ids if not any(a == ac for _, a in pairs)]
 

@@ -1231,5 +1231,39 @@ class ChangedFileNames(Base):
         self.assertIn('WARN: removed lines in base test files were not read (git diff: a numstat rename row',
                       self.gate0_read("printf '1\\t0\\t\\000app/x.test.ts\\000'; exit 0"))
 
+
+class StoryHunkCounts(Base):
+    """Self-run R20261205-4 D-45: the story diff's lines are counted by each hunk's @@ header, so a story line whose own
+    text starts with '++' is a line like any other: the open-PR clash check pairs an added id with the story above it,
+    and the added story lines are read by the prose check."""
+    PR = '@@ -5 +5,2 @@ ### US-02 \u00b7 Two\n+- AC2: theirs\n'
+
+    def pr_clash(self, note):
+        f = Fix(story=STORY0.replace('- AC1: one\n### US-02 \u00b7 Two\n',
+                                     f'- AC1: one\n{note}1\n{note}2\n### US-02 \u00b7 Two renamed\n- AC2: two\n'))
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}], {5: self.PR})
+        return f.run(title='fix: AC2 two')
+
+    def test_an_open_pr_clash_is_seen_after_added_lines_starting_with_two_pluses(self):
+        self.seeded(self.pr_clash('++ n'), 'open PR #5 also adds a line with AC2 in a US-02 story diff')
+
+    def test_control_an_open_pr_clash_is_seen_after_added_plain_lines(self):
+        self.seeded(self.pr_clash('n'), 'open PR #5 also adds a line with AC2 in a US-02 story diff')
+
+    def test_an_added_story_line_starting_with_two_pluses_is_read_by_the_prose_check(self):
+        self.seeded(Fix(story=STORY1 + '++ AC2 note \u2014 x\n').run(), 'story contains an em dash')
+
+    def test_control_an_added_plain_story_line_is_read_by_the_prose_check(self):
+        self.seeded(Fix(story=STORY1 + 'AC2 note \u2014 x\n').run(), 'story contains an em dash')
+
+    def test_a_removed_criterion_is_not_paired_for_the_open_pr_clash_check(self):
+        f = Fix(story=STORY1.replace('- AC1: other\n', ''))
+        f.gh([{'number': 5, 'files': [{'path': 'docs/user-stories.md'}]}], {5: '@@ -5 +5,2 @@ ### US-02 \u00b7 Two\n+- AC1: theirs\n'})
+        self.clean(f.run())
+
+    def test_a_removed_story_line_is_not_read_by_the_prose_check(self):
+        main = STORY0.replace('- AC1: other\n', '- AC1: other \u2014 old\n')
+        self.clean(Fix(main_story=main, story=STORY1.replace('- AC1: other\n', '')).run())
+
 if __name__ == '__main__':
     unittest.main()

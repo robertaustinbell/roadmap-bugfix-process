@@ -124,6 +124,31 @@ def header_path(line):
     return p[2:]
 
 
+def hunk_body(diff):
+    """(sign, old line number, new line number, text) for each removed ('-') and added ('+') line of a -U0 diff, numbered
+    from its @@ header (self-run R20261205-4 D-45). The header's counts say how many lines are the hunk's own, so a line
+    whose text starts with '--' or '++' is one of them, not a '---' or '+++' file header, and a line after them is
+    not. Lines are split at '\\n' only, as git counts them; a '\\ No newline' marker is skipped."""
+    o = n = left_o = left_n = 0
+    for line in diff.split('\n'):
+        if left_o or left_n:
+            if line.startswith('-') and left_o:
+                yield '-', o, n, line[1:]
+                o, left_o = o + 1, left_o - 1
+                continue
+            if line.startswith('+') and left_n:
+                yield '+', o, n, line[1:]
+                n, left_n = n + 1, left_n - 1
+                continue
+            if line.startswith('\\'):
+                continue
+            left_o = left_n = 0
+        m = HUNK.match(line)
+        if m:
+            o, left_o = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+            n, left_n = int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)
+
+
 def kind(path):
     if TEST.search(path):
         return 'test'

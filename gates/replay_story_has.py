@@ -22,7 +22,9 @@ def load_new():
     src = open(f"{HERE}/prepost_check.py").read()
     start = src.index("_STORY_HEAD = re.compile(")
     end = src.index('# --- end of the story-label helpers')
-    scope = {"re": re}
+    sys.path.insert(0, HERE)   # callers run python3 -I
+    import netloc
+    scope = {"re": re, "hunk_body": netloc.hunk_body}   # as prepost_check.py names it (self-run R20261205-4 D-45)
     exec(src[start:end], scope)  # noqa: S102  (our own file, read from a fixed path)
     return scope["taken_labels"]
 
