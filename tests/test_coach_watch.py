@@ -226,68 +226,6 @@ class Tick(Base):
         self.assertEqual(sorted(os.listdir(self.tmp)), sorted(set(before) | {'activity'}))
 
 
-MECH = os.path.join(ROOT, 'scripts', 'ocr', 'mech.py')
-
-
-class MechStartsTheCoach(Base):
-    """A real OCR mechanics tick, with a fake `ocr` and a fake Coach command."""
-
-    def test_scan_is_registered_and_one_coach_starts(self):
-        base = os.path.join(self.tmp, 'ocr')
-        repo = os.path.join(self.tmp, 'repo')
-        os.makedirs(os.path.join(base, 'parts'))
-        os.makedirs(os.path.join(base, 'pipeline'))
-        sp.run(['git', 'init', '-q', repo], check=True)
-        put(os.path.join(repo, 'a.ts'), 'x\n')
-        put(os.path.join(base, 'parts', '01-core.txt'), 'a.ts\n')
-        put(os.path.join(base, 'pipeline', 'state.json'),
-            json.dumps({'round_open': True, 'parts': [{'name': '01-core', 'stage': 'queued'}]}))
-        fake_ocr = os.path.join(self.tmp, 'fake-ocr')
-        put(fake_ocr, '#!/bin/sh\nsleep 3\nexit 0\n')
-        os.chmod(fake_ocr, 0o755)
-        coach_marker = os.path.join(self.tmp, 'coach-started')
-        coach = f"{sys.executable} -c \"import time;open({coach_marker!r},'a').write('x');time.sleep(6)\""
-        env = dict(self.env, OCR_BASE_DIR=base, ROADMAP_WORKTREE=repo, OCR_BIN=fake_ocr, KEEP_AWAKE='',
-                   OCR_PIPELINE_CONFIG=os.path.join(self.tmp, 'none.json'), COACH_CMD=coach)
-        env.pop('ROUND_DIR', None)
-        r = sp.run([sys.executable, '-I', MECH], env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        seen = None
-        for _ in range(40):
-            s = json.loads(self.cli('status', '--json').stdout)
-            if s['working']:
-                seen = s
-                break
-            time.sleep(0.1)
-        self.assertEqual(seen and seen['working'], ['ocr-scan'], 'the scan counts as activity')
-        for _ in range(40):
-            if os.path.exists(coach_marker):
-                break
-            time.sleep(0.1)
-        self.assertEqual(read(coach_marker), 'x', 'exactly one Coach started')
-        # a second tick while the scan runs must not start another Coach
-        sp.run([sys.executable, '-I', MECH], env=env, capture_output=True, text=True, timeout=60)
-        time.sleep(0.5)
-        self.assertTrue(W.coach_running(self.c))
-        self.assertEqual(read(coach_marker), 'x', 'a second tick must not start a second Coach')
-        for _ in range(100):
-            if not json.loads(self.cli('status', '--json').stdout)['working']:
-                break
-            time.sleep(0.1)
-        self.assertEqual(json.loads(self.cli('status', '--json').stdout)['status'], 'cooldown')
-
-    def test_without_state_dir_mech_does_not_touch_the_coach(self):
-        env = dict(self.env)
-        env.pop('STATE_DIR')
-        base = os.path.join(self.tmp, 'ocr2')
-        os.makedirs(os.path.join(base, 'pipeline'))
-        put(os.path.join(base, 'pipeline', 'state.json'), json.dumps({'parts': []}))
-        env.update(OCR_BASE_DIR=base, OCR_PIPELINE_CONFIG=os.path.join(self.tmp, 'none.json'))
-        r = sp.run([sys.executable, '-I', MECH], env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, 'activity')))
-
-
 ITEMS = os.path.join(ROOT, 'scripts', 'coach', 'items.py')
 
 
@@ -298,7 +236,7 @@ class Items(Base):
         self.items = os.path.join(self.tmp, 'coach', 'items.jsonl')
         rows = [
             {'id': 'C-1', 'to': 'decider', 'suggestion': 'read the caller'},
-            {'id': 'C-2', 'to': 'bug-fixer', 'suggestion': 'assert the symptom'},
+            {'id': 'C-2', 'to': 'fixer', 'suggestion': 'assert the symptom'},
             {'id': 'C-3', 'to': 'decider', 'suggestion': 'wrong advice'},
             {'id': 'C-4', 'withdraws': 'C-3', 'why': 'mistaken'},
         ]
@@ -315,7 +253,7 @@ class Items(Base):
         ids, err = self.open_ids('decider')
         self.assertEqual(ids, ['C-1'])
         self.assertIn('1 unreadable line', err)
-        self.assertEqual(self.open_ids('bug-fixer')[0], ['C-2'])
+        self.assertEqual(self.open_ids('fixer')[0], ['C-2'])
 
     def test_reply_closes_the_item_for_that_role(self):
         r = self.items_cli('reply', 'C-1', 'applied', '--role', 'decider', '--note', 'traced the caller in D-3')
@@ -332,8 +270,8 @@ class Items(Base):
 
     def test_cannot_answer_another_roles_item(self):
         r = self.items_cli('reply', 'C-2', 'applied', '--role', 'decider', '--note', 'x')
-        self.assertIn('addressed to bug-fixer', r.stderr)
-        self.assertEqual(self.open_ids('bug-fixer')[0], ['C-2'])
+        self.assertIn('addressed to fixer', r.stderr)
+        self.assertEqual(self.open_ids('fixer')[0], ['C-2'])
 
     def test_reply_rules(self):
         cases = [

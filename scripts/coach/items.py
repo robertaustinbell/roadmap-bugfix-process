@@ -47,7 +47,7 @@ def _loop_settings():
 _loop_settings()
 
 VERBS = ('applied', 'kept', 'not_applied', 'disputed')
-ROLES = ('coordinator', 'decider', 'bug-fixer', 'repair', 'independent-reviewer', 'ocr-pipeline-agent',
+ROLES = ('coordinator', 'decider', 'repair',
          'fmsm', 'tech-debt-audit', 'trail-of-bits', 'open-code-review',
          'fixer', 'adversary', 'reviewer', 'maintainer-pass', 'question', 'sweep', 'mapper', 'hunter', 'rater')
 

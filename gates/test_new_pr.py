@@ -627,7 +627,7 @@ class LocalSuiteReport(unittest.TestCase):
 class SuiteRerun(unittest.TestCase):
     """2026-12-05 (self-run R20261204-3 D-23): suite_ok's "a known one rerun green". A failed file passes only when it
     is in KNOWN, its rerun log's first line is the head, and the log says every test passed (`Tests N passed (N)`);
-    each clause is held by one row here. The twin rule in scripts/publish/driver.py is held by tests/test_driver.py."""
+    each clause is held by one row here."""
     HEAD, OTHER = 'a' * 40, 'b' * 40
     OK = {'name': '/wt/app/a.test.ts', 'status': 'passed', 'assertionResults': [{'status': 'passed'}]}
     KNOWN_FILE = 'app/lib/matched-content.test.ts'

@@ -108,7 +108,7 @@ What run-role enforces, and what it does not:
   never overwritten: the run's own output stays where it is, its exit is not 0, and its last line says so.
 - It cannot stop a role that runs as your user from opening files by absolute path (for
   example ~/.config/gh) or asking the macOS keychain directly. Only a separate user account or
-  a container stops that. The docs/v0.3.1/roles.md table says the same.
+  a container stops that.
 - Each start is recorded in dispatch.json in the round or run folder: the variable NAMES the
   role got (never values) and what was disabled.
 - Where SCRATCH is set, the role's TMPDIR is $SCRATCH/tmp, so a tool's temp files land where
@@ -427,8 +427,8 @@ def preflight(finders, offline, skills=''):
             notes.append(f'{k} is not set: under NO_FETCH=1 and PUBLISH=off nothing pushes, opens a pull request or calls gh')
         else:
             probs.append(f'{k} is not set (loop.env)')
-    # ATTRIBUTION is read only by the v0.3.1 publish driver (scripts/publish/driver.py); a v0.9 run's sign-off line
-    # is AGENT_NAME's. Preflight no longer notes it (2026-12-02, dry run R20261202-1: a NOTE about a key no page listed).
+    # ATTRIBUTION was read only by the v0.3.1 publish driver, now removed (tag v0.3.1 keeps it); a v0.9 run's sign-off
+    # line is AGENT_NAME's. Preflight no longer notes it (2026-12-02, dry run R20261202-1: a NOTE about a key no page listed).
     if not env('PUBLISH_LEDGER_DIR'):
         notes.append('PUBLISH_LEDGER_DIR is not set: the publisher keeps published.jsonl, ci.jsonl and outbox.txt beside '
                      'its own script, inside the kit. Set it to a folder under the state folder (docs/first-run.md, section 3)')

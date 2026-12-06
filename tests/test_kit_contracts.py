@@ -62,8 +62,12 @@ class DecisionContract(unittest.TestCase):
         self.assertEqual(sorted(keys), sorted(self.s['properties']))
         self.assertTrue(set(self.s['required']) <= set(keys))
 
-    def test_statuses_match_evidence_bar(self):
-        statuses = table_column(text('docs/v0.3.1/evidence-bar.md'), '## Reachability and status labels')
+    def decider_status_table(self):
+        # the table sits inside a list item in agents/decider.md, so its lines are indented
+        return '\n'.join(ln.lstrip() for ln in text('agents/decider.md').split('\n'))
+
+    def test_statuses_match_the_decider_page(self):
+        statuses = table_column(self.decider_status_table(), '### Reach and status')
         self.assertEqual(sorted(statuses), sorted(self.s['properties']['status']['enum']))
 
     def test_routes_match_process(self):
@@ -106,44 +110,33 @@ class DecisionContract(unittest.TestCase):
                      'docs/enforced.md', 'gates/GATES.md'):
             self.assertTrue(name in text(path), path)
 
-    def test_status_routes_in_evidence_bar_are_known_routes(self):
-        md = text('docs/v0.3.1/evidence-bar.md')
-        routes = set(table_column(md, '## Reachability and status labels', col=2))
+    def test_status_routes_on_the_decider_page_are_known_routes(self):
+        routes = set(table_column(self.decider_status_table(), '### Reach and status', col=2))
         self.assertTrue(routes <= set(self.s['properties']['route']['enum']), routes)
 
 
-class ReviewContract(unittest.TestCase):
-    def test_reviewer_example_fields_exist(self):
-        s = schema('review-verdict.schema.json')
-        keys = top_keys(first_json_block(text('agents/v0.3.1/independent-reviewer.md'), '## Outputs'))
-        self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
-        self.assertTrue(set(s['required']) | {'text_sha256'} <= set(keys))
-
-
 class CandidateContract(unittest.TestCase):
-    def test_process_example_fields_exist(self):
+    def test_hunter_example_fields_exist(self):
         s = schema('candidate.schema.json')
-        keys = top_keys(first_json_block(text('docs/v0.3.1/process.md'), '## 7. Common finding schema'))
+        md = text('agents/hunter.md')
+        sec = md[md.index('### candidates.json'):md.index('### fine.md')]
+        keys = re.findall(r'^      "(\w+)":', sec, re.M)      # the example is indented four spaces, its keys two more
+        self.assertEqual(sorted(keys), sorted(['finder', 'round', 'pinned_commit', 'coverage', 'candidates']))
         self.assertTrue(set(keys) <= set(s['properties']), set(keys) - set(s['properties']))
 
-    def test_run_status_matches_process(self):
+    def test_run_status_matches_the_hunter_page(self):
         s = schema('candidate.schema.json')
-        md = text('docs/v0.3.1/process.md')
-        sec = md[md.index('#### Partial is never clean'):md.index('### 3.4 Decide')]
-        line = [ln for ln in sec.split('\n') if 'Every finder run records a status' in ln][0]
-        i = sec.index(line)
-        named = re.findall(r'`([a-z_]+)`', sec[i:sec.index('\n- ', i + 1)])
-        statuses = [n for n in named if n not in ('ok_and',)]
+        md = text('agents/hunter.md')
+        sec = md[md.index('### The run status'):md.index('## The output')]
+        statuses = set(re.findall(r'`([a-z_]+)`', sec))
         enum = s['properties']['coverage']['properties']['run_status']['enum']
-        self.assertTrue(set(enum) <= set(statuses), set(enum) - set(statuses))
+        self.assertTrue(set(enum) <= statuses, set(enum) - statuses)
 
 
 class CoachFeedbackContract(unittest.TestCase):
     TEMPLATES = {
         'coordinator': 'agents/coordinator.md', 'decider': 'agents/decider.md',
-        'bug-fixer': 'agents/v0.3.1/bug-fixer.md', 'repair': 'agents/repair.md',
-        'independent-reviewer': 'agents/v0.3.1/independent-reviewer.md',
-        'ocr-pipeline-agent': 'agents/v0.3.1/ocr-pipeline-agent.md',
+        'repair': 'agents/repair.md',
         'fmsm': 'agents/finders/fmsm.md', 'tech-debt-audit': 'agents/finders/tech-debt-audit.md',
         'trail-of-bits': 'agents/finders/trail-of-bits.md',
         'open-code-review': 'agents/finders/open-code-review.md',
@@ -161,12 +154,6 @@ class CoachFeedbackContract(unittest.TestCase):
         for role, path in self.TEMPLATES.items():
             with self.subTest(role):
                 self.assertIn(f'items.py open {role}', text(path))
-
-    def test_roles_md_lists_the_same_role_names(self):
-        md = text('docs/v0.3.1/roles.md')
-        sec = md[md.index('#### How Coach feedback reaches a role'):md.index('## Authority matrix')]
-        names = re.findall(r'`([a-z-]+)`', sec.split('Role names for `items.py`:')[1])
-        self.assertEqual(sorted(names), sorted(self.TEMPLATES))
 
     def test_coach_md_lists_the_same_role_names(self):
         md = text('agents/coach.md')
@@ -252,7 +239,7 @@ class SkillIsPortable(unittest.TestCase):
             'no approved kit': ok.replace('  kit_ref: "v1.2.3"\n', '  other: "x"\n'),
             'kit_ref is a branch': ok.replace('v1.2.3', 'main'),
             'kit_ref is a short sha': ok.replace('v1.2.3', 'abc1234'),
-            'link out of the folder': ok.replace('Body', 'See [x](../../docs/v0.3.1/process.md)'),
+            'link out of the folder': ok.replace('Body', 'See [x](../../docs/process.md)'),
             'leading blank line': '\n' + ok,
             'empty body': '---\nname: demo-skill\ndescription: Short.\n---\n',
             'missing script': ok.replace('Body', 'Run scripts/nope.py'),
@@ -271,7 +258,7 @@ class SettingsInOneFile(unittest.TestCase):
     def scripts(self):
         for d, _, fs in os.walk(os.path.join(ROOT, 'scripts')):
             for f in fs:
-                if f.endswith('.py') and f not in ('loopenv.py', 'check_kit.py', 'mutation_check.py'):
+                if f.endswith('.py') and f not in ('loopenv.py', 'check_kit.py'):
                     yield os.path.join(d, f)
 
     def test_every_setting_a_script_reads_is_documented(self):
@@ -309,7 +296,7 @@ class SettingsInOneFile(unittest.TestCase):
         ex = text('loop.env.example')
         for k in names:
             with self.subTest(k):
-                self.assertFalse(self.le.KEYS[k][0], 'optional: the v0.3.1 loop runs without it')
+                self.assertFalse(self.le.KEYS[k][0], 'optional: a run without the gates and the publisher needs none of them')
                 self.assertRegex(ex, r'(?m)^# [^\n]+\n# ' + k + '=$', 'one comment line, then the key')
 
     def test_file_rules(self):
@@ -418,7 +405,7 @@ class CheckKit(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def test_em_dash(self):
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nA \u2014 B\n')
+        self.edit('docs/first-run.md', lambda s: s + '\nA \u2014 B\n')
         self.assertCaught('em dash')
 
     def test_phone_number_and_finding_does_not_echo_it(self):
@@ -427,7 +414,7 @@ class CheckKit(unittest.TestCase):
         self.assertNotIn('555', out)
 
     def test_local_path(self):
-        self.edit('docs/v0.3.1/process.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
+        self.edit('docs/process.md', lambda s: s + '\nSee /' + 'Users/someone/state for logs.\n')
         self.assertCaught('local path')
 
     def test_private_runtime_name_in_file_name(self):
@@ -436,16 +423,16 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('file name matches "private agent name"')
 
     def test_broken_link(self):
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
+        self.edit('docs/first-run.md', lambda s: s + '\nSee [gone](no-such-page.md).\n')
         self.assertCaught('broken link')
 
     def test_missing_anchor(self):
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#no-such-heading).\n')
+        self.edit('docs/first-run.md', lambda s: s + '\nSee [x](process.md#no-such-heading).\n')
         self.assertCaught('no heading #no-such-heading')
 
     def test_rule_moved_into_comment(self):
-        self.edit('docs/v0.3.1/publishing.md', lambda s: s.replace('- **The loop never merges.**', '<!-- - **The loop never merges.** -->'))
-        self.assertCaught('rule "The loop never merges"')
+        self.edit('README.md', lambda s: s.replace('- One fix per PR.\n', '<!-- - One fix per PR. -->\n'))
+        self.assertCaught('rule "One fix per PR"')
 
     def test_rule_moved_to_another_section(self):
         self.edit('README.md', lambda s: s.replace('- Never merge. Never mark our own work approved.\n', '')
@@ -485,7 +472,7 @@ class CheckKit(unittest.TestCase):
         self.assertCaught('symlink')
 
     def test_transport_artifact(self):
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
+        self.edit('docs/first-run.md', lambda s: s + '\n... 4,321 bytes ' + 'omitted ...\n')
         self.assertCaught('transport artifact')
 
     def test_orphan_agent_template(self):
@@ -512,12 +499,12 @@ class CheckKit(unittest.TestCase):
         self.not_a_checkout(os.path.join(self.repo, 'docs'))
 
     def test_anchor_with_an_underscore_is_found_and_a_wrong_one_is_caught(self):
-        self.edit('docs/v0.3.1/process.md', lambda s: s + '\n## The `check_kit.py` run and snake_case names\n\nText.\n')
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [x](process.md#the-check_kitpy-run-and-snake_case-names).\n')
+        self.edit('docs/process.md', lambda s: s + '\n## The `check_kit.py` run and snake_case names\n\nText.\n')
+        self.edit('docs/first-run.md', lambda s: s + '\nSee [x](process.md#the-check_kitpy-run-and-snake_case-names).\n')
         out = self.run_check()[1]
         self.assertNotIn('no heading #the-check_kitpy', out)
-        self.edit('docs/v0.3.1/roles.md', lambda s: s + '\nSee [y](process.md#the-checkkitpy-run-and-snakecase-names).\n')
-        self.assertCaught('no heading #the-checkkitpy-run-and-snakecase-names in docs/v0.3.1/process.md')
+        self.edit('docs/first-run.md', lambda s: s + '\nSee [y](process.md#the-checkkitpy-run-and-snakecase-names).\n')
+        self.assertCaught('no heading #the-checkkitpy-run-and-snakecase-names in docs/process.md')
 
 
 class HeadingAnchors(unittest.TestCase):

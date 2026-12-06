@@ -16,12 +16,12 @@ It is a separate part of the kit. Nothing here changes how v0.3.1 runs: the
 
 ## How it differs from the v0.3.1 loop
 
-| | v0.3.1 loop ([docs/v0.3.1/process.md](../../docs/v0.3.1/process.md)) | Fixes pipeline (this folder) |
+| | v0.3.1 loop (`docs/v0.3.1/process.md`, in the tag `v0.3.1`) | Fixes pipeline (this folder) |
 |---|---|---|
 | Input | Four finders and a Decider, per round | A settled bug list from one bug hunt, plus older parked items re-checked |
 | Who runs it | Coordinator, started through `session.py`, watched by the Coach | One operator agent (Austin's AI agent) starting one fresh subagent per role |
 | Checks before publish | Fresh reviewer plus the publish driver's gates | Adversary, independent review, and a pass with Brad's own adversary prompt, then the publisher's gates |
-| Publisher | [scripts/publish/driver.py](../../scripts/publish/driver.py) | [publisher/new_pr.py](../../publisher/new_pr.py) with [gates/](../../gates/) |
+| Publisher | The v0.3.1 publish driver (in the tag `v0.3.1`) | [publisher/new_pr.py](../../publisher/new_pr.py) with [gates/](../../gates/) |
 | Pace | One round, then wait for Brad | A queue: each PR publishes as soon as its code clears |
 
 The pipeline does not use v0.3.1's sessions, Decider, Coach or publish driver. Its rules live in the

@@ -20,7 +20,5 @@ jobs:
       - name: Ledger tests
         working-directory: ledger
         run: python3 -m unittest discover -p 'test_*.py' -v
-      - name: Gate removals are caught
-        run: python3 scripts/mutation_check.py
       - name: Kit integrity
         run: python3 scripts/check_kit.py

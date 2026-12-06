@@ -49,8 +49,7 @@ private route ([security-findings.md](security-findings.md)), never in an issue.
 - **Check it against the kit's own runs where possible.** Rerun the proposal's `Run on the defect commit` on a
   commit you have, or count the same block cause in your own Coach reports. Say in the issue what you could and
   could not reproduce.
-- **Run the full suite** (`python3 -m unittest discover -s tests`, `python3 scripts/mutation_check.py`,
-  `python3 scripts/check_kit.py`), and rerun the test set when the proposal says `Test-set rerun needed: yes`
+- **Run the full suite** (`python3 -m unittest discover -s tests`, `python3 scripts/check_kit.py`), and rerun the test set when the proposal says `Test-set rerun needed: yes`
   ([how](../evidence/sendback-set/README.md)).
 - **Decide each proposal on its own:** accept, change, or decline with the reason, in the issue.
 - **An accepted proposal goes in by pull request,** and its trial gets the row its `Row for memory/trials.md`

@@ -50,7 +50,7 @@
       ]
     },
     "route": {
-      "description": "Decider's routing, per docs/v0.3.1/evidence-bar.md.",
+      "description": "Decider's routing, per agents/decider.md (Reach and status).",
       "type": "string",
       "enum": [
         "fix",

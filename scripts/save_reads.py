@@ -267,8 +267,8 @@ def line_ranges(text):
 
 def boundary_files(path, boundary):
     """The files of boundary that a cited path names. A repo-relative path, after `./`, `//` and `a/../` are folded,
-    names each Boundary file it is the whole of or the tail of, segment by segment from the end: `driver.py` and
-    `publish/driver.py` name `scripts/publish/driver.py`, `lib/gates/g.py` does not name `gates/g.py`. A path the
+    names each Boundary file it is the whole of or the tail of, segment by segment from the end: `sender.py` and
+    `send/sender.py` name `scripts/send/sender.py`, `lib/gates/g.py` does not name `gates/g.py`. A path the
     script cannot place in the repository (an absolute path, one under `~`, one that climbs out with `..`, or a
     Windows path) names every Boundary file it ends in."""
     if not isinstance(path, str):

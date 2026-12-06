@@ -231,7 +231,7 @@ class PreflightV09(ReadyBase):
         self.assertTrue(any('OpenSSL 3 or later' in m for m in missing), r.stdout)
 
     def test_attribution_is_not_a_v09_note(self):
-        # 2026-12-02, dry run R20261202-1: preflight noted ATTRIBUTION, a key only the v0.3.1 driver reads
+        # 2026-12-02, dry run R20261202-1: preflight noted ATTRIBUTION, a key only the v0.3.1 driver read (now removed)
         r, _, notes = self.pre(ATTRIBUTION='')
         self.assertFalse(any('ATTRIBUTION' in n for n in notes), r.stdout)
 

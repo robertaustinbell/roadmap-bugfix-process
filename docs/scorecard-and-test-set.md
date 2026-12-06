@@ -226,8 +226,7 @@ It then enters as a trial with a bar written before the result
 ([process.md, section 8](process.md#8-how-a-rule-changes)). A gate that has never changed an
 outcome after its review period is removed. The gate-removal checks apply the same idea to code:
 `python3 gates/run_mutants.py` deletes each blocking check of the publish gates and a test must
-fail, and `python3 scripts/mutation_check.py` does the same for the v0.3.1 publisher. A gate no
-test notices is ceremony.
+fail. A gate no test notices is ceremony.
 
 ## Turning repeated feedback into rules
 

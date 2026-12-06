@@ -27,7 +27,6 @@ ROOT = os.path.dirname(TESTS)
 REACHES_THE_WATCH = (
     'test_coach_watch.Tick.test_activity_starts_exactly_one_coach',
     'test_coach_watch.Tick.test_without_coach_cmd_tick_only_reports',
-    'test_coach_watch.MechStartsTheCoach.test_scan_is_registered_and_one_coach_starts',
     'test_session.CoordinatorIsWatchedFromTheStart.test_start_registers_the_coordinator_before_any_run_is_open',
     'test_kit_contracts.SettingsInOneFile.test_environment_wins_and_subprocesses_inherit',
 )

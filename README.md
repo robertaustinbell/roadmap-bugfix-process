@@ -146,7 +146,7 @@ Where Mermaid does not render: [the same graph as a picture](diagrams/loop-v0.9.
 This page describes **v0.9.4**: the v0.9.3 release plus page fixes from a fresh-eyes review, with no change to
 what the loop does. The tag v0.9.4 follows once this change is merged. v0.9 is the current loop, written out in
 [docs/process.md](docs/process.md). The owner's own loop has run v0.9.2 since 2026-12-03. The v0.3.1 tag is
-the old loop, kept as history.
+the old loop, kept as history: its code and pages are no longer on `main` ([CHANGELOG.md](CHANGELOG.md)).
 
 **What v0.9 has shown**
 
@@ -258,15 +258,13 @@ The full list, with reasons, is [docs/process.md, section 3](docs/process.md#3-r
 | [ledger/](ledger/HARM-RUBRIC.md) | The harm rubric, the rater prompt, the problem ledger and the weekly report |
 | [evidence/](evidence/lessons/REPORT.md) | Why the rules are what they are: the lessons reviews, the record of the fixes pipeline, and the standing test set of real send-backs |
 | [launchers/](launchers/README.md) | The command that starts one role as a fresh agent: `claude-code.sh` for Claude Code and `codex.sh` for Codex. The setting `ROLE_MODELS` gives each role its own launcher and model |
-| [scripts/](scripts/) | The session, the role launcher and preflight (`loop.py`), the settings reader (`loopenv.py`), the outside tools at Start (`tools.py`), the Coach watch, the kit checker, the rule trace, and the v0.3.1 publisher and Open Code Review scripts |
+| [scripts/](scripts/) | The session, the role launcher and preflight (`loop.py`), the settings reader (`loopenv.py`), the outside tools at Start (`tools.py`), the Coach watch, the kit checker and the rule trace |
 | [tests/](tests/) | Tests for the scripts and for the kit's own consistency |
-| [templates/](templates/) | JSON schemas for candidates, decisions and findings, and the v0.3.1 PR body file |
-| [schedules/](schedules/README.md) | Cron, launchd and agent-scheduler examples for the v0.3.1 Open Code Review jobs |
+| [templates/](templates/) | JSON schemas for candidates, decisions and findings |
+| [schedules/](schedules/README.md) | Cron, launchd and Hermes examples for the gated Coordinator tick and the Coach watch |
 | [data/](data/scorecard-baseline.md) | Real public PR outcomes, a baseline from 2026-11-02, the test-set seed |
 | [skills/](skills/roadmap-bugfix-loop/SKILL.md) | The loop as an agent skill. It still starts v0.3.1 ([below](#the-skill-still-starts-v031)) |
 | [diagrams/](diagrams/README.md) | The v0.9 loop as a Mermaid graph, with a PNG and an SVG of it; the v0.3.1 still, animation and graph as history |
-| [docs/v0.3.1/](docs/v0.3.1/README.md) | The v0.3.1 pages, kept for history and for the v0.3.1 scripts and tests that read them |
-| [agents/v0.3.1/](agents/v0.3.1/) | The three v0.3.1 prompts that v0.9 replaced |
 | [docs/design/v0.8/](docs/design/v0.8/PROCESS-v0.8.md) | The v0.8 design that v0.9 was built from |
 
 ## Picking this up
@@ -312,8 +310,8 @@ three not-built items:
 
 [`skills/roadmap-bugfix-loop/`](skills/roadmap-bugfix-loop/SKILL.md) is an
 [Agent Skills](https://agentskills.io/specification) skill. It pins `kit_ref` to the tag `v0.3.1`, gets that
-release, and starts the v0.3.1 Coordinator. It does not start v0.9. When the kit it finds is not at the pinned tag,
-it stops and asks the owner. It moves to v0.9 only when the owner changes `kit_ref` to a v0.9 tag.
+release, and starts the v0.3.1 Coordinator. The tag keeps the v0.3.1 code that `main` no longer has. It does not
+start v0.9. When the kit it finds is not at the pinned tag, it stops and asks the owner. It moves to v0.9 only when the owner changes `kit_ref` to a v0.9 tag.
 
 ## Checking the kit
 
@@ -323,7 +321,6 @@ From the kit root:
 python3 scripts/check_kit.py             # public scrub, links, required rules, orphan prompts
 python3 -I scripts/rule_trace.py check   # every rule of the old briefs is kept, merged, scripted or cut with a reason
 python3 -m unittest discover -s tests    # the scripts and the kit's own consistency
-python3 scripts/mutation_check.py        # remove each gate of the v0.3.1 publisher: a test must fail
 ```
 
 The publish gates and the ledger have their own tests:
@@ -336,7 +333,7 @@ cd ../ledger
 python3 -m unittest discover -p 'test_*.py'   # every ledger test file
 ```
 
-CI runs `check_kit.py`, the `tests` folder, the `ledger` tests and `mutation_check.py` on every push
+CI runs `check_kit.py`, the `tests` folder and the `ledger` tests on every push
 ([.github/workflows/check.yml](.github/workflows/check.yml)). The gate tests are not in CI.
 
 <details>
@@ -363,7 +360,8 @@ left out of the list: one of its tests depends on the machine it runs on ([why](
 
 ## History
 
-- [docs/v0.3.1/](docs/v0.3.1/README.md): the pages of v0.3.1, the old loop.
+- The tag `v0.3.1`: the old loop, with its pages (`docs/v0.3.1/`), its prompts (`agents/v0.3.1/`), its publish driver
+  and its Open Code Review scripts. They were removed from `main` on 2026-12-05 ([CHANGELOG.md](CHANGELOG.md)).
 - [diagrams/](diagrams/README.md#history-the-v031-loop): the v0.3.1 loop as a picture
   ([still](diagrams/bug-fix-loop.png), [animation](diagrams/bug-fix-loop-animated.mp4)). The numbers in it are
   illustrative.

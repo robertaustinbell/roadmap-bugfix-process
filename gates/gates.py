@@ -1423,7 +1423,7 @@ def gitleaks_scan(wt, base=None):
     .gitleaks.toml at the base whose [extend] names another rules file is refused (gitleaks_extends): that file
     would be read from the worktree. Without .gitleaks.toml at the base: gitleaks' default rules and a line
     starting 'WARN: ' that says the repository's own rules were not found. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML
-    are not passed on. Twin: gitleaks_ok in scripts/publish/driver.py."""
+    are not passed on."""
     import hashlib
     d = os.path.join(ROOT, 'tools/gitleaks')
     g = os.path.join(d, 'gitleaks')

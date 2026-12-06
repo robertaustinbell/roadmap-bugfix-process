@@ -21,10 +21,8 @@ What a script enforces, as against what a prompt only asks, is in
 | 4 Prove, 5 route | Decider (two passes: prove, then route) | [decider.md](decider.md) |
 | 5 Class | Rater (two, on two models) | [rater.md](rater.md) |
 
-The v0.3.1 prompts that these replaced are kept in [v0.3.1/](v0.3.1/): [bug-fixer.md](v0.3.1/bug-fixer.md),
-[independent-reviewer.md](v0.3.1/independent-reviewer.md), [ocr-pipeline-agent.md](v0.3.1/ocr-pipeline-agent.md).
-No v0.9 role reads them. They stay as the history of v0.3.1, the old loop, which the skill in `skills/` still pins, and because a few tests
-read them.
+The v0.3.1 prompts that these replaced (the Bug fixer, the independent reviewer and the OCR pipeline agent) were
+removed from `main` on 2026-12-05. The tag `v0.3.1`, which the skill in `skills/` still pins, keeps them.
 The outside finders in [finders/](finders/) are v0.3.1 prompts too. v0.9 uses them only through the
 checklist-audit method card, and where one differs from [hunter.md](hunter.md), the Hunter prompt rules.
 
