@@ -21,6 +21,15 @@ AGENT_NAME = os.environ.get('AGENT_NAME', '')
 # 2026-12-02, dry run R20261202-1: the gates looked only at $ROOT/tools/node22, which that machine did not have, and ran
 # only because a Node 22 happened to be first on PATH.
 NODE_BIN = os.environ.get('NODE_BIN_DIR') or os.path.join(ROOT, 'tools/node22/node_modules/node/bin')
+
+
+def suite_path(*more):
+    """The PATH the gates run the repository's suite with: CI's Node folder (NODE_BIN), then EXTRA_PATH when it is set
+    (loop.env: "extra PATH entries for the suite", where preflight checks OpenSSL), then `more`, then the caller's PATH.
+    Preflight checks node and openssl in the same order (scripts/loop.py tool_path). 2026-12-06 (self-run R20261205-4
+    D-7): the suite ran without EXTRA_PATH, so preflight could pass an OpenSSL the suite did not use."""
+    extra = os.environ.get('EXTRA_PATH', '')
+    return ':'.join([NODE_BIN] + ([extra] if extra else []) + list(more) + [os.environ.get('PATH', '')])
 # ---------- settings that name the repository (2026-12-01: the gates ran on one repository only) ----------
 # Read from the environment under the names loop.env uses, so one export line serves the loop scripts and the gates.
 # Unset or empty keeps the value of the repository these gates were written for. GATES.md, "On another repository".
@@ -1043,7 +1052,7 @@ def rerun_file(wt, f, runs=FLAKY_RUNS, timeout=RERUN_TIMEOUT_S, logdir=None):
     empty list (that would be the full suite). Returns [passed, ...]."""
     if not f or not re.fullmatch(TEST_FILE, f) or not os.path.isfile(os.path.join(wt, f)):
         raise GateError(f'refusing to re-run {f!r}: not a test file at this head (an empty list would run the full suite)')
-    env = dict(os.environ, PATH=NODE_BIN + ':/opt/homebrew/opt/openssl@3/bin:' + os.environ.get('PATH', ''), TZ='UTC', CI='1')
+    env = dict(os.environ, PATH=suite_path('/opt/homebrew/opt/openssl@3/bin'), TZ='UTC', CI='1')
     env.pop('GITHUB_ACTIONS', None)
     res = []
     for k in range(runs):
