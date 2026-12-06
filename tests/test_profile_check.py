@@ -1,6 +1,7 @@
 """scripts/profile_check.py and the check run-role makes with it: no role of a run starts while the run's
-REPO-PROFILE.md lacks a field of the template in docs/repo-profile.md, or holds one empty, N/A with no reason, or
-still the template's placeholder text. Regression test for self-run R20261205-4, where an edit of the profile cut
+REPO-PROFILE.md lacks a field of the template in docs/repo-profile.md, or holds one empty (an HTML comment, an empty
+fence or a dash alone), only TBD or TODO, N/A with no reason, or still the template's placeholder text; a heading in
+a fenced block is not a field, and a template of fewer than 14 fields refuses every start. Regression test for self-run R20261205-4, where an edit of the profile cut
 fields 6 to 14 and the roles started over the next 2.5 hours read fields 1 to 5 only. Stand-in agent; no network.
 Run from the repo root: python3 -I -m unittest discover -s tests -p test_profile_check.py
 """
@@ -104,6 +105,67 @@ class Fields(unittest.TestCase):
         self.assertEqual(PC.problems(sub, fields()), [])
         self.assertEqual(PC.problems(whole.replace('## 7. Review contract', '##  7.  review   Contract '), fields()), [])
 
+    def test_a_body_of_only_a_comment_an_empty_fence_a_dash_or_tbd_is_named(self):
+        whole = RF.worked_example()
+        empty, filler, bare = ('field 9 (Bug-class families): empty',
+                               'field 9 (Bug-class families): only a placeholder such as TBD or TODO',
+                               'field 9 (Bug-class families): N/A with no reason')
+        for body, want in (('<!-- fill in -->', empty), ('<!---->', empty), ('<!-->', empty), ('<!--> kit defaults', empty),
+                           ('<!-- the families\n  of this repository -->', empty), ('<!-- never closed\nkit defaults', empty),
+                           ('```\n```', empty), ('~~~\n~~~', empty), ('```text\n\n```', empty), ('````\n````', empty),
+                           ('-', empty), ('- ', empty), ('* * *', empty), ('...', empty), ('\u2014', empty),
+                           ('<!-- x -->\n```\n```\n-', empty),
+                           ('TBD', filler), ('tbd.', filler), ('TODO', filler), ('- TODO', filler), ('TBD\nTODO', filler),
+                           ('<!-- later -->\nTBD', filler), ('```\nTODO\n```', filler), ('FIXME', filler),
+                           ('N/A: TBD', bare), ('n/a (todo)', bare)):
+            with self.subTest(body=body):
+                self.assertEqual(PC.problems(with_body(whole, 9, body), fields()), [want])
+        for body in ('TBD: none; this repository has no families of its own', 'TODO list: kept in issue 4, read it',
+                     '<!-- note -->\nThe kit\'s defaults', '```\nmake test\n```', '- the kit\'s defaults',
+                     'N/A: TODO comments are not a bug class here'):
+            with self.subTest(body=body):
+                self.assertEqual(PC.problems(with_body(whole, 9, body), fields()), [])
+
+    def test_a_fence_closes_only_with_its_own_kind_and_length(self):
+        """A heading inside a fenced block is not a field: a block opened with ``` is not closed by ~~~, nor one
+        opened with ```` by ```; a closing line holds nothing after the fence."""
+        whole = without_field(RF.worked_example(), 7)
+        for fake in ('```\n~~~\n## 7. Review contract\nThe owner\'s rule pages.\n~~~\n```',
+                     '~~~\n```\n## 7. Review contract\nThe owner\'s rule pages.\n```\n~~~',
+                     '````\n```\n## 7. Review contract\nThe owner\'s rule pages.\n```\n````',
+                     '```\n``` x\n## 7. Review contract\nThe owner\'s rule pages.\n```'):
+            with self.subTest(fake=fake):
+                text = with_body(whole, 6, 'The recipe: cut a worktree, install, run one test.\n' + fake)
+                self.assertEqual(PC.problems(text, fields()), ['field 7 (Review contract): missing (no heading `## 7. '
+                                                               'Review contract`)'])
+        # control: a fence closed by its own kind, or a longer run of it, ends the block
+        for fenced in ('```\nx\n```', '~~~\nx\n~~~', '```\nx\n`````', '```text\nx\n```  '):
+            with self.subTest(fenced=fenced):
+                self.assertEqual(PC.problems(with_body(RF.worked_example(), 6, 'The recipe.\n' + fenced), fields()), [])
+
+    def test_the_template_block_also_closes_only_with_its_own_fence(self):
+        doc = '## The template\n\n```\n## 1. A\nx\n~~~\n``` y\n## 2. B\nz\n````\n## 3. C\n'
+        self.assertEqual(PC.template_fields(doc), [(1, 'A', 'x\n~~~\n``` y'), (2, 'B', 'z')])
+
+    def test_a_template_of_fewer_than_fourteen_fields_is_a_problem(self):
+        self.assertEqual(PC.MIN_FIELDS, 14)
+        self.assertEqual(PC.problems(RF.worked_example(), fields()[:13]),
+                         [f'the template in {PC.TEMPLATE_DOC} names 13 field(s); it holds at least 14'])
+        tmp = tempfile.mkdtemp(prefix='profile-doc-')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        with open(PC.TEMPLATE_DOC, encoding='utf-8') as f:
+            doc = f.read()
+        start = doc.index('## 14. ', doc.index('## The template'))       # field 14 of the template's block, cut
+        cut = doc[:start] + doc[doc.index('```', start):]
+        with open(os.path.join(tmp, 'template-page.md'), 'w', encoding='utf-8') as f:
+            f.write(cut)
+        profile = os.path.join(tmp, 'REPO-PROFILE.md')
+        with open(profile, 'w', encoding='utf-8') as f:
+            f.write(RF.worked_example())
+        found = PC.check(profile, os.path.join(tmp, 'template-page.md'))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('names 13 field(s); it holds at least 14', found[0])
+
     def test_no_template_and_no_profile_are_problems(self):
         self.assertEqual(PC.problems(RF.worked_example(), []),
                          [f'the field list could not be read from the template in {PC.TEMPLATE_DOC}'])
@@ -118,6 +180,12 @@ class Fields(unittest.TestCase):
         n = 200_000
         hostile = ('## ' + '1' * n + '.\n', '##' + ' \t' * n + '7.' + ' ' * n + 'x\n', '## 7.' + ' \t' * n + '\n',
                    '# x\n## 9. Bug-class families\nN/A' + ' :;,.-' * n + '\n', '```' * n + '\n', '#' * n + ' x\n')
+        # the comment, fence and placeholder reads of a body (50,000 fence lines: a pass over them for each would
+        # take far longer than the limit)
+        body9 = '# x\n## 9. Bug-class families\n'
+        hostile += (body9 + '<!--' * n + '\n', body9 + '<!-- -->' * n + '\n', body9 + '<!---' * n + 'x\n',
+                    body9 + '```\n' + '~~~\n' * (n // 4), body9 + ('`' * n + '\n') * 3, body9 + '- ' * n + '\n',
+                    body9 + 'TBD ' * n + '\n', body9 + '~' * n + '`' * n + '\n')
         for text in hostile:
             t = time.perf_counter()
             PC.problems(text, fields())

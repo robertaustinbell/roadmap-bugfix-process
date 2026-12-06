@@ -52,8 +52,8 @@
         run or round (`probe-result`). A start whose --id is isolation-probe-<launcher>, naming the launcher this
         start uses, is the probe itself and is not refused; any other id, plain isolation-probe included, is. dispatch.json records the launcher, the model and which setting chose
         them (`via`). A --run start is refused while <run folder>/REPO-PROFILE.md lacks a field of the template in
-        docs/repo-profile.md, or holds one empty, N/A with no reason or still the template's text
-        (scripts/profile_check.py); the refusal names each such field. See "What run-role enforces" below. ROLE is a v0.9 name
+        docs/repo-profile.md, or holds one empty (nothing but an HTML comment, an empty fence or -), only TBD
+        or TODO, N/A with no reason or still the template's text (scripts/profile_check.py); the refusal names each such field. See "What run-role enforces" below. ROLE is a v0.9 name
         (mapper, hunter, decider, rater, fixer, adversary, reviewer, maintainer-pass, repair,
         question, sweep, coach, coordinator) or a v0.3.1 name (finder, bug-fixer,
         independent-reviewer, drop-recheck). --round R records the start under

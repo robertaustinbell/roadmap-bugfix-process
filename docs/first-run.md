@@ -685,7 +685,8 @@ This is stage 1 of [the process](process.md#41-start). The Coordinator does it, 
    [repo-profile.md](repo-profile.md), every field filled from the repository at the pin or from the owner's
    answers ([section 1](#write-the-repo-profile)). No role starts before it holds every
    field: `loop.py run-role` refuses a start of the run while a field of the template is missing, empty, `N/A`
-   with no reason or still the template's text, and names each one (`scripts/profile_check.py`, which you can
+   with no reason, only `TBD` or `TODO`, or still the template's text, and names each one (a field of nothing but
+   an HTML comment, an empty fenced block or `-` is empty) (`scripts/profile_check.py`, which you can
    run on the file yourself). **By hand:** no script writes it.
 5. **The isolation probe.** Before the first role of the run, prove that a role cannot reach GitHub signed in.
    Write a prompt file that says only this:
