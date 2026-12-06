@@ -24,10 +24,11 @@ plus a probe that shows the runner's clock really moves:
                --probe-cmd '["python3","tests/print_now.py"]' [--clock-env FAKETIME=faketime] FILE...
 The command runs once per test file and per shift, in the worktree, with SHIFT_DAYS and SHIFT_MS set (between them
 the offset from now: at a shift of whole days SHIFT_DAYS holds it and SHIFT_MS is 0; at an --edges moment SHIFT_MS
-holds it, to the millisecond, and SHIFT_DAYS is 0) and each --clock-env NAME=FORMAT (formats: days, ms, seconds,
-faketime "+<seconds>s", epoch, iso; days is whole days, rounded down). The runner, or a shim it loads, must read one
-of those and move its clock; this script cannot do that for it. Exit status 0 of the command is a pass, anything else
-a failure of that file, whatever the number: a file that fails at shift 0 is not counted at any shift, and the bisect
+holds it, to the millisecond, taken as that process starts, so each file sees the moment the report names, and
+SHIFT_DAYS is 0) and each --clock-env NAME=FORMAT (formats: days, ms, seconds, faketime "+<seconds>s", epoch, iso;
+days is whole days, rounded down). The runner, or a shim it loads, must read one of those and move its clock; this
+script cannot do that for it. Exit status 0 of the command is a pass, anything else a failure of that file, whatever
+the number: a file that fails at shift 0 is not counted at any shift, and the bisect
 looks for the first day the file fails at all (the report shows the status seen where the failure was found).
 The probe prints the current Unix time in seconds as the runner sees it. It is run at shift 0 and at +400 days: when
 the two do not differ by about 400 days the runner cannot be clock-shifted this way, and the script says so and
@@ -98,16 +99,25 @@ def parse_cmd(text, what):
     return cmd
 
 
-def run_cmd(wt, files, shift, shift_ms=None):
+def offset_to(at):
+    """Milliseconds from the clock now to the moment at. Taken just before each edge process starts, so a process
+    that starts after earlier runs and files took their time still sees the moment the report names (self-run
+    R20261205-4 D-23)."""
+    return int((at - dt.datetime.now(dt.timezone.utc)).total_seconds() * 1000)
+
+
+def run_cmd(wt, files, shift, at=None):
     """Run the caller's command once per test file with the clock offset in the environment; a nonzero exit status
-    is that file's failure. Returns {(file, test): first line} like run()."""
+    is that file's failure. With at (an edge moment) each file's offset is taken as it starts. Returns
+    {(file, test): first line} like run()."""
     fails = {}
     for f in files:
         cmd = []
         for x in CMD:
             cmd += [f] if x == "{files}" else [x]
         try:
-            p = subprocess.run(cmd, cwd=wt, env=shift_env(shift, shift_ms), capture_output=True, text=True, check=False)
+            env = shift_env(shift, offset_to(at) if at is not None else None)
+            p = subprocess.run(cmd, cwd=wt, env=env, capture_output=True, text=True, check=False)
         except OSError as e:
             could_not_run(f"the test command did not start ({cmd[0]}: {e})")
         if p.returncode:
@@ -230,15 +240,17 @@ def parse_report(data, wt):
     return fails
 
 
-def run(wt, files, shift, workers, shift_ms=None):
-    """Run the tests with the clock shifted; return {(file, test): first failure line}. vitest unless --cmd."""
+def run(wt, files, shift, workers, at=None):
+    """Run the tests with the clock shifted, or set to the moment at (an edge moment); return {(file, test): first
+    failure line}. vitest unless --cmd."""
     if CMD is not None:
-        return run_cmd(wt, files, shift, shift_ms)
+        return run_cmd(wt, files, shift, at)
     fd, out = tempfile.mkstemp(suffix=".json", prefix="timeshift-")
     os.close(fd)
     cmd = [NODE, "node_modules/vitest/vitest.mjs", "run", "--pool=forks", f"--maxWorkers={int(workers)}",
            "--reporter=json", f"--outputFile={out}", "--exclude", "tools/loop-push.test.ts",
            "--exclude", "**/node_modules/**", *files]
+    shift_ms = offset_to(at) if at is not None else None
     try:
         subprocess.run(cmd, cwd=wt, env=node_env(shift, shift_ms), stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=False)
@@ -388,7 +400,7 @@ def main():
         moments = edge_instants(now)
         hits = {}
         for n, at in enumerate(moments, 1):
-            new = run(wt, files, 0, a.workers, int((at - now).total_seconds() * 1000))
+            new = run(wt, files, 0, a.workers, at)
             for key, msg in sorted(new.items()):
                 if failure_id(key) not in base_ids and key[0] not in known:
                     hits.setdefault(failure_id(key), (key, at, msg))
