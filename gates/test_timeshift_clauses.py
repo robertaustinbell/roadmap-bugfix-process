@@ -92,7 +92,7 @@ class ClockEnv(unittest.TestCase):
         TP.write(f'{r.wt}/tests/env.py', 'import datetime as dt, os, sys, time\nv = os.environ["V"]\n' + check)
         return r.run('--shifts', '31', '--clock-env', pair, 'tests/env.py')
 
-    def test_iso_is_the_shifted_moment_to_the_second(self):
+    def test_iso_is_the_shifted_moment(self):
         rc, out = self.seen('V=iso', 'try:\n    at = dt.datetime.strptime(v, "%Y-%m-%dT%H:%M:%SZ").replace('
                             'tzinfo=dt.timezone.utc).timestamp()\nexcept ValueError:\n    at = 0\n'
                             'sys.exit(1 if abs(at - (time.time() + 31 * 86400)) < 60 else 0)\n')
@@ -107,7 +107,7 @@ class EdgeFilters(unittest.TestCase):
     """timeshift.py:14-15, 29-30 and :393: at the edge moments a file that fails at shift 0 is not counted, and a
     known artifact is skipped."""
     def test_at_the_edge_moments_a_file_failing_at_shift_0_is_not_reported(self):
-        r = Repo()   # exit status 1 from shift 0, 2 from day 100: the edge moments see the other status
+        r = Repo()   # exit status 1 from shift 0, 2 from day 100
         TP.write(f'{r.wt}/tests/always_fail.py', T.status_runner((0, 1), (100, 2)))
         rc, out = r.run('--shifts', '1', '--edges', 'tests/always_fail.py', 'tests/frozen.py')
         self.assertEqual(rc, 0, out)
