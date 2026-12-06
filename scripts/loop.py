@@ -233,7 +233,7 @@ def open_upstream_prs():
     if rc:
         return f'could not list open PRs on {up()}: {err or out}', []
     try:
-        prs = json.loads(out or '[]')
+        prs = json.loads(out)   # nothing at all is not an answer: an empty list prints []
         if not isinstance(prs, list):   # `{}` is not an empty list
             raise TypeError('not a list')
         nums = sorted(int(x['number']) for x in prs)
