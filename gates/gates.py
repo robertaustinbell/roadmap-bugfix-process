@@ -337,8 +337,11 @@ def kit_shape_hits(wt, base, head):
         raise GateError('secret check could not run: the kit shape rules miss their own canary; refusing')
     # --text and --no-textconv: every added line is shown as text, whatever the file's content or attributes say.
     # --inter-hunk-context=0: no context lines between hunks, whatever diff.interHunkContext says.
-    r = sp.run(['git', 'diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text', '--no-textconv',
-                '--src-prefix=a/', '--dst-prefix=b/', '--end-of-options', f'{base}...{head}'], cwd=wt, capture_output=True)
+    import netloc   # GIT_READ, from netloc.py beside this file (imported here: scripts load this file by path for
+    #                 kit_shape_rules alone, with no gates folder on sys.path)
+    r = sp.run([*netloc.GIT_READ, 'diff', '-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--text',
+                '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--end-of-options', f'{base}...{head}'], cwd=wt,
+               capture_output=True)
     if r.returncode:
         raise GateError('secret check could not run (git diff failed); refusing:\n' + r.stderr.decode('utf-8', 'replace')[-600:])
     hits, path, n, read = [], '?', 0, 0
@@ -1341,7 +1344,8 @@ GITLEAKS_ENV = ('GITLEAKS_CONFIG', 'GITLEAKS_CONFIG_TOML')  # settings that woul
 def file_at(wt, rev, path):
     """The bytes of the file path at rev; None when rev has no such path; GateError when it is there and is not a
     plain file, or cannot be read."""
-    r = sp.run(['git', 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
+    import netloc   # GIT_READ (imported here, as in kit_shape_hits)
+    r = sp.run([*netloc.GIT_READ, 'ls-tree', '-z', '--end-of-options', rev, '--', path], cwd=wt, capture_output=True)
     if r.returncode:
         raise GateError(f'{path} could not be listed at {rev}')
     if not r.stdout:

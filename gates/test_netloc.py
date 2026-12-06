@@ -423,5 +423,66 @@ class NumstatRows(unittest.TestCase):
     def test_control_no_output_is_no_row(self):
         self.assertEqual(NL.numstat_rows(''), [])
 
+
+class OneGitReadPrefix(unittest.TestCase):
+    """Self-run R20261205-4 D-46: one start for every git read whose output a gate parses, netloc.GIT_READ, so the
+    user's git config (core.quotePath, core.attributesFile) changes no gate's reading. The guard reads every script of
+    gates/ and publisher/ (not the tests, and not publisher/selftest.py, which builds fixture repositories) and fails
+    on a git argument list that starts with a plain 'git' and either names one of READS or passes on arguments it
+    does not show (*args): build it from GIT_READ instead."""
+    READS = {'diff', 'diff-tree', 'grep', 'merge-tree', 'ls-files', 'ls-tree', 'status'}
+    LEFT_OUT = {'publisher/selftest.py', 'gates/hermetic.py'}
+
+    def offenders(self, source, name='x.py'):
+        import ast
+        out = []
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
+                continue
+            first = node.elts[0]
+            if not (isinstance(first, ast.Constant) and first.value == 'git'):
+                continue
+            words = {e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            if words & self.READS or any(isinstance(e, ast.Starred) for e in node.elts):
+                out.append(f'{name}:{node.lineno}')
+        return out
+
+    def scripts(self):
+        import glob
+        root = os.path.dirname(HERE)
+        for path in sorted(glob.glob(os.path.join(HERE, '**', '*.py'), recursive=True)
+                           + glob.glob(os.path.join(root, 'publisher', '*.py'))):
+            rel = os.path.relpath(path, root)
+            if os.path.basename(path).startswith('test_') or rel in self.LEFT_OUT:
+                continue
+            yield rel, path
+
+    def test_every_parsed_git_read_in_gates_and_publisher_starts_from_git_read(self):
+        found = []
+        for rel, path in self.scripts():
+            with open(path, encoding='utf-8') as f:
+                found += self.offenders(f.read(), rel)
+        self.assertEqual(found, [])
+
+    def test_the_guard_reads_the_scripts_it_names(self):
+        names = [rel for rel, _ in self.scripts()]
+        for want in ('gates/prepost_check.py', 'gates/presync_check.py', 'gates/pr_facts.py', 'gates/surfaces.py',
+                     'gates/gates.py', 'gates/netloc.py', 'gates/timeshift/timeshift.py', 'publisher/new_pr.py'):
+            self.assertIn(want, names)
+
+    def test_the_guard_flags_a_read_and_hidden_arguments_and_passes_the_prefix(self):
+        for src, want in (("sp.run(['git', 'diff', '--numstat'])", ['x.py:1']),
+                          ("sp.run(['git', '-c', 'a=b', 'grep', '-n'])", ['x.py:1']),
+                          ("sp.run(('git', 'status', '--porcelain'))", ['x.py:1']),
+                          ("sp.run(['git', *args])", ['x.py:1']),
+                          ("sp.run([*NL.GIT_READ, 'diff', '--numstat'])", []),
+                          ("sp.run(['git', 'rev-parse', 'HEAD'])", []),
+                          ("sp.run(['gh', 'pr', 'diff', '5'])", [])):
+            with self.subTest(src=src):
+                self.assertEqual(self.offenders(src), want)
+
+    def test_git_read_pins_the_two_settings(self):
+        self.assertEqual(NL.GIT_READ, ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}'))
+
 if __name__ == '__main__':
     unittest.main()

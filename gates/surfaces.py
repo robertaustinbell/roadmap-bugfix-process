@@ -196,7 +196,7 @@ def git(wt, *args):
     counts would no longer match its lines."""
     wt = G.safe_path(wt)
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
-    out = subprocess.run(["git", *args], cwd=wt, capture_output=True, env=env, check=True).stdout
+    out = subprocess.run([*NL.GIT_READ, *args], cwd=wt, capture_output=True, env=env, check=True).stdout
     return out.decode("utf-8", "replace")
 
 

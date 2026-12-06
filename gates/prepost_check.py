@@ -207,9 +207,9 @@ if base is not None:
     # Each changed file by its real name (self-run R20261205-4 D-2): -z ends every name with a NUL, so a space is part
     # of a name and no name comes back in git's quoted form.
     files = [f for f in sh([*_NL.GIT_READ, 'diff', '--name-only', '-z', f'{base}...HEAD'], cwd=W).split('\0') if f]
-    diff = sh(['git', *DIFF_U0, f'{base}...HEAD'], cwd=W)
+    diff = sh([*_NL.GIT_READ, *DIFF_U0, f'{base}...HEAD'], cwd=W)
     if STORY:   # the added AC lines in the story: house prose and universal claims read them too
-        story_diff = sh(['git', *DIFF_U0, f'{base}...HEAD', '--', STORY], cwd=W)
+        story_diff = sh([*_NL.GIT_READ, *DIFF_U0, f'{base}...HEAD', '--', STORY], cwd=W)
         added_ac = [t for sign, _, _, t in hunk_body(story_diff) if sign == '+' and re.search(r'\bAC\d+[a-z]?\b', t)]
         ac_ids_story = sorted(set(re.findall(r'\bAC(\d+[a-z]?)\b', ' '.join(l.split(':')[0] for l in added_ac))))
         prose('story', '\n'.join(added_ac))
@@ -480,7 +480,7 @@ def branch_unread(name, what, p):
 
 def git_read(args, unread, *named):
     """stdout of one git read of the maintainer's branches; None after the FAIL unread(*named, what, process) records."""
-    p = subprocess.run(['git', *args], cwd=W, capture_output=True, text=True)
+    p = subprocess.run([*_NL.GIT_READ, *args], cwd=W, capture_output=True, text=True)
     if p.returncode:
         return unread(*named, 'git ' + args[0], p)
     return p.stdout

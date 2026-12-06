@@ -15,6 +15,8 @@ import sys
 
 STORY = "docs/user-stories.md"
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)   # callers run python3 -I: netloc.py beside this file
+import netloc  # noqa: E402  (GIT_READ and hunk_body: the readers prepost_check.py uses)
 
 
 def load_new():
@@ -22,8 +24,6 @@ def load_new():
     src = open(f"{HERE}/prepost_check.py").read()
     start = src.index("_STORY_HEAD = re.compile(")
     end = src.index('# --- end of the story-label helpers')
-    sys.path.insert(0, HERE)   # callers run python3 -I
-    import netloc
     scope = {"re": re, "hunk_body": netloc.hunk_body}   # as prepost_check.py names it (self-run R20261205-4 D-45)
     exec(src[start:end], scope)  # noqa: S102  (our own file, read from a fixed path)
     return scope["taken_labels"]
@@ -55,7 +55,7 @@ def repo_dir(arg):
 def git(repo, *args):
     """git in the clone. A call that fails stops the replay: a ref it cannot read is not an empty history, and a
     count of refusals over nothing is not 0 refusals."""
-    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    r = subprocess.run([*netloc.GIT_READ, *args], cwd=repo, capture_output=True, text=True)
     if r.returncode != 0:
         why = (r.stderr.strip().splitlines() or [""])[0]
         sys.exit(f"replay_story_has: git {args[0]} failed (exit {r.returncode}): {why}")

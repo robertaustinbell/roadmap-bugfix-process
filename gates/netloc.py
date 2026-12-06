@@ -78,7 +78,7 @@ def numstat_rows(out):
 # no context line between them (count_revs stops reading a hunk at the first line that is not '-', '+' or '\\'),
 # whatever diff.interHunkContext says, and --no-textconv counts the file's own lines, not a diff driver's conversion.
 # --text: a code file git would call binary (a NUL byte in it) is counted line by line, not skipped.
-GIT_DIFF = ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text',
+GIT_DIFF = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text',   # after GIT_READ
             '--src-prefix=a/', '--dst-prefix=b/', '-M', '-U0', '--inter-hunk-context=0']
 
 
@@ -247,7 +247,7 @@ def _show(wt, rev, path):
 
 def count_revs(wt, old, new):
     """Net code lines between two revisions, each changed line judged against its whole file."""
-    diff = sp.run(['git', *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
+    diff = sp.run([*GIT_READ, *GIT_DIFF, '--end-of-options', _rev(old), _rev(new)], cwd=wt, capture_output=True,
                   check=True).stdout.decode('utf-8', 'replace')
     files, data_files = {}, set()
     old_path = new_path = path = None

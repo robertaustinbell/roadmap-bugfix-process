@@ -122,7 +122,7 @@ def sh(args, cwd=W, check=True):
 
 # ===== General checks: they read only the worktree, so they run on any repository and before any fetch.
 head = sh(['git', 'rev-parse', 'HEAD']).stdout.strip()
-if sh(['git', 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
+if sh([*NL.GIT_READ, 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
     res('FAIL', 'worktree has uncommitted changes to tracked files')
 
 if WANT:   # 2026-11-30: full or short sha; it must name the worktree HEAD
@@ -152,7 +152,7 @@ if main is None:
                 'tests did not run and this is not a pass. Set BASE_REF to the ref or sha the fix was cut from')
     sys.exit(report())
 
-mt = sh(['git', 'merge-tree', '--write-tree', '--name-only', main, head], check=False)
+mt = sh([*NL.GIT_READ, 'merge-tree', '--write-tree', '--name-only', main, head], check=False)
 if mt.returncode:
     paths = [l for l in mt.stdout.splitlines()[1:] if l and not l.startswith(('Auto-merging', 'CONFLICT'))]
     res('FAIL', f'HEAD conflicts with {BASE} {main[:12]} in: {", ".join(paths[:10]) or mt.stdout[-300:]} '
