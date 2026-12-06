@@ -248,12 +248,18 @@ Your task file may list leads: things the Mapper saw while mapping that looked w
 and a reason. The Mapper proved nothing about them.
 
 - **End every lead one of two ways.** Trace it as you would your own suspicion. It becomes a candidate, with
-  every field a candidate needs, or it becomes an entry in `fine.md` with the line that makes it fine.
+  every field a candidate needs, or it becomes an entry in `fine.md` with the line that makes it fine (a private
+  lead in `private/fine.md`, below).
 - **Record the outcome** in `run.json` `leads`: the lead as given, then `candidate <id>` or `fine`. A lead you
   did not get to is `not checked`, with the reason, and your run is then not a full run.
 - **A private lead** is given to you as a line number in `$RUN/map/private/LEADS.md`. That one file is the only
   thing under `map/private/` you open, and only that line. Everything you write about it follows
-  [Private candidates](#private-candidates), and `run.json` names it by its number only.
+  [Private candidates](#private-candidates), and `run.json` names it by its number only. A private lead that
+  ends fine is recorded in `$OUT/private/fine.md`, never in `fine.md`: its first line is `PRIVATE: security`, then
+  one entry per such lead, headed by the lead's number, with the line that makes it fine. Its `run.json` row is
+  the number and `fine`.
+  Why: in run R20261204-2 two Hunters found no named place for a private lead's fine reason, and each made up a
+  file of its own.
 - **Leads do not replace your method.** Do your card's own pass as well, unless your `--id` is `leads-$AREA`:
   that run checks the leads only, says so in `bounds`, and counts as no look at the area. Where your task file
   says no card can run on the lead's file here, read the code and its tests, run nothing you cannot run, and
@@ -445,6 +451,7 @@ which.
 | `fine.md` | What looked wrong and is fine, as proposals |
 | `run.json` | The run record: status, files read, checks, instruments, bounds, surprises |
 | `private/<id>.md` | One file per private candidate. Only if any |
+| `private/fine.md` | Why each private lead that ended fine is fine, by the lead's number ([Leads](#leads-from-the-mapper)). Only if any |
 | `probes/` | Probe files and their logs. Only if any. Nothing private here |
 
 ### orient.md

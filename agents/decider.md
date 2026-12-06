@@ -98,7 +98,7 @@ Why: in the 2026-12-01 dry run on a static site this page listed four roadmap fi
 
 | Input | Where | Notes |
 |---|---|---|
-| Candidates | `$RUN/hunt/<method>-<area>/`, one folder per Hunter, and `$RUN/hunt-superseded/<id>-attempt<n>/`, a Hunter run that was cut short and started again | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), and `private/<id>.md` for each private candidate. A cut-short run's candidates are candidates like any other: its status says the area was not looked at in full, not that what it wrote is wrong. Why: in dry run R20261202-1 such a run had written 3 candidates, and all 3 became proved items |
+| Candidates | `$RUN/hunt/<method>-<area>/`, one folder per Hunter, and `$RUN/hunt-superseded/<id>-attempt<n>/`, a Hunter run that was cut short and started again | What each Hunter wrote ([hunter.md](hunter.md#the-output)): `candidates.json`, `orient.md`, `fine.md` (its "looked wrong and is fine" proposals), `run.json` (its run status, files read and bounds), `private/<id>.md` for each private candidate, and `private/fine.md` for each private lead that ended fine. A cut-short run's candidates are candidates like any other: its status says the area was not looked at in full, not that what it wrote is wrong. Why: in dry run R20261202-1 such a run had written 3 candidates, and all 3 became proved items |
 | The map | `$RUN/map/`: `areas.json`, `safe-list.json`, `twins.json`, `coverage.json` | Shapes, harm reach, the files the loop may work in. Harm reach is a ceiling for ordering, never an item's class |
 | The run plan | `$RUN/MANIFEST.json`, or the path the Coordinator gives | Scope, and for a manual pass the kinds of finding asked for |
 | The known list | `$STATE_DIR/memory/known.json` | Everything the loop raised or fixed |
@@ -110,7 +110,7 @@ Why: in the 2026-12-01 dry run on a static site this page listed four roadmap fi
 | Items sent back | Named in your prompt file by the Coordinator | An item with a Fixer's or Question writer's `NOT-REPRODUCED.md`, a Question writer's `ALREADY-RULED.md`, an answer to its question, or a lead the Sweep re-checked. Route each again under [Routes](#routes) and [Giving up](#giving-up), and say in `reason` what sent it back. The Coordinator never re-routes an item itself |
 | The repo clone | The profile's field 1. On the roadmap repository: `$ROOT/repo` | Read only. On the roadmap repository `upstream` is DrBradStanfield/roadmap, `origin` is the owner's fork |
 | The pin | `$PIN` | The full commit of the base ref this run cut from (the maintainer's `main` on the roadmap repository) |
-| Mapper leads | Not yours to collect | The Coordinator gave each one to a Hunter, so a lead reaches you as that Hunter's candidate or its `fine.md` entry. A private candidate's id is `P-<method>-<area>-<n>` |
+| Mapper leads | Not yours to collect | The Coordinator gave each one to a Hunter, so a lead reaches you as that Hunter's candidate or its `fine.md` entry (a private lead's in `private/fine.md`). A private candidate's id is `P-<method>-<area>-<n>` |
 | Coach feedback | `python3 $KIT/scripts/coach/items.py open decider` | Advice only. It never overrides this page or the evidence bar. Reply to each item before you finish (`items.py reply`) |
 
 Read these before you start. Where one differs from this page, this page wins.
