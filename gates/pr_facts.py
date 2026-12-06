@@ -89,7 +89,10 @@ def merge_with(wt, head, pr):
 
 
 def latest_green(folder, wt, head):
-    """Counts from the newest green*.log, only if it was written after the head commit (else it may predate a test)."""
+    """Counts from the newest green*.log, only if it was written after the head commit (else it may predate a test).
+    A log that holds more than one test-run summary gives no counts, with a reason naming the log: which run the
+    counts belong to cannot be told from it, so none is picked. It is not a refusal: build() leaves the counts line
+    out and publishing goes on (2026-12-05, self-run R20261204-3 D-22 and its review repair)."""
     logs = sorted(glob.glob(f'{folder}/green*.log'), key=os.path.getmtime)
     if not logs:
         return None, 'no green*.log in the fix folder'
@@ -102,6 +105,8 @@ def latest_green(folder, wt, head):
     # at a non-space, so no two quantifiers compete for the same spaces (that backtracking was super-linear).
     files = re.findall(r'Test Files\s+(\S(?:.*?\S)?)\s*\(\d+\)', txt)
     tests = re.findall(r'^[^\S\n]*Tests\s+(\S(?:.*?\S)?)\s*\(\d+\)', txt, re.M)
+    if len(files) > 1 or len(tests) > 1:
+        return None, f'{os.path.basename(log)} holds {max(len(files), len(tests))} test-run summaries; no counts given'
     if not files or not tests:
         return None, f'{os.path.basename(log)} has no vitest summary'
     return f'test files {files[-1]}; tests {tests[-1]}', None

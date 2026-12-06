@@ -474,8 +474,11 @@ Run all of these on your head and save the output.
   If the change touches `tools/loop-push*`, say CI is the only check for that file.
   Why: the cause is the shell's git config, not the change. In the third dry run 41 of its 63 tests failed
   inside a role and passed outside one, and the Fixer found the cause by trial.
-- **Run the test files again after the final commit** and save that as the newest `green*.log`.
-  Why: the publisher only prints test counts from a log newer than the head commit.
+- **Run the test files again after the final commit** and save that as the newest `green*.log`, one run of the
+  test runner per log.
+  Why: the publisher only prints test counts from a log newer than the head commit, and the facts block gives no
+  counts from a log that holds two or more test-run summaries, since it cannot tell which run they belong to; the
+  PR then publishes with no counts line (2026-12-05).
 
 ### Guards and self-review
 

@@ -341,7 +341,9 @@ Why: a context loss then does not send you back to the three reports.
    or test changed;
    `git diff --check`; and the file-size ratchet test
    (`scripts/file-size-ratchet.test.ts`). Save the output as `green2.log` and `gates2.log`,
-   or the next number if those exist.
+   or the next number if those exist: the test files in `green2.log`, the type gates, `git diff --check` and the
+   ratchet test in `gates2.log`. The facts block gives no counts from a green log that holds two or more test-run
+   summaries, so run the test files in one run of the test runner where you can; the PR publishes either way.
    *Done when* every one passes and both logs are saved.
 6. **Commit once.** One new commit on top, a fast-forward of the reviewed commit. The
    message says what changed and why, with the finding ids, and states the whole
