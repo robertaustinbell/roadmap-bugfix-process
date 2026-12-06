@@ -76,6 +76,7 @@ class CloneWithAProvenanceFileBeside(T.Clone):
 for _base, _cls in ((T.Copy, CopyInsideARepo), (T.Clone, CloneWithAProvenanceFileBeside)):
     for _name in [n for n in dir(_base) if n.startswith('test_')]:
         setattr(_cls, _name, None)   # the harness only: its own rows run in tests/test_tools.py
+del _base, _cls, _name               # a TestCase class left at module level would be run again here
 
 
 if __name__ == '__main__':
