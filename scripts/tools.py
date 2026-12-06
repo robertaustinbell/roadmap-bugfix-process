@@ -18,7 +18,7 @@ How each kind is checked and brought up to date:
 - A folder that is a git clone (or sits inside one): installed = HEAD; latest = the remote's head of the branch it
   tracks (`git ls-remote`). Update: `git fetch`, then a fast-forward only. A clone with local changes, or whose
   history does not lead to the new head, is refused and left as it is. A folder inside a repository it is not the
-  top of, with a PROVENANCE file beside it, is a copy (below), and that repository is never fetched or moved.
+  top of, with any PROVENANCE file beside it, is a copy (below), and that repository is never fetched or moved.
 - A folder that is an unmodified copy of a folder of a repository, with a file `PROVENANCE-*.md` beside it that names
   the source (a line `Source: <url>`), the folder inside it (`Folder: <path>`) and the commit (40 hex digits):
   latest = upstream HEAD. Update: a fresh clone of upstream, a check that the copy is still the folder at its
@@ -27,7 +27,8 @@ How each kind is checked and brought up to date:
   .old- folder is deleted only after the PROVENANCE file names the new commit. Either folder still there (an update
   stopped part way) is refused before anything is read, and a tool folder that is missing beside one is an error
   that names it. File names are read as git stores them (`-z`, no quoting); a name in either commit that is not a
-  plain path inside the folder is refused before anything is written.
+  plain path inside the folder is refused before anything is written. Two or more PROVENANCE-*.md files beside the
+  folder, not exactly one of them naming it, are refused: which one is its own cannot be told, and nothing is touched.
 - Neither: its version cannot be told, and it is not changed (a NOTE).
 For a skill folder the files that changed are listed.
 
@@ -289,19 +290,29 @@ def clone(t, r, folder, top, mode):
 
 # ---- a copy with a PROVENANCE file
 
-def provenance(folder):
-    """(path, text) of the PROVENANCE-*.md beside the folder: the only one there, or the one whose name holds the
-    folder's name. ('', '') when there is none or the choice is not clear. A parent folder that cannot be listed
+def provenance_names(folder):
+    """The names of the PROVENANCE-*.md files beside the folder, sorted. A parent folder that cannot be listed
     raises: what is beside the folder is unknown, never "none" (the tool is then an error, look_safely)."""
-    parent, base = os.path.dirname(folder), os.path.basename(folder)
     try:
-        names = sorted(n for n in os.listdir(parent) if n.startswith('PROVENANCE-') and n.endswith('.md'))
+        names = os.listdir(os.path.dirname(folder))
     except FileNotFoundError:
-        return '', ''
-    pick = names if len(names) == 1 else [n for n in names if base in n]
+        return []
+    return sorted(n for n in names if n.startswith('PROVENANCE-') and n.endswith('.md'))
+
+
+def provenance_pick(folder, names):
+    """The names among names that are the folder's own PROVENANCE file: the only one there, else each whose name
+    holds the folder's name. The choice is clear only when exactly one is left."""
+    return names if len(names) == 1 else [n for n in names if os.path.basename(folder) in n]
+
+
+def provenance(folder):
+    """(path, text) of the folder's own PROVENANCE-*.md (provenance_pick). ('', '') when there is none or the choice
+    is not clear; provenance_names() tells the two apart. A parent folder that cannot be listed raises."""
+    pick = provenance_pick(folder, provenance_names(folder))
     if len(pick) != 1:
         return '', ''
-    path = os.path.join(parent, pick[0])
+    path = os.path.join(os.path.dirname(folder), pick[0])
     with open(path, encoding='utf-8', errors='replace') as f:
         return path, f.read()
 
@@ -373,6 +384,13 @@ def writable(folder):
 
 def copy(t, r, folder, mode):
     path, text = provenance(folder)
+    names = provenance_names(folder) if not path else []
+    if names:     # self-run R20261205-4 D-16, review repair: which file is the folder's own cannot be told
+        r.kind, r.action = 'unknown', 'refused'
+        r.note = (f'{len(names)} PROVENANCE-*.md files are beside it and '
+                  f'{"more than one" if provenance_pick(folder, names) else "none"} names the folder '
+                  f'({", ".join(names[:5])}): which one is its own cannot be told, so it was not checked or changed')
+        return
     if not path:
         r.kind, r.action = 'unknown', 'not changed'
         r.note = ('neither a git clone nor a copy with one PROVENANCE-*.md beside it: its version cannot be told, '
@@ -500,11 +518,12 @@ def look(t, mode, get):
         return r
     folder = os.path.realpath(folder)
     top = clone_top(folder)
-    # A folder inside a repository it is not the top of, with a PROVENANCE file beside it, is a copy: the repository
+    # A folder inside a repository it is not the top of, with any PROVENANCE file beside it, is a copy: the repository
     # around it (a dotfiles or project repository) is not the tool's, and is never fetched or moved (self-run
-    # R20261205-4 D-16). A folder that is the top of its clone, or one inside a clone with no PROVENANCE file beside
-    # it, is a clone.
-    if top and (top == folder or not provenance(folder)[0]):
+    # R20261205-4 D-16). Two or more such files, not exactly one naming the folder, still make it a copy, which copy()
+    # refuses (D-16, review repair). A folder that is the top of its clone, or one inside a clone with no PROVENANCE
+    # file beside it, is a clone.
+    if top and (top == folder or not provenance_names(folder)):
         clone(t, r, folder, top, mode)
     else:
         copy(t, r, folder, mode)
