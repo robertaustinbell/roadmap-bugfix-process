@@ -234,6 +234,22 @@ class FailedReads(Base):
         self.assertEqual(self.save('--only', 'open-prs')[0], 1)
         self.assertEqual(self.listing(), ['READ-AT.txt', 'open-prs.json.exit'])
 
+    def test_a_list_read_that_prints_json_that_is_not_a_list_is_a_failed_read(self):
+        # `{}` is not an empty list: neither list is written (self-run R20261205-4 D-36). open-prs.json, a list the
+        # gate reads, gets a receipt of 1; issues.json has no receipt on a read of GitHub.
+        for only, key, name, left in (('open-prs', 'pr list', 'open-prs.json', ['READ-AT.txt', 'open-prs.json.exit']),
+                                      ('issues', 'issue list', 'issues.json', ['READ-AT.txt'])):
+            for text in ('{}', '5'):
+                with self.subTest(read=key, text=text):
+                    shutil.rmtree(self.sd, True)
+                    self.gh.answers[key] = text
+                    rc, out = self.save('--only', only)
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn('FAILED: ' + name, out)
+                    self.assertEqual(self.listing(), left)
+                    if only == 'open-prs':
+                        self.assertEqual(self.read('open-prs.json.exit'), '1\n')
+
 
 class NoRemote(Base):
     def test_no_fetch_writes_none_by_fact_and_calls_nothing(self):
