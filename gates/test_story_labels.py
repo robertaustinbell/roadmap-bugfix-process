@@ -19,7 +19,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def _load():
     src = open(os.path.join(HERE, 'prepost_check.py')).read()
     s, e = src.index('_STORY_HEAD = re.compile('), src.index('# --- end of the story-label helpers')
-    ns = {'re': re}
+    import sys
+    sys.path.insert(0, HERE)
+    import netloc
+    ns = {'re': re, 'hunk_body': netloc.hunk_body}   # as prepost_check.py names it (self-run R20261205-4 D-45)
     exec(src[s:e], ns)  # noqa: S102  (our own file, fixed path)
     return ns
 
@@ -215,6 +218,62 @@ class Holds(unittest.TestCase):
         self.assertEqual(taken_labels('', BASE, BASE, BASE), [])
         self.assertEqual(check('', BASE), [])          # no story on the base: nothing is taken
         self.assertEqual(taken_labels(udiff(BASE, ''), '', BASE, BASE), [])  # story deleted / renamed away
+
+
+class HunkCounts(unittest.TestCase):
+    """Self-run R20261205-4 D-45: the lines of a hunk are counted by its @@ header, so a story line whose own text starts
+    with '--' or '++' is a line of the story like any other, not a '---' or '+++' file header."""
+    B_REMOVED = '# T\n## US-5 a\n- AC1: x\n-- old note one\n-- old note two\n## US-6 b\n- AC1: y\n'
+    H_EDITED = '# T\n## US-5 a\n- AC1: x\n## US-6 b renamed\n- AC1: y changed\n'
+    B_TAKEN = '# T\n## US-5 a\n- AC1: x\n## US-6 b\n- AC1: y\n- AC2: w\n'
+    H_ADDED = '# T\n## US-5 a\n- AC1: x\n++ n1\n++ n2\n## US-6 b renamed\n- AC2: z\n- AC1: y\n- AC2: w\n'
+
+    def test_an_edited_criterion_after_removed_lines_starting_with_two_dashes_is_not_new(self):
+        self.assertEqual(new_labels(udiff(self.B_REMOVED, self.H_EDITED), self.H_EDITED, self.B_REMOVED), [])
+
+    def test_a_new_criterion_after_removed_lines_starting_with_two_dashes_is_read(self):
+        head = self.H_EDITED + '- AC2: new\n'
+        self.assertEqual(new_labels(udiff(self.B_REMOVED, head), head, self.B_REMOVED), [('6', '2')])
+
+    def test_control_an_edited_criterion_after_removed_plain_lines_is_not_new(self):
+        base = self.B_REMOVED.replace('-- old', 'old')
+        self.assertEqual(new_labels(udiff(base, self.H_EDITED), self.H_EDITED, base), [])
+
+    def test_an_id_the_story_has_added_after_lines_starting_with_two_pluses_is_refused(self):
+        self.assertEqual(check(self.B_TAKEN, self.H_ADDED), [('6', '2')])
+
+    def test_control_an_id_the_story_has_added_after_plain_lines_is_refused(self):
+        self.assertEqual(check(self.B_TAKEN, self.H_ADDED.replace('++ n', 'n')), [('6', '2')])
+
+    def test_a_line_after_the_hunk_is_not_read_as_part_of_it(self):
+        d = '@@ -3,0 +4 @@\n+- AC2: z\n+- AC3: not in the hunk\n'
+        self.assertEqual(new_labels(d, self.B_TAKEN.replace('- AC2: w\n', '- AC2: z\n'), self.B_TAKEN), [('6', '2')])
+
+    def test_story_lines_are_numbered_as_git_numbers_them(self):
+        """A form feed or a U+2028 inside a story line does not end it: git ends a line at '\\n' only."""
+        for mark in ('\x0c', '\u2028'):
+            with self.subTest(mark=repr(mark)):
+                head = self.B_TAKEN.replace('# T\n', f'# T\na{mark}b{mark}c\n').replace('## US-6 b\n', '## US-6 b\n- AC2: again\n')
+                base = self.B_TAKEN.replace('# T\n', f'# T\na{mark}b{mark}c\n')
+                self.assertEqual(check(base, head), [('6', '2')])
+
+    def test_control_story_lines_with_no_such_mark_are_numbered_as_git_numbers_them(self):
+        head = self.B_TAKEN.replace('# T\n', '# T\na b c\n').replace('## US-6 b\n', '## US-6 b\n- AC2: again\n')
+        self.assertEqual(check(self.B_TAKEN.replace('# T\n', '# T\na b c\n'), head), [('6', '2')])
+
+    def test_a_hunk_with_no_count_holds_one_line(self):
+        d = '@@ -5 +5 @@\n-- AC1: y\n+- AC2: z\n+- AC4: not in the hunk\n'
+        head = self.B_TAKEN.replace('- AC1: y', '- AC2: z')
+        self.assertEqual(new_labels(d, head, self.B_TAKEN), [('6', '2')])
+
+    def test_a_file_header_ends_a_hunk_whose_counts_are_not_used_up(self):
+        d = '@@ -5,0 +6,2 @@\n+- AC2: z\ndiff --git a/x b/x\n+- AC4: another file\n'
+        head = self.B_TAKEN.replace('- AC1: y\n', '- AC1: y\n- AC2: z\n- AC4: q\n')
+        self.assertEqual(new_labels(d, head, self.B_TAKEN), [('6', '2')])
+
+    def test_lines_after_a_no_newline_marker_are_read(self):
+        base = self.B_TAKEN.rstrip('\n')
+        self.assertEqual(check(base, base + '\n- AC1: again'), [('6', '1')])
 
 
 class ReplayReads(unittest.TestCase):

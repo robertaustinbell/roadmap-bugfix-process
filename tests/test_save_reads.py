@@ -371,6 +371,51 @@ class UserDiffSettings(Base):
                         git(self.clone, 'config', '--unset', c[0])
 
 
+class BranchFileNames(Base):
+    """Self-run R20261205-4 D-18: the story_diff of each saved branch names a file that holds that branch's own story
+    diff, also for two branch names that differ only by '/' against '-'. A name that has no other branch's file keeps
+    the file name it had."""
+    def add_branch(self, name, line):
+        seed = os.path.join(self.tmp, 'seed')
+        git(seed, 'checkout', '-q', '-b', name, 'main')
+        with open(os.path.join(seed, STORY), 'a') as f:
+            f.write(line)
+        git(seed, 'commit', '-q', '-am', name)
+        git(seed, 'push', '-q', self.up, f'{name}:{name}')
+        git(seed, 'checkout', '-q', 'main')
+
+    def rows(self):
+        return {r['name']: r for r in json.loads(self.read('branches.json'))}
+
+    def test_two_names_that_differ_only_by_slash_or_dash_each_keep_their_own_diff(self):
+        self.add_branch('claude/fix/x', '- AC3 three\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertEqual(rc, 0, out)
+        rows = self.rows()
+        self.assertEqual(rows['claude/fix-x']['story_diff'], 'branches/claude-fix-x.diff')
+        other = rows['claude/fix/x']['story_diff']
+        self.assertNotEqual(other, 'branches/claude-fix-x.diff')
+        self.assertIn('+- AC2 two', self.read('branches/claude-fix-x.diff'))
+        self.assertNotIn('+- AC3 three', self.read('branches/claude-fix-x.diff'))
+        self.assertIn('+- AC3 three', self.read(other))
+        self.assertNotIn('+- AC2 two', self.read(other))
+
+    def test_control_a_name_with_no_twin_keeps_its_file_name(self):
+        self.add_branch('claude/fix-y', '- AC3 three\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.rows()['claude/fix-y']['story_diff'], 'branches/claude-fix-y.diff')
+
+    def test_a_second_file_name_another_branch_has_taken_is_a_failed_read(self):
+        import hashlib
+        self.add_branch('claude/fix/x', '- AC3 three\n')
+        self.add_branch('claude/fix-x-' + hashlib.sha256(b'claude/fix/x').hexdigest()[:12], '- AC4 four\n')
+        rc, out = self.save('--only', 'branches')
+        self.assertNotEqual(rc, 0, out)
+        self.assertEqual(self.read('branches.json.exit'), '1\n')
+        self.assertFalse(os.path.exists(os.path.join(self.out, 'branches.json')))
+
+
 class TheGateReadsWhatWasSaved(Base):
     def test_prepost_check_shapes(self):
         """The same shape checks gates/prepost_check.py applies to open-prs.json and branches.json."""

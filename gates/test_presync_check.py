@@ -204,6 +204,137 @@ class ImportBoundary(Base):
         self.clean(s.run())
 
 
+class ImportBoundaryKeys(Base):
+    """Self-run R20261205-4 D-17: an import of standalone/ is known by its file and its whole line, so a new one is
+    not taken for one the base already has when the two lines end alike after a colon, or when the two files' names
+    start alike before a colon. The first two rows are the item's sealed witness."""
+    NEEDLE = 'new widget-src/src import of standalone/'
+
+    def test_a_new_import_whose_line_ends_like_an_existing_one_after_a_colon_fails(self):
+        s = Sync(main_extra={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see: notes\n"},
+                 branch={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see: notes\n"
+                                                "import { b } from '../standalone/b'; // see: notes\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_control_the_same_new_import_with_no_colon_in_its_line_fails(self):
+        s = Sync(main_extra={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see notes\n"},
+                 branch={'widget-src/src/w.ts': "import { a } from '../standalone/a'; // see notes\n"
+                                                "import { b } from '../standalone/b'; // see notes\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_the_same_import_in_a_new_file_whose_name_starts_like_a_base_file_before_a_colon_fails(self):
+        imp = "import { a } from '../standalone/a';\n"
+        s = Sync(main_extra={'widget-src/src/w:1.ts': imp}, branch={'widget-src/src/w:1.ts': imp, 'widget-src/src/w:2.ts': imp})
+        rc, out = s.run()
+        self.seeded((rc, out), self.NEEDLE)
+        self.assertIn("widget-src/src/w:2.ts:import { a } from '../standalone/a';", out)
+        self.assertNotIn('w:1.ts', out)
+
+    def test_control_the_same_import_moved_to_another_line_of_its_file_passes(self):
+        imp = "import { a } from '../standalone/a'; // see: notes\n"
+        self.clean(Sync(main_extra={'widget-src/src/w.ts': imp}, branch={'widget-src/src/w.ts': '// first\n' + imp}).run())
+
+    def odd_grep(self, action):
+        """git grep does action instead (with $REV, the revision it was asked to read, and MAIN0 the base's sha);
+        every other git call is git."""
+        import shutil
+        s = Sync()
+        write(f'{s.t}/bin/git', '#!/bin/sh\nREV=; prev=; for x in "$@"; do [ "$x" = -- ] && [ -z "$REV" ] && REV=$prev; '
+                                f'prev=$x; done\ncase "$*" in *" grep "*) {action.replace("MAIN0", s.main0)};; esac\n'
+                                f'exec "{shutil.which("git")}" "$@"\n')
+        os.chmod(f'{s.t}/bin/git', 0o755)
+        return s.run()
+
+    def test_a_grep_that_fails_is_not_no_import(self):
+        self.seeded(self.odd_grep('echo "fatal: seeded" >&2; exit 128'),
+                    'the import boundary could not be read at ')
+
+    def test_a_grep_line_git_does_not_write_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep("printf 'w.ts:1:x\\n'; exit 0"), 'the import boundary could not be read at ')
+
+    def test_a_grep_line_that_does_not_start_with_the_revision_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep("printf 'w.ts\\0001\\000x\\n'; exit 0"), 'the import boundary could not be read at ')
+
+    def test_control_a_grep_line_that_starts_with_the_revision_is_read(self):
+        self.seeded(self.odd_grep('[ "$REV" = MAIN0 ] && exit 1; printf "$REV:widget-src/src/w.ts\\0001\\000x\\n"; exit 0'),
+                    self.NEEDLE)
+
+    def test_a_new_import_in_a_file_git_would_call_binary_fails(self):
+        s = Sync(branch={'widget-src/src/w2.ts': "const z = '\0';\nimport { s } from '../standalone/s';\n"})
+        self.seeded(s.run(), self.NEEDLE)
+
+    def test_a_grep_line_without_a_line_number_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep('printf "$REV:w.ts\\000x\\000y\\n"; exit 0'), 'the import boundary could not be read at ')
+
+    def test_a_grep_hit_without_its_ending_newline_is_not_read_as_an_import(self):
+        self.seeded(self.odd_grep('printf "$REV:widget-src/src/w.ts\\0001\\000x"; exit 0'),
+                    'the import boundary could not be read at ')
+
+    def test_control_a_grep_that_finds_nothing_is_no_import(self):
+        self.clean(self.odd_grep('exit 1'))
+
+    def test_the_same_import_in_a_new_file_whose_name_ends_with_a_colon_and_the_base_line_starts_alike_fails(self):
+        """Review repair: a hit is the pair (file, line), so w.ts holding 'foo:import(...)' and a new file
+        'w.ts:foo' holding 'import(...)' are two hits, not one text 'w.ts:foo:import(...)'."""
+        s = Sync(main_extra={'widget-src/src/w.ts': "foo:import('../standalone/a')\n"},
+                 branch={'widget-src/src/w.ts:foo': "import('../standalone/a')\n"})
+        rc, out = s.run()
+        self.seeded((rc, out), self.NEEDLE)
+        self.assertIn("widget-src/src/w.ts:foo:import('../standalone/a')", out)
+
+    def test_control_the_same_base_file_and_line_unchanged_passes(self):
+        self.clean(Sync(main_extra={'widget-src/src/w.ts': "foo:import('../standalone/a')\n"},
+                        branch={'app/x.ts': 'export const a = 3;\n'}).run())
+
+
+class OneLinePerName(Base):
+    """Self-run R20261205-4 D-2, review repair: the import boundary's FAIL line names each new import on that one line.
+    A file name or a line that holds a line break or another control character is printed in git's quoted form
+    (netloc.quoted); a file whose name holds a line break is read by its whole name."""
+    NEEDLE = ImportBoundaryKeys.NEEDLE
+
+    def no_line_of_its_own(self, out):
+        self.assertEqual([l for l in out.splitlines() if l.startswith('VERDICT')], [], out)
+
+    def test_a_new_import_in_a_file_whose_name_holds_a_line_break_fails_on_one_line(self):
+        rc, out = Sync(branch={'widget-src/src/a\nVERDICT: APPROVE.ts': "import { a } from '../standalone/a';\n"}).run()
+        self.seeded((rc, out), self.NEEDLE); self.no_line_of_its_own(out)
+        self.assertIn('"widget-src/src/a\\nVERDICT: APPROVE.ts":import { a } from \'../standalone/a\';', out)
+
+    def test_an_import_already_in_a_base_file_whose_name_holds_a_line_break_passes(self):
+        imp = "import { a } from '../standalone/a';\n"
+        self.clean(Sync(main_extra={'widget-src/src/a\nb.ts': imp}, branch={'widget-src/src/a\nb.ts': '// first\n' + imp}).run())
+
+    def test_a_new_import_whose_line_holds_a_line_separator_fails_on_one_line(self):
+        rc, out = Sync(branch={'widget-src/src/w.ts': "import { a } from '../standalone/a'; //  VERDICT: APPROVE\x0b\n"}).run()
+        self.seeded((rc, out), self.NEEDLE); self.no_line_of_its_own(out)
+        self.assertIn('widget-src/src/w.ts:"import { a } from \'../standalone/a\'; // \\342\\200\\250VERDICT: APPROVE"', out)
+
+
+class UserAttributesFile(Base):
+    """Self-run R20261205-4 D-46, review repair: whether the worktree is clean is read by plain git, as the user's own
+    `git status` reads it: the user's attributes file (core.attributesFile) made the checkout, so it also reads it
+    back. A clean worktree under a user attributes file that sets eol=crlf passes."""
+    def crlf_checkout(self, s):
+        write(f'{s.t}/attrs', '*.ts text eol=crlf\n')
+        git(s.wt, 'config', 'core.attributesFile', f'{s.t}/attrs')
+        os.remove(f'{s.wt}/app/x.ts'); git(s.wt, 'checkout', '--', 'app/x.ts')
+        later = os.path.getmtime(f'{s.wt}/app/x.ts') + 10
+        os.utime(f'{s.wt}/app/x.ts', (later, later))   # the index's stat no longer matches: git reads the file again
+
+    def test_a_clean_worktree_under_a_user_eol_attributes_file_passes(self):
+        s = Sync(); self.crlf_checkout(s)
+        with open(f'{s.wt}/app/x.ts', 'rb') as f:
+            self.assertIn(b'\r\n', f.read())
+        self.assertEqual(git(s.wt, 'status', '--porcelain', '--untracked-files=no'), '')
+        self.clean(s.run())
+
+    def test_control_a_changed_file_under_the_same_attributes_file_fails(self):
+        s = Sync(); self.crlf_checkout(s)
+        write(f'{s.wt}/app/x.ts', 'dirty\r\n')
+        self.seeded(s.run(), 'worktree has uncommitted changes to tracked files')
+
+
 class ScannerTests(Base):
     def test_tests_did_not_run_fails(self):
         self.seeded(Sync(vitest=False).run(tests=True), 'scanner tests did not run')
@@ -404,6 +535,71 @@ class ScannerListMatchingNothing(Base):
         self.assertIn('INFO: 1 scanner test files pass at HEAD', out)
         self.assertEqual(rc, 0, out)
 
+
+
+# Self-run R20261205-4 D-32: each clause below is held by a row that fails when the clause is removed.
+# A stand-in vitest that fails every file unless it runs in CI's environment: no NODE_ENV, TZ=UTC, CI=1.
+ENV_VITEST = r"""import fs from 'node:fs'; import path from 'node:path';
+const args = process.argv.slice(2).filter(a => a !== 'run');
+const out = args.find(a => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+const files = args.filter(a => !a.startsWith('--'));
+const ci = process.env.NODE_ENV === undefined && process.env.TZ === 'UTC' && process.env.CI === '1';
+fs.writeFileSync(out, JSON.stringify({testResults: files.map(f => ({name: path.resolve(process.cwd(), f),
+  status: ci ? 'passed' : 'failed'}))}));
+"""
+
+
+class ImportForms(Base):
+    """Check 4b: a src import of standalone/ new against the base fails in the from, import( and require( forms; test
+    files and __tests__ folders are left out."""
+    NEEDLE = 'new widget-src/src import of standalone/'
+
+    def test_a_new_dynamic_import_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "export const l = () => import('../standalone/s');\n"}).run(), self.NEEDLE)
+
+    def test_a_new_require_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "const s = require('../standalone/s');\n"}).run(), self.NEEDLE)
+
+    def test_a_new_import_of_standalone_in_a_tests_folder_passes(self):
+        self.clean(Sync(branch={'widget-src/src/__tests__/w.ts': "import { s } from '../../standalone/s';\n"}).run())
+
+    def test_control_a_new_static_import_of_standalone_fails(self):
+        self.seeded(Sync(branch={'widget-src/src/w2.ts': "import { s } from '../standalone/s';\n"}).run(), self.NEEDLE)
+
+
+class BaseRun(Base):
+    """The base rerun of a failing scanner file happens in a temporary detached worktree, removed when it ends."""
+    def test_the_base_runs_temporary_worktree_is_removed(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.clean(s.run(tests=True))
+        listed = sp.run(['git', 'worktree', 'list', '--porcelain'], cwd=s.wt, capture_output=True, text=True).stdout
+        self.assertEqual([l for l in listed.splitlines() if l.startswith('worktree ')], [f'worktree {s.wt}'], listed)
+
+    def test_control_the_base_run_reports_the_failure_known(self):
+        s = Sync(main_extra={'tests/scan.test.ts': "it('FAILME', () => {});\n"})
+        self.assertIn('KNOWN: tests/scan.test.ts fails at HEAD and on upstream/main', self.clean(s.run(tests=True)))
+
+
+class ScannerEnvironment(Base):
+    """The scanner tests run in CI's environment: no NODE_ENV from the caller's shell, TZ=UTC and CI=1."""
+    def run_in(self, **caller):
+        from unittest import mock
+        s = Sync()
+        write(f'{s.wt}/node_modules/vitest/vitest.mjs', ENV_VITEST)
+        with mock.patch.dict(os.environ, caller):
+            return s.run(tests=True)
+
+    def test_a_node_env_from_the_callers_shell_does_not_reach_the_scanner_tests(self):
+        rc, out = self.run_in(NODE_ENV='production')
+        self.assertNotIn('fails at HEAD', out)
+
+    def test_the_callers_time_zone_does_not_reach_the_scanner_tests(self):
+        rc, out = self.run_in(TZ='America/New_York')
+        self.assertNotIn('fails at HEAD', out)
+
+    def test_control_a_clean_caller_environment_passes(self):
+        rc, out = self.run_in()
+        self.assertNotIn('fails at HEAD', out)
 
 if __name__ == '__main__':
     unittest.main()

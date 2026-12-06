@@ -42,6 +42,7 @@ if __name__ == '__main__':
     loopenv.load()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # callers run python3 -I
 import gates as G  # noqa: E402  (safe_path / checked: the arguments are agent-chosen)
+import netloc as NL  # noqa: E402  (GIT_READ: the one start of a git read whose output is parsed)
 
 ROOT = os.environ.get('ROOT', os.path.expanduser('~/Projects/roadmap-contributions'))   # public kit: local paths come from env
 NODE_BIN = G.NODE_BIN   # NODE_BIN_DIR when set, else $ROOT/tools/node22 (gates.py)
@@ -121,6 +122,8 @@ def sh(args, cwd=W, check=True):
 
 # ===== General checks: they read only the worktree, so they run on any repository and before any fetch.
 head = sh(['git', 'rev-parse', 'HEAD']).stdout.strip()
+# Plain git, as the user's own `git status` (self-run R20261205-4 D-46, review repair): the user's attributes file
+# (core.attributesFile) wrote the checkout, so it reads it back; without it a clean eol=crlf checkout reads as changed.
 if sh(['git', 'status', '--porcelain', '--untracked-files=no']).stdout.strip():
     res('FAIL', 'worktree has uncommitted changes to tracked files')
 
@@ -151,7 +154,7 @@ if main is None:
                 'tests did not run and this is not a pass. Set BASE_REF to the ref or sha the fix was cut from')
     sys.exit(report())
 
-mt = sh(['git', 'merge-tree', '--write-tree', '--name-only', main, head], check=False)
+mt = sh([*NL.GIT_READ, 'merge-tree', '--write-tree', '--name-only', main, head], check=False)
 if mt.returncode:
     paths = [l for l in mt.stdout.splitlines()[1:] if l and not l.startswith(('Auto-merging', 'CONFLICT'))]
     res('FAIL', f'HEAD conflicts with {BASE} {main[:12]} in: {", ".join(paths[:10]) or mt.stdout[-300:]} '
@@ -180,9 +183,26 @@ BOUNDARY = r"""from ['"](\.\./)+standalone/|import\(['"](\.\./)+standalone/|requ
 
 
 def boundary_hits(rev):
-    g = sh(['git', 'grep', '-n', '-E', BOUNDARY, rev, '--', 'widget-src/src', ':!*.test.*', ':!**/__tests__/**'],
-           check=False)
-    return {l.split(':', 1)[1].split(':', 1)[0] + ':' + l.rsplit(':', 1)[-1].strip() for l in g.stdout.splitlines() if l}
+    """{(path, line)} for each src import of standalone/ at rev: its file and its whole line, kept as a pair (self-run
+    R20261205-4 D-17 and its review repair), so a colon in either is part of it and no two hits share a key. git
+    grep -z writes each hit as 'rev:path', NUL, the line number, NUL, the line, newline: a name may hold a newline and
+    a line may hold a NUL, so each hit is read field by field. A grep that fails (exit 2 or more), or a hit it does
+    not write so, stops the gate, since it is not "no import"."""
+    g = sh([*NL.GIT_READ, 'grep', '-z', '-n', '--text', '-E', BOUNDARY, rev, '--', 'widget-src/src', ':!*.test.*',
+            ':!**/__tests__/**'], check=False)
+    if g.returncode > 1:
+        stop(f'the import boundary could not be read at {rev[:12]} (git grep: {g.stderr.strip()[:200]})')
+    hits, out, i = set(), g.stdout, 0
+    while i < len(out):
+        a = out.find('\0', i)
+        b = out.find('\0', a + 1) if a >= 0 else -1
+        e = out.find('\n', b + 1) if b >= 0 else -1
+        name, n = out[i:a], out[a + 1:b]
+        if e < 0 or not name.startswith(f'{rev}:') or not n.isdigit():
+            stop(f'the import boundary could not be read at {rev[:12]}: git grep wrote {out[i:i + 120]!r}')
+        hits.add((name[len(rev) + 1:], out[b + 1:e].strip()))
+        i = e + 1
+    return hits
 
 
 if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returncode:
@@ -190,7 +210,10 @@ if sh(['git', 'cat-file', '-e', f'{head}:widget-src/src'], check=False).returnco
 else:
     new_hits = sorted(boundary_hits(head) - boundary_hits(main))
     if new_hits:
-        res('FAIL', f'new widget-src/src import of standalone/ (src must not import standalone): {"; ".join(new_hits[:5])}')
+        # Each hit on this one line (self-run R20261205-4 D-2, review repair): a name or a line with a line break or
+        # another control character is written in git's quoted form.
+        res('FAIL', 'new widget-src/src import of standalone/ (src must not import standalone): '
+                    + '; '.join(f'{NL.quoted(p)}:{NL.quoted(t)}' for p, t in new_hits[:5]))
 
 
 def vitest(cwd, files):

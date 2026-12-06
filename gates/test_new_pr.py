@@ -235,6 +235,28 @@ class Worktree(Base):
         f = Folder(); TP.write(f'{f.wt}/app/x.ts', 'export const a = 3;\n')
         self.refused(f.publish(), 'worktree dirty')
 
+    def crlf_checkout(self, wt, t):
+        """Self-run R20261205-4 D-46, review repair: the user's attributes file sets eol=crlf, and app/x.ts is checked
+        out again under it and touched, so git reads it again."""
+        TP.write(f'{t}/attrs', '*.ts text eol=crlf\n')
+        TP.git(wt, 'config', 'core.attributesFile', f'{t}/attrs')
+        os.remove(f'{wt}/app/x.ts'); TP.git(wt, 'checkout', '--', 'app/x.ts')
+        later = os.path.getmtime(f'{wt}/app/x.ts') + 10
+        os.utime(f'{wt}/app/x.ts', (later, later))
+
+    def test_a_clean_worktree_under_a_user_eol_attributes_file_is_clean(self):
+        """Whether the worktree is clean is read by plain git, as the user's own `git status` reads it."""
+        f = TP.Fix(); self.crlf_checkout(f.wt, f.t)
+        with open(f'{f.wt}/app/x.ts', 'rb') as fh:
+            self.assertIn(b'\r\n', fh.read())
+        publisher().clean(f.wt)
+
+    def test_control_a_changed_file_under_the_same_attributes_file_is_refused(self):
+        f = TP.Fix(); self.crlf_checkout(f.wt, f.t)
+        TP.write(f'{f.wt}/app/x.ts', 'export const a = 3;\r\n')
+        with self.assertRaisesRegex(G.GateError, 'worktree dirty'):
+            publisher().clean(f.wt)
+
     def test_head_mismatch_is_refused(self):
         f = Folder()
         TP.write(f'{f.folder}/STATE.json', json.dumps({'worktree': f.wt, 'branch': 'fix/x', 'head': f.other}))

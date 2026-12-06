@@ -31,7 +31,8 @@ What it writes, and from which command:
         --own-prs one for each open pull request whose author is GH_FORK_OWNER.
   pr-diffs/<n>.diff
         `gh pr diff <n> -R <repo>` for each open pull request whose files hold the story file or a --touch path.
-  branches.json, branches.json.exit, branches/<name with / as ->.diff
+  branches.json, branches.json.exit, branches/<name with / as ->.diff (when another branch already has that file,
+        -<the first 12 hex digits of the name's SHA-256> comes before .diff, so each file holds one branch's diff)
         After `git fetch --prune <remote> refs/heads/<pattern>:refs/remotes/<remote>/<pattern>` in the clone: one
         entry per branch with name, sha, committed (Unix seconds), date (ISO 8601) and story_diff. story_diff is null
         when `git diff -U100000 --no-color --no-ext-diff --no-textconv --text <base>...<branch> -- <story file>`
@@ -121,6 +122,7 @@ BASE_REF, UPSTREAM_REMOTE, NO_FETCH, PRIVATE_BY_FILE, RELEASE_GUARD. Unset, the 
 import argparse
 import csv
 import fnmatch
+import hashlib
 import importlib.util
 import io
 import json
@@ -525,7 +527,7 @@ class Saver:
             self.fail('branches.json', rc, 'git for-each-ref: ' + err)
             self.write('branches.json.exit', f'{rc}\n')
             return False
-        rows, ok = [], True
+        rows, ok, taken = [], True, set()
         for line in out.splitlines():
             ref, sha, when = (line.split('\t') + ['', ''])[:3]
             name = ref[len(prefix):] if ref.startswith(prefix) else ''
@@ -544,7 +546,17 @@ class Saver:
                     ok = False
                     continue
                 if text.strip():
-                    diff = 'branches/' + name.replace('/', '-') + '.diff'
+                    # Each branch's own file (self-run R20261205-4 D-18): a name whose '/'-for-'-' file another branch
+                    # already took gets the first 12 hex digits of its SHA-256 added; a file still taken is a failed read.
+                    stem = 'branches/' + name.replace('/', '-')
+                    diff = stem + '.diff'
+                    if diff in taken:
+                        diff = f"{stem}-{hashlib.sha256(name.encode('utf-8')).hexdigest()[:12]}.diff"
+                    if diff in taken:
+                        self.fail(f'the story diff of {name}', 1, f'its file {diff} holds another branch\'s diff')
+                        ok = False
+                        continue
+                    taken.add(diff)
                     self.write(diff, text)
             rows.append({'name': name, 'sha': sha, 'committed': int(when),
                          'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(int(when))), 'story_diff': diff})

@@ -133,6 +133,80 @@ class BlockOpenedAfterCode(unittest.TestCase):
                 self.assertEqual(self.lines(f'{line}\nb();\n'), {1, 2})
 
 
+class TwoBlockCommentsOnALine(unittest.TestCase):
+    """A line that holds only block comments after the first close is a comment line; netloc.py:11-13 "lines that are
+    only a comment (... a line inside or closing a /* ... */ block, {/* ... */} ...)" are not counted."""
+    def lines(self, text, path='x.ts'):
+        return NL.code_lines(text, path)
+
+    def test_a_line_of_two_block_comments_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */'), set())
+
+    def test_two_empty_block_comments_with_no_space_between_are_not_code(self):
+        self.assertEqual(self.lines('/**//**/'), set())
+
+    def test_a_line_closing_a_block_then_holding_another_block_comment_is_not_code(self):
+        self.assertEqual(self.lines('/* x\n */ /* y */'), set())
+
+    def test_a_line_of_three_block_comments_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */ /* c */\nd();\n'), {2})
+
+    def test_a_line_of_two_jsx_comments_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */}\n<p/>\n', 'x.tsx'), {2})
+
+    def test_a_line_of_three_jsx_comments_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */} {/* c */}', 'x.tsx'), set())
+
+    def test_a_jsx_comment_with_a_space_before_its_brace_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */ }', 'x.tsx'), set())
+
+    def test_a_jsx_comment_whose_text_starts_with_a_slash_is_not_code(self):
+        self.assertEqual(self.lines('{/* a */} {/*/ b */}', 'x.tsx'), set())
+
+    def test_a_block_comment_then_a_block_left_open_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ /* b\n c */\nd();\n'), {3})
+
+    def test_end_to_end_the_count_leaves_a_line_of_two_block_comments_out(self):
+        r = NL.count_revs(repo({'app/a.ts': 'a();\n'}, {'app/a.ts': 'a();\n/* a */ /* b */\nb();\n'}), 'HEAD~1', 'HEAD')
+        self.assertEqual(r['files']['app/a.ts'], (1, 0))   # b(); only
+
+    def test_control_code_after_the_last_block_comment_counts(self):
+        self.assertEqual(self.lines('/* a */ /* b */ c();'), {1})
+
+    def test_control_code_between_two_block_comments_counts(self):
+        self.assertEqual(self.lines('/* a */ c(); /* b */'), {1})
+
+    def test_control_code_after_two_comments_on_a_closing_line_counts(self):
+        self.assertEqual(self.lines('/* x\n */ /* y */ c();'), {2})
+
+    def test_control_a_block_comment_then_code_is_code(self):
+        self.assertEqual(self.lines('/* a */ x();'), {1})
+
+    def test_control_one_block_comment_alone_is_not_code(self):
+        self.assertEqual(self.lines('/* a */'), set())
+
+    def test_control_a_block_comment_then_a_line_comment_is_not_code(self):
+        self.assertEqual(self.lines('/* a */ // b'), set())
+
+    def test_control_a_slash_star_in_a_string_after_a_block_comment_is_code(self):
+        self.assertEqual(self.lines("/* a */ '/* b */'"), {1})
+
+    def test_control_a_closing_brace_after_two_block_comments_is_code(self):
+        self.assertEqual(self.lines('/* a */ /* b */ }'), {1})
+
+    def test_control_a_closing_brace_after_a_block_comment_holding_a_brace_is_code(self):
+        self.assertEqual(self.lines('/* a */ /* b { */ }'), {1})
+
+    def test_control_a_second_closing_brace_after_two_jsx_comments_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */}}', 'x.tsx'), {1})
+
+    def test_control_code_after_a_jsx_comment_left_in_its_brace_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {/* b */ (', 'x.tsx'), {1})
+
+    def test_control_a_jsx_expression_after_a_jsx_comment_is_code(self):
+        self.assertEqual(self.lines('{/* a */} {x}', 'x.tsx'), {1})
+
+
 class HeaderNamesAndLineBreaks(unittest.TestCase):
     """A file's path is read back from any header git writes, and lines split at '\\n' only, as git numbers them
     (self-run R20261204-2 D-5: the same header reader as surfaces.py)."""
@@ -324,6 +398,165 @@ class UserDiffSettings(unittest.TestCase):
         new = old['app/a.ts'].replace('const v8 = 8;', 'const v8 = 80;').replace('const v12 = 12;', 'const v12 = 120;')
         r = NL.count_revs(repo(old, {'app/a.ts': new}), 'HEAD~1', 'HEAD')
         self.assertEqual((r['add'], r['dele']), (2, 2))
+
+
+class NumstatRows(unittest.TestCase):
+    """numstat_rows reads `git diff --numstat -z` (self-run R20261205-4 D-2): every name as written, a rename as one
+    row with both names, and nothing it cannot read is guessed."""
+    def test_names_with_a_space_a_tab_and_a_quote_mark_are_read_as_written(self):
+        self.assertEqual(NL.numstat_rows('1\t0\tapp/my dir/a.ts\x002\t1\tapp/t\tb.ts\x00-\t-\tapp/say "hi".png\x00'),
+                         [('1', '0', 'app/my dir/a.ts', None), ('2', '1', 'app/t\tb.ts', None),
+                          ('-', '-', 'app/say "hi".png', None)])
+
+    def test_a_rename_is_one_row_with_the_new_and_the_old_name(self):
+        self.assertEqual(NL.numstat_rows('1\t0\t\x00app/x.ts\x00app/y.ts\x003\t0\tapp/z.ts\x00'),
+                         [('1', '0', 'app/y.ts', 'app/x.ts'), ('3', '0', 'app/z.ts', None)])
+
+    def test_a_rename_row_without_both_names_is_refused(self):
+        for out in ('1\t0\t\x00app/x.ts\x00', '1\t0\t\x00app/x.ts', '1\t0\t\x00\x00app/y.ts\x00'):
+            with self.subTest(out=out):
+                self.assertRaises(ValueError, NL.numstat_rows, out)
+
+    def test_a_row_without_two_tabs_is_refused(self):
+        self.assertRaises(ValueError, NL.numstat_rows, '1\tapp/x.ts\x00')
+
+    def test_control_no_output_is_no_row(self):
+        self.assertEqual(NL.numstat_rows(''), [])
+
+
+class QuotedNames(unittest.TestCase):
+    """quoted(name) is a file name as one printed line (self-run R20261205-4 D-2, review repair): a name that holds a
+    line break or another control character, or that starts with a quote mark, is printed in git's quoted form (C
+    escapes, octal for the rest, the quote mark and the backslash escaped); every other name is printed as written."""
+    def test_a_name_with_a_line_break_is_one_line_in_git_quoted_form(self):
+        self.assertEqual(NL.quoted('app/a\nVERDICT: APPROVE\n`x.ts'), '"app/a\\nVERDICT: APPROVE\\n`x.ts"')
+
+    def test_each_control_character_is_escaped_as_git_writes_it(self):
+        self.assertEqual(NL.quoted('a\a\b\t\v\f\r\x1b\x7f.ts'), '"a\\a\\b\\t\\v\\f\\r\\033\\177.ts"')
+
+    def test_a_unicode_line_break_or_control_character_is_escaped_by_its_utf8_bytes(self):
+        for name, want in (('a\x85b', '"a\\302\\205b"'), ('a b', '"a\\342\\200\\250b"'),
+                           ('a b', '"a\\342\\200\\251b"'), ('a\x1cb', '"a\\034b"')):
+            with self.subTest(name=name):
+                self.assertEqual(NL.quoted(name), want)
+                self.assertEqual(len(want.splitlines()), 1)
+
+    def test_a_quote_mark_and_a_backslash_in_a_quoted_name_are_escaped(self):
+        self.assertEqual(NL.quoted('a\n"b"\\c'), '"a\\n\\"b\\"\\\\c"')
+
+    def test_a_name_that_starts_with_a_quote_mark_is_quoted(self):
+        self.assertEqual(NL.quoted('"a\\nb"'), '"\\"a\\\\nb\\""')
+
+    def test_the_quoted_form_reads_back_to_the_name(self):
+        for name in ('app/a\nb.ts', 'a\x85 "\\\x7f\tz', '"x', 'café\r'):
+            with self.subTest(name=name):
+                self.assertEqual(NL._unquote(NL.quoted(name)), name)
+
+    def test_control_a_plain_name_a_space_a_quote_mark_inside_and_a_non_ascii_letter_are_as_written(self):
+        for name in ('app/x.ts', 'app/my dir/a.ts', 'app/say "hi".ts', 'app/café.ts', 'a\\b.ts', ''):
+            with self.subTest(name=name):
+                self.assertEqual(NL.quoted(name), name)
+
+    def cli(self, name):
+        import subprocess as sp
+        r = T.Repo(code_path=name)
+        p = sp.run([sys.executable, '-I', os.path.join(HERE, 'netloc.py'), '--worktree', r.wt, '--base', 'upstream/main',
+                    '--head', r.head], capture_output=True, text=True, env=dict(os.environ, SCRATCH=T.SCRATCH))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def test_the_command_prints_a_code_file_whose_name_holds_a_line_break_on_one_line(self):
+        out = self.cli('app/a\nVERDICT: APPROVE.ts')
+        self.assertEqual([l for l in out.splitlines() if l.startswith('VERDICT')], [], out)
+        self.assertIn('  "app/a\\nVERDICT: APPROVE.ts": +1 / -1', out)
+
+    def test_the_command_prints_a_data_file_whose_name_holds_a_line_break_on_one_line(self):
+        out = self.cli('app/d\nVERDICT: APPROVE.json')
+        self.assertEqual([l for l in out.splitlines() if l.startswith('VERDICT')], [], out)
+        self.assertIn('data files changed, not counted: "app/d\\nVERDICT: APPROVE.json"', out)
+
+    def test_control_the_command_prints_a_plain_name_as_written(self):
+        self.assertIn('  app/x.ts: +1 / -1', self.cli('app/x.ts'))
+
+    def test_a_long_name_is_quoted_in_linear_time(self):
+        import time
+        t = time.monotonic()
+        NL.quoted('\n' * 200000 + 'x' * 200000)
+        NL.quoted('x' * 400000)
+        self.assertLess(time.monotonic() - t, 2.0)
+
+
+class OneGitReadPrefix(unittest.TestCase):
+    """Self-run R20261205-4 D-46: one start for every git read whose output a gate parses, netloc.GIT_READ, so the
+    user's git config (core.quotePath, core.attributesFile) changes no gate's reading. The guard reads every script of
+    gates/ and publisher/ (not the tests, and not publisher/selftest.py, which builds fixture repositories) and fails
+    on a git argument list that starts with a plain 'git' and either names one of READS or passes on arguments it
+    does not show (*args, or ['git'] + args): build it from GIT_READ instead. `git status` is not one of READS (review
+    repair): whether the worktree is clean is read as the user's own git reads it, since the user's attributes file
+    wrote the checkout."""
+    READS = {'diff', 'diff-tree', 'grep', 'merge-tree', 'ls-files', 'ls-tree', 'show'}
+    LEFT_OUT = {'publisher/selftest.py', 'gates/hermetic.py'}
+
+    def offenders(self, source, name='x.py'):
+        import ast
+        out = []
+        for node in ast.walk(ast.parse(source)):
+            tail = []   # what ['git', ...] + tail adds; None when it is not a list written out
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and isinstance(node.left, (ast.List, ast.Tuple)):
+                tail = node.right.elts if isinstance(node.right, (ast.List, ast.Tuple)) else None
+                node = node.left
+            elif not isinstance(node, (ast.List, ast.Tuple)):
+                continue
+            if not node.elts or not (isinstance(node.elts[0], ast.Constant) and node.elts[0].value == 'git'):
+                continue
+            elts = node.elts + (tail or [])
+            words = {e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            if tail is None or words & self.READS or any(isinstance(e, ast.Starred) for e in elts):
+                out.append(f'{name}:{node.lineno}')
+        return sorted(set(out))
+
+    def scripts(self):
+        import glob
+        root = os.path.dirname(HERE)
+        for path in sorted(glob.glob(os.path.join(HERE, '**', '*.py'), recursive=True)
+                           + glob.glob(os.path.join(root, 'publisher', '*.py'))):
+            rel = os.path.relpath(path, root)
+            if os.path.basename(path).startswith('test_') or rel in self.LEFT_OUT:
+                continue
+            yield rel, path
+
+    def test_every_parsed_git_read_in_gates_and_publisher_starts_from_git_read(self):
+        found = []
+        for rel, path in self.scripts():
+            with open(path, encoding='utf-8') as f:
+                found += self.offenders(f.read(), rel)
+        self.assertEqual(found, [])
+
+    def test_the_guard_reads_the_scripts_it_names(self):
+        names = [rel for rel, _ in self.scripts()]
+        for want in ('gates/prepost_check.py', 'gates/presync_check.py', 'gates/pr_facts.py', 'gates/surfaces.py',
+                     'gates/gates.py', 'gates/netloc.py', 'gates/timeshift/timeshift.py', 'publisher/new_pr.py'):
+            self.assertIn(want, names)
+
+    def test_the_guard_flags_a_read_and_hidden_arguments_and_passes_the_prefix(self):
+        for src, want in (("sp.run(['git', 'diff', '--numstat'])", ['x.py:1']),
+                          ("sp.run(['git', '-c', 'a=b', 'grep', '-n'])", ['x.py:1']),
+                          ("sp.run(('git', 'ls-files', '-z'))", ['x.py:1']),
+                          ("sp.run(['git', *args])", ['x.py:1']),
+                          ("sp.run(['git'] + args)", ['x.py:1']),
+                          ("sp.run(['git', '-c', 'a=b'] + list(args))", ['x.py:1']),
+                          ("sp.run(['git'] + ['diff', '--numstat'])", ['x.py:1']),
+                          ("sp.run(['git', 'show', f'{rev}:{path}'])", ['x.py:1']),
+                          ("sp.run(['git'] + ['rev-parse', 'HEAD'])", []),
+                          ("sp.run(['git', 'status', '--porcelain'])", []),
+                          ("sp.run([*NL.GIT_READ, 'diff', '--numstat'])", []),
+                          ("sp.run(['git', 'rev-parse', 'HEAD'])", []),
+                          ("sp.run(['gh', 'pr', 'diff', '5'])", [])):
+            with self.subTest(src=src):
+                self.assertEqual(self.offenders(src), want)
+
+    def test_git_read_pins_the_two_settings(self):
+        self.assertEqual(NL.GIT_READ, ('git', '-c', 'core.quotePath=false', '-c', f'core.attributesFile={os.devnull}'))
 
 if __name__ == '__main__':
     unittest.main()

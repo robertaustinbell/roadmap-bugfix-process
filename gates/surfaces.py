@@ -196,7 +196,7 @@ def git(wt, *args):
     counts would no longer match its lines."""
     wt = G.safe_path(wt)
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
-    out = subprocess.run(["git", *args], cwd=wt, capture_output=True, env=env, check=True).stdout
+    out = subprocess.run([*NL.GIT_READ, *args], cwd=wt, capture_output=True, env=env, check=True).stdout
     return out.decode("utf-8", "replace")
 
 
@@ -272,7 +272,9 @@ def diff_rows(diff_text, source=None):
     added, rows, py = list(added_lines(diff_text)), [], {}
     for path, n, text in added:
         is_test = TEST_FILE.search(path) is not None
-        if path.endswith("user-stories.md") and text.strip():
+        # The story file is the STORY_FILE setting (G.MD; self-run R20261205-4 D-22); a file named user-stories.md is
+        # listed as before.
+        if (path == G.MD or path.endswith("user-stories.md")) and text.strip():
             rows.append(("story line", f"{path}:{n}", text.strip()))
             continue
         if not path.endswith(CODE_EXT) or PY_TEST_FILE.search(path):
