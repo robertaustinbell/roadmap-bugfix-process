@@ -317,6 +317,20 @@ class Run:
         """A path inside the run folder, checked to lie there (links followed)."""
         return inside(os.path.join(self.dir, *parts), self.dir)
 
+    def missing(self, *parts):
+        """Whether nothing is at this path inside the run folder: no file, no folder, no link (os.lstat says
+        FileNotFoundError). A folder on the way that cannot be searched, a part of the path that is not a folder, or
+        a link to nothing is not missing: what is there is unknown, and reading it then fails by name (self-run
+        R20261205-4 D-11 and D-12, review repair; os.path.lexists reads all three as "not there")."""
+        self.path(*parts)
+        try:
+            os.lstat(os.path.join(self.dir, *parts))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return False
+
     def load(self):
         m, why = read_json(self.path('MANIFEST.json'))
         if m is None:
@@ -628,13 +642,17 @@ def cmd_released(run, a):
     return rc
 
 
-def lead_lines(path):
-    """The lead lines of one lead file: every line with ` | ` in it. A missing file has none."""
+def lead_lines(run, *parts):
+    """The lead lines of one lead file (parts: its path in the run folder): every line with ` | ` in it. A file that
+    is not there (Run.missing) has none; one that is there and cannot be read, or that cannot be told to be there or
+    not, is unknown, never none (BadInput, self-run R20261205-4 D-12 and its review repair)."""
+    if run.missing(*parts):
+        return []
     try:
-        with open(path, encoding='utf-8', errors='replace') as f:
+        with open(run.path(*parts), encoding='utf-8', errors='replace') as f:
             return [ln.strip() for ln in f if ' | ' in ln]
     except OSError:
-        return []
+        raise BadInput(f'{"/".join(parts)} cannot be read')
 
 
 OUTSIDE_SCOPE = re.compile(r'outside scope', re.I)
@@ -661,11 +679,17 @@ def row_site(row):
     return row.split(' | ')[0].lstrip('-* ').strip()
 
 
-def count_leads(run):
+def count_leads(run, kinds):
     """(leads in, leads resolved, open, outside scope). Counted from the lead files, each Hunter's run.json, and the
-    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved."""
-    public = lead_lines(run.path('map', 'LEADS.md'))
-    private = len(lead_lines(run.path('map', 'private', 'LEADS.md')))     # counted, never copied
+    lines of sweep/LEADS.md marked `outside scope`. An outside-scope lead is counted as resolved.
+    In a run whose kinds include map, map/LEADS.md must be there: the Mapper always writes it, one line per lead or
+    the line `none` (agents/mapper.md). One that is not there is never read as no leads (self-run R20261205-4 D-12).
+    map/private/LEADS.md is written only for a private lead, so its absence is none. "Not there" is Run.missing: a
+    folder on the way that cannot be searched is never "not there" (D-12, review repair)."""
+    if 'map' in kinds and run.missing('map', 'LEADS.md'):
+        raise BadInput('map/LEADS.md is not there, and this run\'s kinds include map (the Mapper always writes it)')
+    public = lead_lines(run, 'map', 'LEADS.md')
+    private = len(lead_lines(run, 'map', 'private', 'LEADS.md'))  # counted, never copied
     rows = []
     hunt = run.path('hunt')
     for hid in sorted(os.listdir(hunt)) if os.path.isdir(hunt) else []:
@@ -709,7 +733,7 @@ def cmd_leads(run, a):
     m = run.load()
     outside = []
     if a.count:
-        n, k, open_, outside = count_leads(run)
+        n, k, open_, outside = count_leads(run, m.get('kinds') if isinstance(m.get('kinds'), list) else [])
     elif a.leads_in is None or a.resolved is None:
         raise BadInput('give --count, or both --in and --resolved')
     else:
@@ -804,10 +828,24 @@ def item_ids(run, hid):
 
 
 def area_files(run, area):
-    """The paths map/areas.json lists for this area, or None when the map does not list it (the test suite)."""
-    data, _ = read_json(run.path('map', 'areas.json'))
-    for a in (data.get('areas') if isinstance(data, dict) else None) or []:
-        if isinstance(a, dict) and a.get('area') == area and isinstance(a.get('files'), list):
+    """The paths map/areas.json lists for this area, or None when the map does not list it: there is no
+    map/areas.json (the test suite), or it is an object with an `areas` list and no entry for this area. A map that is
+    there and cannot be read, does not parse, or has another shape is unknown, never "not listed": it raises
+    BadInput, so the coverage step writes nothing (self-run R20261205-4 D-11; TRUTH-1, as save_reads.py since
+    self-run R20261204-3 D-27)."""
+    if run.missing('map', 'areas.json'):   # nothing there; a map folder not searchable is unknown (review repair)
+        return None
+    data, why = read_json(run.path('map', 'areas.json'))
+    if why:
+        raise BadInput(f'map/areas.json {"cannot be read" if why.startswith("is missing") else why}')
+    if not isinstance(data, dict) or not isinstance(data.get('areas'), list):
+        raise BadInput('map/areas.json has no `areas` list')
+    if not all(isinstance(a, dict) for a in data['areas']):
+        raise BadInput('map/areas.json has an area that is not an object')
+    for a in data['areas']:
+        if a.get('area') == area:
+            if not isinstance(a.get('files'), list):
+                raise BadInput(f'map/areas.json gives the area {area[:80]} no `files` list')
             return {f['path'] for f in a['files'] if isinstance(f, dict) and isinstance(f.get('path'), str)}
     return None
 

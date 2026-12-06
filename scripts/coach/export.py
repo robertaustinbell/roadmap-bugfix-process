@@ -53,9 +53,11 @@ BLOCK = re.compile(r'^##\s+\d+\.\s+\S')
 SECTION = re.compile(r'^##\s')
 FIELD_LINE = re.compile(r'^([A-Za-z][A-Za-z /.-]*):([^\n]*)$')
 
-# rule -> patterns. Case-insensitive unless the pattern sets its own flags. The patterns run over a whole block at
-# once, and the space between two words may be any run of white space, a line break included: a phrase the Coach's
-# hard wrap splits over two lines is the same phrase.
+# rule -> patterns. Each pattern sets its own flags: re.I where it has it. A bare label (H2, K12, KEY.md) is matched in
+# capitals only, and the personal-data pattern has no re.I, so its example and noreply exceptions hold in lower case
+# only; it is the same pattern text as check_kit.py's address rule (tests/test_scrub_address_twins.py). The patterns
+# run over a whole block at once, and the space between two words may be any run of white space, a line break
+# included: a phrase the Coach's hard wrap splits over two lines is the same phrase.
 _NB = r'(?<![A-Za-z0-9_])'     # not inside a word
 _NA = r'(?![A-Za-z0-9_])'
 _S = r'[\s_-]'                 # between two words: white space (line breaks too), `_` or `-`
