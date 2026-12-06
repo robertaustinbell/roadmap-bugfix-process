@@ -80,8 +80,26 @@ def repo_setting(env):
 
 
 REPO, REPO_ERROR = repo_setting(os.environ)
-# Whose PRs the ledger follows: LEDGER_AUTHOR, else the fork owner setting GH_FORK_OWNER, else the first install's login.
-AUTHOR = os.environ.get("LEDGER_AUTHOR") or os.environ.get("GH_FORK_OWNER") or "robertaustinbell"
+DEFAULT_AUTHOR = "robertaustinbell"
+LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")   # a GitHub login, as gates/gates.py checks GH_FORK_OWNER
+
+
+def author_setting(env):
+    """(login, error). Whose issues and pull requests the ledger follows: LEDGER_AUTHOR, else the fork owner setting
+    GH_FORK_OWNER, else the first install's login. The login goes into `gh api` paths and jq filters, so it must be a
+    plain GitHub login: letters, digits and hyphens, 39 at most, not starting with a hyphen. A value that is not one
+    gives the default and an error text, and the command line refuses to run while there is one. GitHub compares
+    logins without letter case, and so do the filters: each lower-cases both sides (self-run R20261205-4 D-38)."""
+    for name in ("LEDGER_AUTHOR", "GH_FORK_OWNER"):
+        value = env.get(name)
+        if value:
+            if not LOGIN_RE.fullmatch(value):
+                return DEFAULT_AUTHOR, f"setting {name}={value!r} is not a plain GitHub login"
+            return value, None
+    return DEFAULT_AUTHOR, None
+
+
+AUTHOR, AUTHOR_ERROR = author_setting(os.environ)
 CLONE = os.environ.get("LEDGER_CLONE", os.path.join(CONTRIB, "repo"))
 # The raters' two models: the setting RATER_MODELS, two names with one comma, the first for rater A (Austin decided
 # 2026-12-02). Unset keeps the pair this script has always used. Ratings are comparable only within one pair, so the
@@ -158,7 +176,8 @@ def gh_lines(path, jq):
 
 def fetch():
     """Issues and PRs by the author. PRs come back from the issues endpoint with a pull_request key."""
-    jq = (f'.[] | select(.user.login=="{AUTHOR}") | {{id: .number, title, body, state, created: .created_at, '
+    jq = (f'.[] | select((.user.login | ascii_downcase) == "{AUTHOR.lower()}") | {{id: .number, title, body, state, '
+          'created: .created_at, '
           'closed: .closed_at, kind: (if .pull_request then "pr" else "issue" end), '
           'merged: (.pull_request.merged_at // null), comments}')
     return gh_lines(f"repos/{REPO}/issues?state=all&creator={AUTHOR}&per_page=100", jq)
@@ -167,7 +186,8 @@ def fetch():
 def others_events(number):
     """Timeline events from anyone but the author, over every page; None when the read failed or printed
     anything but one count per page (unknown is not 0)."""
-    jq = f'[.[] | select((.actor.login // .user.login // "") as $a | $a != "" and $a != "{AUTHOR}")] | length'
+    jq = (f'[.[] | select((.actor.login // .user.login // "") as $a | $a != "" and ($a | ascii_downcase) != '
+          f'"{AUTHOR.lower()}")] | length')
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/issues/{number}/timeline?per_page=100", "-q", jq],
                          capture_output=True, text=True)
     counts = out.stdout.split()
@@ -487,7 +507,8 @@ def held(ref="upstream/main"):
     tree = set(git("ls-tree", "-r", "--name-only", ref).splitlines())
     known_path = os.path.join(STATE, "held-known.json")
     known = json.load(open(known_path)) if os.path.exists(known_path) else {}
-    jq = (f'.[] | select(.user.login=="{AUTHOR}" and .merged_at != null) | {{id: .number, merged: .merged_at}}')
+    jq = (f'.[] | select((.user.login | ascii_downcase) == "{AUTHOR.lower()}" and .merged_at != null) | '
+          '{id: .number, merged: .merged_at}')
     merged = [p for p in gh_lines(f"repos/{REPO}/pulls?state=closed&per_page=100", jq)
               if (now() - when(p["merged"])).days >= 30]
     lines = []
@@ -565,8 +586,8 @@ def trend(days=30):
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    if REPO_ERROR or RATERS_ERROR:
-        raise SystemExit(f"ledger: {REPO_ERROR or RATERS_ERROR}; nothing was read or written")
+    if REPO_ERROR or RATERS_ERROR or AUTHOR_ERROR:
+        raise SystemExit(f"ledger: {REPO_ERROR or RATERS_ERROR or AUTHOR_ERROR}; nothing was read or written")
     if command == "rate-source":
         rate_source(sys.argv[2])
     elif command in ("refresh", "report", "held", "trend"):
