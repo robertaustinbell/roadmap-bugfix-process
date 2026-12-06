@@ -341,7 +341,8 @@ early. In the second dry run a run of two and a half hours would have dropped ou
   refuse a request silently and never widen it beyond their words. A side request in the start message ("send me
   the fix list, do not pause") goes into `--request` verbatim and is honoured at the step it belongs to.
 - *Stop*: `session.py stop --by <owner>`. No new runs and no new roles. Pull requests already open still get
-  their follow-up, so the maintainer is never left with an unanswered ask.
+  their follow-up, so the maintainer is never left with an unanswered ask. A round open at the stop stays open:
+  `session.py start` is refused until that round's `session.py pass-done <run id>` has run.
 
 **A start the owner approved in advance,** with the owner not here when the run starts (a scheduled or a
 delegated start): follow

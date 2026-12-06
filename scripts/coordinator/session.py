@@ -14,7 +14,9 @@ Modes:
 Commands (STATE_DIR must be set):
   session.py start --mode automated|manual --by NAME --request TEXT [--scope TEXT]
                    [--areas A,B] [--exclude A,B] [--finders F,G] [--kinds K,L] [--agreed TEXT]
-      Refused while a session is active. --request is the owner's words, verbatim.
+      Refused while a session is active, and while the session on file (stopped or expired) has a round
+      open: that round's pass-done closes it first (self-run R20261205-4 D-19).
+      --request is the owner's words, verbatim.
       --scope is the start scope in the owner's words ("the sleep import code"), given before a
       map exists. On a relayed approval a scope someone else wrote is passed with its label in
       front ("proposal by <who>: ..."): the script stores the text as given and cannot tell the two apart. A manual session needs a scope: --scope, or one of --areas, --finders, --kinds.
@@ -327,6 +329,8 @@ def main(argv):
                 s.update(status='expired', expired_reason=expired(s), expired_at=now_iso())
             if active(s):
                 sys.exit(f"session.py: a {s['mode']} session is already active (started {s['started_at']}); stop it first")
+            if s and s.get('round_in_progress'):   # a stopped or expired session's open round is never erased (D-19)
+                sys.exit(f"session.py: round {s['round_in_progress']} is still open; close it with pass-done first")
             sc = scope(a)
             if a.mode == 'manual' and not any(sc.values()) and not a.scope.strip():
                 sys.exit('session.py: a manual pass needs a scope (--scope "<the owner\'s words>", or --areas, '
