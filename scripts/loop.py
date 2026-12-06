@@ -197,6 +197,9 @@ def prs_file():
 
 
 def known_prs():
+    """{pr number: its line} from prs.jsonl. Each line is a JSON object with a whole-number "pr", as add_prs writes
+    it. Any other line (not JSON, not an object, no "pr", a "pr" that is not a whole number) ends the command with
+    the one repair line that names it, never a traceback (self-run R20261205-4 D-8)."""
     out = {}
     p = prs_file()
     if os.path.exists(p):
@@ -206,8 +209,11 @@ def known_prs():
                     try:
                         r = json.loads(ln)
                     except ValueError:
+                        r = None
+                    pr = r.get('pr') if isinstance(r, dict) else None
+                    if not isinstance(pr, int) or isinstance(pr, bool):
                         sys.exit(f'loop.py: {p}:{n} is damaged; repair it by hand')
-                    out[int(r['pr'])] = r
+                    out[pr] = r
     return out
 
 
