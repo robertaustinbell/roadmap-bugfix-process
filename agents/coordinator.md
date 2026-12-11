@@ -867,6 +867,10 @@ Each item has exactly one route. You carry it; the Decider chose it under
 | `prevent` | The third proved bug of one class: report the proposed guard to the owner. It reaches the maintainer as a question |
 | `drop` | The decision log only. The Coach re-checks three dropped items a run, blind |
 
+**Re-check a held item against current `main` before you act on it.** A queued question, a parked item or an
+old lead is read again at current `main` first, and dropped or re-routed if merged work already fixed it.
+Why: merged work quietly fixes held items; one sweep found 10 of 11 parked candidates already fixed.
+
 A partial build of a ruling the maintainer froze is a question, not a pull request: the draft lines are posted
 and he is asked. A clinical expectation is never the loop's own (process rule 10): an item whose expected value
 has no maintainer-written source goes to a question.

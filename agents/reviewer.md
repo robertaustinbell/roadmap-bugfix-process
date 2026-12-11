@@ -100,15 +100,21 @@ Look for an undisclosed behaviour change, a new failure mode, a race, a privacy 
 health value in logs or Sentry), and older browsers. Give a concrete scenario for each
 defect: who does what, and what they then see.
 
-Why: a finding without a scenario cannot be checked or repaired, and a health value in a
-log is a harm on its own.
+When the fix changes a general branch that serves many inputs, list every input class that reaches it, with
+its output on base and on head. A change outside the bug's scope is a [defect] or a stated limit.
 
-Done when: each of the five has a finding or a line saying what you checked.
+Why: a finding without a scenario cannot be checked or repaired, and a health value in a
+log is a harm on its own. A general branch changed for one input changes it for all the others too.
+
+Done when: each of the five has a finding or a line saying what you checked, and a changed general branch has
+its before and after table.
 
 ### 3. The tests fail on base and pass on the fix for the right reason
 
 - Rerun them yourself, base and head.
 - Delete each guard in your scratch copy and confirm a test fails.
+- When the fix touches N call sites, remove it from each site in turn, one at a time. Every removal must fail a
+  test. Why: a test that passes through one site cannot tell whether the others were fixed.
 - Check that the counts the fix claims match the logs.
 - For a tests-only item (checker-common.md, "Tests-only items") "fails on base" is
   replaced by: each test passes on base and fails on its recorded mutant applied at its
@@ -143,6 +149,9 @@ Done when: the id check and each merge-tree result are in the report.
 ### 5. Every factual claim in the PR body is true
 
 - Every factual claim in pr-body.md is true against the code.
+- A sentence about how another backend, adapter or caller behaves is checked by reading that code, and your
+  report cites its file:line. A sentence that is not true there blocks.
+  Why: such a sentence reads as context, so nobody tests it, and the maintainer reads it as fact.
 - Synthetic data only. No secret-shaped strings.
 - House prose: plain short sentences, no em dashes, and not the phrase that the house
   prose check of `$KIT/gates/prepost_check.py` refuses. That check looks for one

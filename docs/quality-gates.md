@@ -301,6 +301,9 @@ The gates do not replace tests. Every PR also carries:
 - **Revert check.** Each production change is reverted or mutated once and a test
   must fail. In v0.9 the Fixer's clause mutants do this and the Adversary reruns
   them. A change no test notices is either unneeded or untested.
+- **Own break test before posting.** Put the target branch's original production file back under the new
+  tests and confirm they fail. Print `git diff --stat` after every plant. Why: a plant that silently did not
+  apply leaves the tree unchanged, and the passing tests then read as a pass.
 - **GREEN:** the same test passes at head.
 - **Targeted tests:** every test file that imports a changed file passes at head.
 - **Tests that pin the bug are flipped first.** An existing test that asserts the

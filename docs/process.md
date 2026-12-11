@@ -790,6 +790,9 @@ expire when their code changes, so one Hunter cannot hide a bug from later runs.
    prompts the owner decided on 2026-12-02 when: once, after the batch of that day has
    landed and before the live trial, not after each batch
    ([scorecard-and-test-set.md](scorecard-and-test-set.md#test-set)).
+8. When a rule changes, take down the old rule's live parts in the same turn: background
+   watchers, scheduled prompts, status-script lines, resume notes. Why: left running, they
+   keep reporting the old rule as the current one.
 
 ## 9. Limits this design accepts
 
