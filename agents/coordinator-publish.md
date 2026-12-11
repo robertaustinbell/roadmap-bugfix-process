@@ -71,6 +71,11 @@ Why: a lead nobody collects is a finding the loop made and then lost.
 
 ## Publishing
 
+**Post no faster than the maintainer reviews.** When his review time is the bottleneck, open no new pull
+requests and let the open ones drain. A design choice goes to him as a question, with the options and a
+recommendation, not as a pull request.
+Why: a queue he cannot get through costs his attention without landing fixes.
+
 One item at a time, in queue order, groups together. Run from a shell that took the settings from `loop.env`
 with `eval "$(python3 $KIT/scripts/loopenv.py export)"`
 ([Settings the scripts read](coordinator.md#settings-the-scripts-read)): the publisher does not load `loop.env`.

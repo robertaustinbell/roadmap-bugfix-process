@@ -373,6 +373,13 @@ Why: a fix that does not converge has the wrong claim or the wrong design, and m
 runs. But a finding the Repair's own new words caused, or one round 1 walked past, says nothing about whether the
 fix converges, and counting it stopped both fixes of dry run R20261202-1 with their code cleared.
 
+**Say the cut before it is needed.** When a fix enters a second repair round, write in `RUN-LOG.md` and in
+the next remedy that one more failed review cuts the fix to the smallest change that closes the reported gap.
+For a fix to rules that decide what output hides, that smallest change adds new rules at the final step and
+edits no existing rule, so the output can only hide more than before.
+Why: a filter fix that needed repeated repair rounds converged only after it was cut to additive rules at the
+last step.
+
 In `RUN-LOG.md`, give each block one cause as it happens: wording wider than its tests, a test row that cannot
 tell a right fix from a wrong one, or a code defect.
 Why: Learn counts why rounds blocked, and a count made afterwards from memory is not a count.

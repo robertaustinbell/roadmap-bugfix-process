@@ -413,6 +413,10 @@ Run all of these on your head and save the output.
   which CI runs as `npm run typecheck:all`), `git diff --check`, and
   `scripts/file-size-ratchet.test.ts`. For a file the three gates do not cover, see
   [the triage notes](../docs/repo-triage-notes.md#reading-the-code).
+- **Every guard the repository has, not only the tests of your change.** Run each folder of repo-wide guard tests
+  the profile names (size caps, import rules, lint-style tests), and `wc -l` each production file you touched
+  against its cap. A fix near a cap fits inline; it does not split the file or raise the cap.
+  Why: a fix passed the repository's main test guards and still broke a file-size cap checked in another folder.
 - **`guards.log`:** the guard deletion probes of [Guards and self-review](#guards-and-self-review).
 - **`gates.md`:** the quality gates. Its first lines are `GATES: PASS|FAIL` (one of the two) and `HEAD: <sha>`.
   Use the CRAP and mutation tools the code standard names
