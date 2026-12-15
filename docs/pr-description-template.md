@@ -70,6 +70,11 @@ A gate line looks like this:
   ([security-findings.md](security-findings.md)).
 - **House prose.** Plain short sentences, no em dashes, and none of the words the house prose
   check in `gates/prepost_check.py` refuses.
+- **Only what the code does now, when the maintainer asks for that.** Test-result sentences count
+  too: "failed before the change", "passes before and after" and "it is now kept" all describe old
+  behaviour. Write "each fails with the new condition switched off", in plain present tense, and
+  state controls as "(pass)". A comparison section the maintainer asked for is the one place that
+  compares with the old rule.
 
 If the change needs an owner or maintainer decision (clinical, schema, merge, security policy,
 product behaviour), it is not a loop PR. It goes to the maintainer as a question first.
