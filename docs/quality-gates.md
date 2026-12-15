@@ -304,6 +304,9 @@ The gates do not replace tests. Every PR also carries:
 - **Own break test before posting.** Put the target branch's original production file back under the new
   tests and confirm they fail. Print `git diff --stat` after every plant. Why: a plant that silently did not
   apply leaves the tree unchanged, and the passing tests then read as a pass.
+  A script that runs these plants before push refuses a copy whose dependency folder (`node_modules`) is
+  missing or a symlink. Why: a symlinked folder can resolve a workspace package to an older copy, so the tests
+  run stale code and neither the pass nor the plant's failure says anything about the change.
 - **GREEN:** the same test passes at head.
 - **Targeted tests:** every test file that imports a changed file passes at head.
 - **Tests that pin the bug are flipped first.** An existing test that asserts the

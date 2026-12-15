@@ -315,6 +315,12 @@ named the file.
   into Limits labelled "probed, not in the tests", or becomes a committed test. Measured numbers (hit counts,
   timings) never go in the AC: put them in the PR body labelled as measured.
   Why: Brad's reviewer blocked on this on every one of the first five items of the 2026-11-26 batch.
+- **A status in an AC names its layer.** When an AC or the body names a status ("extracted", "failed",
+  "imported"), check which layer's status the code reads. An internal status set when a step answered can
+  differ from the status the caller gets back. Word the AC by the layer the code checks, and put the gap
+  between the layers under Limits.
+  Why: an input with no date was read inside the tool but came back `failed`, and a reviewer found the case
+  where the AC's promise broke.
 - When a fix swallows an error class to stop one symptom (an empty error listener, a broad catch), name the
   measured case it also hides (for example output to a full disk) in the AC Limit.
 
@@ -417,6 +423,11 @@ Run all of these on your head and save the output.
   the profile names (size caps, import rules, lint-style tests), and `wc -l` each production file you touched
   against its cap. A fix near a cap fits inline; it does not split the file or raise the cap.
   Why: a fix passed the repository's main test guards and still broke a file-size cap checked in another folder.
+- **Every test that mocks a module you now call.** When production code starts calling a new export of a
+  module that tests replace with a whole-module mock, each test file that mocks that module and reaches the new
+  call fails until its mock gives that export. Before push, grep the repository for every test that mocks the
+  module, run them all with the change's own tests, and add the missing mock line where one is needed.
+  Why: a test outside the folders a fix ran failed only in CI, on a mock that lacked the new export.
 - **`guards.log`:** the guard deletion probes of [Guards and self-review](#guards-and-self-review).
 - **`gates.md`:** the quality gates. Its first lines are `GATES: PASS|FAIL` (one of the two) and `HEAD: <sha>`.
   Use the CRAP and mutation tools the code standard names
@@ -525,6 +536,15 @@ Why: in 4 of the 6 PRs Brad's agent sent back, the bug sat at the edge of what t
   [trial list](../evidence/lessons/TRIALS.md), row 7). `edges.md`
   `## Other writers`: every path that can put a value into the state you now guard (other routes, import, sync,
   migration, the iPhone engine, chat edits). For each, say whether it is guarded here, a Limit, or a lead.
+- **A delayed undo.** When the fix queues an action that undoes something (a cancel, a delete, a revoke) to
+  run later, for example on the next app open, `edges.md` has a test row for each of these cases. At run time
+  the retry re-checks live consent for that exact item. It acts only on the record or account it was queued
+  under, and only when the page actually loaded that record, not just the one the saved choice names (a
+  fallback page or another tab can switch the store). It checks again after every `await`, right before the
+  call that cannot be taken back. A newer action that turns the item back on drops the retry. The same scoping
+  holds when the entry is first queued. A case left open (another device) goes under Needs your decision.
+  Where the item is such a retry, the Fixer's task lists these rows up front.
+  Why: each of these cases cost a separate review round when it was left for the reviewers to find.
 - **UI pass.** Trial (keep if no focus or name send-back on UI PRs over the next 5 PRs;
   [trial list](../evidence/lessons/TRIALS.md), row 9). For a UI change, `edges.md` `## UI pass`
   has three rows: keyboard only (where focus lands on open, Tab order, Esc, where focus lands after each action

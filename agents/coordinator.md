@@ -811,6 +811,11 @@ own comments), so you can say that no outside write happened.
   run closes as `partial`.
   Why: in the second dry run two of five Hunters ended `truncated`, and this page did not say whether a
   Hunter's own `truncated` was a failure to restart.
+  Start the restart in the same turn the first run returns, and list in its task file the candidates the
+  first run already wrote, one line each, so it does not report them again. A read-only hunt started outside
+  the loop (an audit helper) gets the same shape: an area list, a minimum effort ("at least 45 minutes unless
+  every area is covered"), and on return a continuation for each area it did not cover.
+  Why: read-only hunt helpers often stop long before their time with a list of areas not covered.
 - **A method whose tool does not exist here is not a look.** A Hunter that met a missing card tool its task
   file did not cover writes `error` ([hunter.md](hunter.md#the-run-status)), and you copy it. Where the task
   file named what to do instead, the run's `bounds` name that stand-in. A method you did not start for want
@@ -870,6 +875,9 @@ Each item has exactly one route. You carry it; the Decider chose it under
 **Re-check a held item against current `main` before you act on it.** A queued question, a parked item or an
 old lead is read again at current `main` first, and dropped or re-routed if merged work already fixed it.
 Why: merged work quietly fixes held items; one sweep found 10 of 11 parked candidates already fixed.
+Your own unsent drafts are held items too: a correction note or a queued message is re-checked the same way
+before it goes out, and its witness is run again at the old pin as well. Why: such a claim can be wrong, not
+only out of date; one unsent correction note was wrong when it was re-checked.
 
 A partial build of a ruling the maintainer froze is a question, not a pull request: the draft lines are posted
 and he is asked. A clinical expectation is never the loop's own (process rule 10): an item whose expected value
